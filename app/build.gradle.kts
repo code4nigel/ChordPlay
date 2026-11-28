@@ -128,12 +128,12 @@ android {
         }
     }
 
+    val defaultKeystore = rootProject.file("app/keystore/chordplay.keystore")
     signingConfigs {
-        // Read release signing configuration from `keystore.properties` or environment
+        // Read custom signing configuration from `keystore.properties` or environment
         // variables (`ANDROID_KEYSTORE_PATH` / `KEYSTORE_FILE`, `ANDROID_STORE_PASSWORD`,
-        // `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Both the keystore file and all
-        // credentials must be present; otherwise release builds stay unsigned rather
-        // than embedding default passwords or failing on validateSigningRelease.
+        // `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) first; otherwise fall back to the
+        // permanent repository keystore so local & CI updates match existing user installs.
         val storeFilePath = signing.getProperty("storeFile")?.takeIf { it.isNotBlank() }
             ?: System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
             ?: System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
@@ -159,15 +159,29 @@ android {
                 keyPassword = releaseKeyPassword
             }
         }
+
+        // Permanent repository keystore ensuring identical cryptographic signatures
+        // across developer machines, CI builds, and seamless in-place updates for
+        // existing installs.
+        if (defaultKeystore.exists()) {
+            create("chordplayDefault") {
+                storeFile = defaultKeystore
+                storePassword = "chordplay_release_key"
+                keyAlias = "chordplay"
+                keyPassword = "chordplay_release_key"
+            }
+        }
     }
 
-    val releaseSigningConfig = signingConfigs.findByName("release")
-    val debugSigningConfig = signingConfigs.getByName("debug")
+    val fallbackConfig = signingConfigs.findByName("chordplayDefault")
+    val activeSigningConfig = signingConfigs.findByName("release")
+        ?: fallbackConfig
+        ?: signingConfigs.getByName("debug")
 
     buildTypes {
         debug {
             if (betaSuffix.isNotEmpty()) versionNameSuffix = "-$betaSuffix"
-            signingConfig = debugSigningConfig
+            signingConfig = activeSigningConfig
         }
         release {
             // Carried here too — see [betaSuffix]. A sideloaded beta is a
@@ -192,7 +206,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = releaseSigningConfig
+            signingConfig = activeSigningConfig
         }
         /*
          * The release build, installable next to the dev and prod apps: same R8,
@@ -204,7 +218,7 @@ android {
          */
         create("benchmark") {
             initWith(getByName("release"))
-            signingConfig = releaseSigningConfig ?: debugSigningConfig
+            signingConfig = activeSigningConfig
             applicationIdSuffix = ".benchmark"
             matchingFallbacks += listOf("release")
         }

@@ -106,14 +106,14 @@ jobs:
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             if [ -z "$ANDROID_STORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-              echo "::warning::ANDROID_KEYSTORE_BASE64 is set but one or more signing password/alias secrets are empty; building unsigned."
+              echo "::warning::ANDROID_KEYSTORE_BASE64 is set but one or more signing password/alias secrets are empty; falling back to repository keystore."
               exit 0
             fi
             KEYSTORE_PATH="$RUNNER_TEMP/chordplay-release.keystore"
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
             echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           else
-            echo "ANDROID_KEYSTORE_BASE64 is not set; release builds will remain unsigned."
+            echo "ANDROID_KEYSTORE_BASE64 is not set; using default repository keystore signing."
           fi
 
       - name: Build APK (${{ inputs.variant }})
