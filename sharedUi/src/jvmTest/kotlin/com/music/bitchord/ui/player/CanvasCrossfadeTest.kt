@@ -162,4 +162,22 @@ class CanvasCrossfadeTest {
             ),
         )
     }
+
+    @Test
+    fun shouldPlayCanvasRequiresForegroundSettledAndPlaying() {
+        assertTrue(shouldPlayCanvas(foreground = true, pausedForTransition = false, isPlaying = true))
+        assertFalse(shouldPlayCanvas(foreground = true, pausedForTransition = false, isPlaying = false))
+        assertFalse(shouldPlayCanvas(foreground = true, pausedForTransition = true, isPlaying = true))
+        assertFalse(shouldPlayCanvas(foreground = false, pausedForTransition = false, isPlaying = true))
+    }
+
+    @Test
+    fun computeOpenFractionSnapsSubPixelOffsetsToSettledOne() {
+        assertEquals(0f, computeOpenFraction(travel = 2000f, offset = null), 0.0001f)
+        assertEquals(0f, computeOpenFraction(travel = 0f, offset = 0f), 0.0001f)
+        assertEquals(1f, computeOpenFraction(travel = 2000f, offset = 0f), 0.0001f)
+        assertEquals(1f, computeOpenFraction(travel = 2000f, offset = 0.35f), 0.0001f)
+        assertEquals(0.5f, computeOpenFraction(travel = 2000f, offset = 1000f), 0.0001f)
+        assertEquals(0f, computeOpenFraction(travel = 2000f, offset = 2000f), 0.0001f)
+    }
 }

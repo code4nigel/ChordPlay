@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -171,8 +172,11 @@ internal fun MainDialogsHost(
     webSession?.let { mode ->
         BackHandler { onWebSessionChange(null) }
         var captureRequest by remember(mode) { mutableIntStateOf(0) }
+        var continueRequest by remember(mode) { mutableIntStateOf(0) }
         var captureFailed by remember(mode) { mutableStateOf(false) }
         var pageReady by remember(mode) { mutableStateOf(false) }
+        var canContinueToMusic by remember(mode) { mutableStateOf(false) }
+        var loadingProgress by remember(mode) { mutableStateOf(0f) }
         var confirmingProfile by remember(mode) { mutableStateOf(false) }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
@@ -223,7 +227,17 @@ internal fun MainDialogsHost(
                                 else stringResource(R.string.use_this_profile),
                             )
                         }
+                    } else if (canContinueToMusic) {
+                        TextButton(onClick = { continueRequest++ }) {
+                            Text(stringResource(R.string.onboarding_continue))
+                        }
                     }
+                }
+                if (loadingProgress > 0f && loadingProgress < 1f) {
+                    LinearProgressIndicator(
+                        progress = { loadingProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 YtMusicLoginScreen(
                     mode = mode,
@@ -231,7 +245,10 @@ internal fun MainDialogsHost(
                         googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie
                     } else null,
                     captureRequest = captureRequest,
+                    continueRequest = continueRequest,
                     onPageReady = { pageReady = it },
+                    onSessionCookiesDetected = { canContinueToMusic = it },
+                    onLoadingProgress = { loadingProgress = it },
                     onCaptureUnavailable = {
                         confirmingProfile = false
                         captureFailed = true

@@ -107,21 +107,37 @@ object BrowserSession {
         var cleared = 0
         GOOGLE_ORIGINS.forEach { origin ->
             val jar = manager.getCookie(origin) ?: return@forEach
-            val host = origin.substringAfter("://")
             jar.split(';').forEach { entry ->
                 val name = entry.substringBefore('=').trim()
                 if (name.isEmpty()) return@forEach
-                // Both the host-only and the domain-wide form: a cookie set on
-                // `.google.com` is not removed by expiring it on the host, and
-                // which of the two a given cookie used is not recorded here.
-                manager.setCookie(origin, "$name=; Max-Age=0; Path=/")
-                manager.setCookie(origin, "$name=; Max-Age=0; Path=/; Domain=$host")
-                manager.setCookie(origin, "$name=; Max-Age=0; Path=/; Domain=.$host")
+                expireCookieStrings(origin, name).forEach { cookie ->
+                    manager.setCookie(origin, cookie)
+                }
                 cleared++
             }
         }
         runCatching { manager.flush() }
         Log.d("BitChord", "cleared $cleared browser cookies for Google")
+    }
+
+    /**
+     * Builds RFC 6265-compliant `Set-Cookie` headers to expire [name] on [origin].
+     *
+     * `__Secure-` and `__Host-` cookies on HTTPS origins ignore expiration updates
+     * missing `; Secure`, and `__Host-` cookies are rejected if a `Domain` attribute
+     * is present.
+     */
+    internal fun expireCookieStrings(origin: String, name: String): List<String> {
+        val secure = if (origin.startsWith("https://", ignoreCase = true)) "; Secure" else ""
+        if (name.startsWith("__Host-")) {
+            return listOf("$name=; Max-Age=0; Path=/$secure")
+        }
+        val host = origin.substringAfter("://").substringBefore('/')
+        return listOf(
+            "$name=; Max-Age=0; Path=/$secure",
+            "$name=; Max-Age=0; Path=/; Domain=$host$secure",
+            "$name=; Max-Age=0; Path=/; Domain=.$host$secure",
+        )
     }
 
     private val GOOGLE_ORIGINS = listOf(

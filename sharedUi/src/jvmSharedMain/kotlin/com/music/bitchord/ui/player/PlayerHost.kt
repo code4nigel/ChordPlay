@@ -538,6 +538,19 @@ fun CanvasArtworkPlayer(
 /** The longest edge of a frame handed to [CanvasArtworkPlayer]'s onFrameCaptured. */
 const val CANVAS_FRAME_CAPTURE_PX = 128
 
+/**
+ * Whether an ambient Canvas clip should actively decode and advance playback.
+ *
+ * Playback runs only while the app is foregrounded, no sheet/panel transition
+ * is in flight, and [isPlaying] is true (from the player transport, or `true`
+ * on always-playing release headers).
+ */
+fun shouldPlayCanvas(
+    foreground: Boolean,
+    pausedForTransition: Boolean,
+    isPlaying: Boolean,
+): Boolean = foreground && !pausedForTransition && isPlaying
+
 /** Media3's repeat modes, by value, so the transport can speak them without Media3. */
 object RepeatModes {
     const val OFF = 0
