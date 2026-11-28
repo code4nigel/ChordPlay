@@ -36,9 +36,11 @@ class WebDavCoilAuth : Interceptor {
          */
         fun authHeaderFor(data: Any?, headers: NetworkHeaders = NetworkHeaders.EMPTY): String? {
             if (headers["Authorization"] != null) return null
-            val url = (data as? String)?.takeIf { it.startsWith("http") } ?: return null
-            val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return null
-            if (!WebDavAuth.shouldAuthorize(host)) return null
+            val url = (data as? String)?.takeIf { it.startsWith("http", ignoreCase = true) } ?: return null
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+            val scheme = uri.scheme ?: return null
+            val host = uri.host ?: return null
+            if (!WebDavAuth.shouldAuthorize(scheme, host, uri.port)) return null
             return WebDavAuth.authHeader
         }
     }

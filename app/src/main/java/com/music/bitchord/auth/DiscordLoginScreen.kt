@@ -1,10 +1,12 @@
 package com.music.bitchord.auth
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -89,6 +91,22 @@ internal fun browserUserAgent(platformUserAgent: String?): String {
     return stripped?.takeIf { it.contains("Chrome/") } ?: FALLBACK_USER_AGENT
 }
 
+private val ALLOWED_LOGIN_HOSTS = listOf(
+    "discord.com",
+    "hcaptcha.com",
+    "google.com",
+    "gstatic.com",
+)
+
+private fun isHostOrSubdomain(host: String, domain: String): Boolean =
+    host == domain || host.endsWith(".$domain")
+
+private fun isAllowedDiscordLoginUrl(uri: Uri?): Boolean {
+    if (uri == null || !uri.scheme.equals("https", ignoreCase = true)) return false
+    val host = uri.host?.lowercase() ?: return false
+    return ALLOWED_LOGIN_HOSTS.any { isHostOrSubdomain(host, it) }
+}
+
 /**
  * True once the page has left the sign-in flow, which is the point the token is
  * in `localStorage` and worth reading. Deliberately not a match on one path:
@@ -96,11 +114,14 @@ internal fun browserUserAgent(platformUserAgent: String?): String {
  * session was established, and matching the wrong one means a sign-in that
  * appears to succeed and then does nothing.
  */
-private fun isSignedIn(url: String?): Boolean =
-    url != null &&
-        url.startsWith("https://discord.com/") &&
-        !url.contains("/login") &&
-        !url.contains("/register")
+private fun isSignedIn(url: String?): Boolean {
+    val uri = url?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return false
+    if (!uri.scheme.equals("https", ignoreCase = true)) return false
+    val host = uri.host?.lowercase() ?: return false
+    if (!isHostOrSubdomain(host, "discord.com")) return false
+    val path = uri.path.orEmpty()
+    return !path.startsWith("/login") && !path.startsWith("/register")
+}
 
 /**
  * In-app Discord sign-in for Rich Presence.
@@ -143,6 +164,14 @@ fun DiscordLoginScreen(
 
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.setGeolocationEnabled(false)
                 settings.userAgentString = browserUserAgent(settings.userAgentString)
 
                 var captured = false
@@ -163,9 +192,16 @@ fun DiscordLoginScreen(
                 }
 
                 webViewClient = object : WebViewClient() {
-                    @Deprecated("Deprecated in Java")
-                    override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                        if (isSignedIn(url)) harvestToken()
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
+                        val target = request.url
+                        if (!isAllowedDiscordLoginUrl(target)) {
+                            TrackLog.w("Discord", "blocked non-allowlisted login navigation", about = null)
+                            return true
+                        }
+                        if (isSignedIn(target.toString())) harvestToken()
                         return false
                     }
 
@@ -199,7 +235,7 @@ fun DiscordLoginScreen(
                         result: JsResult,
                     ): Boolean {
                         result.confirm()
-                        if (captured) return true
+                        if (captured || !isSignedIn(url)) return true
 
                         val token = message.takeUnless {
                             it.isBlank() || it == "null" || it == "undefined"

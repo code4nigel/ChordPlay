@@ -26,6 +26,7 @@ import android.net.NetworkCapabilities
 import androidx.media3.common.Player
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.auth.AuthStore
+import com.music.bitchord.auth.EncryptedPrefs
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.lyrics.LyricsSource
@@ -291,6 +292,7 @@ enum class SongSort {
 object AppSettings {
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var secretPrefs: SharedPreferences
     private lateinit var appContext: Context
 
     /** Tracks whether the one-time Diwali celebration popup has been dismissed. */
@@ -1081,11 +1083,68 @@ object AppSettings {
     fun init(context: Context, authStore: AuthStore) {
         appContext = context.applicationContext
         prefs = appContext.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        secretPrefs = EncryptedPrefs.open(appContext, "bitchord_auth", "bitchord_auth_plain")
         this.authStore = authStore
         com.music.bitchord.data.spotify.LocalPlaylistStore.init(appContext)
         readAll()
         com.music.bitchord.data.aimusic.HideAiMusic.init(appContext, hideAiMusic.value)
         watchConnection(appContext)
+    }
+
+    private fun ensureSecretPrefs() {
+        if (!this::secretPrefs.isInitialized && this::appContext.isInitialized) {
+            secretPrefs = EncryptedPrefs.open(appContext, "bitchord_auth", "bitchord_auth_plain")
+        }
+    }
+
+    private fun migrateSecretsFromPlainPrefs() {
+        if (!this::prefs.isInitialized) return
+        ensureSecretPrefs()
+        if (!this::secretPrefs.isInitialized) return
+        val canDeletePlain = EncryptedPrefs.isEncrypted(secretPrefs)
+        val prefsEditor = prefs.edit()
+        var prefsDirty = false
+        for (key in SECRETS) {
+            if (!prefs.contains(key)) continue
+            val legacy = prefs.getString(key, null)
+            if (legacy.isNullOrBlank()) {
+                prefsEditor.remove(key)
+                prefsDirty = true
+                continue
+            }
+            val existing = secretPrefs.getString(key, null)
+            if (existing.isNullOrBlank()) {
+                val written = secretPrefs.edit().putString(key, legacy).commit() &&
+                    secretPrefs.getString(key, null) == legacy
+                if (written && canDeletePlain) {
+                    prefsEditor.remove(key)
+                    prefsDirty = true
+                }
+            } else if (canDeletePlain) {
+                prefsEditor.remove(key)
+                prefsDirty = true
+            }
+        }
+        if (prefsDirty) prefsEditor.apply()
+    }
+
+    private fun readSecret(key: String): String {
+        if (this::secretPrefs.isInitialized) {
+            val value = secretPrefs.getString(key, null)
+            if (!value.isNullOrEmpty()) return value
+        }
+        return if (this::prefs.isInitialized) prefs.getString(key, "").orEmpty() else ""
+    }
+
+    private fun writeSecret(key: String, value: String) {
+        if (this::secretPrefs.isInitialized) {
+            secretPrefs.edit().apply {
+                if (value.isEmpty()) remove(key) else putString(key, value)
+            }.apply()
+        }
+        if (this::prefs.isInitialized && prefs.contains(key)) {
+            prefs.edit().remove(key).apply()
+        }
     }
 
     /**
@@ -1105,6 +1164,7 @@ object AppSettings {
     }
 
     private fun readAll() {
+        migrateSecretsFromPlainPrefs()
         migrateSingleQuality()
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
@@ -1332,18 +1392,18 @@ object AppSettings {
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
         prioritizeSyllableSync.value = prefs.getBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, false)
-        paxSenixApiKey.value = prefs.getString(KEY_PAXSENIX_API_KEY, "").orEmpty()
+        paxSenixApiKey.value = readSecret(KEY_PAXSENIX_API_KEY)
         com.music.bitchord.data.lyrics.PaxSenix.setApiKey(paxSenixApiKey.value)
         audioCacheLimitBytes.value = clampCacheLimit(prefs.getLong(KEY_CACHE_LIMIT, DEFAULT_CACHE_LIMIT_BYTES))
         showCacheFolder.value = prefs.getBoolean(KEY_SHOW_CACHE_FOLDER, true)
         lastfmEnabled.value = prefs.getBoolean(KEY_LASTFM_ENABLED, false)
         lastfmUsername.value = prefs.getString(KEY_LASTFM_USERNAME, "").orEmpty()
-        lastfmSessionKey.value = prefs.getString(KEY_LASTFM_SESSION_KEY, "").orEmpty()
-        lastfmApiKey.value = prefs.getString(KEY_LASTFM_API_KEY, "").orEmpty().ifBlank {
-            BuildConfig.LASTFM_API_KEY.ifBlank { "81ba3d57a612f71b6658d7b2e6fa0255" }
+        lastfmSessionKey.value = readSecret(KEY_LASTFM_SESSION_KEY)
+        lastfmApiKey.value = readSecret(KEY_LASTFM_API_KEY).ifBlank {
+            BuildConfig.LASTFM_API_KEY.trim()
         }
-        lastfmSecret.value = prefs.getString(KEY_LASTFM_SECRET, "").orEmpty().ifBlank {
-            BuildConfig.LASTFM_SECRET.ifBlank { "bfb0f6cf31b62302e4fb142d8bfcc061" }
+        lastfmSecret.value = readSecret(KEY_LASTFM_SECRET).ifBlank {
+            BuildConfig.LASTFM_SECRET.trim()
         }
         lastfmEndpoint.value = prefs.getString(KEY_LASTFM_ENDPOINT, "").orEmpty()
         lastfmScrobbleEnabled.value = prefs.getBoolean(KEY_LASTFM_SCROBBLE_ENABLED, false)
@@ -1353,9 +1413,9 @@ object AppSettings {
         scrobbleDelayPercent.value = prefs.getFloat(KEY_SCROBBLE_DELAY_PERCENT, 0.5f)
         scrobbleDelaySeconds.value = prefs.getInt(KEY_SCROBBLE_DELAY_SECONDS, 180)
         listenBrainzEnabled.value = prefs.getBoolean(KEY_LISTENBRAINZ_ENABLED, false)
-        listenBrainzToken.value = prefs.getString(KEY_LISTENBRAINZ_TOKEN, "").orEmpty()
+        listenBrainzToken.value = readSecret(KEY_LISTENBRAINZ_TOKEN)
         listenBrainzPrimaryArtistOnly.value = prefs.getBoolean(KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY, false)
-        spotifySpdcToken.value = prefs.getString(KEY_SPOTIFY_SPDC_TOKEN, "").orEmpty()
+        spotifySpdcToken.value = readSecret(KEY_SPOTIFY_SPDC_TOKEN)
         replayGenres.value = prefs.getBoolean(KEY_REPLAY_GENRES, true)
         filterNonMusicAudio.value = prefs.getBoolean(KEY_FILTER_NON_MUSIC_AUDIO, true)
         localMusicSort.value = readLocalMusicSort(KEY_LOCAL_MUSIC_SORT)
@@ -1454,11 +1514,7 @@ object AppSettings {
             smbUsername.value,
             smbPassword.value,
         )
-        com.music.bitchord.data.webdav.WebDavAuth.update(
-            webdavUrl.value,
-            webdavUsername.value,
-            webdavPassword.value,
-        )
+        publishWebDavAuth()
         pinnedPlaylists.value = readPinnedPlaylists()
         pinnedSpeedDialItems.value = readPinnedSpeedDial()
         customPalettes.value = readCustomPalettes()
@@ -2453,7 +2509,7 @@ object AppSettings {
     fun setPaxSenixApiKey(value: String) {
         val normalized = com.music.bitchord.data.lyrics.normalizePaxSenixApiKey(value)
         paxSenixApiKey.value = normalized
-        prefs.edit().putString(KEY_PAXSENIX_API_KEY, normalized).apply()
+        writeSecret(KEY_PAXSENIX_API_KEY, normalized)
         com.music.bitchord.data.lyrics.PaxSenix.setApiKey(normalized)
     }
 
@@ -2662,17 +2718,19 @@ object AppSettings {
 
     fun setLastfmSessionKey(value: String) {
         lastfmSessionKey.value = value
-        prefs.edit().putString(KEY_LASTFM_SESSION_KEY, value).apply()
+        writeSecret(KEY_LASTFM_SESSION_KEY, value)
     }
 
     fun setLastfmApiKey(value: String) {
-        lastfmApiKey.value = value
-        prefs.edit().putString(KEY_LASTFM_API_KEY, value).apply()
+        val trimmed = value.trim()
+        lastfmApiKey.value = trimmed.ifBlank { BuildConfig.LASTFM_API_KEY.trim() }
+        writeSecret(KEY_LASTFM_API_KEY, trimmed)
     }
 
     fun setLastfmSecret(value: String) {
-        lastfmSecret.value = value
-        prefs.edit().putString(KEY_LASTFM_SECRET, value).apply()
+        val trimmed = value.trim()
+        lastfmSecret.value = trimmed.ifBlank { BuildConfig.LASTFM_SECRET.trim() }
+        writeSecret(KEY_LASTFM_SECRET, trimmed)
     }
 
     fun setLastfmEndpoint(value: String) {
@@ -2682,7 +2740,7 @@ object AppSettings {
 
     fun setSpotifySpdcToken(value: String) {
         spotifySpdcToken.value = value
-        prefs.edit().putString(KEY_SPOTIFY_SPDC_TOKEN, value).apply()
+        writeSecret(KEY_SPOTIFY_SPDC_TOKEN, value)
         SpotifyToken.invalidate()
         CanvasRepository.clearCache()
     }
@@ -2784,7 +2842,7 @@ object AppSettings {
 
     fun setListenBrainzToken(value: String) {
         listenBrainzToken.value = value
-        prefs.edit().putString(KEY_LISTENBRAINZ_TOKEN, value).apply()
+        writeSecret(KEY_LISTENBRAINZ_TOKEN, value)
     }
 
     fun setListenBrainzPrimaryArtistOnly(value: Boolean) {
@@ -3231,10 +3289,12 @@ object AppSettings {
 
     private fun publishWebDavAuth() {
         if (!this::prefs.isInitialized || !this::authStore.isInitialized) return
-        com.music.bitchord.data.webdav.WebDavAuth.update(
+        com.music.bitchord.data.webdav.WebDavAuth.updateForUrl(
             webdavUrl.value,
-            webdavUsername.value,
-            webdavPassword.value,
+            com.music.bitchord.data.webdav.WebDavConfig.basicAuthHeader(
+                webdavUsername.value,
+                webdavPassword.value,
+            ),
         )
     }
 

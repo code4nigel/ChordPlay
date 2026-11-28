@@ -35,7 +35,6 @@ Thumbs.db
 keystore.properties
 *.jks
 *.keystore
-!app/keystore/chordplay.keystore
 
 # Project scratch / debug artifacts
 brain/

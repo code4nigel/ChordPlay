@@ -40,11 +40,15 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import java.net.URI
+import java.util.Locale
 import java.util.logging.Logger
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
@@ -205,7 +209,7 @@ open class DiscordWebSocket(
             // A resume URL is only worth using while its session might still be
             // alive; every path that invalidates the session clears it, so
             // reaching for it here can't strand us on a dead one.
-            val url = resumeGatewayUrl ?: gatewayUrl
+            val url = sanitizeResumeGatewayUrl(resumeGatewayUrl) ?: gatewayUrl
             var connected = false
             try {
                 logger.info("Connecting to Discord Gateway at $url")
@@ -322,7 +326,11 @@ open class DiscordWebSocket(
             "READY" -> {
                 val ready = json.decodeFromJsonElement<Ready>(this.d!!)
                 sessionId = ready.sessionId
-                resumeGatewayUrl = ready.resumeGatewayUrl + "/?v=9&encoding=json"
+                val validatedResumeUrl = sanitizeResumeGatewayUrl(ready.resumeGatewayUrl)
+                if (validatedResumeUrl == null && !ready.resumeGatewayUrl.isNullOrBlank()) {
+                    logger.warning("Gateway READY: ignoring untrusted resume_gateway_url")
+                }
+                resumeGatewayUrl = validatedResumeUrl
                 logger.info(
                     "Gateway READY: resume_gateway_url updated to $resumeGatewayUrl, " +
                         "session_id updated to $sessionId",
@@ -483,10 +491,17 @@ open class DiscordWebSocket(
         return true
     }
 
+    private val presenceMutex = Mutex()
+    @Volatile
+    private var lastPresenceSentAtMs = 0L
+    private var pendingPresenceJob: Job? = null
+
     fun close() {
         closed = true
         sessionReady.value = false
         lastPresence = null
+        pendingPresenceJob?.cancel()
+        pendingPresenceJob = null
         heartbeatJob?.cancel()
         heartbeatJob = null
         connectionLoop?.cancel()
@@ -533,7 +548,7 @@ open class DiscordWebSocket(
             logger.warning("Gateway: no session for presence push; it will be replayed on reconnect")
             return
         }
-        sendPresence(presence)
+        sendOrDebouncePresence(presence)
     }
 
     /**
@@ -552,7 +567,38 @@ open class DiscordWebSocket(
         val presence = Presence(activities = emptyList())
         lastPresence = presence
         if (closed || !isSocketConnectedToAccount()) return
-        sendPresence(presence)
+        sendOrDebouncePresence(presence)
+    }
+
+    private suspend fun sendOrDebouncePresence(presence: Presence) {
+        presenceMutex.withLock {
+            if (closed) return
+            if (deliveredPresence == presence) {
+                pendingPresenceJob?.cancel()
+                pendingPresenceJob = null
+                logger.info("Gateway: presence unchanged on this session; not resending")
+                return
+            }
+            val now = elapsedRealtimeMs()
+            val lastSent = lastPresenceSentAtMs
+            val elapsed = if (lastSent == 0L) MIN_PRESENCE_INTERVAL_MS else (now - lastSent).coerceAtLeast(0L)
+            if (elapsed >= MIN_PRESENCE_INTERVAL_MS) {
+                pendingPresenceJob?.cancel()
+                pendingPresenceJob = null
+                sendPresence(presence)
+            } else {
+                val waitMs = MIN_PRESENCE_INTERVAL_MS - elapsed
+                pendingPresenceJob?.cancel()
+                pendingPresenceJob = launch {
+                    delay(waitMs)
+                    presenceMutex.withLock {
+                        if (closed || !isSocketConnectedToAccount()) return@withLock
+                        val latest = lastPresence ?: return@withLock
+                        sendPresence(latest)
+                    }
+                }
+            }
+        }
     }
 
     private suspend fun sendPresence(presence: Presence) {
@@ -569,12 +615,16 @@ open class DiscordWebSocket(
         // therefore still eligible for the replay onto the next session.
         if (send(op = PRESENCE_UPDATE, d = presence)) {
             deliveredPresence = presence
+            lastPresenceSentAtMs = elapsedRealtimeMs()
         }
     }
 
     companion object {
         private val INITIAL_RECONNECT_DELAY = 1.seconds
         private val MAX_RECONNECT_DELAY = 60.seconds
+
+        /** Minimum spacing between consecutive PRESENCE_UPDATE frames to respect Discord rate limits. */
+        private const val MIN_PRESENCE_INTERVAL_MS = 3_000L
 
         /**
          * How far past a heartbeat interval an unacknowledged socket is given
@@ -587,6 +637,24 @@ open class DiscordWebSocket(
         private val SESSION_WAIT_TIMEOUT = 20.seconds
 
         private val CLOSE_TIMEOUT = 2.seconds
+
+        /**
+         * Validates Discord's `resume_gateway_url` before any reconnect sends
+         * the user's token over it: requires `wss://` and a host ending in
+         * `.discord.gg` or `.discord.com`.
+         */
+        internal fun sanitizeResumeGatewayUrl(rawUrl: String?): String? {
+            val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+            if (!uri.scheme.equals("wss", ignoreCase = true)) return null
+            if (uri.userInfo != null) return null
+            val host = uri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+            if (!host.endsWith(".discord.gg") && !host.endsWith(".discord.com")) return null
+            val port = uri.port
+            if (port != -1 && port !in 1..65535) return null
+            val portSuffix = if (port != -1) ":$port" else ""
+            return "wss://$host$portSuffix/?v=9&encoding=json"
+        }
     }
 }
 

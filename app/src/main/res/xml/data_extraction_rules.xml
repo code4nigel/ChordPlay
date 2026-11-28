@@ -11,6 +11,10 @@
         <exclude domain="sharedpref" path="bitchord_sources_plain.xml" />
         <exclude domain="sharedpref" path="bitchord_drive_backup.xml" />
         <exclude domain="sharedpref" path="saved_queue_mixes.xml" />
+        <exclude domain="sharedpref" path="bitchord_settings.xml" />
+        <exclude domain="sharedpref" path="bitchord_listen_together.xml" />
+        <exclude domain="sharedpref" path="bitchord_discord_prefs.xml" />
+        <exclude domain="sharedpref" path="bitchord_webdav_prefs.xml" />
         <exclude domain="file" path="listening-peers" />
         <exclude domain="file" path="listening-synced" />
     </cloud-backup>
@@ -21,6 +25,10 @@
         <exclude domain="sharedpref" path="bitchord_sources_plain.xml" />
         <exclude domain="sharedpref" path="bitchord_drive_backup.xml" />
         <exclude domain="sharedpref" path="saved_queue_mixes.xml" />
+        <exclude domain="sharedpref" path="bitchord_settings.xml" />
+        <exclude domain="sharedpref" path="bitchord_listen_together.xml" />
+        <exclude domain="sharedpref" path="bitchord_discord_prefs.xml" />
+        <exclude domain="sharedpref" path="bitchord_webdav_prefs.xml" />
         <exclude domain="file" path="listening-peers" />
         <exclude domain="file" path="listening-synced" />
     </device-transfer>

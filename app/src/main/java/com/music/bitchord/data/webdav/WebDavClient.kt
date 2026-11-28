@@ -245,6 +245,7 @@ object WebDavClient {
             val href = node.getElementsByTagNameNS("*", "href").item(0)?.textContent?.trim().orEmpty()
             if (href.isEmpty()) continue
             val url = resolveHref(dirUrl, href)
+            if (!isSameOrigin(dirUrl, url)) continue
             if (isSameUrl(url, dirUrl)) continue
             val displayName = node.getElementsByTagNameNS("*", "displayname")
                 .item(0)?.textContent?.trim().orEmpty()
@@ -281,6 +282,23 @@ object WebDavClient {
         fun norm(u: String) = u.trim().trimEnd('/').lowercase()
         return norm(a) == norm(b)
     }
+
+    internal fun isSameOrigin(baseUrl: String, targetUrl: String): Boolean {
+        val base = WebDavConfig.normalizeUrl(baseUrl)
+        val baseUri = runCatching { java.net.URI(base) }.getOrNull() ?: return false
+        val targetUri = runCatching { java.net.URI(targetUrl.trim()) }.getOrNull() ?: return false
+        val baseScheme = baseUri.scheme?.lowercase(Locale.ROOT) ?: return false
+        val targetScheme = targetUri.scheme?.lowercase(Locale.ROOT) ?: return false
+        if (baseScheme != "http" && baseScheme != "https") return false
+        if (baseScheme != targetScheme) return false
+        val baseHost = baseUri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return false
+        val targetHost = targetUri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return false
+        if (baseHost != targetHost) return false
+        return effectivePort(baseScheme, baseUri.port) == effectivePort(targetScheme, targetUri.port)
+    }
+
+    private fun effectivePort(scheme: String, port: Int): Int =
+        if (port > 0) port else if (scheme == "https") 443 else 80
 
     private fun decodedName(url: String): String = runCatching {
         URLDecoder.decode(url.trimEnd('/').substringAfterLast('/'), "UTF-8")

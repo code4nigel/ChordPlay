@@ -1,7 +1,9 @@
 package com.music.bitchord.auth
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +31,27 @@ private const val LOGIN_URL =
     "&continue=https%3A%2F%2Fmusic.youtube.com%2F"
 
 private const val TAG = "BitChord"
+
+private val ALLOWED_YT_LOGIN_HOSTS = listOf(
+    "accounts.google.com",
+    "google.com",
+    "music.youtube.com",
+    "youtube.com",
+    "accounts.youtube.com",
+    "gstatic.com",
+)
+
+private fun isAllowedYtLoginUrl(uri: Uri?): Boolean {
+    if (uri == null || !uri.scheme.equals("https", ignoreCase = true)) return false
+    val host = uri.host?.lowercase() ?: return false
+    return ALLOWED_YT_LOGIN_HOSTS.any { host == it || host.endsWith(".$it") }
+}
+
+private fun isMusicOrigin(url: String?): Boolean {
+    val uri = url?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return false
+    return uri.scheme.equals("https", ignoreCase = true) &&
+        uri.host?.lowercase() == "music.youtube.com"
+}
 
 /**
  * In-app Google sign-in for YouTube Music, and the way to change which channel
@@ -95,15 +118,34 @@ fun YtMusicLoginScreen(
             WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.setGeolocationEnabled(false)
 
                 webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
+                        if (!isAllowedYtLoginUrl(request.url)) {
+                            Log.w(TAG, "Blocked non-allowlisted YT Music login navigation")
+                            return true
+                        }
+                        return false
+                    }
+
                     override fun onPageFinished(view: WebView?, url: String?) {
                         // Reaching the Music origin only enables confirmation.
                         // A multi-channel login can still be waiting for the
                         // listener to choose an identity on this very page.
                         // Capturing automatically here is the race that used to
                         // create a fake "Personal" profile and close too soon.
-                        currentOnPageReady(url?.startsWith(MUSIC_ORIGIN) == true)
+                        currentOnPageReady(isMusicOrigin(url))
                     }
                 }
 

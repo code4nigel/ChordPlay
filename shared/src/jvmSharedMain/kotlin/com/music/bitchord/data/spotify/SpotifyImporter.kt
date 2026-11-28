@@ -13,6 +13,7 @@ package com.music.bitchord.data.spotify
 
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
@@ -21,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -33,7 +35,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 
 /** Single track metadata extracted from a Spotify playlist. */
 data class SpotifyImportTrack(
@@ -54,7 +58,13 @@ data class SpotifyImportResult(
 object SpotifyImporter {
 
     private const val USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+
+    private const val SEARCH_CONCURRENCY = 2
+    private const val SEARCH_JITTER_MIN_MS = 150L
+    private const val SEARCH_JITTER_MAX_MS = 350L
+    private const val MAX_RATE_LIMIT_RETRIES = 3
+    private const val MAX_PLAYLIST_PAGES = 100
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -127,7 +137,7 @@ object SpotifyImporter {
             error("Could not parse Spotify playlist metadata. Make sure the playlist is public.")
         }
 
-    private fun parseEmbedHtml(html: String, playlistId: String): Pair<String, List<SpotifyImportTrack>>? {
+    private suspend fun parseEmbedHtml(html: String, playlistId: String): Pair<String, List<SpotifyImportTrack>>? {
         // A. Try __NEXT_DATA__
         val nextDataRegex = Regex("""<script[^>]*id=["']__NEXT_DATA__["'][^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
         val nextDataMatch = nextDataRegex.find(html)
@@ -158,7 +168,7 @@ object SpotifyImporter {
         return null
     }
 
-    private fun parseNextDataJson(jsonString: String, playlistId: String): Pair<String, List<SpotifyImportTrack>> {
+    private suspend fun parseNextDataJson(jsonString: String, playlistId: String): Pair<String, List<SpotifyImportTrack>> {
         val root = json.parseToJsonElement(jsonString).jsonObject
         val props = root["props"]?.jsonObject?.get("pageProps")?.jsonObject
         val stateData = props?.get("state")?.jsonObject
@@ -256,13 +266,21 @@ object SpotifyImporter {
      * best candidate by title, artist, length and album, and failing that the
      * search's first hit.
      */
-    suspend fun matchTrack(track: SpotifyTrack): Song? {
+    suspend fun matchTrack(track: SpotifyTrack): Song? = matchTrackResult(track).getOrNull()
+
+    /**
+     * Same as [matchTrack], but preserves search errors (such as HTTP 429 rate limits)
+     * so batch callers can back off or abort cleanly.
+     */
+    suspend fun matchTrackResult(track: SpotifyTrack): Result<Song?> {
         val query = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ")
-        val candidates = YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
+        val searchResult = YtMusicRepository.search(query, SearchFilter.SONGS)
+        searchResult.exceptionOrNull()?.let { return Result.failure(it) }
+        val candidates = searchResult.getOrNull()
             ?.filterIsInstance<SearchResult.Track>()
             ?.map { it.song }
             .orEmpty()
-        return TrackMatcher.best(
+        val matched = TrackMatcher.best(
             candidates,
             TrackMatcher.Target(
                 title = track.title,
@@ -271,6 +289,7 @@ object SpotifyImporter {
                 album = track.album,
             ),
         ) ?: candidates.firstOrNull()
+        return Result.success(matched)
     }
 
     /** Tracks the embed page lists before it cuts off. */
@@ -280,14 +299,19 @@ object SpotifyImporter {
     private const val FETCH_PLAYLIST_HASH = "19ff1327c29e99c208c86d7a9d8f1929cfdf3d3202a0ff4253c821f1901aa94d"
 
     /** Tracks from [start] to the end of the playlist, a page at a time. */
-    private fun fetchRemainingTracks(
+    private suspend fun fetchRemainingTracks(
         playlistId: String,
         token: String,
         start: Int,
     ): List<SpotifyImportTrack> {
         val out = mutableListOf<SpotifyImportTrack>()
         var offset = start
-        while (true) {
+        var pageCount = 0
+        while (pageCount < MAX_PLAYLIST_PAGES) {
+            if (SpotifyRateLimit.remainingCooldownMs() > 0L) break
+            if (pageCount > 0) {
+                delay(Random.nextLong(SEARCH_JITTER_MIN_MS, SEARCH_JITTER_MAX_MS))
+            }
             val variables = """{"uri":"spotify:playlist:$playlistId","offset":$offset,"limit":$PAGE_SIZE,"enableWatchFeedEntrypoint":false}"""
             val extensions = """{"persistedQuery":{"version":1,"sha256Hash":"$FETCH_PLAYLIST_HASH"}}"""
             val url = PATHFINDER_URL.toHttpUrl().newBuilder()
@@ -300,12 +324,35 @@ object SpotifyImporter {
                 .header("User-Agent", USER_AGENT)
                 .header("Authorization", "Bearer $token")
                 .header("App-platform", "WebPlayer")
+                .header("Origin", "https://open.spotify.com")
+                .header("Referer", "https://open.spotify.com/")
                 .header("Accept", "application/json")
+                .header("Accept-Language", "en")
                 .build()
-            val body = Http.client.newCall(request).execute().use { response ->
+            var retryWaitMs: Long? = null
+            var body = Http.client.newCall(request).execute().use { response ->
+                if (response.code == 429) {
+                    val waitMs = SpotifyRateLimit.recordRateLimit(response.header("Retry-After"))
+                    if (waitMs <= 5_500L) retryWaitMs = waitMs
+                    return@use ""
+                }
                 if (!response.isSuccessful) error("HTTP ${response.code}")
+                SpotifyRateLimit.reset()
                 response.body?.string().orEmpty()
             }
+            if (retryWaitMs != null) {
+                delay(retryWaitMs!!)
+                body = Http.client.newCall(request).execute().use { response ->
+                    if (response.code == 429) {
+                        SpotifyRateLimit.recordRateLimit(response.header("Retry-After"))
+                        return out
+                    }
+                    if (!response.isSuccessful) error("HTTP ${response.code}")
+                    SpotifyRateLimit.reset()
+                    response.body?.string().orEmpty()
+                }
+            }
+            pageCount += 1
             val content = json.parseToJsonElement(body).jsonObject["data"]?.jsonObject
                 ?.get("playlistV2")?.jsonObject?.get("content")?.jsonObject
                 ?: break
@@ -334,35 +381,74 @@ object SpotifyImporter {
     suspend fun resolveToSongs(
         tracks: List<SpotifyImportTrack>,
         onProgress: (completed: Int, total: Int) -> Unit,
-    ): Pair<List<Song>, List<SpotifyImportTrack>> = coroutineScope {
+    ): Pair<List<Song>, List<SpotifyImportTrack>> {
         val total = tracks.size
         val completedCount = AtomicInteger(0)
-        val semaphore = Semaphore(4) // Bounded concurrency for search queries
+        val consecutiveRateLimits = AtomicInteger(0)
+        val abortedRateLimit = AtomicBoolean(false)
+        val semaphore = Semaphore(SEARCH_CONCURRENCY)
 
-        val deferredResults = tracks.map { track ->
-            async(Dispatchers.IO) {
-                semaphore.withPermit {
-                    val query = "${track.title} ${track.artist}".trim()
-                    val searchResult = YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
-                    val matchedSong = searchResult?.filterIsInstance<SearchResult.Track>()
-                        ?.firstOrNull()?.song
+        return coroutineScope {
+            val deferredResults = tracks.mapIndexed { index, track ->
+                async(Dispatchers.IO) {
+                    if (abortedRateLimit.get()) {
+                        val done = completedCount.incrementAndGet()
+                        onProgress(done, total)
+                        return@async Pair(null, track)
+                    }
+                    semaphore.withPermit {
+                        if (abortedRateLimit.get()) {
+                            val done = completedCount.incrementAndGet()
+                            onProgress(done, total)
+                            return@withPermit Pair(null, track)
+                        }
+                        if (index > 0) {
+                            delay(Random.nextLong(SEARCH_JITTER_MIN_MS, SEARCH_JITTER_MAX_MS))
+                        }
+                        val query = "${track.title} ${track.artist}".trim()
+                        var searchResult = YtMusicRepository.search(query, SearchFilter.SONGS)
+                        val firstErr = searchResult.exceptionOrNull()
+                        if (firstErr != null && Innertube.isRateLimitedError(firstErr)) {
+                            val count = consecutiveRateLimits.incrementAndGet()
+                            if (count >= MAX_RATE_LIMIT_RETRIES) {
+                                abortedRateLimit.set(true)
+                            } else {
+                                delay(Random.nextLong(2_000L, 4_000L))
+                                searchResult = YtMusicRepository.search(query, SearchFilter.SONGS)
+                                val retryErr = searchResult.exceptionOrNull()
+                                if (retryErr != null && Innertube.isRateLimitedError(retryErr)) {
+                                    if (consecutiveRateLimits.incrementAndGet() >= MAX_RATE_LIMIT_RETRIES) {
+                                        abortedRateLimit.set(true)
+                                    }
+                                } else if (searchResult.isSuccess) {
+                                    consecutiveRateLimits.set(0)
+                                }
+                            }
+                        } else if (searchResult.isSuccess) {
+                            consecutiveRateLimits.set(0)
+                        }
 
-                    val done = completedCount.incrementAndGet()
-                    onProgress(done, total)
+                        val matchedSong = searchResult.getOrNull()
+                            ?.filterIsInstance<SearchResult.Track>()
+                            ?.firstOrNull()?.song
 
-                    if (matchedSong != null) {
-                        Pair(matchedSong, null)
-                    } else {
-                        Pair(null, track)
+                        val done = completedCount.incrementAndGet()
+                        onProgress(done, total)
+
+                        if (matchedSong != null) {
+                            Pair(matchedSong, null)
+                        } else {
+                            Pair(null, track)
+                        }
                     }
                 }
             }
+
+            val results = deferredResults.awaitAll()
+            val songs = results.mapNotNull { it.first }
+            val unmatched = results.mapNotNull { it.second }
+
+            Pair(songs, unmatched)
         }
-
-        val results = deferredResults.awaitAll()
-        val songs = results.mapNotNull { it.first }
-        val unmatched = results.mapNotNull { it.second }
-
-        Pair(songs, unmatched)
     }
 }

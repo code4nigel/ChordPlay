@@ -19,14 +19,29 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.music.bitchord.R
 
 private const val LOGIN_URL =
     "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
@@ -42,22 +57,29 @@ private val LOGIN_HOST_SUFFIXES = listOf(
     "spotify.com",
     "scdn.co",
     "spotifycdn.com",
-    "google.com",
+    "accounts.google.com",
     "gstatic.com",
     "recaptcha.net",
     "facebook.com",
-    "apple.com",
-    "live.com",
-    "microsoft.com",
+    "appleid.apple.com",
+    "idmsa.apple.com",
+    "login.live.com",
+    "login.microsoftonline.com",
 )
 
 private fun hostMatches(uri: Uri?, suffixes: List<String>): Boolean {
-    if (uri?.scheme != "https") return false
+    if (uri?.scheme?.equals("https", ignoreCase = true) != true) return false
     val host = uri.host?.lowercase() ?: return false
     return suffixes.any { host == it || host.endsWith(".$it") }
 }
 
 private fun isLoginHost(uri: Uri?) = hostMatches(uri, LOGIN_HOST_SUFFIXES)
+
+private fun isOpenSpotifyOrigin(url: String?): Boolean {
+    val uri = url?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return false
+    return uri.scheme.equals("https", ignoreCase = true) &&
+        uri.host?.lowercase() == "open.spotify.com"
+}
 
 /**
  * Signs the login WebView out of Spotify. Disconnecting only forgot the
@@ -98,8 +120,48 @@ fun SpotifyLoginScreen(
     onConnected: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var acknowledgedTos by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+
+    if (!acknowledgedTos) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(
+                        text = stringResource(R.string.spotify_tos_warning_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.spotify_tos_warning),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        onClick = { acknowledgedTos = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.spotify_tos_continue))
+                    }
+                }
+            }
+        }
+        return
+    }
 
     AndroidView(
         modifier = modifier.fillMaxSize(),
@@ -114,6 +176,14 @@ fun SpotifyLoginScreen(
                 )
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.setGeolocationEnabled(false)
                 // The device's own mobile Chrome, minus the WebView markers. A
                 // desktop user agent served the desktop layout scaled into a
                 // phone, where part of the page fell off screen.
@@ -133,7 +203,7 @@ fun SpotifyLoginScreen(
 
                     override fun onPageFinished(view: WebView, url: String?) {
                         canGoBack = view.canGoBack()
-                        if (sent || url?.startsWith("https://open.spotify.com") != true) return
+                        if (sent || !isOpenSpotifyOrigin(url)) return
                         val raw = CookieManager.getInstance().getCookie("https://open.spotify.com") ?: return
                         val token = raw.split(";")
                             .map { it.trim() }

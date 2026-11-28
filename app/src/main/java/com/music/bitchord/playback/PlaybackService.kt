@@ -3,6 +3,7 @@ package com.music.bitchord.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -11,8 +12,10 @@ import android.media.MediaMetadataRetriever
 import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.widget.Toast
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.Process
 import android.os.SystemClock
 import com.music.bitchord.data.TelemetryProvenance
 import com.music.bitchord.ui.player.CoverChange
@@ -73,6 +76,7 @@ import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
@@ -7529,6 +7533,56 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun isOwnAppController(controller: MediaSession.ControllerInfo): Boolean =
+        controller.uid == Process.myUid()
+
+    private fun isControllerPackageVerified(controller: MediaSession.ControllerInfo): Boolean {
+        if (controller.uid <= 0) return false
+        if (controller.isPackageNameVerified) return true
+        val packages = runCatching { packageManager.getPackagesForUid(controller.uid) }.getOrNull()
+        return packages?.contains(controller.packageName) == true
+    }
+
+    private fun isSystemOrPlatformApp(packageName: String): Boolean {
+        val info = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getApplicationInfo(packageName, 0)
+        }.getOrNull() ?: return false
+        return (info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+    }
+
+    private fun isTrustedAutoPackage(packageName: String): Boolean {
+        if (isSystemOrPlatformApp(packageName)) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
+            val installer = runCatching { packageManager.getInstallerPackageName(packageName) }.getOrNull()
+            if (installer == PLAY_STORE_PACKAGE) return true
+        }
+        return false
+    }
+
+    private fun isTrustedSystemOrAutoController(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+    ): Boolean {
+        if (isOwnAppController(controller)) return true
+        if (controller.uid == Process.SYSTEM_UID || controller.uid == BLUETOOTH_UID) return true
+        if (controller.isTrusted) return true
+        if (!isControllerPackageVerified(controller)) return false
+        val isAutoOrCar = session.isAutoCompanionController(controller) ||
+            session.isAutomotiveController(controller)
+        if (isAutoOrCar && isTrustedAutoPackage(controller.packageName)) return true
+        if (controller.packageName == SYSTEM_UI_PACKAGE && isSystemOrPlatformApp(controller.packageName)) {
+            return true
+        }
+        return false
+    }
+
+    private fun isLegacyPlatformTransportController(controller: MediaSession.ControllerInfo): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.P &&
+            controller.uid < 0 &&
+            controller.packageName == MediaSession.ControllerInfo.LEGACY_CONTROLLER_PACKAGE_NAME
+
     /**
      * Handles browsing and content resolution for Android Auto and other MediaBrowser clients.
      */
@@ -7538,29 +7592,49 @@ class PlaybackService : MediaLibraryService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
-            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+            val ownApp = isOwnAppController(controller)
+            val trustedExternal = !ownApp && isTrustedSystemOrAutoController(session, controller)
+            if (!ownApp && !trustedExternal) {
+                if (isLegacyPlatformTransportController(controller)) {
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+                        .setAvailableSessionCommands(SessionCommands.EMPTY)
+                        .build()
+                }
+                TrackLog.w(
+                    "BitChord",
+                    "Rejected untrusted MediaSession controller: pkg=${controller.packageName} uid=${controller.uid}",
+                )
+                return MediaSession.ConnectionResult.reject()
+            }
+
+            val commandsBuilder = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                 .buildUpon()
                 .add(favoriteCommand)
-                .add(autoplayCommand)
                 .add(shuffleCommand)
                 .add(startStationCommand)
                 .add(revertToOriginalCommand)
                 .add(swapToVersionCommand)
-                .add(beginRadioQueueCommand)
-                .add(commitRadioQueueCommand)
-                .add(upgradeQualityCommand)
-                .add(swapVersionCommand)
-                .add(reorderQueueCommand)
-                .add(queueDragCommand)
-                .build()
+            if (ownApp) {
+                commandsBuilder
+                    .add(autoplayCommand)
+                    .add(beginRadioQueueCommand)
+                    .add(commitRadioQueueCommand)
+                    .add(upgradeQualityCommand)
+                    .add(swapVersionCommand)
+                    .add(reorderQueueCommand)
+                    .add(queueDragCommand)
+            }
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
-                .setAvailableSessionCommands(sessionCommands)
+                .setAvailableSessionCommands(commandsBuilder.build())
                 .build()
         }
 
         override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            if (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)) {
+            if ((session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)) &&
+                isTrustedSystemOrAutoController(session, controller)
+            ) {
                 carControllers += controller
                 isCarConnected.value = carControllers.isNotEmpty()
                 refreshCustomLayouts()
@@ -7580,30 +7654,52 @@ class PlaybackService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
+            val ownApp = isOwnAppController(controller)
+            val trustedExternal = !ownApp && isTrustedSystemOrAutoController(session, controller)
+            if (!ownApp && !trustedExternal) {
+                return Futures.immediateFuture(
+                    SessionResult(SessionError.ERROR_PERMISSION_DENIED),
+                )
+            }
             when (customCommand.customAction) {
-                ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
+                ACTION_TOGGLE_AUTOPLAY,
+                ACTION_BEGIN_RADIO_QUEUE,
+                ACTION_COMMIT_RADIO_QUEUE,
+                ACTION_UPGRADE_QUALITY,
+                ACTION_SWAP_VERSION,
+                ACTION_REORDER_QUEUE,
+                ACTION_QUEUE_DRAG -> {
+                    if (!ownApp) {
+                        return Futures.immediateFuture(
+                            SessionResult(SessionError.ERROR_PERMISSION_DENIED),
+                        )
+                    }
+                    when (customCommand.customAction) {
+                        ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
+                        ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()
+                        ACTION_COMMIT_RADIO_QUEUE -> player?.let(::saveQueueSnapshotImmediately)
+                        ACTION_UPGRADE_QUALITY -> upgradeQualityNow()
+                        ACTION_SWAP_VERSION -> {
+                            val bundle = args.getBundle(EXTRA_SWAP_MEDIA_ITEM)
+                            if (bundle != null) {
+                                val targetSong = songFromBundle(bundle)
+                                smoothSwapCurrentTrackVersion(targetSong.toMediaItem())
+                            }
+                        }
+                        ACTION_REORDER_QUEUE -> player?.let { QueueShuffle.reorderFromCommand(it, args) }
+                        ACTION_QUEUE_DRAG -> {
+                            if (args.getBoolean(EXTRA_QUEUE_DRAG_ACTIVE, false)) {
+                                partySync?.beginQueueDrag()
+                            } else {
+                                partySync?.endQueueDrag()
+                            }
+                        }
+                    }
+                }
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
                 ACTION_START_STATION -> startStationFromSession()
                 ACTION_REVERT_TO_ORIGINAL -> revertCurrentToOriginal()
                 ACTION_SWAP_TO_VERSION -> swapCurrentToVersion(args)
-                ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()
-                ACTION_COMMIT_RADIO_QUEUE -> player?.let(::saveQueueSnapshotImmediately)
-                ACTION_UPGRADE_QUALITY -> upgradeQualityNow()
-                ACTION_SWAP_VERSION -> {
-                    val bundle = args.getBundle(EXTRA_SWAP_MEDIA_ITEM)
-                    if (bundle != null) {
-                        val targetSong = songFromBundle(bundle)
-                        smoothSwapCurrentTrackVersion(targetSong.toMediaItem())
-                    }
-                }
-                ACTION_REORDER_QUEUE -> player?.let { QueueShuffle.reorderFromCommand(it, args) }
-                ACTION_QUEUE_DRAG -> {
-                    if (args.getBoolean(EXTRA_QUEUE_DRAG_ACTIVE, false)) {
-                        partySync?.beginQueueDrag()
-                    } else {
-                        partySync?.endQueueDrag()
-                    }
-                }
                 ACTION_TOGGLE_FAVORITE -> session.player.currentMediaItem?.mediaId?.let {
                     toggleFavoriteFromNotification(it)
                 }
@@ -7621,6 +7717,9 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
+            if (!isTrustedSystemOrAutoController(session, browser)) {
+                return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            }
             val isRecent = params?.isRecent == true ||
                 params?.extras?.getBoolean("android.service.media.extra.RECENT") == true ||
                 params?.extras?.getBoolean("androidx.media.MediaBrowserCompat.EXTRA_RECENT") == true
@@ -7661,7 +7760,11 @@ class PlaybackService : MediaLibraryService() {
             page: Int,
             pageSize: Int,
             params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            if (!isTrustedSystemOrAutoController(session, browser)) {
+                return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            }
+            return scope.future(Dispatchers.IO) {
             val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID
             val items: List<MediaItem> = when (parentId) {
                 MEDIA_ROOT_ID -> listOf(
@@ -7843,12 +7946,17 @@ class PlaybackService : MediaLibraryService() {
             ).build()
             LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize)), returnParams)
         }
+        }
 
         override fun onGetItem(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
             mediaId: String,
-        ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.IO) {
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            if (!isTrustedSystemOrAutoController(session, browser)) {
+                return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            }
+            return scope.future(Dispatchers.IO) {
             val item = when (mediaId) {
                 MEDIA_ROOT_ID -> MediaItem.Builder()
                     .setMediaId(MEDIA_ROOT_ID)
@@ -7897,11 +8005,18 @@ class PlaybackService : MediaLibraryService() {
             }
             LibraryResult.ofItem(item, null)
         }
+        }
 
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (!isTrustedSystemOrAutoController(mediaSession, controller)) {
+                return Futures.immediateFuture(
+                    MediaSession.MediaItemsWithStartPosition(ImmutableList.of(), 0, 0L),
+                )
+            }
+            return scope.future(Dispatchers.IO) {
             // 1. If player currently holds items in its queue, resume from it
             val activePlayer = player
             if (activePlayer != null && activePlayer.mediaItemCount > 0) {
@@ -7964,17 +8079,23 @@ class PlaybackService : MediaLibraryService() {
                 0L,
             )
         }
+        }
 
         override fun onSearch(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
             query: String,
             params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<Void>> = scope.future(Dispatchers.IO) {
+        ): ListenableFuture<LibraryResult<Void>> {
+            if (!isTrustedSystemOrAutoController(session, browser)) {
+                return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            }
+            return scope.future(Dispatchers.IO) {
             val (songs, browses) = searchAll(query)
             storeSearchResults(query, songs, browses)
             session.notifySearchResultChanged(browser, query, songs.size + browses.size, params)
             LibraryResult.ofVoid(params)
+        }
         }
 
         override fun onGetSearchResult(
@@ -7984,7 +8105,11 @@ class PlaybackService : MediaLibraryService() {
             page: Int,
             pageSize: Int,
             params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            if (!isTrustedSystemOrAutoController(session, browser)) {
+                return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            }
+            return scope.future(Dispatchers.IO) {
             val cachedSongs = searchResults[query]
             val cachedBrowses = searchBrowseResults[query]
             val (songs, browses) = if (cachedSongs != null || cachedBrowses != null) {
@@ -7996,6 +8121,7 @@ class PlaybackService : MediaLibraryService() {
             val items = songs.map { it.toMediaItem() } + browses.map(::browseItemToGridItem)
             LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize)), params)
         }
+        }
 
         override fun onSetMediaItems(
             mediaSession: MediaSession,
@@ -8003,8 +8129,15 @@ class PlaybackService : MediaLibraryService() {
             mediaItems: List<MediaItem>,
             startIndex: Int,
             startPositionMs: Long,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
-            val resolved = resolveMediaItems(mediaItems)
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val ownApp = isOwnAppController(controller)
+            if (!ownApp && !isTrustedSystemOrAutoController(mediaSession, controller)) {
+                return Futures.immediateFuture(
+                    MediaSession.MediaItemsWithStartPosition(ImmutableList.of(), 0, 0L),
+                )
+            }
+            return scope.future(Dispatchers.IO) {
+            val resolved = resolveMediaItems(mediaItems, allowRawUris = ownApp)
             val validIndex = startIndex.coerceIn(0, (resolved.size - 1).coerceAtLeast(0))
             MediaSession.MediaItemsWithStartPosition(
                 ImmutableList.copyOf(resolved),
@@ -8012,16 +8145,26 @@ class PlaybackService : MediaLibraryService() {
                 startPositionMs.coerceAtLeast(0L),
             )
         }
+        }
 
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
-        ): ListenableFuture<List<MediaItem>> = scope.future(Dispatchers.IO) {
-            resolveMediaItems(mediaItems)
+        ): ListenableFuture<List<MediaItem>> {
+            val ownApp = isOwnAppController(controller)
+            if (!ownApp && !isTrustedSystemOrAutoController(mediaSession, controller)) {
+                return Futures.immediateFuture(emptyList())
+            }
+            return scope.future(Dispatchers.IO) {
+            resolveMediaItems(mediaItems, allowRawUris = ownApp)
+        }
         }
 
-        private suspend fun resolveMediaItems(mediaItems: List<MediaItem>): List<MediaItem> {
+        private suspend fun resolveMediaItems(
+            mediaItems: List<MediaItem>,
+            allowRawUris: Boolean,
+        ): List<MediaItem> {
             val resolved = mutableListOf<MediaItem>()
             for (item in mediaItems) {
                 val id = item.mediaId
@@ -8111,7 +8254,7 @@ class PlaybackService : MediaLibraryService() {
                         local.forEach { songCache[it.videoId] = it }
                         resolved.addAll(local.map { it.toMediaItem() })
                     }
-                    item.localConfiguration != null -> {
+                    item.localConfiguration != null && allowRawUris -> {
                         resolved.add(item)
                     }
                     songCache.containsKey(id) -> {
@@ -8119,15 +8262,25 @@ class PlaybackService : MediaLibraryService() {
                     }
                     item.requestMetadata.mediaUri != null -> {
                         val uri = item.requestMetadata.mediaUri!!
-                        val videoId = uri.getQueryParameter("v") ?: uri.lastPathSegment.orEmpty()
-                        if (videoId.isNotEmpty() && !videoId.startsWith("http")) {
+                        val scheme = uri.scheme?.lowercase()
+                        val host = uri.host?.lowercase()
+                        val isTrustedWatchUri = (scheme == "bitchord" && host == "watch") ||
+                            ((scheme == "https" || scheme == "http") &&
+                                (host == "music.youtube.com" || host == "www.youtube.com" || host == "youtube.com" || host == "youtu.be"))
+                        val videoId = when {
+                            host == "youtu.be" -> uri.pathSegments.firstOrNull().orEmpty()
+                            isTrustedWatchUri -> uri.getQueryParameter("v") ?: uri.lastPathSegment.orEmpty()
+                            allowRawUris -> uri.getQueryParameter("v") ?: uri.lastPathSegment.orEmpty()
+                            else -> ""
+                        }
+                        if (videoId.isNotEmpty() && !videoId.startsWith("http") && (allowRawUris || isTrustedWatchUri)) {
                             val cached = songCache[videoId]
                             if (cached != null) {
                                 resolved.add(cached.toMediaItem())
                             } else {
                                 resolved.add(Song(videoId = videoId, title = item.mediaMetadata.title?.toString() ?: "Track", artist = item.mediaMetadata.artist?.toString() ?: "Artist", thumbnailUrl = null).toMediaItem())
                             }
-                        } else {
+                        } else if (allowRawUris) {
                             resolved.add(item.buildUpon().setUri(uri).build())
                         }
                     }
@@ -8135,14 +8288,28 @@ class PlaybackService : MediaLibraryService() {
                         val cached = songCache[id]
                         if (cached != null) {
                             resolved.add(cached.toMediaItem())
-                        } else {
+                        } else if (allowRawUris) {
                             val song = item.toSong()
                             resolved.add(song.toMediaItem())
+                        } else if (
+                            id.isNotBlank() &&
+                            !id.contains("://") &&
+                            !id.startsWith("content:") &&
+                            !id.startsWith("file:")
+                        ) {
+                            resolved.add(
+                                Song(
+                                    videoId = id,
+                                    title = item.mediaMetadata.title?.toString() ?: "Track",
+                                    artist = item.mediaMetadata.artist?.toString() ?: "Artist",
+                                    thumbnailUrl = null,
+                                ).toMediaItem(),
+                            )
                         }
                     }
                 }
             }
-            return if (resolved.isEmpty()) mediaItems else resolved
+            return if (resolved.isEmpty() && allowRawUris) mediaItems else resolved
         }
     }
 
@@ -8392,6 +8559,9 @@ class PlaybackService : MediaLibraryService() {
         const val MAX_AUTO_PAGE_SIZE = 50
         const val MAX_AUTO_SEARCH_QUERY_CHARS = 200
         const val MAX_AUTO_SEARCH_CACHE_ENTRIES = 20
+        private const val BLUETOOTH_UID = 1002
+        private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
+        private const val PLAY_STORE_PACKAGE = "com.android.vending"
 
         val ROOT_CHILDREN: List<String> = listOf(
             MEDIA_QUICK_PICKS_ID,

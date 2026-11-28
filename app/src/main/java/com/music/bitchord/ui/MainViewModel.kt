@@ -129,7 +129,10 @@ import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.ui.screens.matchesSearch
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.random.Random
 
 data class BulkAddProgress(
     val currentSongIndex: Int,
@@ -1239,8 +1242,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val chunks = validSongs.chunked(batchSize.coerceIn(10, 50))
                     val totalBatches = chunks.size
                     val startTime = System.currentTimeMillis()
+                    var consecutiveRateLimits = 0
 
-                    chunks.forEachIndexed { index, chunk ->
+                    for ((index, chunk) in chunks.withIndex()) {
+                        if (index > 0) {
+                            delay(Random.nextLong(250L, 550L))
+                        }
                         val processedSoFar = index * chunk.size
                         val elapsed = System.currentTimeMillis() - startTime
                         val avgTimePerBatch = if (index > 0) elapsed / index else 1400L
@@ -1260,10 +1267,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
 
                         val videoIds = chunk.map { it.videoId }
-                        val result = YtMusicRepository.addToPlaylist(cleanId, videoIds, canWrite)
+                        var result = YtMusicRepository.addToPlaylist(cleanId, videoIds, canWrite)
                         if (!canWrite()) return@launch
+                        val firstErr = result.exceptionOrNull()
+                        if (firstErr != null && Innertube.isRateLimitedError(firstErr)) {
+                            consecutiveRateLimits += 1
+                            if (consecutiveRateLimits >= 2) {
+                                totalFailed += chunk.size + chunks.drop(index + 1).sumOf { it.size }
+                                break
+                            }
+                            delay(Random.nextLong(2_500L, 4_500L))
+                            if (!canWrite()) return@launch
+                            result = YtMusicRepository.addToPlaylist(cleanId, videoIds, canWrite)
+                            if (!canWrite()) return@launch
+                            val retryErr = result.exceptionOrNull()
+                            if (retryErr != null && Innertube.isRateLimitedError(retryErr)) {
+                                totalFailed += chunk.size + chunks.drop(index + 1).sumOf { it.size }
+                                break
+                            }
+                        }
                         result.fold(
                             onSuccess = { addedMap ->
+                                consecutiveRateLimits = 0
                                 libraryStale = true
                                 chunk.forEach { song ->
                                     val newSetVideoId = addedMap[song.videoId]
@@ -1619,7 +1644,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             val chunks = videoIds.chunked(35)
                             val totalBatches = chunks.size
                             val startTime = System.currentTimeMillis()
-                            chunks.forEachIndexed { index, chunk ->
+                            var consecutiveRateLimits = 0
+                            for ((index, chunk) in chunks.withIndex()) {
+                                if (index > 0) {
+                                    delay(Random.nextLong(250L, 550L))
+                                }
                                 val processedSoFar = index * chunk.size
                                 val elapsed = System.currentTimeMillis() - startTime
                                 val avgTimePerBatch = if (index > 0) elapsed / index else 1400L
@@ -1636,7 +1665,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                         isComplete = false,
                                     ),
                                 )
-                                YtMusicRepository.addToPlaylist(playlistId, chunk)
+                                var addResult = YtMusicRepository.addToPlaylist(playlistId, chunk)
+                                val err = addResult.exceptionOrNull()
+                                if (err != null && Innertube.isRateLimitedError(err)) {
+                                    consecutiveRateLimits += 1
+                                    if (consecutiveRateLimits >= 2) break
+                                    delay(Random.nextLong(2_500L, 4_500L))
+                                    addResult = YtMusicRepository.addToPlaylist(playlistId, chunk)
+                                    val retryErr = addResult.exceptionOrNull()
+                                    if (retryErr != null && Innertube.isRateLimitedError(retryErr)) break
+                                }
+                                if (addResult.isSuccess) consecutiveRateLimits = 0
                             }
                             onProgress?.invoke(
                                 BulkAddProgress(
@@ -3628,7 +3667,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private const val ADDON_SEARCH_LIMIT = 20
 
         /** How many Spotify tracks are looked up on YouTube Music at once. */
-        private const val SPOTIFY_MATCH_PARALLELISM = 6
+        private const val SPOTIFY_MATCH_PARALLELISM = 2
 
         /**
          * How long a keystroke waits before the typeahead is asked about it.
@@ -4028,12 +4067,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val gate = Semaphore(SPOTIFY_MATCH_PARALLELISM)
+            val consecutiveRateLimits = AtomicInteger(0)
+            val abortMatching = AtomicBoolean(false)
             coroutineScope {
                 tracks.forEachIndexed { index, track ->
                     launch {
                         gate.withPermit {
-                            if (!open()) return@withPermit
-                            val match = runCatching { SpotifyImporter.matchTrack(track) }.getOrNull()
+                            if (!open() || abortMatching.get()) return@withPermit
+                            if (index > 0) {
+                                delay(Random.nextLong(150L, 350L))
+                            }
+                            var result = runCatching { SpotifyImporter.matchTrackResult(track) }.getOrElse { Result.failure(it) }
+                            val firstErr = result.exceptionOrNull()
+                            if (firstErr != null && Innertube.isRateLimitedError(firstErr)) {
+                                if (consecutiveRateLimits.incrementAndGet() >= 3) {
+                                    abortMatching.set(true)
+                                } else {
+                                    delay(Random.nextLong(2_000L, 4_000L))
+                                    result = runCatching { SpotifyImporter.matchTrackResult(track) }.getOrElse { Result.failure(it) }
+                                    val retryErr = result.exceptionOrNull()
+                                    if (retryErr != null && Innertube.isRateLimitedError(retryErr)) {
+                                        if (consecutiveRateLimits.incrementAndGet() >= 3) abortMatching.set(true)
+                                    } else if (result.isSuccess) {
+                                        consecutiveRateLimits.set(0)
+                                    }
+                                }
+                            } else if (result.isSuccess) {
+                                consecutiveRateLimits.set(0)
+                            }
+                            val match = result.getOrNull()
                             val found = match?.copy(thumbnailUrl = match.thumbnailUrl ?: track.imageUrl)
                                 ?: track.asPendingSong().let {
                                     it.copy(videoId = SPOTIFY_MISSING_PREFIX + track.id)

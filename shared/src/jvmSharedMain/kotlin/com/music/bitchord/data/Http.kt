@@ -9,6 +9,7 @@ import okio.BufferedSource
 import okio.ForwardingSource
 import okio.Source
 import okio.buffer
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -107,24 +108,49 @@ object Http {
     }
     // ---- End temporary instrumentation ----------------------------------
 
+    private data class RequestOrigin(val scheme: String, val host: String, val port: Int)
+
+    private fun okhttp3.HttpUrl.origin() =
+        RequestOrigin(scheme.lowercase(Locale.ROOT), host.lowercase(Locale.ROOT), port)
+
     /**
-     * Adds the WebDAV Basic credential to requests aimed at the configured
-     * server, so both PROPFIND listings and ExoPlayer's media fetches (which
-     * share this client via OkHttpDataSource) authenticate the same way.
-     *
-     * Read off [com.music.bitchord.data.webdav.WebDavAuth] rather than prefs
-     * so the network layer never touches storage: AppSettings publishes here.
+     * Records the initial origin of any request carrying an `Authorization`
+     * header so [authRedirectAndWebDavInterceptor] can strip it if OkHttp
+     * follows a redirect to a different scheme, host, or port.
      */
-    private val webDavInterceptor = okhttp3.Interceptor { chain ->
+    private val originTagInterceptor = okhttp3.Interceptor { chain ->
         val request = chain.request()
+        val tagged = if (request.header("Authorization") != null && request.tag(RequestOrigin::class.java) == null) {
+            request.newBuilder().tag(RequestOrigin::class.java, request.url.origin()).build()
+        } else {
+            request
+        }
+        chain.proceed(tagged)
+    }
+
+    /**
+     * Network-level enforcement for every hop (including redirects):
+     * 1. Strips caller-supplied `Authorization` headers if a redirect crossed
+     *    origins (`scheme + host + effectivePort`).
+     * 2. Attaches the WebDAV Basic credential only when the actual hop URL
+     *    matches [com.music.bitchord.data.webdav.WebDavAuth]'s configured origin.
+     */
+    private val authRedirectAndWebDavInterceptor = okhttp3.Interceptor { chain ->
+        var request = chain.request()
+        val initialOrigin = request.tag(RequestOrigin::class.java)
+        if (initialOrigin != null && request.header("Authorization") != null && request.url.origin() != initialOrigin) {
+            request = request.newBuilder().removeHeader("Authorization").build()
+        }
         if (request.header("Authorization") == null &&
-            com.music.bitchord.data.webdav.WebDavAuth.shouldAuthorize(request.url.host)
+            com.music.bitchord.data.webdav.WebDavAuth.shouldAuthorize(
+                request.url.scheme,
+                request.url.host,
+                request.url.port,
+            )
         ) {
             val header = com.music.bitchord.data.webdav.WebDavAuth.authHeader
             if (!header.isNullOrBlank()) {
-                return@Interceptor chain.proceed(
-                    request.newBuilder().header("Authorization", header).build(),
-                )
+                request = request.newBuilder().header("Authorization", header).build()
             }
         }
         chain.proceed(request)
@@ -136,7 +162,8 @@ object Http {
         .retryOnConnectionFailure(true)
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
-        .addInterceptor(webDavInterceptor)
+        .addInterceptor(originTagInterceptor)
+        .addNetworkInterceptor(authRedirectAndWebDavInterceptor)
         .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
         .build()
 }

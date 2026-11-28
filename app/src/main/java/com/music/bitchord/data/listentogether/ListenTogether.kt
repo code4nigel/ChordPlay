@@ -8,6 +8,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import com.music.bitchord.BitChordApplication
 import com.music.bitchord.BuildConfig
+import com.music.bitchord.auth.EncryptedPrefs
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.settings.AppSettings
 import io.ktor.client.HttpClient
@@ -611,6 +612,7 @@ object ListenTogether {
     }
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var secretPrefs: SharedPreferences
     private var token: String? = null
 
     @Volatile
@@ -618,7 +620,9 @@ object ListenTogether {
     private var socketJob: Job? = null
 
     fun init(context: Context) {
-        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val appContext = context.applicationContext
+        prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        secretPrefs = EncryptedPrefs.open(appContext, "bitchord_auth", "bitchord_auth_plain")
         val rawSaved = prefs.getString(KEY_SERVER, null)?.trim().orEmpty()
         val normalizedSaved = when (val res = parseAndNormalizeServerUrl(rawSaved)) {
             is ServerUrlValidationResult.Valid -> res.normalizedUrl
@@ -631,9 +635,14 @@ object ListenTogether {
             defaultServer
         }
 
-        val code = prefs.getString(KEY_CODE, null)
-        val saved = prefs.getString(KEY_TOKEN, null)
+        val legacyCode = prefs.getString(KEY_CODE, null)
+        val legacyToken = prefs.getString(KEY_TOKEN, null)
+        val encryptedCode = secretPrefs.getString(KEY_SECRET_CODE, null)
+        val encryptedToken = secretPrefs.getString(KEY_SECRET_TOKEN, null)
         prefs.edit().remove(KEY_CODE).remove(KEY_TOKEN).apply()
+        secretPrefs.edit().remove(KEY_SECRET_CODE).remove(KEY_SECRET_TOKEN).apply()
+        val code = encryptedCode ?: legacyCode
+        val saved = encryptedToken ?: legacyToken
         if (!code.isNullOrBlank() && !saved.isNullOrBlank()) {
             releaseStaleSlot(code, saved)
         }
@@ -673,6 +682,7 @@ object ListenTogether {
      */
     private fun releaseStaleSlotOnServer(serverBase: String, code: String, held: String) {
         if (serverBase.isBlank() || code.isBlank() || held.isBlank()) return
+        if (!isSecureOrLocalServer(serverBase)) return
         scope.launch {
             runCatching {
                 http.post("$serverBase/api/parties/$code/leave") {
@@ -681,6 +691,26 @@ object ListenTogether {
             }.onFailure { failure ->
                 Log.i(TAG, "stale party slot left to the server's grace: ${redact(failure.message)}")
             }
+        }
+    }
+
+    private fun savePartySession(code: String, partyToken: String) {
+        if (!this::secretPrefs.isInitialized) return
+        secretPrefs.edit()
+            .putString(KEY_SECRET_CODE, code)
+            .putString(KEY_SECRET_TOKEN, partyToken)
+            .apply()
+        if (this::prefs.isInitialized && (prefs.contains(KEY_CODE) || prefs.contains(KEY_TOKEN))) {
+            prefs.edit().remove(KEY_CODE).remove(KEY_TOKEN).apply()
+        }
+    }
+
+    private fun clearPartySession() {
+        if (this::secretPrefs.isInitialized) {
+            secretPrefs.edit().remove(KEY_SECRET_CODE).remove(KEY_SECRET_TOKEN).apply()
+        }
+        if (this::prefs.isInitialized && (prefs.contains(KEY_CODE) || prefs.contains(KEY_TOKEN))) {
+            prefs.edit().remove(KEY_CODE).remove(KEY_TOKEN).apply()
         }
     }
 
@@ -765,6 +795,7 @@ object ListenTogether {
     private suspend fun doCreateOnServer(serverBase: String, nickname: String, maxMembers: Int): String {
         val who = identity(nickname) ?: throw PartyException("not_signed_in", "Sign in to listen together.")
         if (serverBase.isBlank()) throw PartyException("no_server", "Set the party server address first.")
+        requireSecureServerTransport(serverBase)
         val membership = post(
             "$serverBase/api/parties",
             JoinRequest(
@@ -776,10 +807,7 @@ object ListenTogether {
         withContext(NonCancellable) {
             activePartyServerBase = serverBase
             token = membership.token
-            prefs.edit()
-                .putString(KEY_CODE, membership.code)
-                .putString(KEY_TOKEN, membership.token)
-                .apply()
+            savePartySession(membership.code, membership.token)
             clock.reset()
             _state.value = State(
                 code = membership.code,
@@ -820,6 +848,7 @@ object ListenTogether {
     private suspend fun doJoinOnServer(serverBase: String, code: String, nickname: String): String {
         val who = identity(nickname) ?: throw PartyException("not_signed_in", "Sign in to listen together.")
         if (serverBase.isBlank()) throw PartyException("no_server", "Set the party server address first.")
+        requireSecureServerTransport(serverBase)
         val cleaned = code.filter { it.isLetterOrDigit() }.uppercase()
         if (cleaned.length != CODE_LENGTH) {
             throw PartyException("bad_code", "A party code is six letters or digits.")
@@ -833,10 +862,7 @@ object ListenTogether {
         withContext(NonCancellable) {
             activePartyServerBase = serverBase
             token = membership.token
-            prefs.edit()
-                .putString(KEY_CODE, membership.code)
-                .putString(KEY_TOKEN, membership.token)
-                .apply()
+            savePartySession(membership.code, membership.token)
             clock.reset()
             _state.value = State(
                 code = membership.code,
@@ -906,6 +932,14 @@ object ListenTogether {
                     SwitchPartyResult.TargetFailedNoParty("Target server address is invalid or missing.")
                 }
             }
+            if (!isSecureOrLocalServer(targetBase)) {
+                val msg = "HTTPS is required for remote Listen Together servers."
+                return@withContext if (_state.value.inParty) {
+                    SwitchPartyResult.TargetFailedRecovered(_state.value.code.orEmpty(), msg)
+                } else {
+                    SwitchPartyResult.TargetFailedNoParty(msg)
+                }
+            }
 
             val cleanedTargetCode = targetCode.filter { it.isLetterOrDigit() }.uppercase()
             if (cleanedTargetCode.length != CODE_LENGTH) {
@@ -969,10 +1003,7 @@ object ListenTogether {
 
                 // Commit new party session
                 token = membership.token
-                prefs.edit()
-                    .putString(KEY_CODE, membership.code)
-                    .putString(KEY_TOKEN, membership.token)
-                    .apply()
+                savePartySession(membership.code, membership.token)
                 clock.reset()
                 _state.value = State(
                     code = membership.code,
@@ -1004,7 +1035,7 @@ object ListenTogether {
             clock.reset()
             token = null
             activePartyServerBase = null
-            prefs.edit().remove(KEY_CODE).remove(KEY_TOKEN).apply()
+            clearPartySession()
             _state.value = State()
             if (code != null && held != null) {
                 releaseStaleSlotOnServer(currentServer, code, held)
@@ -1166,9 +1197,10 @@ object ListenTogether {
             val code = _state.value.code ?: return
             val held = token ?: return
             try {
+                val socketUrl = "${wsBase()}/ws/parties/$code"
                 _state.update { it.copy(connection = Connection.CONNECTING) }
                 http.webSocket(
-                    urlString = "${wsBase()}/ws/parties/$code",
+                    urlString = socketUrl,
                     request = { header("Authorization", "Bearer $held") },
                 ) {
                     session = this
@@ -1182,6 +1214,12 @@ object ListenTogether {
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (failure: PartyException) {
+                Log.w(TAG, "party socket refused: ${redact(failure.message)}")
+                if (failure.code == "insecure_transport" || failure.code == "no_server") {
+                    _state.update { it.copy(connection = Connection.OFFLINE, error = failure.displayMessage()) }
+                    return
+                }
             } catch (failure: Exception) {
                 Log.w(TAG, "party socket dropped: ${redact(failure.message)}")
             } finally {
@@ -1625,12 +1663,57 @@ object ListenTogether {
         else -> UNREACHABLE
     }
 
-    private fun wsBase(): String {
-        val base = activePartyServerBase ?: effectiveIdleServerBase()
-        return resolveHttpBase(base)
-            .replaceFirst("https://", "wss://")
-            .replaceFirst("http://", "ws://")
+    private val LOCAL_DEV_HOSTS = setOf("localhost", "127.0.0.1", "10.0.2.2", "::1")
+
+    internal fun isLocalDevHost(host: String?): Boolean {
+        val normalized = host?.trim()?.lowercase()?.removePrefix("[")?.removeSuffix("]") ?: return false
+        return normalized in LOCAL_DEV_HOSTS
     }
+
+    internal fun isSecureOrLocalServer(serverUrl: String): Boolean {
+        val uri = runCatching { URI(serverUrl) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        return when (scheme) {
+            "https", "wss" -> !uri.host.isNullOrBlank()
+            "http", "ws" -> isLocalDevHost(uri.host)
+            else -> false
+        }
+    }
+
+    private fun requireSecureServerTransport(serverBase: String) {
+        if (!isSecureOrLocalServer(serverBase)) {
+            throw PartyException(
+                "insecure_transport",
+                "HTTPS is required for remote Listen Together servers.",
+            )
+        }
+    }
+
+    internal fun resolveWebSocketBase(serverBase: String): String {
+        val httpBase = resolveHttpBase(serverBase)
+        if (httpBase.isBlank()) {
+            throw PartyException("no_server", "Set the party server address first.")
+        }
+        if (!isSecureOrLocalServer(httpBase)) {
+            throw PartyException(
+                "insecure_transport",
+                "HTTPS/WSS is required for remote Listen Together servers.",
+            )
+        }
+        return when {
+            httpBase.startsWith("https://", ignoreCase = true) ->
+                "wss://" + httpBase.substring("https://".length)
+            httpBase.startsWith("http://", ignoreCase = true) ->
+                "ws://" + httpBase.substring("http://".length)
+            else -> throw PartyException(
+                "insecure_transport",
+                "HTTPS/WSS is required for remote Listen Together servers.",
+            )
+        }
+    }
+
+    private fun wsBase(): String =
+        resolveWebSocketBase(activePartyServerBase ?: effectiveIdleServerBase())
 
     private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray())
@@ -1650,6 +1733,8 @@ object ListenTogether {
     private val ABSOLUTE_URL = Regex("""(?:https?|wss?)://[^\s,;)\]}'\"]+""", RegexOption.IGNORE_CASE)
     private const val KEY_CODE = "party_code"
     private const val KEY_TOKEN = "party_token"
+    private const val KEY_SECRET_CODE = "listen_together_party_code"
+    private const val KEY_SECRET_TOKEN = "listen_together_party_token"
     private const val KEY_DEVICE = "device_id"
     private const val KEY_NICKNAME = "party_nickname"
     private const val KEY_KICKED = "party_kicked_until"
