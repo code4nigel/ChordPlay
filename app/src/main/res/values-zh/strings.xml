@@ -1940,7 +1940,7 @@
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">带封面与 ID3 标签的通用 MP3 音频</string>
     <string name="extra_low_volume">超低音量</string>
-    <string name="extra_low_volume_subtitle">将输出音量额外降低 50%，让安静聆听更细腻</string>
+    <string name="extra_low_volume_subtitle">将输出音量大幅降低 85%（-16.5 dB），适合极安静聆听</string>
     <string name="smooth_pause">平滑暂停</string>
-    <string name="smooth_pause_subtitle">暂停时平滑淡出音频，而非立即中断</string>
+    <string name="smooth_pause_subtitle">播放时平滑淡入，暂停时平滑淡出</string>
 </resources>

@@ -1993,7 +1993,7 @@
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Универсальный MP3 с обложкой и ID3-тегами</string>
     <string name="extra_low_volume">Сверхнизкая громкость</string>
-    <string name="extra_low_volume_subtitle">Дополнительно снижает громкость на 50% для тихого прослушивания</string>
+    <string name="extra_low_volume_subtitle">Снижает громкость на 85% (-16,5 дБ) для очень тихого прослушивания</string>
     <string name="smooth_pause">Плавная пауза</string>
-    <string name="smooth_pause_subtitle">Плавно затухает звук при паузе вместо резкой остановки</string>
+    <string name="smooth_pause_subtitle">Плавно нарастает при запуске и плавно затухает при паузе</string>
 </resources>

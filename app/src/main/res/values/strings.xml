@@ -1874,7 +1874,7 @@
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Universal MP3 audio with cover art &amp; ID3 tags</string>
     <string name="extra_low_volume">Extra low volume</string>
-    <string name="extra_low_volume_subtitle">Reduces output volume by an extra 50% for quieter listening</string>
+    <string name="extra_low_volume_subtitle">Cuts output volume by 85% (-16.5 dB) for ultra-quiet listening</string>
     <string name="smooth_pause">Smooth pause</string>
-    <string name="smooth_pause_subtitle">Fades playback out smoothly instead of stopping abruptly when pausing</string>
+    <string name="smooth_pause_subtitle">Fades playback smoothly in on play and out on pause</string>
 </resources>

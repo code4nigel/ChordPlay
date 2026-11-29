@@ -1965,7 +1965,7 @@ Ao ativar esta opção, você concorda com estes termos.</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Áudio MP3 universal com capa e tags ID3</string>
     <string name="extra_low_volume">Volume extra baixo</string>
-    <string name="extra_low_volume_subtitle">Reduz o volume de saída em mais 50% para ouvir ainda mais baixo</string>
+    <string name="extra_low_volume_subtitle">Corta o volume de saída em 85% (-16,5 dB) para ouvir bem baixinho</string>
     <string name="smooth_pause">Pausa suave</string>
-    <string name="smooth_pause_subtitle">Reduz o som gradualmente ao pausar em vez de parar bruscamente</string>
+    <string name="smooth_pause_subtitle">Aumenta e diminui o som suavemente ao reproduzir e pausar</string>
 </resources>

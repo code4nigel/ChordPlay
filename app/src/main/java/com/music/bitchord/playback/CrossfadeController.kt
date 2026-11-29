@@ -612,6 +612,8 @@ class CrossfadeController(
     fun isActivelyFading(): Boolean =
         phase == Phase.FADING || phase == Phase.SLEEP_FADE || phase == Phase.BAILING
 
+    fun currentPauseFadeScale(): Float = pauseFadeScale
+
     fun setPauseFadeScale(scale: Float) {
         val clamped = scale.coerceIn(0f, 1f)
         if (pauseFadeScale == clamped) return

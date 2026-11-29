@@ -182,7 +182,7 @@ fun AudioSection(
             searchQuery,
             stringResource(R.string.smooth_pause),
             stringResource(R.string.smooth_pause_subtitle),
-            "smooth pause", "pause", "fade", "soft",
+            "smooth pause", "smooth play", "pause", "play", "fade", "soft", "resume",
         )
         val showSpatialAudio = matchesSearch(
             searchQuery,
@@ -212,7 +212,7 @@ fun AudioSection(
             searchQuery,
             stringResource(R.string.extra_low_volume),
             stringResource(R.string.extra_low_volume_subtitle),
-            "extra low volume", "low volume", "more low", "50%", "half", "quiet", "trim", "volume",
+            "extra low volume", "low volume", "more low", "85%", "-16.5", "quiet", "trim", "volume",
         )
 
         val anyAudioMatch = showSources || showWifi || showCellular || showDolby ||

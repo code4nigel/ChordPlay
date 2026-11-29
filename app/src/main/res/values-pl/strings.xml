@@ -2044,7 +2044,7 @@
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Uniwersalne MP3 z okładką i tagami ID3</string>
     <string name="extra_low_volume">Bardzo niska głośność</string>
-    <string name="extra_low_volume_subtitle">Zmniejsza głośność wyjściową o dodatkowe 50% do cichego słuchania</string>
+    <string name="extra_low_volume_subtitle">Obniża głośność wyjściową o 85% (-16,5 dB) do bardzo cichego słuchania</string>
     <string name="smooth_pause">Płynna pauza</string>
-    <string name="smooth_pause_subtitle">Łagodnie wycisza odtwarzanie przy pauzie zamiast nagłego zatrzymania</string>
+    <string name="smooth_pause_subtitle">Łagodnie rozjaśnia dźwięk przy starcie i wycisza przy pauzie</string>
 </resources>

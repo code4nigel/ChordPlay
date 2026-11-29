@@ -1965,7 +1965,7 @@
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">אודיו MP3 אוניברסלי עם עטיפה ותגיות ID3</string>
     <string name="extra_low_volume">עוצמה נמוכה במיוחד</string>
-    <string name="extra_low_volume_subtitle">מפחית את עוצמת הפלט ב-50% נוספים להאזנה שקטה יותר</string>
+    <string name="extra_low_volume_subtitle">מפחית את עוצמת הפלט ב-85% (-16.5 dB) להאזנה שקטה במיוחד</string>
     <string name="smooth_pause">השהיה חלקה</string>
-    <string name="smooth_pause_subtitle">מעמעם את הצליל בהדרגה בהשהיה במקום עצירה חדה</string>
+    <string name="smooth_pause_subtitle">מעלה את הצליל בהדרגה בהפעלה ומעמעם בהדרגה בהשהיה</string>
 </resources>

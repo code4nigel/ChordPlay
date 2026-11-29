@@ -1918,7 +1918,7 @@ Bu seçeneği etkinleştirerek bu koşulları kabul etmiş olursunuz.</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Kapak resmi ve ID3 etiketli evrensel MP3 ses</string>
     <string name="extra_low_volume">Ekstra düşük ses</string>
-    <string name="extra_low_volume_subtitle">Daha kısık dinleme için çıkış sesini %50 daha azaltır</string>
+    <string name="extra_low_volume_subtitle">Çok kısık dinleme için çıkış sesini %85 (-16,5 dB) azaltır</string>
     <string name="smooth_pause">Yumuşak duraklatma</string>
-    <string name="smooth_pause_subtitle">Duraklatırken sesi aniden kesmek yerine yumuşakça kısar</string>
+    <string name="smooth_pause_subtitle">Oynatırken sesi yumuşakça yükseltir, duraklatırken yumuşakça kısar</string>
 </resources>

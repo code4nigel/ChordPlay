@@ -495,7 +495,7 @@ private fun SettingsHub(
                     SettingsSection.SHELVES -> "preferences your preferences content shelves home your space speed dial quick picks top picks remixes videos arrangement customize melody replay hide show library square prefer music swipe"
                     SettingsSection.PLAYER -> "playback player queue lyrics miniplayer animation speed expand minimize fast smooth artwork sleeve full bleed canvas spotify mesh gradient volume bar song status seek nerd stats"
                     SettingsSection.LYRICS -> "lyrics typography font style scale size alignment center left sync syllable source translation"
-                    SettingsSection.AUDIO -> "audio quality streaming wifi cellular crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence smooth pause fade extra low volume quiet half 50% hide ai music artificial slop filter"
+                    SettingsSection.AUDIO -> "audio quality streaming wifi cellular crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence smooth pause play resume fade extra low volume quiet 85% hide ai music artificial slop filter"
                     SettingsSection.DOWNLOADS -> "downloads save custom location offline lyrics folder quality wifi"
                     SettingsSection.LOCAL_MUSIC -> "local music folder device audio filter recording wav"
                     SettingsSection.STORAGE -> "storage cache clear limit download offline backup restore export import"
@@ -1636,7 +1636,7 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             section = SettingsSection.AUDIO,
             icon = Icons.AutoMirrored.Rounded.VolumeDown,
             queryTarget = stringResource(R.string.extra_low_volume),
-            keywords = listOf("extra low volume", "low volume", "more low", "50%", "half", "quiet", "volume"),
+            keywords = listOf("extra low volume", "low volume", "more low", "85%", "quiet", "trim", "volume"),
         ),
         GlobalSettingItem(
             title = stringResource(R.string.smooth_pause),
@@ -1644,7 +1644,7 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             section = SettingsSection.AUDIO,
             icon = Icons.Rounded.GraphicEq,
             queryTarget = stringResource(R.string.smooth_pause),
-            keywords = listOf("smooth pause", "pause", "fade", "soft"),
+            keywords = listOf("smooth pause", "smooth play", "pause", "play", "resume", "fade", "soft"),
         ),
 
         // Downloads

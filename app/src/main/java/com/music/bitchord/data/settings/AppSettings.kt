@@ -452,11 +452,11 @@ object AppSettings {
     /** Skip loudness normalization while the active output is the phone's own speaker. */
     val loudnessOffOnSpeaker = MutableStateFlow(true)
 
-    /** Cuts local output volume by an extra 50% across every volume step for quiet listening. */
+    /** Cuts local output volume by 85% (-16.5 dB) across every volume step for ultra-quiet listening. */
     val extraLowVolume = MutableStateFlow(false)
 
-    /** Fades active playback out smoothly before pausing instead of stopping abruptly. */
-    val smoothPause = MutableStateFlow(false)
+    /** Fades active playback smoothly in on play and out on pause; enabled by default. */
+    val smoothPause = MutableStateFlow(true)
 
     /**
      * Whether a source offering a Dolby Atmos rendition is allowed to serve it.
@@ -1228,7 +1228,7 @@ object AppSettings {
         loudnessOffOnSpeaker.value = prefs.getBoolean(KEY_LOUDNESS_OFF_ON_SPEAKER, true)
         extraLowVolume.value = prefs.getBoolean(KEY_EXTRA_LOW_VOLUME, false)
         LocalPlaybackVolume.extraLowEnabled = extraLowVolume.value
-        smoothPause.value = prefs.getBoolean(KEY_SMOOTH_PAUSE, false)
+        smoothPause.value = prefs.getBoolean(KEY_SMOOTH_PAUSE, true)
         dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)

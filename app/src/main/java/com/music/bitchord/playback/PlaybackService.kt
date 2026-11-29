@@ -763,7 +763,12 @@ class PlaybackService : MediaLibraryService() {
             val active = player
             active != null && active.isPlaying && !castPlayback.active
         },
+        isPlayWanted = {
+            val active = player
+            active != null && active.playWhenReady && !castPlayback.active
+        },
         isTransitioning = { crossfade?.isActivelyFading() == true },
+        getCrossfadeScale = { crossfade?.currentPauseFadeScale() ?: 1f },
         setCrossfadeScale = { scale -> crossfade?.setPauseFadeScale(scale) },
         getPlayerVolume = { player?.volume ?: 1f },
         setPlayerVolume = { volume -> player?.volume = volume },
@@ -7275,11 +7280,13 @@ class PlaybackService : MediaLibraryService() {
         private fun locked(): Boolean = ListenTogether.state.value.controlsLocked
 
         override fun play() {
-            smoothPause.cancel(restoreVolume = true)
             // Locked, this plays only here — the party carries on untouched and
             // this device rejoins it wherever it has got to. See
             // [PartySync.onLockedTransport], which owns that catch-up.
-            if (lockedTransport(true)) return
+            if (lockedTransport(true)) {
+                smoothPause.cancel(restoreVolume = true)
+                return
+            }
             onUserIntent()
             // Held back only when a party will schedule the start for everyone
             // at once — see [PartySync.shouldDeferPlay], which starts the player
@@ -7287,10 +7294,11 @@ class PlaybackService : MediaLibraryService() {
             // never answers. Outside a party this is an ordinary play().
             if (deferPlayToParty()) return
             if (cast.active) {
+                smoothPause.cancel(restoreVolume = true)
                 cast.play()
                 return
             }
-            super.play()
+            smoothPause.requestPlay { super.play() }
         }
 
         override fun pause() {
@@ -7318,7 +7326,6 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun setPlayWhenReady(playWhenReady: Boolean) {
-            if (playWhenReady) smoothPause.cancel(restoreVolume = true)
             if (lockedTransport(playWhenReady)) {
                 smoothPause.cancel(restoreVolume = true)
                 return
@@ -7330,10 +7337,10 @@ class PlaybackService : MediaLibraryService() {
                 if (playWhenReady) cast.play() else cast.pause()
                 return
             }
-            if (!playWhenReady) {
-                smoothPause.requestPause { super.setPlayWhenReady(false) }
+            if (playWhenReady) {
+                smoothPause.requestPlay { super.setPlayWhenReady(true) }
             } else {
-                super.setPlayWhenReady(true)
+                smoothPause.requestPause { super.setPlayWhenReady(false) }
             }
         }
 

@@ -1977,7 +1977,7 @@
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Audio MP3 universal con carátula y etiquetas ID3</string>
     <string name="extra_low_volume">Volumen ultrabajo</string>
-    <string name="extra_low_volume_subtitle">Reduce el volumen de salida un 50 % adicional para escuchar más bajo</string>
+    <string name="extra_low_volume_subtitle">Reduce el volumen de salida un 85 % (-16,5 dB) para escuchar muy bajo</string>
     <string name="smooth_pause">Pausa suave</string>
-    <string name="smooth_pause_subtitle">Atenúa suavemente la reproducción al pausar en lugar de detenerla de golpe</string>
+    <string name="smooth_pause_subtitle">Atenúa suavemente la reproducción al iniciar y al pausar</string>
 </resources>

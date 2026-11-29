@@ -23,17 +23,17 @@ class LocalPlaybackVolumeTest {
     }
 
     @Test
-    fun extraLowCutsEffectiveGainByFiftyPercentAcrossSteps() {
+    fun extraLowCutsEffectiveGainByEightyFivePercentAcrossSteps() {
         assertEquals(1f, resolveEffectiveVolumeGain(baseGain = 1f, extraLowEnabled = false), 0f)
-        assertEquals(0.5f, resolveEffectiveVolumeGain(baseGain = 1f, extraLowEnabled = true), 0f)
-        assertEquals(0.225f, resolveEffectiveVolumeGain(baseGain = 0.45f, extraLowEnabled = true), 0.0001f)
+        assertEquals(0.15f, resolveEffectiveVolumeGain(baseGain = 1f, extraLowEnabled = true), 0.0001f)
+        assertEquals(0.0675f, resolveEffectiveVolumeGain(baseGain = 0.45f, extraLowEnabled = true), 0.0001f)
         assertEquals(0f, resolveEffectiveVolumeGain(baseGain = 0f, extraLowEnabled = true), 0f)
 
         LocalPlaybackVolume.gain = 0.20f
         LocalPlaybackVolume.extraLowEnabled = false
         assertEquals(0.20f, LocalPlaybackVolume.effectiveGain(), 0.0001f)
         LocalPlaybackVolume.extraLowEnabled = true
-        assertEquals(0.10f, LocalPlaybackVolume.effectiveGain(), 0.0001f)
+        assertEquals(0.03f, LocalPlaybackVolume.effectiveGain(), 0.0001f)
     }
     @Test
     fun everyPercentSettlesAndHasDistinctLevelAcrossHardwareSteps() {

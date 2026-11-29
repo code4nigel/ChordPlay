@@ -1944,7 +1944,7 @@
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">เสียง MP3 สากลพร้อมภาพปกและแท็ก ID3</string>
     <string name="extra_low_volume">ลดเสียงลงพิเศษ</string>
-    <string name="extra_low_volume_subtitle">ลดความดังเสียงลงอีก 50% เพื่อการฟังในระดับที่เบาลง</string>
+    <string name="extra_low_volume_subtitle">ลดความดังเสียงลง 85% (-16.5 dB) เพื่อการฟังที่เบามากเป็นพิเศษ</string>
     <string name="smooth_pause">หยุดชั่วคราวแบบนุ่มนวล</string>
-    <string name="smooth_pause_subtitle">ค่อยๆ เฟดเสียงลงเมื่อกดหยุดแทนการตัดเสียงทันที</string>
+    <string name="smooth_pause_subtitle">ค่อยๆ เฟดเสียงขึ้นเมื่อเล่นและเฟดเสียงลงอย่างนุ่มนวลเมื่อหยุด</string>
 </resources>

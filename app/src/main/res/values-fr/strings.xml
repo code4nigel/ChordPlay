@@ -1962,7 +1962,7 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Audio MP3 universel avec pochette &amp; tags ID3</string>
     <string name="extra_low_volume">Volume très bas</string>
-    <string name="extra_low_volume_subtitle">Réduit encore le volume de sortie de 50 % pour une écoute discrète</string>
+    <string name="extra_low_volume_subtitle">Réduit le volume de sortie de 85 % (-16,5 dB) pour une écoute très discrète</string>
     <string name="smooth_pause">Pause en douceur</string>
-    <string name="smooth_pause_subtitle">Diminue progressivement le son à la pause au lieu de couper net</string>
+    <string name="smooth_pause_subtitle">Fait monter le son en douceur à la lecture et l\'estompe à la pause</string>
 </resources>

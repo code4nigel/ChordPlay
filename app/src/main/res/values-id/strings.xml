@@ -1938,7 +1938,7 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Audio MP3 universal dengan sampul album &amp; tag ID3</string>
     <string name="extra_low_volume">Volume ekstra rendah</string>
-    <string name="extra_low_volume_subtitle">Menurunkan volume keluaran tambahan 50% untuk mendengarkan lebih pelan</string>
+    <string name="extra_low_volume_subtitle">Memotong volume keluaran hingga 85% (-16,5 dB) untuk mendengar sangat pelan</string>
     <string name="smooth_pause">Jeda halus</string>
-    <string name="smooth_pause_subtitle">Memudarkan audio perlahan saat dijeda alih-alih berhenti mendadak</string>
+    <string name="smooth_pause_subtitle">Memudarkan suara perlahan saat memutar dan saat menjeda</string>
 </resources>

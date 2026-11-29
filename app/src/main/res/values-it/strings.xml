@@ -1900,7 +1900,7 @@ Abilitando questa opzione accetti questi termini.</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Audio MP3 universale con copertina &amp; tag ID3</string>
     <string name="extra_low_volume">Volume molto basso</string>
-    <string name="extra_low_volume_subtitle">Riduce il volume di uscita di un ulteriore 50% per un ascolto più silenzioso</string>
+    <string name="extra_low_volume_subtitle">Riduce il volume di uscita dell\'85% (-16,5 dB) per un ascolto ultra silenzioso</string>
     <string name="smooth_pause">Pausa graduale</string>
-    <string name="smooth_pause_subtitle">Sfuma gradualmente l\'audio in pausa invece di interromperlo bruscamente</string>
+    <string name="smooth_pause_subtitle">Sfuma gradualmente l\'audio in ingresso alla riproduzione e in uscita alla pausa</string>
 </resources>
