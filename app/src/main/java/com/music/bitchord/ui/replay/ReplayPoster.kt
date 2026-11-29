@@ -463,11 +463,18 @@ private fun drawTotals(
     top: Float,
     durationFormat: ReplayDurationFormat,
 ): Float {
+    val totalText = formatHeadlineDuration(context, summary.totalMs, durationFormat)
+    val headingPaint = type.heading(148f, Color.WHITE).apply {
+        val measured = measureText(totalText)
+        if (measured > CONTENT_W && measured > 0f) {
+            textSize = (148f * (CONTENT_W / measured)).coerceAtLeast(64f)
+        }
+    }
     canvas.drawText(
-        formatHeadlineDuration(context, summary.totalMs, durationFormat),
+        totalText,
         MARGIN,
         top + 120f,
-        type.heading(148f, Color.WHITE),
+        headingPaint,
     )
     val totalLabel = context.getString(
         if (durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES) {

@@ -1920,10 +1920,11 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="save_apk_again">Simpan APK Lagi</string>
     <string name="reinstall_required">Perlu Instal Ulang</string>
     <string name="hours_minutes_grouped_short">%1$sj %2$dm</string>
+    <string name="days_hours_minutes_grouped_short">%1$sh %2$dj %3$dm</string>
     <string name="time_listened">Waktu didengarkan</string>
     <string name="replay_time_format">Format waktu Replay</string>
     <string name="replay_time_format_minutes">Menit</string>
-    <string name="replay_time_format_hours_minutes">Jam &amp; menit</string>
+    <string name="replay_time_format_hours_minutes">Hari, j &amp; m</string>
     <string name="replay_time_format_minutes_subtitle">Tampilkan total mendengarkan dalam menit</string>
-    <string name="replay_time_format_hours_minutes_subtitle">Tampilkan total mendengarkan dalam jam dan menit</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Tampilkan total mendengarkan dalam hari, jam, dan menit</string>
 </resources>

@@ -2026,10 +2026,11 @@
     <string name="save_apk_again">Zapisz APK ponownie</string>
     <string name="reinstall_required">Wymagana ponowna instalacja</string>
     <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="days_hours_minutes_grouped_short">%1$sd %2$dh %3$dm</string>
     <string name="time_listened">Czas słuchania</string>
     <string name="replay_time_format">Format czasu Replay</string>
     <string name="replay_time_format_minutes">Minuty</string>
-    <string name="replay_time_format_hours_minutes">Godziny i minuty</string>
+    <string name="replay_time_format_hours_minutes">Dni, godz. i min</string>
     <string name="replay_time_format_minutes_subtitle">Wyświetlaj sumy słuchania w minutach</string>
-    <string name="replay_time_format_hours_minutes_subtitle">Wyświetlaj sumy słuchania w godzinach i minutach</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Wyświetlaj sumy słuchania w dniach, godzinach i minutach</string>
 </resources>

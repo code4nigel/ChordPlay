@@ -279,8 +279,23 @@ internal sealed interface ListeningDurationOutput {
     data class MinutesShort(val minutes: Long) : ListeningDurationOutput
     data class HoursMinutesShort(val hours: Long, val minutes: Long) : ListeningDurationOutput
     data class HoursMinutesGrouped(val hoursGrouped: String, val minutes: Long) : ListeningDurationOutput
+    data class DaysHoursMinutesGrouped(
+        val daysGrouped: String,
+        val hours: Long,
+        val minutes: Long,
+    ) : ListeningDurationOutput
     data class MinutesGroupedShort(val minutesGrouped: String) : ListeningDurationOutput
     data class HeadlineMinutes(val minutesGrouped: String) : ListeningDurationOutput
+}
+
+private fun resolveHoursOrDaysOutput(minutes: Long): ListeningDurationOutput = when {
+    minutes >= 1_440 -> ListeningDurationOutput.DaysHoursMinutesGrouped(
+        daysGrouped = grouped(minutes / 1_440),
+        hours = (minutes % 1_440) / 60,
+        minutes = minutes % 60,
+    )
+    minutes >= 60 -> ListeningDurationOutput.HoursMinutesGrouped(grouped(minutes / 60), minutes % 60)
+    else -> ListeningDurationOutput.MinutesShort(minutes)
 }
 
 internal fun resolveListeningDuration(
@@ -290,8 +305,7 @@ internal fun resolveListeningDuration(
     val minutes = ms / 60_000
     return when {
         minutes < 60 -> ListeningDurationOutput.MinutesShort(minutes)
-        durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES ->
-            ListeningDurationOutput.HoursMinutesGrouped(grouped(minutes / 60), minutes % 60)
+        durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES -> resolveHoursOrDaysOutput(minutes)
         minutes < 1_440 -> ListeningDurationOutput.HoursMinutesShort(minutes / 60, minutes % 60)
         else -> ListeningDurationOutput.MinutesGroupedShort(grouped(minutes))
     }
@@ -302,12 +316,10 @@ internal fun resolveHeadlineDuration(
     durationFormat: ReplayDurationFormat,
 ): ListeningDurationOutput {
     val minutes = ms / 60_000
-    return when {
-        durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES && minutes >= 60 ->
-            ListeningDurationOutput.HoursMinutesGrouped(grouped(minutes / 60), minutes % 60)
-        durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES ->
-            ListeningDurationOutput.MinutesShort(minutes)
-        else -> ListeningDurationOutput.HeadlineMinutes(formatMinutes(ms))
+    return if (durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES) {
+        resolveHoursOrDaysOutput(minutes)
+    } else {
+        ListeningDurationOutput.HeadlineMinutes(formatMinutes(ms))
     }
 }
 
@@ -316,6 +328,8 @@ private fun ListeningDurationOutput.render(context: Context): String = when (thi
     is ListeningDurationOutput.HoursMinutesShort -> context.getString(R.string.hours_minutes_short, hours, minutes)
     is ListeningDurationOutput.HoursMinutesGrouped ->
         context.getString(R.string.hours_minutes_grouped_short, hoursGrouped, minutes)
+    is ListeningDurationOutput.DaysHoursMinutesGrouped ->
+        context.getString(R.string.days_hours_minutes_grouped_short, daysGrouped, hours, minutes)
     is ListeningDurationOutput.MinutesGroupedShort -> context.getString(R.string.minutes_grouped_short, minutesGrouped)
     is ListeningDurationOutput.HeadlineMinutes -> minutesGrouped
 }

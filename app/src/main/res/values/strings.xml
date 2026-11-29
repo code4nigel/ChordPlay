@@ -1856,10 +1856,11 @@
     <string name="save_apk_again">Save APK Again</string>
     <string name="reinstall_required">Reinstall Required</string>
     <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="days_hours_minutes_grouped_short">%1$sd %2$dh %3$dm</string>
     <string name="time_listened">Time listened</string>
     <string name="replay_time_format">Replay time format</string>
     <string name="replay_time_format_minutes">Minutes</string>
-    <string name="replay_time_format_hours_minutes">Hours &amp; minutes</string>
+    <string name="replay_time_format_hours_minutes">Days, hrs &amp; min</string>
     <string name="replay_time_format_minutes_subtitle">Show listening totals in minutes</string>
-    <string name="replay_time_format_hours_minutes_subtitle">Show listening totals in hours and minutes</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Show listening totals in days, hours, and minutes</string>
 </resources>

@@ -1900,10 +1900,11 @@ Bu seçeneği etkinleştirerek bu koşulları kabul etmiş olursunuz.</string>
     <string name="save_apk_again">APK\'yı Tekrar Kaydet</string>
     <string name="reinstall_required">Yeniden Kurulum Gerekli</string>
     <string name="hours_minutes_grouped_short">%1$ssa %2$ddk</string>
+    <string name="days_hours_minutes_grouped_short">%1$sg %2$dsa %3$ddk</string>
     <string name="time_listened">Dinleme süresi</string>
     <string name="replay_time_format">Replay süre biçimi</string>
     <string name="replay_time_format_minutes">Dakika</string>
-    <string name="replay_time_format_hours_minutes">Saat ve dakika</string>
+    <string name="replay_time_format_hours_minutes">Gün, sa ve dk</string>
     <string name="replay_time_format_minutes_subtitle">Dinleme toplamlarını dakika olarak göster</string>
-    <string name="replay_time_format_hours_minutes_subtitle">Dinleme toplamlarını saat ve dakika olarak göster</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Dinleme toplamlarını gün, saat ve dakika olarak göster</string>
 </resources>

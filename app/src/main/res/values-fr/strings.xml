@@ -1944,10 +1944,11 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="save_apk_again">Enregistrer l\'APK à nouveau</string>
     <string name="reinstall_required">Réinstallation requise</string>
     <string name="hours_minutes_grouped_short">%1$sh %2$dmin</string>
+    <string name="days_hours_minutes_grouped_short">%1$sj %2$dh %3$dmin</string>
     <string name="time_listened">Temps d\'écoute</string>
     <string name="replay_time_format">Format de durée Replay</string>
     <string name="replay_time_format_minutes">Minutes</string>
-    <string name="replay_time_format_hours_minutes">Heures &amp; minutes</string>
+    <string name="replay_time_format_hours_minutes">Jours, h &amp; min</string>
     <string name="replay_time_format_minutes_subtitle">Afficher les totaux d\'écoute en minutes</string>
-    <string name="replay_time_format_hours_minutes_subtitle">Afficher les totaux d\'écoute en heures et minutes</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Afficher les totaux d\'écoute en jours, heures et minutes</string>
 </resources>

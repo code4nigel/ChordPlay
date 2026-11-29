@@ -1859,10 +1859,11 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="save_apk_again">Lưu lại APK</string>
     <string name="reinstall_required">Cần cài đặt lại</string>
     <string name="hours_minutes_grouped_short">%1$s giờ %2$d phút</string>
+    <string name="days_hours_minutes_grouped_short">%1$s ngày %2$d giờ %3$d phút</string>
     <string name="time_listened">Thời gian nghe</string>
     <string name="replay_time_format">Định dạng thời gian Replay</string>
     <string name="replay_time_format_minutes">Phút</string>
-    <string name="replay_time_format_hours_minutes">Giờ &amp; phút</string>
+    <string name="replay_time_format_hours_minutes">Ngày, giờ &amp; phút</string>
     <string name="replay_time_format_minutes_subtitle">Hiển thị tổng thời gian nghe theo phút</string>
-    <string name="replay_time_format_hours_minutes_subtitle">Hiển thị tổng thời gian nghe theo giờ và phút</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Hiển thị tổng thời gian nghe theo ngày, giờ và phút</string>
 </resources>

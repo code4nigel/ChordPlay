@@ -1987,10 +1987,11 @@
     <string name="save_apk_again">APK फिर से सेव करें</string>
     <string name="reinstall_required">रीइंस्टॉल आवश्यक है</string>
     <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="days_hours_minutes_grouped_short">%1$sd %2$dh %3$dm</string>
     <string name="time_listened">सुना गया समय</string>
     <string name="replay_time_format">रीप्ले समय प्रारूप</string>
     <string name="replay_time_format_minutes">मिनट</string>
-    <string name="replay_time_format_hours_minutes">घंटे और मिनट</string>
+    <string name="replay_time_format_hours_minutes">दिन, घं और मि</string>
     <string name="replay_time_format_minutes_subtitle">सुनने का कुल समय मिनटों में दिखाएँ</string>
-    <string name="replay_time_format_hours_minutes_subtitle">सुनने का कुल समय घंटों और मिनटों में दिखाएँ</string>
+    <string name="replay_time_format_hours_minutes_subtitle">सुनने का कुल समय दिनों, घंटों और मिनटों में दिखाएँ</string>
 </resources>

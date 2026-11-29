@@ -1926,10 +1926,11 @@
     <string name="save_apk_again">บันทึก APK อีกครั้ง</string>
     <string name="reinstall_required">ต้องติดตั้งใหม่</string>
     <string name="hours_minutes_grouped_short">%1$sชม. %2$dนาที</string>
+    <string name="days_hours_minutes_grouped_short">%1$sวัน %2$dชม. %3$dนาที</string>
     <string name="time_listened">เวลาที่ฟัง</string>
     <string name="replay_time_format">รูปแบบเวลาของ Replay</string>
     <string name="replay_time_format_minutes">นาที</string>
-    <string name="replay_time_format_hours_minutes">ชั่วโมงและนาที</string>
+    <string name="replay_time_format_hours_minutes">วัน ชม. และนาที</string>
     <string name="replay_time_format_minutes_subtitle">แสดงยอดเวลาฟังเป็นนาที</string>
-    <string name="replay_time_format_hours_minutes_subtitle">แสดงยอดเวลาฟังเป็นชั่วโมงและนาที</string>
+    <string name="replay_time_format_hours_minutes_subtitle">แสดงยอดเวลาฟังเป็นวัน ชั่วโมง และนาที</string>
 </resources>

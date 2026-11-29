@@ -1947,10 +1947,11 @@ Ao ativar esta opção, você concorda com estes termos.</string>
     <string name="save_apk_again">Salvar APK novamente</string>
     <string name="reinstall_required">Reinstalação necessária</string>
     <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="days_hours_minutes_grouped_short">%1$sd %2$dh %3$dm</string>
     <string name="time_listened">Tempo ouvido</string>
     <string name="replay_time_format">Formato de tempo do Replay</string>
     <string name="replay_time_format_minutes">Minutos</string>
-    <string name="replay_time_format_hours_minutes">Horas e minutos</string>
+    <string name="replay_time_format_hours_minutes">Dias, h e min</string>
     <string name="replay_time_format_minutes_subtitle">Mostrar totais ouvidos em minutos</string>
-    <string name="replay_time_format_hours_minutes_subtitle">Mostrar totais ouvidos em horas e minutos</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Mostrar totais ouvidos em dias, horas e minutos</string>
 </resources>

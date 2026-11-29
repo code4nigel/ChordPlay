@@ -1922,10 +1922,11 @@
     <string name="save_apk_again">再次保存 APK</string>
     <string name="reinstall_required">需要重新安装</string>
     <string name="hours_minutes_grouped_short">%1$s时%2$d分</string>
+    <string name="days_hours_minutes_grouped_short">%1$s天%2$d时%3$d分</string>
     <string name="time_listened">收听时长</string>
     <string name="replay_time_format">Replay 时长格式</string>
     <string name="replay_time_format_minutes">分钟</string>
-    <string name="replay_time_format_hours_minutes">小时和分钟</string>
+    <string name="replay_time_format_hours_minutes">天、时和分</string>
     <string name="replay_time_format_minutes_subtitle">以分钟显示收听总时长</string>
-    <string name="replay_time_format_hours_minutes_subtitle">以小时和分钟显示收听总时长</string>
+    <string name="replay_time_format_hours_minutes_subtitle">以天、小时和分钟显示收听总时长</string>
 </resources>

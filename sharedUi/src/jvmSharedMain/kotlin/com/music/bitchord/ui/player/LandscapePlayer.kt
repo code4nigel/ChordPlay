@@ -756,49 +756,20 @@ internal fun LandscapeArtworkActions(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 1. Spotify Canvas Toggle Button
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {
-                        haptics.play(Haptic.Select)
-                        onToggleAnimatedCanvas()
-                    },
-                ),
+        // 1. ChordPlay Canvas Toggle Button
+        ChordPlayCanvasToggleButton(
+            animatedCanvas = animatedCanvas,
+            isTopBright = false,
+            topBarGlyphTint = Color.White,
+            palette = palette,
+            inactiveTint = Color.White.copy(alpha = 0.45f),
+            iconSize = 20.dp,
             contentAlignment = Alignment.Center,
-        ) {
-            val spotifyGreen = Color(0xFF1DB954)
-            val iconTint = if (animatedCanvas) spotifyGreen else Color.White.copy(alpha = 0.45f)
-            Icon(
-                painter = painterResource(Res.drawable.spotify_logo),
-                contentDescription = if (animatedCanvas) "Turn off Spotify Canvas" else "Turn on Spotify Canvas",
-                tint = iconTint,
-                modifier = Modifier
-                    .size(20.dp)
-                    .then(
-                        if (!animatedCanvas) {
-                            Modifier.drawWithContent {
-                                drawContent()
-                                val pad = 2.dp.toPx()
-                                val strokeWidth = 1.8.dp.toPx()
-                                drawLine(
-                                    color = Color.White.copy(alpha = 0.55f),
-                                    start = androidx.compose.ui.geometry.Offset(pad, pad),
-                                    end = androidx.compose.ui.geometry.Offset(size.width - pad, size.height - pad),
-                                    strokeWidth = strokeWidth,
-                                    cap = StrokeCap.Round,
-                                )
-                            }
-                        } else {
-                            Modifier
-                        },
-                    ),
-            )
-        }
+            onToggle = {
+                haptics.play(Haptic.Select)
+                onToggleAnimatedCanvas()
+            },
+        )
 
         // 2. Heart (Like / Unlike)
         if (signedIn && song.localUri == null) {

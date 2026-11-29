@@ -1126,6 +1126,8 @@ fun NowPlayingScreen(
                     openPlaybackOrigin = openPlaybackOrigin,
                     animatedCanvas = animatedCanvas,
                     isTopBright = darkTopBarIcons,
+                    palette = synesthesiaPalette,
+                    reduceAnimation = reduceAnimation,
                     onToggleAnimatedCanvas = {
                         haptics.play(Haptic.Select)
                         PlayerSettings.setAnimatedCanvas(!animatedCanvas)
