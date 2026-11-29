@@ -1,5 +1,15 @@
 [
   {
+    "timestamp": "2026-11-29 16:52:28",
+    "versionCode": 140,
+    "versionName": "2.2.21",
+    "variant": "devDebug",
+    "files": {
+      "FileName": "ChordPlay-v2.2.21-vc140-devDebug-arm64-v8a.apk",
+      "SizeMB": 67.55
+    }
+  },
+  {
     "timestamp": "2026-11-29 09:26:48",
     "versionCode": 132,
     "versionName": "2.2.11",

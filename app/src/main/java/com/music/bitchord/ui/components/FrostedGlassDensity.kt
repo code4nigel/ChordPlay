@@ -16,6 +16,10 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
 
+/**
+ * Returns the frosted-glass opacity multiplier driven by Liquid Glass settings.
+ * Lives in its own file so it never collides with `sharedUi`'s `IosSwitchKt` JVM facade.
+ */
 @Composable
 internal fun rememberFrostedGlassDensity(): Float {
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
