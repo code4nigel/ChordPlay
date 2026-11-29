@@ -836,125 +836,144 @@ fun NowPlayingScreen(
         onDispose { reportLiveCanvas(false) }
     }
 
-    if ((inPip && videoMode) || landscape) {
-        CompositionLocalProvider(LocalOpenAutomixStudio provides openAutomixStudio, LocalQueueActions provides queueActions) {
-            LandscapeAndVideoNowPlaying(
-                inPip = inPip,
-                videoMode = videoMode,
-                landscape = landscape,
-                videoRendered = videoRendered,
-                onVideoRenderedChange = { videoRendered = it },
-                art = art,
-                coverPresentation = coverPresentation,
-                song = song,
-                isPlaying = isPlaying,
-                isLoading = isLoading,
-                position = position,
-                durationMs = durationMs,
-                isLive = effectiveIsLive,
-                isSeekable = isSeekable,
-                isAtLiveEdge = isAtLiveEdge,
-                liveOffsetMs = liveOffsetMs,
-                onJumpToLive = handleJumpToLive,
-                hasPrevious = hasPrevious,
-                pastRestartPoint = pastRestartPoint,
-                hasNext = hasNext,
-                controlsLocked = controlsLocked,
-                onPrevious = onPrevious,
-                onPlayPause = onPlayPause,
-                onNext = onNext,
-                shown = shown,
-                mixing = mixing,
-                scrub = scrub,
-                volume = volume,
-                onScrub = onScrub,
-                onScrubFinished = onScrubFinished,
-                onVolumeChange = onVolumeChange,
-                onVolumeChangeFinished = onVolumeChangeFinished,
-                onExitFullscreen = exitFullscreen,
-                onOpenVideoQuality = { overlays.videoQuality = true },
-                onOpenPipeline = {
-                    if (song.isVideo || effectiveIsLive) overlays.videoQuality = true else overlays.audioPipeline = true
-                },
-                likeBurstState = likeBurstState,
-                playerHaze = playerHaze,
-                dockHost = dockHost,
-                dock = dock,
-                dockFrame = dockFrame,
-                dockT = dockT,
-                docking = docking,
-                dockMoving = dockMoving,
-                dockFade = dockFade,
-                sleeveLayer = sleeveLayer,
-                panels = panels,
-                synesthesiaPalette = synesthesiaPalette,
-                isWavePlay = isWavePlay,
-                spotifyCanvasPresentation = spotifyCanvasPresentation,
-                canvas = canvas,
-                canvasRenderedState = clipState.rendered,
-                onCanvasRenderedChange = { clipState.rendered.value = it },
-                skipSwipeGesture = skipSwipeGesture,
-                swipeSettle = swipeSettle.value,
-                onOpenAlbum = onOpenAlbum,
-                onOpenArtist = onOpenArtist,
-                onOpenPlaybackSource = onOpenPlaybackSource,
-                syncedLyricsEnabled = syncedLyricsEnabled,
-                hideLyricsPreview = hideLyricsPreview,
-                lyricsTranslation = lyricsTranslation,
-                lyrics = lyrics,
-                lyricsPlayhead = lyricsPlayhead,
-                lyricsUnavailable = lyricsUnavailable,
-                lyricsLoadingText = lyricsLoadingText,
-                seekToLyric = seekToLyric,
-                lyricsShareEnabled = lyricsShareEnabled,
-                lyricPicker = lyricPicker,
-                onShowLyricsProviders = { overlays.lyricsProviders = true },
-                onOpenLyricsStyle = { overlays.lyricsStyle = true },
-                queue = queue,
-                queueIndex = queueIndex,
-                autoplayEnabled = autoplayEnabled,
-                onJumpTo = onJumpTo,
-                onRemoveFromQueue = onRemoveFromQueue,
-                onMoveInQueue = onMoveInQueue,
-                onClearQueue = onClearQueue,
-                onQueueDragActiveChange = onQueueDragActiveChange,
-                onPlayNext = { onPlayNext?.invoke(it) },
-                signedIn = signedIn,
-                likeStatus = likeStatus,
-                showRevertCue = showRevertCue,
-                animatedCanvas = animatedCanvas,
-                haptics = haptics,
-                onToggleLike = onToggleLike,
-                onAddToPlaylist = onAddToPlaylist,
-                onOpenMenu = onOpenMenu,
-                shuffleEnabled = shuffleEnabled,
-                repeatMode = repeatMode,
-                onToggleShuffle = onToggleShuffle,
-                onCycleRepeat = onCycleRepeat,
-                onToggleAutoplay = onToggleAutoplay,
-                audioVersionSwitching = audioVersionSwitching,
-                hideVolumeBar = hideVolumeBar,
-                playerActions = playerActions,
-                playerOverlays = playerOverlays,
-                modifier = Modifier,
-            )
-        }
-        return
-    }
+    val modalGlassBackdropActive = overlays.audioOutput ||
+        overlays.audioPipeline ||
+        overlays.cast ||
+        overlays.videoQuality ||
+        overlays.lyricsStyle ||
+        automixStudioOpen
 
-    CompositionLocalProvider(
-        LocalLikeBurstState provides likeBurstState,
-        LocalPlayerHazeState provides playerHaze,
-        LocalOpenAutomixStudio provides openAutomixStudio,
-        LocalQueueActions provides queueActions,
-    ) {
-        Box(
-            modifier = dockHost
-                .fillMaxSize()
-                .onSizeChanged { measures.playerBounds = it }
-                .background(Color.Black),
+    PlayerPlatform.host.ProvidePlayerOverlayBackdrop(
+        overlayActive = modalGlassBackdropActive,
+        isPlaying = isPlaying,
+        liveCanvasVisible = liveCanvasVisualActive,
+        trackKey = song.videoId,
+    ) { backdropSourceModifier ->
+        if ((inPip && videoMode) || landscape) {
+            CompositionLocalProvider(LocalOpenAutomixStudio provides openAutomixStudio, LocalQueueActions provides queueActions) {
+                LandscapeAndVideoNowPlaying(
+                    inPip = inPip,
+                    videoMode = videoMode,
+                    landscape = landscape,
+                    videoRendered = videoRendered,
+                    onVideoRenderedChange = { videoRendered = it },
+                    art = art,
+                    coverPresentation = coverPresentation,
+                    song = song,
+                    isPlaying = isPlaying,
+                    isLoading = isLoading,
+                    position = position,
+                    durationMs = durationMs,
+                    isLive = effectiveIsLive,
+                    isSeekable = isSeekable,
+                    isAtLiveEdge = isAtLiveEdge,
+                    liveOffsetMs = liveOffsetMs,
+                    onJumpToLive = handleJumpToLive,
+                    hasPrevious = hasPrevious,
+                    pastRestartPoint = pastRestartPoint,
+                    hasNext = hasNext,
+                    controlsLocked = controlsLocked,
+                    onPrevious = onPrevious,
+                    onPlayPause = onPlayPause,
+                    onNext = onNext,
+                    shown = shown,
+                    mixing = mixing,
+                    scrub = scrub,
+                    volume = volume,
+                    onScrub = onScrub,
+                    onScrubFinished = onScrubFinished,
+                    onVolumeChange = onVolumeChange,
+                    onVolumeChangeFinished = onVolumeChangeFinished,
+                    onExitFullscreen = exitFullscreen,
+                    onOpenVideoQuality = { overlays.videoQuality = true },
+                    onOpenPipeline = {
+                        if (song.isVideo || effectiveIsLive) overlays.videoQuality = true else overlays.audioPipeline = true
+                    },
+                    likeBurstState = likeBurstState,
+                    playerHaze = playerHaze,
+                    dockHost = dockHost,
+                    dock = dock,
+                    dockFrame = dockFrame,
+                    dockT = dockT,
+                    docking = docking,
+                    dockMoving = dockMoving,
+                    dockFade = dockFade,
+                    sleeveLayer = sleeveLayer,
+                    panels = panels,
+                    synesthesiaPalette = synesthesiaPalette,
+                    isWavePlay = isWavePlay,
+                    spotifyCanvasPresentation = spotifyCanvasPresentation,
+                    canvas = canvas,
+                    canvasRenderedState = clipState.rendered,
+                    onCanvasRenderedChange = { clipState.rendered.value = it },
+                    skipSwipeGesture = skipSwipeGesture,
+                    swipeSettle = swipeSettle.value,
+                    onOpenAlbum = onOpenAlbum,
+                    onOpenArtist = onOpenArtist,
+                    onOpenPlaybackSource = onOpenPlaybackSource,
+                    syncedLyricsEnabled = syncedLyricsEnabled,
+                    hideLyricsPreview = hideLyricsPreview,
+                    lyricsTranslation = lyricsTranslation,
+                    lyrics = lyrics,
+                    lyricsPlayhead = lyricsPlayhead,
+                    lyricsUnavailable = lyricsUnavailable,
+                    lyricsLoadingText = lyricsLoadingText,
+                    seekToLyric = seekToLyric,
+                    lyricsShareEnabled = lyricsShareEnabled,
+                    lyricPicker = lyricPicker,
+                    onShowLyricsProviders = { overlays.lyricsProviders = true },
+                    onOpenLyricsStyle = { overlays.lyricsStyle = true },
+                    queue = queue,
+                    queueIndex = queueIndex,
+                    autoplayEnabled = autoplayEnabled,
+                    onJumpTo = onJumpTo,
+                    onRemoveFromQueue = onRemoveFromQueue,
+                    onMoveInQueue = onMoveInQueue,
+                    onClearQueue = onClearQueue,
+                    onQueueDragActiveChange = onQueueDragActiveChange,
+                    onPlayNext = { onPlayNext?.invoke(it) },
+                    signedIn = signedIn,
+                    likeStatus = likeStatus,
+                    showRevertCue = showRevertCue,
+                    animatedCanvas = animatedCanvas,
+                    haptics = haptics,
+                    onToggleLike = onToggleLike,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onOpenMenu = onOpenMenu,
+                    shuffleEnabled = shuffleEnabled,
+                    repeatMode = repeatMode,
+                    onToggleShuffle = onToggleShuffle,
+                    onCycleRepeat = onCycleRepeat,
+                    onToggleAutoplay = onToggleAutoplay,
+                    audioVersionSwitching = audioVersionSwitching,
+                    hideVolumeBar = hideVolumeBar,
+                    playerActions = playerActions,
+                    playerOverlays = playerOverlays,
+                    modifier = Modifier,
+                    backdropSourceModifier = backdropSourceModifier,
+                )
+            }
+            return@ProvidePlayerOverlayBackdrop
+        }
+
+        CompositionLocalProvider(
+            LocalLikeBurstState provides likeBurstState,
+            LocalPlayerHazeState provides playerHaze,
+            LocalOpenAutomixStudio provides openAutomixStudio,
+            LocalQueueActions provides queueActions,
         ) {
-            PortraitBackdrop(
+            Box(
+                modifier = dockHost
+                    .fillMaxSize()
+                    .onSizeChanged { measures.playerBounds = it }
+                    .background(Color.Black),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(backdropSourceModifier),
+                ) {
+                PortraitBackdrop(
                 legacyMesh = legacyMeshBackdrop,
                 tablet = tabletArtworkBackdrop,
                 panelOpen = panels.lyricsOpen || panels.queueOpen,
@@ -1557,8 +1576,10 @@ fun NowPlayingScreen(
                     )
                 }
             }
+            }
             playerOverlays()
         }
+    }
     }
 }
 

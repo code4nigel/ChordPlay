@@ -74,8 +74,10 @@ fun IosSwitch(
     @Suppress("UNUSED_PARAMETER") thumbContent: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     @Suppress("UNUSED_PARAMETER") colors: SwitchColors? = null,
+    darkSurface: Boolean? = null,
+    accentOverride: Color? = null,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = darkSurface ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val host = AppUi.hostOrNull
@@ -102,7 +104,7 @@ fun IosSwitch(
         animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.8f, stiffness = 900f),
         label = "iosSwitchThumbClarity",
     )
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = accentOverride ?: MaterialTheme.colorScheme.primary
     val track by animateColorAsState(
         targetValue = if (checked) {
             frostedOnTint(dark, density, accent)

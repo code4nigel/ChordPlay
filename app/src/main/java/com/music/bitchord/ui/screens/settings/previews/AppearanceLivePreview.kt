@@ -489,10 +489,21 @@ fun AppearanceLivePreview(
                             },
                         )
                         val isSelected = idx == 0
+                        val isLiquid = dockStyle == DockStyle.LIQUID || liquidGlass
+                        val pillColor = when {
+                            !isSelected -> Color.Transparent
+                            isLiquid -> if (isLight) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.22f)
+                            dockStyle == DockStyle.ADAPTIVE -> if (isLight) Color.Black.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.42f)
+                            else -> animatedPrimary.copy(alpha = 0.16f)
+                        }
+                        val selectedTint = when {
+                            isLiquid || dockStyle == DockStyle.ADAPTIVE -> textColor
+                            else -> animatedPrimary
+                        }
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(if (isSelected) animatedPrimary.copy(alpha = 0.16f) else Color.Transparent)
+                                .background(pillColor)
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -500,7 +511,7 @@ fun AppearanceLivePreview(
                             Icon(
                                 imageVector = tabIcon,
                                 contentDescription = null,
-                                tint = if (isSelected) animatedPrimary else subtextColor,
+                                tint = if (isSelected) selectedTint else subtextColor,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
@@ -510,7 +521,7 @@ fun AppearanceLivePreview(
                                     fontSize = 9.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 ),
-                                color = if (isSelected) animatedPrimary else subtextColor,
+                                color = if (isSelected) selectedTint else subtextColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

@@ -11,6 +11,7 @@
  */
 package com.music.bitchord.ui.player
 
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -183,6 +184,33 @@ interface PlayerHost {
      */
     @Composable
     fun LyricsShareSheet(hazeState: HazeState, request: LyricsShareRequest, onDismiss: () -> Unit) = Unit
+
+    /**
+     * Provides a performance-paced backdrop source modifier for the player content
+     * behind modal overlays (Audio options, Audio Pipeline, etc.) so overlays sample
+     * only the layer underneath them.
+     */
+    @Composable
+    fun ProvidePlayerOverlayBackdrop(
+        overlayActive: Boolean,
+        isPlaying: Boolean,
+        liveCanvasVisible: Boolean,
+        trackKey: String,
+        content: @Composable (backdropSourceModifier: Modifier) -> Unit,
+    ) {
+        content(Modifier)
+    }
+
+    /**
+     * Returns a Liquid Glass modal surface modifier when Liquid Glass is active
+     * and dynamic blur is permitted, or `null` to fall back to Haze/solid tinting.
+     */
+    @Composable
+    fun playerModalGlassModifier(
+        shape: CornerBasedShape,
+        accentColor: Color?,
+        freezeGeometry: () -> Boolean = { false },
+    ): Modifier? = null
 }
 
 private val NoCast = MutableStateFlow(CastUi())
@@ -237,6 +265,8 @@ interface PlayerSettingsSource {
     val idleAnimationFrameMs: StateFlow<Long> get() = ZERO_IDLE_FRAME_MS
     val playerAnimationSpeed: StateFlow<Float> get() = DEFAULT_PLAYER_ANIMATION_SPEED
     val reduceDynamicBlur: StateFlow<Boolean>
+    val liquidGlass: StateFlow<Boolean> get() = DEFAULT_LIQUID_GLASS
+    val liquidGlassIntensity: StateFlow<Float> get() = DEFAULT_LIQUID_GLASS_INTENSITY
     val showNerdStats: StateFlow<Boolean>
     val smartAnalysis: StateFlow<SmartAnalysis>
     val smartFadeEnabled: StateFlow<Boolean>
@@ -286,6 +316,8 @@ interface PlayerSettingsSource {
 }
 
 private val DEFAULT_PLAYER_ANIMATION_SPEED = MutableStateFlow(1.0f)
+private val DEFAULT_LIQUID_GLASS = MutableStateFlow(false)
+private val DEFAULT_LIQUID_GLASS_INTENSITY = MutableStateFlow(0.75f)
 private val ZERO_IDLE_FRAME_MS = MutableStateFlow(0L)
 private val DEFAULT_PLAYER_WAVE_STYLE = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
 private val DEFAULT_PLAYER_ELASTIC_CONFIG = MutableStateFlow(com.music.bitchord.data.settings.PlayerElasticConfig())

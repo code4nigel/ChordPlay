@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.DockStyle
 import com.music.bitchord.ui.player.DreamyEaseOutEasing
 import com.music.bitchord.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.HazeState
@@ -74,6 +75,11 @@ internal fun AudioPopupCard(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val animationSpeed by AppSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
+    val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
+    val liquidGlassActive by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val useLiquidGlass = (liquidGlassActive || dockStyle == DockStyle.LIQUID || LocalLiquidGlassEnabled.current) &&
+        isGlassSupported() &&
+        !reduceDynamicBlur
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -149,6 +155,12 @@ internal fun AudioPopupCard(
         )
     }
     val frostStyle = remember(tintedDarkBase) { menuFrost(tintedDarkBase, alpha = 0.18f) }
+    val liquidGlassModifier = rememberPlayerLiquidGlassSurfaceModifier(
+        shape = POPUP_CARD_SHAPE,
+        accentColor = accentColor,
+        freezeGeometry = { dismissing || enterProgress.isRunning },
+        castsShadow = false,
+    )
 
     Box(
         modifier = modifier
@@ -180,19 +192,21 @@ internal fun AudioPopupCard(
                     ambientColor = Color.Black.copy(alpha = 0.34f),
                     spotColor = Color.Black.copy(alpha = 0.34f),
                 )
-                .clip(POPUP_CARD_SHAPE)
                 .then(
-                    if (reduceDynamicBlur) {
-                        Modifier
+                    when {
+                        liquidGlassModifier != null -> liquidGlassModifier
+                        reduceDynamicBlur -> Modifier
+                            .clip(POPUP_CARD_SHAPE)
                             .background(tintedDarkBase.copy(alpha = 0.95f), POPUP_CARD_SHAPE)
                             .background(opaqueTintedGradient, POPUP_CARD_SHAPE)
-                    } else {
-                        Modifier
+                            .border(width = 0.8.dp, brush = rimBrush, shape = POPUP_CARD_SHAPE)
+                        else -> Modifier
+                            .clip(POPUP_CARD_SHAPE)
                             .optimizedHazeEffect(state = hazeState, style = frostStyle)
                             .background(glassGradient, POPUP_CARD_SHAPE)
+                            .border(width = 1.1.dp, brush = rimBrush, shape = POPUP_CARD_SHAPE)
                     },
                 )
-                .border(width = if (!reduceDynamicBlur) 1.1.dp else 0.8.dp, brush = rimBrush, shape = POPUP_CARD_SHAPE)
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
@@ -202,6 +216,20 @@ internal fun AudioPopupCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(
+                        if (useLiquidGlass) {
+                            Modifier.background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.08f),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
                     .padding(horizontal = 16.dp, vertical = 19.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

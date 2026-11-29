@@ -22,7 +22,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +36,7 @@ import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.DockStyle
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.playback.AndroidCoverPlayback
 import com.music.bitchord.playback.AndroidAutomixStudio
@@ -43,6 +46,10 @@ import com.music.bitchord.playback.LocalPlaybackVolume
 import com.music.bitchord.playback.LocalVolumeTarget
 import com.music.bitchord.playback.localVolumeTarget
 import com.music.bitchord.playback.cast.CastController
+import com.music.bitchord.ui.components.LocalPlayerOverlayBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.rememberPacedPlayerBackdropBinding
+import com.music.bitchord.ui.components.isGlassSupported
+import com.music.bitchord.ui.components.rememberPlayerLiquidGlassSurfaceModifier
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +76,17 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val main = Handler(Looper.getMainLooper())
+
+    private val liquidGlassFlow: StateFlow<Boolean> = combine(
+        AppSettings.liquidGlass,
+        AppSettings.dockStyle,
+    ) { glass, style ->
+        (glass || style == DockStyle.LIQUID) && isGlassSupported()
+    }.stateIn(
+        scope,
+        SharingStarted.Eagerly,
+        (AppSettings.liquidGlass.value || AppSettings.dockStyle.value == DockStyle.LIQUID) && isGlassSupported(),
+    )
 
     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
         override val coverAnimation get() = AppSettings.coverAnimation
@@ -97,6 +115,8 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val idleAnimationFrameMs get() = AppSettings.idleAnimationFrameMs
         override val playerAnimationSpeed get() = AppSettings.playerAnimationSpeed
         override val reduceDynamicBlur get() = AppSettings.reduceDynamicBlur
+        override val liquidGlass get() = liquidGlassFlow
+        override val liquidGlassIntensity get() = AppSettings.liquidGlassIntensity
         override val showNerdStats get() = AppSettings.showNerdStats
         override val smartAnalysis get() = AppSettings.smartAnalysis
         override val smartFadeEnabled get() = AppSettings.activeSmartFadeEnabled
@@ -302,7 +322,47 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         request: LyricsShareRequest,
         onDismiss: () -> Unit,
     ) = AndroidLyricsShareSheet(hazeState = hazeState, request = request, onDismiss = onDismiss)
+
+    @Composable
+    override fun ProvidePlayerOverlayBackdrop(
+        overlayActive: Boolean,
+        isPlaying: Boolean,
+        liveCanvasVisible: Boolean,
+        trackKey: String,
+        content: @Composable (backdropSourceModifier: Modifier) -> Unit,
+    ) {
+        val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+        val glassEnabled by liquidGlassFlow.collectAsStateWithLifecycle()
+        val captureEnabled = glassEnabled && !reduceDynamicBlur
+        val binding = rememberPacedPlayerBackdropBinding(
+            overlayOpen = overlayActive,
+            reduceDynamicBlur = reduceDynamicBlur,
+            liveCanvasVisible = liveCanvasVisible,
+            isPlaying = isPlaying,
+            trackKey = trackKey,
+            releaseDelayMs = PLAYER_OVERLAY_STILL_RELEASE_MS,
+            captureEnabled = captureEnabled,
+        )
+        CompositionLocalProvider(
+            LocalPlayerOverlayBackdrop provides if (captureEnabled) binding.backdrop else null,
+        ) {
+            content(binding.sourceModifier)
+        }
+    }
+
+    @Composable
+    override fun playerModalGlassModifier(
+        shape: CornerBasedShape,
+        accentColor: Color?,
+        freezeGeometry: () -> Boolean,
+    ): Modifier? = rememberPlayerLiquidGlassSurfaceModifier(
+        shape = shape,
+        accentColor = accentColor,
+        freezeGeometry = freezeGeometry,
+    )
 }
+
+private const val PLAYER_OVERLAY_STILL_RELEASE_MS = 400L
 
 private fun AudioOutputStatus.Snapshot.toOutputFormat(): OutputFormatUi {
     val encoding = AudioOutputStatus.encodingLabel(this)

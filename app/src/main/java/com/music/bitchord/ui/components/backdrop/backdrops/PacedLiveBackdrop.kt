@@ -12,6 +12,7 @@ package com.music.bitchord.ui.components.backdrop.backdrops
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -22,8 +23,11 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.EffectivePerformancePolicy
+import com.music.bitchord.ui.components.backdrop.Backdrop
 import com.music.bitchord.ui.components.backdrop.internal.recordLayer
 import kotlinx.coroutines.delay
 
@@ -53,6 +57,72 @@ internal fun resolveLiveMenuBackdropIntervalMs(
     } else {
         maxOf(policy.idleAnimationFrameMs, BALANCED_LIVE_MENU_BACKDROP_INTERVAL_MS)
     }
+}
+
+/** Pair returned by [rememberPacedPlayerBackdropBinding] for overlays and their source host. */
+internal data class PacedPlayerBackdropBinding(
+    val backdrop: Backdrop,
+    val sourceModifier: Modifier,
+)
+
+/**
+ * Shared performance-paced static/live backdrop binding for player overlays.
+ * Uses a zero-overhead no-op modifier when [captureEnabled] is false, a single
+ * one-shot [SnapshotBackdrop] when paused/static/Saver, or a [pacedLiveLayerBackdrop]
+ * tick capped to [BALANCED_LIVE_MENU_BACKDROP_INTERVAL_MS] / [HIGH_LIVE_MENU_BACKDROP_INTERVAL_MS]
+ * when live Canvas/Video is playing underneath.
+ */
+@Composable
+internal fun rememberPacedPlayerBackdropBinding(
+    overlayOpen: Boolean,
+    reduceDynamicBlur: Boolean,
+    liveCanvasVisible: Boolean,
+    isPlaying: Boolean,
+    trackKey: Any?,
+    releaseDelayMs: Long,
+    captureEnabled: Boolean = !reduceDynamicBlur,
+): PacedPlayerBackdropBinding {
+    val performancePolicy by AppSettings.performancePolicy.collectAsStateWithLifecycle()
+    val snapshotBackdrop = rememberSnapshotBackdrop()
+    val liveBackdrop = rememberLayerBackdrop()
+
+    val effectiveOverlayOpen = overlayOpen && captureEnabled
+    val liveIntervalMs = resolveLiveMenuBackdropIntervalMs(
+        overlayOpen = effectiveOverlayOpen,
+        reduceDynamicBlur = reduceDynamicBlur || !captureEnabled,
+        liveCanvasVisible = liveCanvasVisible,
+        isPlaying = isPlaying,
+        policy = performancePolicy,
+    )
+    val useLiveCanvasBackdrop = effectiveOverlayOpen && liveIntervalMs != null
+    val overlayNeedsStill = effectiveOverlayOpen && !useLiveCanvasBackdrop
+
+    LaunchedEffect(overlayNeedsStill, effectiveOverlayOpen, trackKey) {
+        if (overlayNeedsStill) {
+            snapshotBackdrop.capture()
+        } else if (!effectiveOverlayOpen) {
+            delay(releaseDelayMs)
+            snapshotBackdrop.release()
+        }
+    }
+
+    val sourceModifier = if (!captureEnabled) {
+        Modifier
+    } else {
+        Modifier
+            .snapshotBackdropSource(snapshotBackdrop)
+            .pacedLiveLayerBackdrop(
+                backdrop = liveBackdrop,
+                enabled = useLiveCanvasBackdrop,
+                captureLive = useLiveCanvasBackdrop,
+                tickIntervalMs = liveIntervalMs ?: 0L,
+            )
+    }
+
+    return PacedPlayerBackdropBinding(
+        backdrop = if (useLiveCanvasBackdrop) liveBackdrop else snapshotBackdrop,
+        sourceModifier = sourceModifier,
+    )
 }
 
 /**
