@@ -431,6 +431,7 @@ internal fun AndroidCanvasArtworkPlayer(
                     bypassCache = false
                     url = alternate
                 } else {
+                    Log.w(TAG, "canvas playback failed (${error.errorCodeName}): ${error.message}")
                     rendered = false
                 }
             }

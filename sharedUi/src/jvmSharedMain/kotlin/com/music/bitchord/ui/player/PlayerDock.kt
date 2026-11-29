@@ -56,9 +56,10 @@ class PlayerDock {
     /**
      * Live screen-pixel offset of the sheet (`0f` open, [sheetTravel] at the
      * mini player, `NaN` between motions), polled inside graphicsLayer/layout
-     * blocks.
+     * blocks. Snapshot-backed so [settledState] re-evaluates as soon as the
+     * host binds or detaches the sheet offset provider.
      */
-    var sheetOffset: (() -> Float)? = null
+    var sheetOffset: (() -> Float)? by mutableStateOf(null)
 
     /** Full travel distance in pixels (usually the screen height). */
     var sheetTravel: Float by mutableFloatStateOf(0f)

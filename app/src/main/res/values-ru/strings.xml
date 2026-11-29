@@ -1964,6 +1964,6 @@
     <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
     <string name="discord_tos_confirm_action">I understand, continue</string>
     <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
-    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service and carry account risk.</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
     <string name="spotify_tos_continue">Continue to sign in</string>
 </resources>
