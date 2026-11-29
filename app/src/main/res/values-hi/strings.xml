@@ -1994,4 +1994,14 @@
     <string name="replay_time_format_hours_minutes">दिन, घं और मि</string>
     <string name="replay_time_format_minutes_subtitle">सुनने का कुल समय मिनटों में दिखाएँ</string>
     <string name="replay_time_format_hours_minutes_subtitle">सुनने का कुल समय दिनों, घंटों और मिनटों में दिखाएँ</string>
+    <string name="video_version">वीडियो वर्ज़न</string>
+    <string name="switching_version">बदला जा रहा है…</string>
+    <string name="download_format">डाउनलोड फ़ॉर्मेट</string>
+    <string name="download_format_subtitle">डाउनलोड किए गए गानों का ऑडियो फ़ॉर्मेट</string>
+    <string name="download_format_auto">ऑटो (डिफ़ॉल्ट)</string>
+    <string name="download_format_auto_detail">निजी में WebM Opus, एक्सपोर्ट में M4A, स्रोतों से लॉसलेस</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">MP4 कंटेनर में नेटिव AAC ऑडियो (बिना री-एन्कोडिंग)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">कवर आर्ट व ID3 टैग के साथ यूनिवर्सल MP3 ऑडियो</string>
 </resources>

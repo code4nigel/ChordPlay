@@ -8,13 +8,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.IosMenuPopover
 import com.music.bitchord.ui.components.LocalAppBackdrop
 import com.music.bitchord.ui.components.backdrop.Backdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.pacedLiveLayerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberSnapshotBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.resolveLiveMenuBackdropIntervalMs
 import com.music.bitchord.ui.components.backdrop.backdrops.snapshotBackdropSource
 import com.music.bitchord.ui.components.rememberRemoteArtworkUrl
 import com.music.bitchord.ui.theme.rememberArtworkPalette
@@ -94,16 +103,31 @@ internal fun PlayerPanelHost(
     // player move behind an open menu. The still is a quarter-scale picture
     // and the blur runs on it only when the menu itself moves. Ported from
     // Zenith (rezapranata089-bit/Zenith, GPL-3.0).
-    val playerBackdrop = rememberSnapshotBackdrop()
-    val overlayNeedsStill = (menuSong != null || extraOverlaysActive) && !reduceDynamicBlur
-    LaunchedEffect(overlayNeedsStill) {
+    val performancePolicy by AppSettings.performancePolicy.collectAsStateWithLifecycle()
+    var liveCanvasVisible by remember { mutableStateOf(false) }
+
+    val snapshotBackdrop = rememberSnapshotBackdrop()
+    val liveBackdrop = rememberLayerBackdrop()
+    val overlayOpen = menuSong != null || extraOverlaysActive
+    val liveIntervalMs = resolveLiveMenuBackdropIntervalMs(
+        overlayOpen = overlayOpen,
+        reduceDynamicBlur = reduceDynamicBlur,
+        liveCanvasVisible = liveCanvasVisible,
+        isPlaying = isPlaying,
+        policy = performancePolicy,
+    )
+    val useLiveCanvasBackdrop = liveIntervalMs != null
+    val overlayNeedsStill = overlayOpen && !reduceDynamicBlur && !useLiveCanvasBackdrop
+    LaunchedEffect(overlayNeedsStill, song.videoId) {
         if (overlayNeedsStill) {
-            playerBackdrop.capture()
-        } else {
+            snapshotBackdrop.capture()
+        } else if (!overlayOpen) {
             delay(MENU_STILL_RELEASE_MS)
-            playerBackdrop.release()
+            snapshotBackdrop.release()
         }
     }
+    val activeOverlayBackdrop: Backdrop = if (useLiveCanvasBackdrop) liveBackdrop else snapshotBackdrop
+
     PlayerPanel(
         dock = activeDock,
         motion = motion.takeIf { !reducePlayerMotion },
@@ -127,22 +151,35 @@ internal fun PlayerPanelHost(
             motion.laidOut = true
         },
         overlay = {
-            CompositionLocalProvider(LocalAppBackdrop provides playerBackdrop) {
+            CompositionLocalProvider(LocalAppBackdrop provides activeOverlayBackdrop) {
                 IosMenuPopover(
                     item = menuSong,
                     anchor = menuAnchor,
                     onDismiss = onDismissMenu,
-                    backdrop = playerBackdrop,
+                    backdrop = activeOverlayBackdrop,
                     hazeState = null,
                 ) { target ->
                     songMenuBody(target)
                 }
             }
-            renderExtraOverlays(playerBackdrop, null)
+            renderExtraOverlays(activeOverlayBackdrop, null)
         },
     ) {
-        Box(Modifier.fillMaxSize().snapshotBackdropSource(playerBackdrop)) {
-            CompositionLocalProvider(LocalPlayerDock provides activeDock) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .snapshotBackdropSource(snapshotBackdrop)
+                .pacedLiveLayerBackdrop(
+                    backdrop = liveBackdrop,
+                    enabled = useLiveCanvasBackdrop,
+                    captureLive = useLiveCanvasBackdrop,
+                    tickIntervalMs = liveIntervalMs ?: 0L,
+                ),
+        ) {
+            CompositionLocalProvider(
+                LocalPlayerDock provides activeDock,
+                LocalLiveCanvasBackdropReporter provides { liveCanvasVisible = it },
+            ) {
                 nowPlaying(song)
             }
         }

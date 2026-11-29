@@ -1927,4 +1927,14 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="replay_time_format_hours_minutes">Hari, j &amp; m</string>
     <string name="replay_time_format_minutes_subtitle">Tampilkan total mendengarkan dalam menit</string>
     <string name="replay_time_format_hours_minutes_subtitle">Tampilkan total mendengarkan dalam hari, jam, dan menit</string>
+    <string name="video_version">Versi video</string>
+    <string name="switching_version">Mengalihkan…</string>
+    <string name="download_format">Format unduhan</string>
+    <string name="download_format_subtitle">Wadah audio untuk lagu yang diunduh</string>
+    <string name="download_format_auto">Otomatis (Default)</string>
+    <string name="download_format_auto_detail">WebM Opus secara privat, M4A saat diekspor, lossless dari sumber</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Audio AAC asli dalam wadah MP4 (tanpa enkode ulang)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Audio MP3 universal dengan sampul album &amp; tag ID3</string>
 </resources>

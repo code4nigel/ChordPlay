@@ -1640,6 +1640,14 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             keywords = listOf("download", "quality", "bitrate", "lossless"),
         ),
         GlobalSettingItem(
+            title = stringResource(R.string.download_format),
+            subtitle = stringResource(R.string.download_format_subtitle),
+            section = SettingsSection.DOWNLOADS,
+            icon = Icons.Rounded.MusicNote,
+            queryTarget = stringResource(R.string.download_format),
+            keywords = listOf("download format", "m4a", "mp3", "webm", "aac", "opus", "codec"),
+        ),
+        GlobalSettingItem(
             title = stringResource(R.string.download_wifi_only),
             subtitle = stringResource(R.string.downloads),
             section = SettingsSection.DOWNLOADS,

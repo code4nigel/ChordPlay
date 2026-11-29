@@ -2033,4 +2033,14 @@
     <string name="replay_time_format_hours_minutes">Dni, godz. i min</string>
     <string name="replay_time_format_minutes_subtitle">Wyświetlaj sumy słuchania w minutach</string>
     <string name="replay_time_format_hours_minutes_subtitle">Wyświetlaj sumy słuchania w dniach, godzinach i minutach</string>
+    <string name="video_version">Wersja wideo</string>
+    <string name="switching_version">Przełączanie…</string>
+    <string name="download_format">Format pobierania</string>
+    <string name="download_format_subtitle">Kontener audio dla pobranych utworów</string>
+    <string name="download_format_auto">Automatyczny (domyślny)</string>
+    <string name="download_format_auto_detail">WebM Opus prywatnie, M4A przy eksporcie, bezstratny ze źródeł</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Natywne audio AAC w kontenerze MP4 (bez ponownego kodowania)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Uniwersalne MP3 z okładką i tagami ID3</string>
 </resources>

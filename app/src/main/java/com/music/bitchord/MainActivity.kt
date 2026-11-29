@@ -1377,8 +1377,11 @@ private fun BitChordApp(
     // Track conversion from audio to video (inverse of above)
     var convertedFromAudio by remember { mutableStateOf<Song?>(null) }
     var convertedVideoId by remember { mutableStateOf<String?>(null) }
+    // Optimistically holds the switch position between tap and async swap completion.
+    var pendingVersionTargetIsVideo by remember { mutableStateOf<Boolean?>(null) }
     // Optimistically updated track for instant UI updates when switching versions
     var optimisticVersionSong by remember { mutableStateOf<Song?>(null) }
+    val versionAlignmentInProgress by AppSettings.versionAlignmentInProgress.collectAsStateWithLifecycle()
     var lastLyricsOffsetSongId by remember { mutableStateOf(player.song?.videoId) }
     LaunchedEffect(player.song?.videoId) {
         val currentId = player.song?.videoId
@@ -1839,6 +1842,7 @@ private fun BitChordApp(
         playFrom(songs, index, source)
     }
     LaunchedEffect(player.song?.videoId) {
+        pendingVersionTargetIsVideo = null
         if (optimisticVersionSong?.videoId == player.song?.videoId ||
             (optimisticVersionSong != null && player.song?.videoId != convertedAudioId && player.song?.videoId != convertedVideoId && player.song?.videoId != keepVideoId)
         ) {
@@ -2853,8 +2857,23 @@ private fun BitChordApp(
     // stuck without album/artist rows even after the ids come in. Keep it in
     // sync while it's showing this track.
     val playerRemoteArt = rememberRemoteArtworkUrl(player.song)
-    LaunchedEffect(player.song?.videoId, playerRemoteArt, playerSong) {
-        if (playerSong != null && songActions?.videoId == playerSong.videoId) {
+    LaunchedEffect(pendingVersionTargetIsVideo, switchingAudioVersion, versionAlignmentInProgress) {
+        if (pendingVersionTargetIsVideo != null && !switchingAudioVersion && !versionAlignmentInProgress) {
+            delay(400L)
+            pendingVersionTargetIsVideo = null
+        }
+    }
+
+    LaunchedEffect(player.song?.videoId, playerRemoteArt, playerSong, menuFromPlayer) {
+        if (playerSong != null && (
+                songActions?.videoId == playerSong.videoId ||
+                    (menuFromPlayer && songActions != null && (
+                        convertedAudioId == playerSong.videoId ||
+                            convertedVideoId == playerSong.videoId ||
+                            keepVideoId == playerSong.videoId
+                        ))
+                )
+        ) {
             songActions = playerSong
         }
         AppSettings.activeTrackArtworkUrl.value = playerRemoteArt ?: playerSong?.thumbnailUrl
@@ -5397,84 +5416,89 @@ private fun BitChordApp(
             fun versionAlignmentPending(targetId: String): Boolean =
                 AppSettings.smartVersionAlignment.value &&
                     VersionAudioAligner.getCachedOffsetMs(song.videoId, targetId) == null
-            val menuIsAudioVersion = if (optimisticVersionSong != null) {
-                !optimisticVersionSong!!.isVideo
-            } else {
-                !song.isVideo && convertedVideoId != song.videoId
+            val versionSwitchBusy = switchingAudioVersion || versionAlignmentInProgress
+            val menuIsAudioVersion = when {
+                pendingVersionTargetIsVideo != null -> !pendingVersionTargetIsVideo!!
+                optimisticVersionSong != null -> !optimisticVersionSong!!.isVideo
+                else -> !song.isVideo && convertedVideoId != song.videoId
             }
             val onToggleVersion: (() -> Unit)? = if (hasAlternateVersion &&
-                !switchingAudioVersion &&
-                controller?.currentMediaItem?.mediaId == song.videoId
+                (controller?.currentMediaItem?.mediaId == song.videoId || versionSwitchBusy)
             ) {
                 {
-                    songActions = null
-                    val c = controller
-                    val original = convertedFromVideo
-                    val originalAudio = convertedFromAudio
-                    when {
-                        c == null -> Unit
-                        original != null && (
-                            convertedAudioId == song.videoId ||
-                                convertedAudioId == versionEffectiveSong.videoId ||
-                                convertedAudioId == optimisticVersionSong?.videoId
-                            ) -> {
-                            keepVideoId = original.videoId
-                            com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(original.videoId)
-                            convertedFromVideo = null
-                            convertedAudioId = null
-                            if (!versionAlignmentPending(original.videoId)) optimisticVersionSong = original
-                            c.swapToVersion(original)
-                        }
-                        originalAudio != null && (
-                            convertedVideoId == song.videoId ||
-                                convertedVideoId == versionEffectiveSong.videoId ||
-                                convertedVideoId == optimisticVersionSong?.videoId
-                            ) -> {
-                            keepVideoId = null
-                            com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(null)
-                            convertedFromAudio = null
-                            convertedVideoId = null
-                            if (!versionAlignmentPending(originalAudio.videoId)) optimisticVersionSong = originalAudio
-                            c.swapToVersion(originalAudio)
-                        }
-                        versionEffectiveSong.isVideo || song.isVideo -> {
-                            val cached = YtMusicRepository.cachedAudioVersion(song.videoId)
-                                ?: YtMusicRepository.cachedAudioVersion(versionEffectiveSong.videoId)
-                            if (cached != null && cached.videoId != song.videoId &&
-                                !versionAlignmentPending(cached.videoId)
-                            ) {
+                    if (!versionSwitchBusy) {
+                        val c = controller
+                        val targetIsVideo = menuIsAudioVersion
+                        pendingVersionTargetIsVideo = targetIsVideo
+                        val original = convertedFromVideo
+                        val originalAudio = convertedFromAudio
+                        when {
+                            c == null -> {
+                                pendingVersionTargetIsVideo = null
+                            }
+                            original != null && (
+                                convertedAudioId == song.videoId ||
+                                    convertedAudioId == versionEffectiveSong.videoId ||
+                                    convertedAudioId == optimisticVersionSong?.videoId
+                                ) -> {
+                                keepVideoId = original.videoId
+                                com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(original.videoId)
+                                convertedFromVideo = null
+                                convertedAudioId = null
+                                if (!versionAlignmentPending(original.videoId)) optimisticVersionSong = original
+                                c.swapToVersion(original)
+                            }
+                            originalAudio != null && (
+                                convertedVideoId == song.videoId ||
+                                    convertedVideoId == versionEffectiveSong.videoId ||
+                                    convertedVideoId == optimisticVersionSong?.videoId
+                                ) -> {
                                 keepVideoId = null
                                 com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(null)
-                                optimisticVersionSong = cached.copy(
-                                    isVideoOrigin = true,
-                                    queueTier = song.queueTier,
-                                    queueEntryId = song.queueEntryId,
-                                    radioName = song.radioName,
-                                    playbackSource = song.playbackSource,
-                                    playbackSourceType = song.playbackSourceType,
-                                    playbackSourceId = song.playbackSourceId,
-                                    )
+                                convertedFromAudio = null
+                                convertedVideoId = null
+                                if (!versionAlignmentPending(originalAudio.videoId)) optimisticVersionSong = originalAudio
+                                c.swapToVersion(originalAudio)
                             }
-                            scope.launch { switchToMusicOnly(song, pauseWhileResolving = false) }
-                        }
-                        else -> {
-                            val cached = YtMusicRepository.cachedVideoVersion(song.videoId)
-                                ?: YtMusicRepository.cachedVideoVersion(versionEffectiveSong.videoId)
-                            if (cached != null && cached.videoId != song.videoId &&
-                                !versionAlignmentPending(cached.videoId)
-                            ) {
-                                keepVideoId = cached.videoId
-                                com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(cached.videoId)
-                                optimisticVersionSong = cached.copy(
-                                    queueTier = song.queueTier,
-                                    queueEntryId = song.queueEntryId,
-                                    radioName = song.radioName,
-                                    playbackSource = song.playbackSource,
-                                    playbackSourceType = song.playbackSourceType,
-                                    playbackSourceId = song.playbackSourceId,
+                            versionEffectiveSong.isVideo || song.isVideo -> {
+                                val cached = YtMusicRepository.cachedAudioVersion(song.videoId)
+                                    ?: YtMusicRepository.cachedAudioVersion(versionEffectiveSong.videoId)
+                                if (cached != null && cached.videoId != song.videoId &&
+                                    !versionAlignmentPending(cached.videoId)
+                                ) {
+                                    keepVideoId = null
+                                    com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(null)
+                                    optimisticVersionSong = cached.copy(
+                                        isVideoOrigin = true,
+                                        queueTier = song.queueTier,
+                                        queueEntryId = song.queueEntryId,
+                                        radioName = song.radioName,
+                                        playbackSource = song.playbackSource,
+                                        playbackSourceType = song.playbackSourceType,
+                                        playbackSourceId = song.playbackSourceId,
                                     )
+                                }
+                                scope.launch { switchToMusicOnly(song, pauseWhileResolving = false) }
                             }
-                            scope.launch { switchToVideo(song, pauseWhileResolving = false) }
+                            else -> {
+                                val cached = YtMusicRepository.cachedVideoVersion(song.videoId)
+                                    ?: YtMusicRepository.cachedVideoVersion(versionEffectiveSong.videoId)
+                                if (cached != null && cached.videoId != song.videoId &&
+                                    !versionAlignmentPending(cached.videoId)
+                                ) {
+                                    keepVideoId = cached.videoId
+                                    com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(cached.videoId)
+                                    optimisticVersionSong = cached.copy(
+                                        queueTier = song.queueTier,
+                                        queueEntryId = song.queueEntryId,
+                                        radioName = song.radioName,
+                                        playbackSource = song.playbackSource,
+                                        playbackSourceType = song.playbackSourceType,
+                                        playbackSourceId = song.playbackSourceId,
+                                    )
+                                }
+                                scope.launch { switchToVideo(song, pauseWhileResolving = false) }
+                            }
                         }
                     }
                 }
@@ -5615,6 +5639,7 @@ private fun BitChordApp(
                 upgradeQualityInProgress = song.videoId in qualityUpgradesInFlight,
                 onToggleAudioVersion = onToggleVersion,
                 isAudioVersion = menuIsAudioVersion,
+                versionSwitching = versionSwitchBusy,
                 // Hidden outright when there's no real YouTube id behind
                 // this row to build a link from — SongActionsSheet already
                 // drops it for a local file via `isOffline`, this catches

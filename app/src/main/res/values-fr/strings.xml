@@ -1951,4 +1951,14 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="replay_time_format_hours_minutes">Jours, h &amp; min</string>
     <string name="replay_time_format_minutes_subtitle">Afficher les totaux d\'écoute en minutes</string>
     <string name="replay_time_format_hours_minutes_subtitle">Afficher les totaux d\'écoute en jours, heures et minutes</string>
+    <string name="video_version">Version vidéo</string>
+    <string name="switching_version">Changement…</string>
+    <string name="download_format">Format de téléchargement</string>
+    <string name="download_format_subtitle">Conteneur audio des titres téléchargés</string>
+    <string name="download_format_auto">Auto (par défaut)</string>
+    <string name="download_format_auto_detail">WebM Opus en privé, M4A à l\'export, sans perte selon la source</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Audio AAC natif en conteneur MP4 (sans réencodage)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Audio MP3 universel avec pochette &amp; tags ID3</string>
 </resources>

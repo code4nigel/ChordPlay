@@ -17,8 +17,8 @@ import org.junit.Test
 
 class AppSettingsDefaultsTest {
     @Test
-    fun defaultsKeepAuroraSilkMiniPlayerQuickPicksOffAndLivePreviewsOn() {
-        assertEquals(MiniPlayerTimelineStyle.AURORA_SILK, AppSettings.miniPlayerTimelineStyle.value)
+    fun defaultsKeepAuroraWaveMiniPlayerQuickPicksOffAndLivePreviewsOn() {
+        assertEquals(MiniPlayerTimelineStyle.AURORA_WAVE, AppSettings.miniPlayerTimelineStyle.value)
         assertTrue("Expected Quick picks hidden by default", "Quick picks" in AppSettings.hiddenHomeShelves.value)
         assertTrue("Expected Settings live previews enabled by default", AppSettings.showSettingsLivePreviews.value)
         assertFalse("Expected offline lyrics disabled by default", AppSettings.downloadLyricsOffline.value)
@@ -31,6 +31,22 @@ class AppSettingsDefaultsTest {
         assertEquals(AppSettings.DEFAULT_PLAYER_ANIMATION_SPEED, AppSettings.playerAnimationSpeed.value, 0.0001f)
         assertEquals(AppSettings.DEFAULT_MINIPLAYER_ANIMATION_SPEED, AppSettings.miniplayerAnimationSpeed.value, 0.0001f)
         assertEquals(ReplayDurationFormat.MINUTES, AppSettings.replayDurationFormat.value)
+        assertEquals(DownloadFormat.AUTO, AppSettings.downloadFormat.value)
+    }
+
+    @Test
+    fun downloadFormatUpdatesInMemoryWithoutPrefs() {
+        val original = AppSettings.downloadFormat.value
+        try {
+            AppSettings.setDownloadFormat(DownloadFormat.M4A)
+            assertEquals(DownloadFormat.M4A, AppSettings.downloadFormat.value)
+            AppSettings.setDownloadFormat(DownloadFormat.MP3)
+            assertEquals(DownloadFormat.MP3, AppSettings.downloadFormat.value)
+            AppSettings.setDownloadFormat(DownloadFormat.AUTO)
+            assertEquals(DownloadFormat.AUTO, AppSettings.downloadFormat.value)
+        } finally {
+            AppSettings.setDownloadFormat(original)
+        }
     }
 
     @Test

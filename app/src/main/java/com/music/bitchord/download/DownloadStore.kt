@@ -149,6 +149,7 @@ object DownloadStore {
         "flac", "x-flac" -> Storable("flac", "audio/flac")
         "wav", "x-wav", "wave" -> Storable("wav", "audio/x-wav")
         "alac", "m4a", "mp4", "eac3-joc", "ec3-joc", "dolby-atmos" -> Storable("m4a", "audio/mp4")
+        "mp3", "mpeg", "audio/mpeg" -> Storable("mp3", "audio/mpeg")
         else -> null
     }
 

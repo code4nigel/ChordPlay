@@ -116,14 +116,18 @@ fun glassContentColor(): Color =
     if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color.Black else Color.White
 
 /**
- * Selected-tab indicator colour for a glass surface: the inverse of
- * [glassContentColor] rather than the same tint at lower alpha — white in
- * light theme, black in dark theme, so the pill reads as a shaded scrim
- * rather than as more of the same tint already on the glyph and label.
+ * Selected-tab indicator colour for a glass surface: a bright translucent white
+ * frosted highlight in both light and dark themes (stronger in light mode for
+ * white-on-glass definition, luminous ~22% frost in dark mode so white glyphs
+ * remain crisp without a muddy black pill).
  */
 @Composable
 fun glassIndicatorColor(): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color.White else Color.Black
+    if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        Color.White.copy(alpha = 0.62f)
+    } else {
+        Color.White.copy(alpha = 0.22f)
+    }
 
 /**
  * A lightweight visual match for liquid glass over a stable background.

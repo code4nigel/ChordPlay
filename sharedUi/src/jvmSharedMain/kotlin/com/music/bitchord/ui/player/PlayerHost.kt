@@ -12,6 +12,7 @@
 package com.music.bitchord.ui.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -576,3 +577,10 @@ internal fun AudioPipelineDialog(hazeState: HazeState, isPlaying: Boolean, onDis
 @Composable
 internal fun CastDialog(hazeState: HazeState, onDismiss: () -> Unit, accentColor: Color? = null) =
     PlayerPlatform.host.CastDialog(hazeState, onDismiss, accentColor)
+
+/**
+ * Reports whether animated Canvas or live Music Video pixels are visibly playing
+ * behind the player's own overlays so the host can keep menu blur live without
+ * waking up static-artwork sheets.
+ */
+val LocalLiveCanvasBackdropReporter = staticCompositionLocalOf<(Boolean) -> Unit> { {} }

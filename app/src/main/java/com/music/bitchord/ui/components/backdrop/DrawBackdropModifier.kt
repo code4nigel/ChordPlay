@@ -481,6 +481,9 @@ private class DrawBackdropNode(
     }
 
     override fun ContentDrawScope.draw() {
+        val liveTick = (backdrop as? LayerBackdrop)?.liveFrameTick
+        @Suppress("UNUSED_EXPRESSION")
+        liveTick
         if (effectScope.update(this, backdropScale)) {
             updateEffects()
         }

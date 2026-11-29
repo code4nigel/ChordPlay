@@ -819,6 +819,23 @@ fun NowPlayingScreen(
         sleeveLayer = sleeveLayer,
     )
 
+    val reportLiveCanvas = LocalLiveCanvasBackdropReporter.current
+    val liveCanvasVisualActive = if (landscape) {
+        !dockMoving && (
+            (videoMode && videoRendered) ||
+                (coverPresentation == null && canvas != null && clipState.rendered.value)
+            )
+    } else {
+        !dockMoving && !panels.lyricsOpen && !panels.queueOpen && !panels.queueDragging &&
+            !collapse.pastHalf && (canvasActiveOnPlayer || (videoHeroMode && videoRendered))
+    }
+    LaunchedEffect(liveCanvasVisualActive) {
+        reportLiveCanvas(liveCanvasVisualActive)
+    }
+    DisposableEffect(Unit) {
+        onDispose { reportLiveCanvas(false) }
+    }
+
     if ((inPip && videoMode) || landscape) {
         CompositionLocalProvider(LocalOpenAutomixStudio provides openAutomixStudio, LocalQueueActions provides queueActions) {
             LandscapeAndVideoNowPlaying(

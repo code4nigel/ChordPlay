@@ -1982,4 +1982,14 @@
     <string name="replay_time_format_hours_minutes">Дни, ч и мин</string>
     <string name="replay_time_format_minutes_subtitle">Показывать время прослушивания в минутах</string>
     <string name="replay_time_format_hours_minutes_subtitle">Показывать время прослушивания в днях, часах и минутах</string>
+    <string name="video_version">Видеоверсия</string>
+    <string name="switching_version">Переключение…</string>
+    <string name="download_format">Формат загрузки</string>
+    <string name="download_format_subtitle">Аудиоконтейнер для скачанных треков</string>
+    <string name="download_format_auto">Авто (по умолчанию)</string>
+    <string name="download_format_auto_detail">WebM Opus локально, M4A при экспорте, lossless из источников</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Оригинальный AAC в контейнере MP4 (без перекодирования)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Универсальный MP3 с обложкой и ID3-тегами</string>
 </resources>

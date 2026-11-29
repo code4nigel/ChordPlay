@@ -1954,4 +1954,14 @@
     <string name="replay_time_format_hours_minutes">ימים, שע׳ ודק׳</string>
     <string name="replay_time_format_minutes_subtitle">הצגת סכומי האזנה בדקות</string>
     <string name="replay_time_format_hours_minutes_subtitle">הצגת סכומי האזנה בימים, שעות ודקות</string>
+    <string name="video_version">גרסת וידאו</string>
+    <string name="switching_version">מחליף…</string>
+    <string name="download_format">פורמט הורדה</string>
+    <string name="download_format_subtitle">מכל אודיו לשירים שהורדו</string>
+    <string name="download_format_auto">אוטומטי (ברירת מחדל)</string>
+    <string name="download_format_auto_detail">WebM Opus בפרטי, M4A בייצוא, ללא אובדן מהמקור</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">אודיו AAC טבעי במכל MP4 (ללא המרה חוזרת)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">אודיו MP3 אוניברסלי עם עטיפה ותגיות ID3</string>
 </resources>

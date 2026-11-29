@@ -1863,4 +1863,14 @@
     <string name="replay_time_format_hours_minutes">Days, hrs &amp; min</string>
     <string name="replay_time_format_minutes_subtitle">Show listening totals in minutes</string>
     <string name="replay_time_format_hours_minutes_subtitle">Show listening totals in days, hours, and minutes</string>
+    <string name="video_version">Video version</string>
+    <string name="switching_version">Switching…</string>
+    <string name="download_format">Download format</string>
+    <string name="download_format_subtitle">Audio container for downloaded songs</string>
+    <string name="download_format_auto">Auto (Default)</string>
+    <string name="download_format_auto_detail">WebM Opus privately, M4A when exported, lossless from sources</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Native AAC audio in MP4 container (no re-encoding)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Universal MP3 audio with cover art &amp; ID3 tags</string>
 </resources>

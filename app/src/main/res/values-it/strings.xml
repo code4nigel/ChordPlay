@@ -1889,4 +1889,14 @@ Abilitando questa opzione accetti questi termini.</string>
     <string name="replay_time_format_hours_minutes">Giorni, h e min</string>
     <string name="replay_time_format_minutes_subtitle">Mostra i totali di ascolto in minuti</string>
     <string name="replay_time_format_hours_minutes_subtitle">Mostra i totali di ascolto in giorni, ore e minuti</string>
+    <string name="video_version">Versione video</string>
+    <string name="switching_version">Cambio in corso…</string>
+    <string name="download_format">Formato di download</string>
+    <string name="download_format_subtitle">Contenitore audio per i brani scaricati</string>
+    <string name="download_format_auto">Automatico (predefinito)</string>
+    <string name="download_format_auto_detail">WebM Opus in privato, M4A su esportazione, lossless dalle fonti</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Audio AAC nativo in contenitore MP4 (senza ricodifica)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Audio MP3 universale con copertina &amp; tag ID3</string>
 </resources>

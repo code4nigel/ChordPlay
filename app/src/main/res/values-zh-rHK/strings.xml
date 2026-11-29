@@ -1929,4 +1929,14 @@
     <string name="replay_time_format_hours_minutes">日、時和分</string>
     <string name="replay_time_format_minutes_subtitle">以分鐘顯示收聽總時間</string>
     <string name="replay_time_format_hours_minutes_subtitle">以日、小時和分鐘顯示收聽總時間</string>
+    <string name="video_version">影片版本</string>
+    <string name="switching_version">正在切換…</string>
+    <string name="download_format">下載格式</string>
+    <string name="download_format_subtitle">已下載歌曲的音訊容器格式</string>
+    <string name="download_format_auto">自動（預設）</string>
+    <string name="download_format_auto_detail">私人下載為 WebM Opus，匯出為 M4A，來源支援時保留無損</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">MP4 容器中的原生 AAC 音訊（不重新編碼）</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">具備封面圖片與 ID3 標籤的通用 MP3 音訊</string>
 </resources>

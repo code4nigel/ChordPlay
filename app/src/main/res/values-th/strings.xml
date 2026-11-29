@@ -1933,4 +1933,14 @@
     <string name="replay_time_format_hours_minutes">วัน ชม. และนาที</string>
     <string name="replay_time_format_minutes_subtitle">แสดงยอดเวลาฟังเป็นนาที</string>
     <string name="replay_time_format_hours_minutes_subtitle">แสดงยอดเวลาฟังเป็นวัน ชั่วโมง และนาที</string>
+    <string name="video_version">เวอร์ชันวิดีโอ</string>
+    <string name="switching_version">กำลังสลับ…</string>
+    <string name="download_format">รูปแบบการดาวน์โหลด</string>
+    <string name="download_format_subtitle">คอนเทนเนอร์เสียงสำหรับเพลงที่ดาวน์โหลด</string>
+    <string name="download_format_auto">อัตโนมัติ (ค่าเริ่มต้น)</string>
+    <string name="download_format_auto_detail">WebM Opus แบบส่วนตัว, M4A เมื่อส่งออก, ไม่สูญเสียจากแหล่ง</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">เสียง AAC ต้นฉบับในคอนเทนเนอร์ MP4 (ไม่เข้ารหัสใหม่)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">เสียง MP3 สากลพร้อมภาพปกและแท็ก ID3</string>
 </resources>

@@ -1966,4 +1966,14 @@
     <string name="replay_time_format_hours_minutes">Días, h y min</string>
     <string name="replay_time_format_minutes_subtitle">Mostrar totales de escucha en minutos</string>
     <string name="replay_time_format_hours_minutes_subtitle">Mostrar totales de escucha en días, horas y minutos</string>
+    <string name="video_version">Versión en video</string>
+    <string name="switching_version">Cambiando…</string>
+    <string name="download_format">Formato de descarga</string>
+    <string name="download_format_subtitle">Contenedor de audio para canciones descargadas</string>
+    <string name="download_format_auto">Automático (predeterminado)</string>
+    <string name="download_format_auto_detail">WebM Opus en privado, M4A al exportar, sin pérdida según fuente</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Audio AAC nativo en contenedor MP4 (sin recodificar)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Audio MP3 universal con carátula y etiquetas ID3</string>
 </resources>

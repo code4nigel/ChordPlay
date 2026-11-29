@@ -1866,4 +1866,14 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="replay_time_format_hours_minutes">Ngày, giờ &amp; phút</string>
     <string name="replay_time_format_minutes_subtitle">Hiển thị tổng thời gian nghe theo phút</string>
     <string name="replay_time_format_hours_minutes_subtitle">Hiển thị tổng thời gian nghe theo ngày, giờ và phút</string>
+    <string name="video_version">Phiên bản video</string>
+    <string name="switching_version">Đang chuyển…</string>
+    <string name="download_format">Định dạng tải xuống</string>
+    <string name="download_format_subtitle">Định dạng âm thanh cho bài hát tải về</string>
+    <string name="download_format_auto">Tự động (Mặc định)</string>
+    <string name="download_format_auto_detail">WebM Opus nội bộ, M4A khi xuất, lossless từ nguồn</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Âm thanh AAC gốc trong MP4 (không mã hóa lại)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Âm thanh MP3 phổ biến kèm ảnh bìa &amp; thẻ ID3</string>
 </resources>

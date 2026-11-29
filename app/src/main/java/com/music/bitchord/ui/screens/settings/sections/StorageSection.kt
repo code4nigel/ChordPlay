@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
@@ -74,10 +75,12 @@ fun StorageSection(
     val cacheLimitBytes by AppSettings.audioCacheLimitBytes.collectAsStateWithLifecycle()
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
+    val downloadFormat by AppSettings.downloadFormat.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
 
     var pickingDownloadQuality by remember { mutableStateOf(false) }
+    var pickingDownloadFormat by remember { mutableStateOf(false) }
     var confirmClearSongCache by remember { mutableStateOf(false) }
     var confirmImport by remember { mutableStateOf(false) }
     var exportStatus by remember { mutableStateOf<String?>(null) }
@@ -168,6 +171,12 @@ fun StorageSection(
             downloadQuality.localizedLabel(),
             "quality", "download", "audio",
         )
+        val showDownloadFormat = matchesSearch(
+            searchQuery,
+            stringResource(R.string.download_format),
+            downloadFormat.localizedLabel(),
+            "format", "m4a", "mp3", "webm", "aac", "opus", "download",
+        )
         val showDownloadWifiOnly = matchesSearch(
             searchQuery,
             stringResource(R.string.download_wifi_only),
@@ -192,7 +201,7 @@ fun StorageSection(
         )
 
         val hasCacheSection = showCacheFolderRow || showSongCacheLimit || showClearSongCache || showClearImageCache
-        val hasDownloadsSection = showDownloadQuality || showDownloadWifiOnly || showExportDownloads
+        val hasDownloadsSection = showDownloadQuality || showDownloadFormat || showDownloadWifiOnly || showExportDownloads
         val hasBackupSection = showExportData || showImportData
         val anyStorageMatch = hasCacheSection || hasDownloadsSection || hasBackupSection
 
@@ -290,6 +299,17 @@ fun StorageSection(
                         dlPreceding = true
                     }
 
+                    if (showDownloadFormat) {
+                        if (dlPreceding) RowDivider()
+                        SettingsRow(
+                            icon = Icons.Rounded.MusicNote,
+                            title = stringResource(R.string.download_format),
+                            value = downloadFormat.localizedLabel(),
+                            onClick = { pickingDownloadFormat = true },
+                        )
+                        dlPreceding = true
+                    }
+
                     if (showDownloadWifiOnly) {
                         if (dlPreceding) RowDivider()
                         val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
@@ -368,6 +388,21 @@ fun StorageSection(
                 onSelect = { quality ->
                     AppSettings.setDownloadQuality(quality)
                     pickingDownloadQuality = false
+                },
+            )
+        }
+    }
+
+    if (pickingDownloadFormat) {
+        ModalBottomSheet(
+            onDismissRequest = { pickingDownloadFormat = false },
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
+            DownloadFormatSheet(
+                selected = downloadFormat,
+                onSelect = { format ->
+                    AppSettings.setDownloadFormat(format)
+                    pickingDownloadFormat = false
                 },
             )
         }

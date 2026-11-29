@@ -59,3 +59,36 @@ target_link_options(bitchord_dsd PRIVATE "-Wl,-z,max-page-size=16384")
 add_library(bitchord_dst SHARED dsd/dst/decoder.c dsd/dst/jni.cpp)
 target_compile_options(bitchord_dst PRIVATE -O3 -fno-strict-aliasing -fvisibility=hidden)
 target_link_options(bitchord_dst PRIVATE "-Wl,-z,max-page-size=16384")
+
+# MP3 export encoding via vendored LAME (LGPLv2, see native/lame/LICENSE).
+# Kept in its own shared library loaded on demand during MP3 downloads.
+set(LAME_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/lame")
+add_library(
+    bitchord_mp3 SHARED
+    jni/mp3_jni.cpp
+    "${LAME_ROOT}/VbrTag.c"
+    "${LAME_ROOT}/bitstream.c"
+    "${LAME_ROOT}/encoder.c"
+    "${LAME_ROOT}/fft.c"
+    "${LAME_ROOT}/gain_analysis.c"
+    "${LAME_ROOT}/id3tag.c"
+    "${LAME_ROOT}/lame.c"
+    "${LAME_ROOT}/newmdct.c"
+    "${LAME_ROOT}/presets.c"
+    "${LAME_ROOT}/psymodel.c"
+    "${LAME_ROOT}/quantize.c"
+    "${LAME_ROOT}/quantize_pvt.c"
+    "${LAME_ROOT}/reservoir.c"
+    "${LAME_ROOT}/set_get.c"
+    "${LAME_ROOT}/tables.c"
+    "${LAME_ROOT}/takehiro.c"
+    "${LAME_ROOT}/util.c"
+    "${LAME_ROOT}/vbrquantize.c"
+    "${LAME_ROOT}/version.c"
+    "${LAME_ROOT}/mpglib_interface.c"
+)
+target_include_directories(bitchord_mp3 PRIVATE "${LAME_ROOT}" "${LAME_ROOT}/include")
+target_compile_definitions(bitchord_mp3 PRIVATE HAVE_CONFIG_H)
+target_compile_options(bitchord_mp3 PRIVATE -O3 -fno-strict-aliasing -fvisibility=hidden)
+target_link_options(bitchord_mp3 PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_libraries(bitchord_mp3 PRIVATE log)

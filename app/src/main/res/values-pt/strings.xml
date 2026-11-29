@@ -1954,4 +1954,14 @@ Ao ativar esta opção, você concorda com estes termos.</string>
     <string name="replay_time_format_hours_minutes">Dias, h e min</string>
     <string name="replay_time_format_minutes_subtitle">Mostrar totais ouvidos em minutos</string>
     <string name="replay_time_format_hours_minutes_subtitle">Mostrar totais ouvidos em dias, horas e minutos</string>
+    <string name="video_version">Versão em vídeo</string>
+    <string name="switching_version">Alternando…</string>
+    <string name="download_format">Formato de download</string>
+    <string name="download_format_subtitle">Contêiner de áudio para músicas baixadas</string>
+    <string name="download_format_auto">Automático (padrão)</string>
+    <string name="download_format_auto_detail">WebM Opus privado, M4A ao exportar, lossless das fontes</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Áudio AAC nativo em contêiner MP4 (sem recodificação)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Áudio MP3 universal com capa e tags ID3</string>
 </resources>

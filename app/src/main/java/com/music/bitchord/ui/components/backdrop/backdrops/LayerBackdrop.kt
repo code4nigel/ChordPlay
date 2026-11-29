@@ -12,6 +12,7 @@ package com.music.bitchord.ui.components.backdrop.backdrops
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,8 +73,21 @@ class LayerBackdrop internal constructor(
     internal var geometryVersion: Int = 0
         private set
 
+    /**
+     * Paced snapshot-in-draw counter used by live Canvas overlays so both the
+     * source recorder and sampling panels redraw together at the performance
+     * policy cadence without full composition invalidations.
+     */
+    internal var liveFrameTick: Int by mutableIntStateOf(0)
+        private set
+
     internal fun geometryChanged() {
         geometryVersion++
+    }
+
+    internal fun notifyLiveFrame() {
+        geometryVersion++
+        liveFrameTick++
     }
 
     /**

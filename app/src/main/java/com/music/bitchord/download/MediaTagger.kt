@@ -66,7 +66,7 @@ object MediaTagger {
      * a half-written one: a WAV's metadata lives in RIFF chunks that a good
      * number of players ignore outright.
      */
-    private val TAGGABLE = setOf("m4a", "webm", "flac")
+    private val TAGGABLE = setOf("m4a", "webm", "flac", "mp3")
 
     /**
      * Whether a file of [extension] gets tags at all.
@@ -212,10 +212,10 @@ object MediaTagger {
         val plain = lyrics?.plain
         val words = lyrics?.enhanced
 
-        // FLAC is the format worth not doing in memory, and the only one that
-        // can be done any other way — see [tagFlacStreaming].
-        if (extension == "flac" &&
-            tagFlacStreaming(context, uri, track, plain, words, artwork)
+        // Stream header-based container rewrites (FLAC METADATA_BLOCK and MP3 ID3v2)
+        // so large tracks never need a full-file byte copy in RAM — see [tagHeaderStreaming].
+        if ((extension == "flac" || extension == "mp3") &&
+            tagHeaderStreaming(extension, context, uri, track, plain, words, artwork)
         ) {
             return
         }
@@ -237,6 +237,16 @@ object MediaTagger {
                     wordLyrics = words,
                 )
                 "flac" -> FlacTagger.tag(
+                    original,
+                    track.title,
+                    track.artist,
+                    track.albumName,
+                    plain,
+                    artwork?.bytes,
+                    artwork?.mime ?: "image/jpeg",
+                    wordLyrics = words,
+                )
+                "mp3" -> Mp3Tagger.tag(
                     original,
                     track.title,
                     track.artist,
@@ -301,7 +311,13 @@ object MediaTagger {
      *   failure, and is safe at any point: the original is untouched until the
      *   finished copy replaces it in one move.
      */
-    private fun tagFlacStreaming(
+    /**
+     * Streaming tagger for formats whose metadata block sits cleanly at the head
+     * of the file (FLAC `METADATA_BLOCK` and MP3 `ID3v2`). Copies the audio payload
+     * straight from storage without buffering the full track in RAM.
+     */
+    private fun tagHeaderStreaming(
+        extension: String,
         context: Context,
         uri: Uri,
         track: Song,
@@ -314,30 +330,47 @@ object MediaTagger {
         // the whole file and a refusal below is a final answer rather than a
         // prefix that was cut too fine.
         val wholeFile = head.size < FLAC_HEAD_BYTES
-        val rewrite = FlacTagger.header(
-            head,
-            track.title,
-            track.artist,
-            track.albumName,
-            lyrics,
-            artwork?.bytes,
-            artwork?.mime ?: "image/jpeg",
-            wordLyrics = wordLyrics,
-        ) ?: return wholeFile
+        val artworkMime = artwork?.mime ?: "image/jpeg"
+        val rewrite: Pair<ByteArray, Int> = when (extension) {
+            "mp3" -> Mp3Tagger.header(
+                head,
+                track.title,
+                track.artist,
+                track.albumName,
+                lyrics,
+                artwork?.bytes,
+                artworkMime,
+                wordLyrics = wordLyrics,
+            )?.let { it.metadata to it.audioStart }
+            else -> FlacTagger.header(
+                head,
+                track.title,
+                track.artist,
+                track.albumName,
+                lyrics,
+                artwork?.bytes,
+                artworkMime,
+                wordLyrics = wordLyrics,
+            )?.let { it.metadata to it.audioStart }
+        } ?: return wholeFile
 
-        val temp = File(context.cacheDir, "tagging-${track.videoId.hashCode()}-${System.nanoTime()}.flac")
+        val (metadata, audioStart) = rewrite
+        val temp = File(
+            context.cacheDir,
+            "tagging-${track.videoId.hashCode()}-${System.nanoTime()}.$extension",
+        )
         return runCatching {
             temp.outputStream().buffered().use { sink ->
-                sink.write(rewrite.metadata)
+                sink.write(metadata)
                 openInput(context, uri)?.use { source ->
-                    source.skipFully(rewrite.audioStart.toLong())
+                    source.skipFully(audioStart.toLong())
                     source.copyTo(sink, COPY_BUFFER)
                 } ?: error("could not reopen $uri")
             }
             replaceWith(context, uri, temp)
             true
         }.onFailure {
-            Log.w(TAG, "streaming flac tag failed for ${track.videoId}: ${it.message}")
+            Log.w(TAG, "streaming $extension tag failed for ${track.videoId}: ${it.message}")
             temp.delete()
         }.getOrDefault(false)
     }

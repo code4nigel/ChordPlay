@@ -138,6 +138,19 @@ enum class DownloadQuality(
 }
 
 /**
+ * Preferred container/encoding format when saving tracks via the Download button.
+ *
+ * - [AUTO]: Default behavior (WebM/Opus privately, M4A when exported to Music/ChordPlay, lossless/best from sources).
+ * - [M4A]: Requests YouTube's native AAC-in-MP4 (`requireM4a = true`) with zero re-encoding.
+ * - [MP3]: Saves source MP3 directly or transcodes decoded audio via native LAME with ID3v2 tags.
+ */
+enum class DownloadFormat {
+    AUTO,
+    M4A,
+    MP3,
+}
+
+/**
  * Visual design system identity:
  * - [CHORDPLAY]: Modern elevated atmospheric aesthetic, glowing glass, vibrant palettes, and tactile controls.
  * - [CLASSIC_BITCHORD]: 100% faithful backward compatibility to original monochrome dark Apple Music aesthetic.
@@ -341,6 +354,9 @@ object AppSettings {
      * keeps it that way for the people it didn't.
      */
     val downloadQuality = MutableStateFlow(DownloadQuality.LOSSLESS)
+
+    /** Container / encoder preference applied to downloaded tracks. */
+    val downloadFormat = MutableStateFlow(DownloadFormat.AUTO)
 
     /**
      * Refuse to start a download while the connection charges for data.
@@ -682,7 +698,7 @@ object AppSettings {
      * all. See [CanvasRepository][com.music.bitchord.data.canvas.CanvasRepository].
      */
     val coverAnimation = MutableStateFlow(CoverAnimationMode.DIRECTIONAL_SWEEP)
-    val miniPlayerTimelineStyle = MutableStateFlow(MiniPlayerTimelineStyle.AURORA_SILK)
+    val miniPlayerTimelineStyle = MutableStateFlow(MiniPlayerTimelineStyle.AURORA_WAVE)
     val playerWaveStyle = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
     val playerElasticConfig = MutableStateFlow(PlayerElasticConfig())
     val activeTrackWaveform = MutableStateFlow<TrackAudioWaveform?>(null)
@@ -1176,6 +1192,7 @@ object AppSettings {
         ).coerceIn(MIN_UPGRADE_LENGTH_SLACK_SECONDS, MAX_UPGRADE_LENGTH_SLACK_SECONDS)
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
+        downloadFormat.value = readDownloadFormat()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         saveToCustomDownloadLocation.value = prefs.getBoolean(KEY_SAVE_TO_CUSTOM_DOWNLOAD_LOCATION, false)
@@ -1281,10 +1298,10 @@ object AppSettings {
         }
         val rawMiniPlayerTimeline = prefs.getString(KEY_MINIPLAYER_TIMELINE_STYLE, null)
         miniPlayerTimelineStyle.value = if (rawMiniPlayerTimeline == null) {
-            MiniPlayerTimelineStyle.AURORA_SILK
+            MiniPlayerTimelineStyle.AURORA_WAVE
         } else {
             runCatching { MiniPlayerTimelineStyle.valueOf(rawMiniPlayerTimeline) }
-                .getOrDefault(MiniPlayerTimelineStyle.AURORA_SILK)
+                .getOrDefault(MiniPlayerTimelineStyle.AURORA_WAVE)
         }
         val rawPlayerWaveStyle = prefs.getString(KEY_PLAYER_WAVE_STYLE, null)
         playerWaveStyle.value = if (rawPlayerWaveStyle == null) {
@@ -1679,6 +1696,11 @@ object AppSettings {
         return runCatching { DownloadQuality.valueOf(stored) }.getOrDefault(DownloadQuality.LOSSLESS)
     }
 
+    private fun readDownloadFormat(): DownloadFormat {
+        val stored = prefs.getString(KEY_DOWNLOAD_FORMAT, null) ?: return DownloadFormat.AUTO
+        return runCatching { DownloadFormat.valueOf(stored) }.getOrDefault(DownloadFormat.AUTO)
+    }
+
     /**
      * Track the active network so [effectiveAudioQuality] can answer without
      * touching ConnectivityManager. Stream resolution happens off the main
@@ -1744,6 +1766,11 @@ object AppSettings {
     fun setDownloadQuality(value: DownloadQuality) {
         downloadQuality.value = value
         prefs.edit().putString(KEY_QUALITY_DOWNLOAD, value.name).apply()
+    }
+
+    fun setDownloadFormat(value: DownloadFormat) {
+        downloadFormat.value = value
+        prefs.edit().putString(KEY_DOWNLOAD_FORMAT, value.name).apply()
     }
 
     fun setWifiOnlyDownloads(value: Boolean) {
@@ -3593,6 +3620,7 @@ object AppSettings {
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
+    private const val KEY_DOWNLOAD_FORMAT = "download_format"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_SAVE_TO_CUSTOM_DOWNLOAD_LOCATION = "save_to_custom_download_location"
