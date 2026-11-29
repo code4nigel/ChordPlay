@@ -871,6 +871,8 @@ object AppSettings {
     val homeReplayVisible = MutableStateFlow(true)
     /** Whether the Replay stat cards are shown at the top of Library. */
     val libraryReplayVisible = MutableStateFlow(true)
+    /** How listening time totals are formatted across Library cards and Replay. */
+    val replayDurationFormat = MutableStateFlow(ReplayDurationFormat.MINUTES)
 
     /**
      * Each album/playlist page's track-list order, keyed by browse id —
@@ -1498,6 +1500,9 @@ object AppSettings {
         homeReplayVisible.value = prefs.getBoolean(KEY_HOME_REPLAY_VISIBLE, true) &&
             HomeShelfSlot.REPLAY !in resolvedHidden
         libraryReplayVisible.value = prefs.getBoolean(KEY_LIBRARY_REPLAY_VISIBLE, true)
+        replayDurationFormat.value = prefs.getString(KEY_REPLAY_DURATION_FORMAT, null)
+            ?.let { saved -> ReplayDurationFormat.entries.firstOrNull { it.name == saved } }
+            ?: ReplayDurationFormat.MINUTES
         localMusicFolderUri.value = prefs.getString(KEY_LOCAL_MUSIC_FOLDER_URI, "").orEmpty()
         webdavUrl.value = prefs.getString(KEY_WEBDAV_URL, "").orEmpty()
         webdavUsername.value = prefs.getString(KEY_WEBDAV_USERNAME, "").orEmpty()
@@ -2998,6 +3003,13 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_LIBRARY_REPLAY_VISIBLE, visible).apply()
     }
 
+    fun setReplayDurationFormat(format: ReplayDurationFormat) {
+        replayDurationFormat.value = format
+        if (this::prefs.isInitialized) {
+            prefs.edit().putString(KEY_REPLAY_DURATION_FORMAT, format.name).apply()
+        }
+    }
+
     fun showAllHomeShelves() {
         hiddenHomeShelves.value = emptySet()
         homeMelodyVisible.value = true
@@ -3734,6 +3746,7 @@ object AppSettings {
     private const val KEY_HOME_MELODY_VISIBLE = "home_melody_visible"
     private const val KEY_HOME_REPLAY_VISIBLE = "home_replay_visible"
     private const val KEY_LIBRARY_REPLAY_VISIBLE = "library_replay_visible"
+    private const val KEY_REPLAY_DURATION_FORMAT = "replay_duration_format"
     private const val KEY_DETAIL_SONG_SORTS = "detail_song_sorts"
     private const val KEY_LOCAL_MUSIC_VIEW_TYPE = "local_music_view_type"
     private const val KEY_DOWNLOADED_MUSIC_VIEW_TYPE = "downloaded_music_view_type"

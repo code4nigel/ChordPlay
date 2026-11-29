@@ -30,6 +30,20 @@ class AppSettingsDefaultsTest {
         assertEquals(0.7f, AppSettings.DEFAULT_MINIPLAYER_ANIMATION_SPEED, 0.0001f)
         assertEquals(AppSettings.DEFAULT_PLAYER_ANIMATION_SPEED, AppSettings.playerAnimationSpeed.value, 0.0001f)
         assertEquals(AppSettings.DEFAULT_MINIPLAYER_ANIMATION_SPEED, AppSettings.miniplayerAnimationSpeed.value, 0.0001f)
+        assertEquals(ReplayDurationFormat.MINUTES, AppSettings.replayDurationFormat.value)
+    }
+
+    @Test
+    fun replayDurationFormatUpdatesInMemoryWithoutPrefs() {
+        val original = AppSettings.replayDurationFormat.value
+        try {
+            AppSettings.setReplayDurationFormat(ReplayDurationFormat.HOURS_AND_MINUTES)
+            assertEquals(ReplayDurationFormat.HOURS_AND_MINUTES, AppSettings.replayDurationFormat.value)
+            AppSettings.setReplayDurationFormat(ReplayDurationFormat.MINUTES)
+            assertEquals(ReplayDurationFormat.MINUTES, AppSettings.replayDurationFormat.value)
+        } finally {
+            AppSettings.setReplayDurationFormat(original)
+        }
     }
 
     @Test

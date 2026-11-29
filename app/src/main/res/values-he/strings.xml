@@ -1946,4 +1946,11 @@
     <string name="uninstall_current_app">הסר את האפליקציה הנוכחית</string>
     <string name="save_apk_again">שמור APK שוב</string>
     <string name="reinstall_required">נדרשת התקנה מחדש</string>
+    <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="time_listened">זמן האזנה</string>
+    <string name="replay_time_format">פורמט זמן Replay</string>
+    <string name="replay_time_format_minutes">דקות</string>
+    <string name="replay_time_format_hours_minutes">שעות ודקות</string>
+    <string name="replay_time_format_minutes_subtitle">הצגת סכומי האזנה בדקות</string>
+    <string name="replay_time_format_hours_minutes_subtitle">הצגת סכומי האזנה בשעות ובדקות</string>
 </resources>

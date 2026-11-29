@@ -16,6 +16,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -25,6 +26,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +38,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,7 +59,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,6 +89,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -99,16 +103,20 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
@@ -128,6 +136,9 @@ import com.music.bitchord.sharedui.resources.customize_your_space
 import com.music.bitchord.sharedui.resources.your_space
 import com.music.bitchord.sharedui.resources.your_space_artists_empty
 import com.music.bitchord.sharedui.resources.your_space_mixes_empty
+import com.music.bitchord.sharedui.resources.your_space_tab_artists
+import com.music.bitchord.sharedui.resources.your_space_tab_mixes
+import com.music.bitchord.sharedui.resources.your_space_tab_space
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -137,6 +148,7 @@ import com.music.bitchord.ui.screens.CompactTrackRow
 import com.music.bitchord.ui.theme.ArtworkPalette
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -169,7 +181,8 @@ private const val WIGGLE_TAU = 6.2831855f
 private const val WIGGLE_DIM = 0.48f
 
 /**
- * Section header for Your Space: title, 3-dot Customize trigger (left), and layout switcher (right).
+ * Section header for Your Space: title and an Apple-style frosted glass squircle capsule
+ * containing the 3-dot Customize trigger and layout switcher.
  */
 @Composable
 fun SpeedDialSectionHeader(
@@ -179,6 +192,10 @@ fun SpeedDialSectionHeader(
     onOpenCustomize: (() -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val glassDensity = LocalFrostedGlassDensity.current
+    val capsuleShape = remember { SquirclePillShape() }
+    val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
 
     Row(
         modifier = modifier
@@ -198,42 +215,105 @@ fun SpeedDialSectionHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onOpenCustomize != null) {
-                val customizeLabel = stringResource(Res.string.customize_your_space)
-                IconButton(
-                    onClick = {
-                        haptics.play(Haptic.Tap)
-                        onOpenCustomize()
-                    },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreHoriz,
-                        contentDescription = customizeLabel,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+        Box(
+            modifier = Modifier.height(48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(vertical = 5.dp)
+                    .frostedGlassFill(
+                        tint = frostedTrackTint(isDark, glassDensity * 0.72f),
+                        shape = capsuleShape,
+                        dark = isDark,
+                    ),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            ) {
+                if (onOpenCustomize != null) {
+                    val customizeLabel = stringResource(Res.string.customize_your_space)
+                    val customizeInteraction = remember { MutableInteractionSource() }
+                    val customizePressed by customizeInteraction.collectIsPressedAsState()
+                    val customizeScale by animateFloatAsState(
+                        targetValue = if (customizePressed && !reduceAnimation) 0.90f else 1f,
+                        animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.75f, stiffness = 700f),
+                        label = "customizePillScale",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 42.dp, height = 48.dp)
+                            .semantics { contentDescription = customizeLabel }
+                            .clickable(
+                                interactionSource = customizeInteraction,
+                                indication = null,
+                                role = Role.Button,
+                            ) {
+                                haptics.play(Haptic.Tap)
+                                onOpenCustomize()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreHoriz,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                            modifier = Modifier
+                                .size(19.dp)
+                                .graphicsLayer {
+                                    scaleX = customizeScale
+                                    scaleY = customizeScale
+                                },
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(0.5.dp)
+                            .height(16.dp)
+                            .background((if (isDark) Color.White else Color.Black).copy(alpha = 0.14f)),
                     )
                 }
-            }
-            IconButton(
-                onClick = {
-                    haptics.play(Haptic.Tap)
-                    onToggleLayoutMode()
-                },
-                modifier = Modifier.size(48.dp),
-            ) {
+                val layoutLabel = "Switch layout: ${layoutMode.label}"
+                val layoutInteraction = remember { MutableInteractionSource() }
+                val layoutPressed by layoutInteraction.collectIsPressedAsState()
+                val layoutScale by animateFloatAsState(
+                    targetValue = if (layoutPressed && !reduceAnimation) 0.90f else 1f,
+                    animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.75f, stiffness = 700f),
+                    label = "layoutPillScale",
+                )
                 val icon = when (layoutMode) {
                     SpeedDialLayoutMode.TWO_BY_FOUR -> BitChordIcons.GridView
                     SpeedDialLayoutMode.THREE_BY_THREE -> Icons.Rounded.Apps
                     SpeedDialLayoutMode.ONE_BY_FOUR_LIST -> BitChordIcons.ListView
                 }
-                Icon(
-                    imageVector = icon,
-                    contentDescription = "Switch layout: ${layoutMode.label}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(width = 42.dp, height = 48.dp)
+                        .semantics { contentDescription = layoutLabel }
+                        .clickable(
+                            interactionSource = layoutInteraction,
+                            indication = null,
+                            role = Role.Button,
+                        ) {
+                            haptics.play(Haptic.Tap)
+                            onToggleLayoutMode()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .size(19.dp)
+                            .graphicsLayer {
+                                scaleX = layoutScale
+                                scaleY = layoutScale
+                            },
+                    )
+                }
             }
         }
     }
@@ -948,10 +1028,26 @@ private fun HomeSpeedDialUnifiedPager(
             }
         }
 
+        val spaceTabLabel = stringResource(Res.string.your_space_tab_space)
+        val mixesTabLabel = stringResource(Res.string.your_space_tab_mixes)
+        val artistsTabLabel = stringResource(Res.string.your_space_tab_artists)
+        val pageLabels = remember(pages, spaceTabLabel, mixesTabLabel, artistsTabLabel) {
+            val countsByTab = pages.groupingBy { it.tab }.eachCount()
+            pages.map { spec ->
+                val base = when (spec.tab) {
+                    YourSpaceDialTab.SPACE -> spaceTabLabel
+                    YourSpaceDialTab.MIXES -> mixesTabLabel
+                    YourSpaceDialTab.ARTISTS -> artistsTabLabel
+                }
+                if ((countsByTab[spec.tab] ?: 0) > 1) "$base ${spec.localPage + 1}" else base
+            }
+        }
+
         SpeedDialMorphDots(
             pagerState = pagerState,
             accent = palette.accent,
             reduceAnimation = reduceAnimation,
+            pageLabels = pageLabels,
         )
     }
 }
@@ -1360,10 +1456,24 @@ private fun HomeSpeedDialListPager(
             }
         }
 
+        val spaceTabLabel = stringResource(Res.string.your_space_tab_space)
+        val mixesTabLabel = stringResource(Res.string.your_space_tab_mixes)
+        val artistsTabLabel = stringResource(Res.string.your_space_tab_artists)
+        val pageLabels = remember(tabs, spaceTabLabel, mixesTabLabel, artistsTabLabel) {
+            tabs.map { tab ->
+                when (tab) {
+                    YourSpaceDialTab.SPACE -> spaceTabLabel
+                    YourSpaceDialTab.MIXES -> mixesTabLabel
+                    YourSpaceDialTab.ARTISTS -> artistsTabLabel
+                }
+            }
+        }
+
         SpeedDialMorphDots(
             pagerState = outerPagerState,
             accent = palette.accent,
             reduceAnimation = reduceAnimation,
+            pageLabels = pageLabels,
         )
     }
 }
@@ -1373,44 +1483,243 @@ private fun SpeedDialMorphDots(
     pagerState: PagerState,
     accent: Color,
     reduceAnimation: Boolean,
+    pageLabels: List<String> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val count = pagerState.pageCount
     if (count <= 1) return
 
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
     val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+
     val dotPx = with(density) { 5.dp.toPx() }
     val pillPx = with(density) { 16.dp.toPx() }
     val gapPx = with(density) { 5.dp.toPx() }
     val totalWidth = 5.dp * (count - 1) + 16.dp + 5.dp * (count - 1)
 
+    var scrubbing by remember { mutableStateOf(false) }
+    var scrubProgress by remember { mutableFloatStateOf(pagerState.currentPage.toFloat()) }
+    var scrubTargetPage by remember { mutableIntStateOf(pagerState.currentPage) }
+
+    val popupExpansion by animateFloatAsState(
+        targetValue = if (scrubbing) 1f else 0f,
+        animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.74f, stiffness = 520f),
+        label = "dialScrubberPopup",
+    )
+
+    val currentCount by rememberUpdatedState(count)
+    val currentReduceAnim by rememberUpdatedState(reduceAnimation)
+    val scrubStepPx = with(density) {
+        (200.dp / (count - 1).coerceAtLeast(1)).coerceIn(22.dp, 34.dp).toPx()
+    }
+    val currentStepPx by rememberUpdatedState(scrubStepPx)
+    val currentRtl by rememberUpdatedState(isRtl)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp),
+            .padding(top = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(width = totalWidth, height = 5.dp)) {
-            val progress = if (reduceAnimation) {
-                pagerState.currentPage.toFloat()
-            } else {
-                (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-                    .coerceIn(0f, (count - 1).toFloat())
+        // Generous hit zone centered around the dots so long-press is effortless without
+        // bloating visual height at rest.
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 32.dp)
+                .heightIn(min = 28.dp)
+                .padding(horizontal = 24.dp, vertical = 8.dp)
+                .pointerInput(pagerState) {
+                    var scrollJob: Job? = null
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val totalCount = currentCount
+                        if (totalCount <= 1) return@awaitEachGesture
+
+                        val endedEarly = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || change.changedToUp() || event.changes.size > 1) {
+                                    return@withTimeoutOrNull true
+                                }
+                                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                    return@withTimeoutOrNull true
+                                }
+                            }
+                            true
+                        }
+                        if (endedEarly != null) return@awaitEachGesture
+
+                        val startPage = pagerState.currentPage.coerceIn(0, totalCount - 1)
+                        scrubbing = true
+                        scrubProgress = startPage.toFloat()
+                        scrubTargetPage = startPage
+                        var lastTarget = startPage
+                        haptics.play(Haptic.Select)
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                change.consume()
+                                if (!change.pressed) break
+
+                                val dx = (change.position.x - down.position.x) * (if (currentRtl) -1f else 1f)
+                                val nextProgress = (startPage + dx / currentStepPx)
+                                    .coerceIn(0f, (totalCount - 1).toFloat())
+                                scrubProgress = nextProgress
+                                val target = nextProgress.roundToInt().coerceIn(0, totalCount - 1)
+                                scrubTargetPage = target
+
+                                if (target != lastTarget) {
+                                    lastTarget = target
+                                    haptics.play(Haptic.Tick)
+                                    scrollJob?.cancel()
+                                    scrollJob = scope.launch {
+                                        if (currentReduceAnim) {
+                                            pagerState.scrollToPage(target)
+                                        } else {
+                                            pagerState.animateScrollToPage(
+                                                target,
+                                                animationSpec = spring(dampingRatio = 0.88f, stiffness = 600f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } finally {
+                            scrubbing = false
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.size(width = totalWidth, height = 5.dp)) {
+                val progress = if (scrubbing) {
+                    scrubProgress.coerceIn(0f, (count - 1).toFloat())
+                } else if (reduceAnimation) {
+                    pagerState.currentPage.toFloat()
+                } else {
+                    (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                        .coerceIn(0f, (count - 1).toFloat())
+                }
+                val corner = CornerRadius(dotPx / 2f, dotPx / 2f)
+                var x = 0f
+                for (i in 0 until count) {
+                    val closeness = (1f - abs(progress - i)).coerceIn(0f, 1f)
+                    val width = dotPx + (pillPx - dotPx) * closeness
+                    val color = lerp(inactiveColor, accent, closeness)
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(x, 0f),
+                        size = Size(width, dotPx),
+                        cornerRadius = corner,
+                    )
+                    x += width + gapPx
+                }
             }
-            val corner = CornerRadius(dotPx / 2f, dotPx / 2f)
-            var x = 0f
-            for (i in 0 until count) {
-                val closeness = (1f - abs(progress - i)).coerceIn(0f, 1f)
-                val width = dotPx + (pillPx - dotPx) * closeness
-                val color = lerp(inactiveColor, accent, closeness)
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(x, 0f),
-                    size = Size(width, dotPx),
-                    cornerRadius = corner,
-                )
-                x += width + gapPx
+        }
+
+        if (scrubbing || popupExpansion > 0.01f) {
+            val popupOffsetY = with(density) { -38.dp.roundToPx() }
+            val capsuleShape = remember { SquirclePillShape() }
+            val popSurface = if (isDark) {
+                Color(0xFF1A1C24).copy(alpha = 0.92f)
+            } else {
+                Color.White.copy(alpha = 0.94f)
+            }
+            val popBorder = if (isDark) {
+                Color.White.copy(alpha = 0.22f)
+            } else {
+                Color.Black.copy(alpha = 0.10f)
+            }
+            val popDotDp = 7.dp
+            val popPillDp = 22.dp
+            val popGapDp = 10.dp
+            val popDotPx = with(density) { popDotDp.toPx() }
+            val popPillPx = with(density) { popPillDp.toPx() }
+            val popGapPx = with(density) { popGapDp.toPx() }
+            val popDotsWidth = popDotDp * (count - 1) + popPillDp + popGapDp * (count - 1)
+
+            val activeIdx = scrubTargetPage.coerceIn(0, count - 1)
+            val labelText = pageLabels.getOrNull(activeIdx)?.takeIf { it.isNotBlank() }?.let {
+                "$it · ${activeIdx + 1}/$count"
+            } ?: "${activeIdx + 1} / $count"
+
+            Popup(
+                alignment = Alignment.BottomCenter,
+                offset = IntOffset(0, popupOffsetY),
+                properties = PopupProperties(focusable = false, clippingEnabled = false),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.graphicsLayer {
+                        alpha = popupExpansion.coerceIn(0f, 1f)
+                        val scale = 0.84f + 0.16f * popupExpansion
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .shadow(10.dp, capsuleShape, clip = false)
+                            .clip(capsuleShape)
+                            .background(popSurface)
+                            .border(0.75.dp, popBorder, capsuleShape)
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = labelText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.1.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .shadow(14.dp, capsuleShape, clip = false)
+                            .clip(capsuleShape)
+                            .background(popSurface)
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.White.copy(alpha = if (isDark) 0.10f else 0.35f),
+                                    0.6f to Color.Transparent,
+                                ),
+                            )
+                            .border(0.75.dp, popBorder, capsuleShape)
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.size(width = popDotsWidth, height = popDotDp)) {
+                            val progress = scrubProgress.coerceIn(0f, (count - 1).toFloat())
+                            val corner = CornerRadius(popDotPx / 2f, popDotPx / 2f)
+                            var x = 0f
+                            for (i in 0 until count) {
+                                val closeness = (1f - abs(progress - i)).coerceIn(0f, 1f)
+                                val width = popDotPx + (popPillPx - popDotPx) * closeness
+                                val color = lerp(inactiveColor, accent, closeness)
+                                drawRoundRect(
+                                    color = color,
+                                    topLeft = Offset(x, 0f),
+                                    size = Size(width, popDotPx),
+                                    cornerRadius = corner,
+                                )
+                                x += width + popGapPx
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1695,25 +2004,15 @@ private fun ArtworkSpeedDialTile(
             }
         }
 
-        // Top-end gold LocationPin badge matching 2×4 card pin icon
+        // Top-end transparent borderless gold LocationPin badge
         if (isPinned) {
-            Box(
+            YourSpacePinBadge(
+                iconSize = 14.dp,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(5.dp)
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(if (isDark) Color(0xFF121921) else MaterialTheme.colorScheme.surface)
-                    .border(1.dp, if (isDark) Color(0xFF2B3A4A) else Color.Black.copy(alpha = 0.12f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = BitChordIcons.LocationPin,
-                    contentDescription = "Pinned to Your Space",
-                    tint = Color(0xFFD6B27D),
-                    modifier = Modifier.size(12.dp),
-                )
-            }
+                    .size(20.dp),
+            )
         }
 
         // Centered equalizer bars when playing
@@ -2413,26 +2712,46 @@ private fun SpeedDialArtwork(
         }
 
         if (isPinned) {
-            val badgeSize = if (isCompact) 17.dp else 20.dp
-            val pinIconSize = if (isCompact) 10.dp else 12.dp
-            Box(
+            val badgeSize = if (isCompact) 16.dp else 18.dp
+            val pinIconSize = if (isCompact) 11.5.dp else 13.dp
+            YourSpacePinBadge(
+                iconSize = pinIconSize,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(x = 2.dp, y = 2.dp)
-                    .size(badgeSize)
-                    .clip(CircleShape)
-                    .background(if (isDark) Color(0xFF121921) else MaterialTheme.colorScheme.surface)
-                    .border(1.dp, if (isDark) Color(0xFF2B3A4A) else Color.Black.copy(alpha = 0.12f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = BitChordIcons.LocationPin,
-                    contentDescription = "Pinned to Your Space",
-                    tint = Color(0xFFD6B27D),
-                    modifier = Modifier.size(pinIconSize),
-                )
-            }
+                    .padding(3.dp)
+                    .size(badgeSize),
+            )
         }
+    }
+}
+
+/**
+ * Transparent, borderless gold pin glyph with a soft drop-shadow silhouette so pinned
+ * indicators stay crisp over both bright and dark cover art without an opaque badge frame.
+ */
+@Composable
+internal fun YourSpacePinBadge(
+    iconSize: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = BitChordIcons.LocationPin,
+            contentDescription = null,
+            tint = Color.Black.copy(alpha = 0.45f),
+            modifier = Modifier
+                .size(iconSize)
+                .graphicsLayer { translationY = 0.8.dp.toPx() },
+        )
+        Icon(
+            imageVector = BitChordIcons.LocationPin,
+            contentDescription = "Pinned to Your Space",
+            tint = Color(0xFFD6B27D),
+            modifier = Modifier.size(iconSize),
+        )
     }
 }
 

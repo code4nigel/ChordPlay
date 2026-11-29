@@ -1921,4 +1921,11 @@
     <string name="uninstall_current_app">解除安裝目前應用程式</string>
     <string name="save_apk_again">再次儲存 APK</string>
     <string name="reinstall_required">需要重新安裝</string>
+    <string name="hours_minutes_grouped_short">%1$s時%2$d分</string>
+    <string name="time_listened">收聽時間</string>
+    <string name="replay_time_format">Replay 時間格式</string>
+    <string name="replay_time_format_minutes">分鐘</string>
+    <string name="replay_time_format_hours_minutes">小時和分鐘</string>
+    <string name="replay_time_format_minutes_subtitle">以分鐘顯示收聽總時間</string>
+    <string name="replay_time_format_hours_minutes_subtitle">以小時和分鐘顯示收聽總時間</string>
 </resources>

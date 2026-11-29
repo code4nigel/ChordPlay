@@ -1974,4 +1974,11 @@
     <string name="uninstall_current_app">Удалить текущее приложение</string>
     <string name="save_apk_again">Сохранить APK снова</string>
     <string name="reinstall_required">Требуется переустановка</string>
+    <string name="hours_minutes_grouped_short">%1$sч %2$dм</string>
+    <string name="time_listened">Время прослушивания</string>
+    <string name="replay_time_format">Формат времени Replay</string>
+    <string name="replay_time_format_minutes">Минуты</string>
+    <string name="replay_time_format_hours_minutes">Часы и минуты</string>
+    <string name="replay_time_format_minutes_subtitle">Показывать время прослушивания в минутах</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Показывать время прослушивания в часах и минутах</string>
 </resources>

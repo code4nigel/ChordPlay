@@ -2025,4 +2025,11 @@
     <string name="uninstall_current_app">Odinstaluj obecną aplikację</string>
     <string name="save_apk_again">Zapisz APK ponownie</string>
     <string name="reinstall_required">Wymagana ponowna instalacja</string>
+    <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="time_listened">Czas słuchania</string>
+    <string name="replay_time_format">Format czasu Replay</string>
+    <string name="replay_time_format_minutes">Minuty</string>
+    <string name="replay_time_format_hours_minutes">Godziny i minuty</string>
+    <string name="replay_time_format_minutes_subtitle">Wyświetlaj sumy słuchania w minutach</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Wyświetlaj sumy słuchania w godzinach i minutach</string>
 </resources>

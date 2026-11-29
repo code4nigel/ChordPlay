@@ -52,11 +52,13 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
+import com.music.bitchord.data.settings.ReplayDurationFormat
 import com.music.bitchord.data.settings.SpeedDialLayoutMode
 import com.music.bitchord.data.settings.SpeedDialSource
 import com.music.bitchord.data.settings.SpeedDialTileStyle
@@ -101,7 +103,9 @@ import com.music.bitchord.R
 import com.music.bitchord.data.model.HomeShelfSlot
 import com.music.bitchord.data.model.orderHomeShelfIds
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.screens.ROW_INSET
 import com.music.bitchord.ui.screens.RowDivider
+import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.screens.SettingsGroup
 import com.music.bitchord.ui.screens.SettingsRow
 import com.music.bitchord.ui.screens.SettingsSearchEmpty
@@ -192,6 +196,7 @@ fun ShelvesSection(
     val homeShelfOrder by AppSettings.homeShelfOrder.collectAsStateWithLifecycle()
     val hiddenHomeShelves by AppSettings.hiddenHomeShelves.collectAsStateWithLifecycle()
     val libraryReplayVisible by AppSettings.libraryReplayVisible.collectAsStateWithLifecycle()
+    val replayDurationFormat by AppSettings.replayDurationFormat.collectAsStateWithLifecycle()
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
@@ -288,7 +293,14 @@ fun ShelvesSection(
         stringResource(R.string.show_replay_in_library_subtitle),
         "replay", "library", "stats", "cards",
     )
-    val hasPreferencesToggles = showPreferMusicOnly || showHideVideos || showSquareVideos || showLibraryReplayToggle
+    val showReplayTimeFormat = matchesSearch(
+        searchQuery,
+        stringResource(R.string.replay_time_format),
+        stringResource(R.string.replay_time_format_minutes),
+        stringResource(R.string.replay_time_format_hours_minutes),
+        "replay", "library", "minutes", "hours", "time", "format", "duration", "cards",
+    )
+    val hasPreferencesToggles = showPreferMusicOnly || showHideVideos || showSquareVideos || showLibraryReplayToggle || showReplayTimeFormat
 
     val previewItems = rowsWithMeta.filterNot { (_, meta) -> meta.isHidden }.map { (_, meta) -> meta.title }
 
@@ -515,6 +527,7 @@ fun ShelvesSection(
                     }
                     if (showLibraryReplayToggle) {
                         if (needsDivider) RowDivider()
+                        needsDivider = true
                         SettingsRow(
                             icon = Icons.Rounded.BarChart,
                             title = stringResource(R.string.show_replay_in_library),
@@ -526,6 +539,31 @@ fun ShelvesSection(
                                 )
                             },
                             onClick = { AppSettings.setLibraryReplayVisible(!libraryReplayVisible) },
+                        )
+                    }
+                    if (showReplayTimeFormat) {
+                        if (needsDivider) RowDivider()
+                        val formats = ReplayDurationFormat.entries
+                        val formatLabels = listOf(
+                            stringResource(R.string.replay_time_format_minutes),
+                            stringResource(R.string.replay_time_format_hours_minutes),
+                        )
+                        SettingsRow(
+                            icon = Icons.Rounded.Schedule,
+                            title = stringResource(R.string.replay_time_format),
+                            subtitle = stringResource(
+                                if (replayDurationFormat == ReplayDurationFormat.HOURS_AND_MINUTES) {
+                                    R.string.replay_time_format_hours_minutes_subtitle
+                                } else {
+                                    R.string.replay_time_format_minutes_subtitle
+                                },
+                            ),
+                        )
+                        SegmentedControl(
+                            options = formatLabels,
+                            selectedIndex = formats.indexOf(replayDurationFormat).coerceAtLeast(0),
+                            onSelect = { AppSettings.setReplayDurationFormat(formats[it]) },
+                            modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                         )
                     }
                     hasPreceding = true
@@ -769,16 +807,22 @@ private fun YourSpaceMiniPreviewStrip(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(5.dp)
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.55f)),
+                            .size(16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = BitChordIcons.Pin,
+                            imageVector = BitChordIcons.LocationPin,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(9.dp),
+                            tint = Color.Black.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .size(11.dp)
+                                .graphicsLayer { translationY = 0.8.dp.toPx() },
+                        )
+                        Icon(
+                            imageVector = BitChordIcons.LocationPin,
+                            contentDescription = null,
+                            tint = Color(0xFFD6B27D),
+                            modifier = Modifier.size(11.dp),
                         )
                     }
                 }

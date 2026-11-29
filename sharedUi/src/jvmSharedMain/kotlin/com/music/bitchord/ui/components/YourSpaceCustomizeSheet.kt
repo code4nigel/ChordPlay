@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,22 +38,19 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,8 +78,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Frosted glass live customization sheet for ChordPlay's "Your Space" section.
- * Uses a light scrim so changes to grid size, tile style, labels, and dials are visible live
- * behind the sheet as they are toggled.
+ * Uses ChordPlay's Apple-style [PillSegmentedControl], [IosSwitch], and frosted
+ * squircle action capsules while keeping a light scrim so live layout changes stay visible.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,6 +110,8 @@ fun YourSpaceCustomizeSheet(
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val baseSurface = if (isDark) Color(0xFF16181F) else Color(0xFFF6F7FA)
     val borderColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+    val groupShape = SmoothCornerShape(16.dp)
+    val pillShape = remember { SquirclePillShape() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -163,14 +163,32 @@ fun YourSpaceCustomizeSheet(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(20.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to accent.copy(alpha = 0.22f),
+                                1f to accent.copy(alpha = 0.10f),
+                            ),
+                        )
+                        .border(
+                            0.5.dp,
+                            accent.copy(alpha = 0.35f),
+                            CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(Res.string.customize_your_space),
@@ -188,7 +206,7 @@ fun YourSpaceCustomizeSheet(
             HorizontalDivider(
                 thickness = 0.5.dp,
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                modifier = Modifier.padding(vertical = 6.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
 
             Column(
@@ -196,7 +214,7 @@ fun YourSpaceCustomizeSheet(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // Layout Selector
                 val layoutOptions = SpeedDialLayoutMode.entries
@@ -208,7 +226,6 @@ fun YourSpaceCustomizeSheet(
                     accent = accent,
                     isDark = isDark,
                     onSelect = { idx ->
-                        haptics.play(Haptic.Select)
                         AppUi.host.setSpeedDialLayoutMode(layoutOptions[idx])
                     },
                 )
@@ -223,7 +240,6 @@ fun YourSpaceCustomizeSheet(
                     accent = accent,
                     isDark = isDark,
                     onSelect = { idx ->
-                        haptics.play(Haptic.Select)
                         AppUi.host.setSpeedDialSource(sources[idx])
                     },
                 )
@@ -237,73 +253,52 @@ fun YourSpaceCustomizeSheet(
                     accent = accent,
                     isDark = isDark,
                     onSelect = { idx ->
-                        haptics.play(Haptic.Select)
                         AppUi.host.setSpeedDialTileStyle(tileStyles[idx])
                     },
                 )
 
-                // Toggles
+                // Toggles (grouped Apple-style inset card with IosSwitch)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(SmoothCornerShape(18.dp))
+                        .clip(groupShape)
                         .background(
-                            if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f),
+                            if (isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.04f),
                         )
                         .border(
-                            0.75.dp,
-                            if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f),
-                            SmoothCornerShape(18.dp),
+                            0.5.dp,
+                            if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.07f),
+                            groupShape,
                         ),
                 ) {
                     SheetSwitchRow(
                         label = stringResource(Res.string.speed_dial_mixes_dial),
                         checked = showMixes,
-                        accent = accent,
-                        onCheckedChange = {
-                            haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
-                            AppUi.host.setSpeedDialShowMixes(it)
-                        },
+                        onCheckedChange = AppUi.host::setSpeedDialShowMixes,
                     )
                     RowHairline(isDark)
                     SheetSwitchRow(
                         label = stringResource(Res.string.speed_dial_artist_dial),
                         checked = showArtists,
-                        accent = accent,
-                        onCheckedChange = {
-                            haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
-                            AppUi.host.setSpeedDialShowArtists(it)
-                        },
+                        onCheckedChange = AppUi.host::setSpeedDialShowArtists,
                     )
                     RowHairline(isDark)
                     SheetSwitchRow(
                         label = stringResource(Res.string.speed_dial_chord_wave),
                         checked = showChordWave,
-                        accent = accent,
-                        onCheckedChange = {
-                            haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
-                            AppUi.host.setSpeedDialShowChordWave(it)
-                        },
+                        onCheckedChange = AppUi.host::setSpeedDialShowChordWave,
                     )
                     RowHairline(isDark)
                     SheetSwitchRow(
                         label = stringResource(Res.string.speed_dial_show_names),
                         checked = showLabels,
-                        accent = accent,
-                        onCheckedChange = {
-                            haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
-                            AppUi.host.setSpeedDialShowLabels(it)
-                        },
+                        onCheckedChange = AppUi.host::setSpeedDialShowLabels,
                     )
                     RowHairline(isDark)
                     SheetSwitchRow(
                         label = stringResource(Res.string.speed_dial_show_pins),
                         checked = showPinBadge,
-                        accent = accent,
-                        onCheckedChange = {
-                            haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
-                            AppUi.host.setSpeedDialShowPinBadge(it)
-                        },
+                        onCheckedChange = AppUi.host::setSpeedDialShowPinBadge,
                     )
                 }
 
@@ -312,13 +307,16 @@ fun YourSpaceCustomizeSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clip(SmoothCornerShape(16.dp))
-                            .background(accent.copy(alpha = 0.12f))
-                            .clickable {
+                            .frostedGlassFill(
+                                tint = accent.copy(alpha = if (isDark) 0.18f else 0.12f),
+                                shape = pillShape,
+                                dark = isDark,
+                            )
+                            .clickable(role = Role.Button) {
                                 haptics.play(Haptic.Select)
                                 AppUi.host.resetHiddenSpeedDial()
                             }
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
@@ -352,7 +350,7 @@ private fun SheetSegmentedSection(
     isDark: Boolean,
     onSelect: (Int) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelMedium.copy(
@@ -361,60 +359,14 @@ private fun SheetSegmentedSection(
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(SmoothCornerShape(14.dp))
-                .background(if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            labels.forEachIndexed { index, label ->
-                val selected = index == selectedIndex
-                val pillBg = if (selected) {
-                    if (isDark) accent.copy(alpha = 0.26f) else Color.White
-                } else {
-                    Color.Transparent
-                }
-                val textColor = when {
-                    selected && isDark -> Color.White
-                    selected -> accent
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .clip(SmoothCornerShape(11.dp))
-                        .background(pillBg)
-                        .then(
-                            if (selected) {
-                                Modifier.border(
-                                    0.75.dp,
-                                    accent.copy(alpha = if (isDark) 0.45f else 0.28f),
-                                    SmoothCornerShape(11.dp),
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .clickable(role = Role.RadioButton) { onSelect(index) }
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
+        PillSegmentedControl(
+            options = labels,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            accentColor = accent,
+            forceDarkSurface = isDark,
+            labelHorizontalPadding = 12.dp,
+        )
     }
 }
 
@@ -422,15 +374,14 @@ private fun SheetSegmentedSection(
 private fun SheetSwitchRow(
     label: String,
     checked: Boolean,
-    accent: Color,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
+            .heightIn(min = 52.dp)
             .clickable(role = Role.Switch) { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -439,13 +390,9 @@ private fun SheetSwitchRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f).padding(end = 12.dp),
         )
-        Switch(
+        IosSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = accent,
-            ),
         )
     }
 }

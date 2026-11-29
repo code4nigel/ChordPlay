@@ -1920,4 +1920,11 @@
     <string name="uninstall_current_app">現在のアプリをアンインストール</string>
     <string name="save_apk_again">APK をもう一度保存</string>
     <string name="reinstall_required">再インストールが必要</string>
+    <string name="hours_minutes_grouped_short">%1$s時間%2$d分</string>
+    <string name="time_listened">再生時間</string>
+    <string name="replay_time_format">Replayの時間表示</string>
+    <string name="replay_time_format_minutes">分</string>
+    <string name="replay_time_format_hours_minutes">時間と分</string>
+    <string name="replay_time_format_minutes_subtitle">合計再生時間を分で表示</string>
+    <string name="replay_time_format_hours_minutes_subtitle">合計再生時間を時間と分で表示</string>
 </resources>

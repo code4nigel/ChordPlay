@@ -66,12 +66,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.HEADER_ART_PX
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.ReplayDurationFormat
 import com.music.bitchord.data.stats.ReplaySummary
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
@@ -463,19 +466,20 @@ private fun StoryPage(
     ) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize()) {
-                val headline = summary.storyHeadline(LocalContext.current, page)
+                val durationFormat by AppSettings.replayDurationFormat.collectAsStateWithLifecycle()
+                val headline = summary.storyHeadline(LocalContext.current, page, durationFormat)
                 when (page) {
                     ReplayStoryPage.INTRO -> Intro(summary, headline)
                     ReplayStoryPage.MINUTES -> Minutes(summary, headline)
                     ReplayStoryPage.SONGS ->
-                        Leaderboard(headline, summary.songRows(STORY_ROWS), circular = false)
+                        Leaderboard(headline, summary.songRows(STORY_ROWS), circular = false, durationFormat = durationFormat)
                     ReplayStoryPage.ARTISTS ->
-                        Leaderboard(headline, summary.artistRows(STORY_ROWS), circular = true)
+                        Leaderboard(headline, summary.artistRows(STORY_ROWS), circular = true, durationFormat = durationFormat)
                     ReplayStoryPage.ALBUMS ->
-                        Leaderboard(headline, summary.albumRows(STORY_ROWS), circular = false)
-                    ReplayStoryPage.GENRES -> Genres(summary, headline)
-                    ReplayStoryPage.HABITS -> Habits(summary, headline)
-                    ReplayStoryPage.SUMMARY -> Recap(summary, headline)
+                        Leaderboard(headline, summary.albumRows(STORY_ROWS), circular = false, durationFormat = durationFormat)
+                    ReplayStoryPage.GENRES -> Genres(summary, headline, durationFormat)
+                    ReplayStoryPage.HABITS -> Habits(summary, headline, durationFormat)
+                    ReplayStoryPage.SUMMARY -> Recap(summary, headline, durationFormat)
                 }
             }
         }
@@ -603,6 +607,7 @@ private fun ColumnScope.Leaderboard(
     headline: List<HeadlineRun>,
     rows: List<ReplayRow>,
     circular: Boolean,
+    durationFormat: ReplayDurationFormat,
 ) {
     val context = LocalContext.current
     val lead = rows.firstOrNull() ?: return
@@ -634,7 +639,7 @@ private fun ColumnScope.Leaderboard(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "${formatListening(context, lead.ms)} · " + context.resources.getQuantityString(
+                text = "${formatListening(context, lead.ms, durationFormat)} · " + context.resources.getQuantityString(
                     R.plurals.replay_play_count,
                     lead.plays,
                     grouped(lead.plays.toLong()),
@@ -663,7 +668,7 @@ private fun ColumnScope.Leaderboard(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = formatListening(context, row.ms),
+                text = formatListening(context, row.ms, durationFormat),
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White.copy(alpha = 0.5f),
             )
@@ -672,7 +677,11 @@ private fun ColumnScope.Leaderboard(
 }
 
 @Composable
-private fun ColumnScope.Genres(summary: ReplaySummary, headline: List<HeadlineRun>) {
+private fun ColumnScope.Genres(
+    summary: ReplaySummary,
+    headline: List<HeadlineRun>,
+    durationFormat: ReplayDurationFormat,
+) {
     val context = LocalContext.current
     val rows = summary.genreRows(STORY_ROWS)
     val lead = rows.firstOrNull() ?: return
@@ -689,7 +698,7 @@ private fun ColumnScope.Genres(summary: ReplaySummary, headline: List<HeadlineRu
         overflow = TextOverflow.Ellipsis,
     )
     Text(
-        text = formatListening(context, lead.ms),
+        text = formatListening(context, lead.ms, durationFormat),
         style = MaterialTheme.typography.titleMedium,
         color = Color.White.copy(alpha = 0.6f),
     )
@@ -708,7 +717,7 @@ private fun ColumnScope.Genres(summary: ReplaySummary, headline: List<HeadlineRu
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = formatListening(context, row.ms),
+                text = formatListening(context, row.ms, durationFormat),
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White.copy(alpha = 0.45f),
             )
@@ -718,7 +727,11 @@ private fun ColumnScope.Genres(summary: ReplaySummary, headline: List<HeadlineRu
 }
 
 @Composable
-private fun ColumnScope.Habits(summary: ReplaySummary, headline: List<HeadlineRun>) {
+private fun ColumnScope.Habits(
+    summary: ReplaySummary,
+    headline: List<HeadlineRun>,
+    durationFormat: ReplayDurationFormat,
+) {
     val context = LocalContext.current
     Headline(headline)
     Spacer(Modifier.weight(1f))
@@ -728,7 +741,7 @@ private fun ColumnScope.Habits(summary: ReplaySummary, headline: List<HeadlineRu
     summary.busiestDay?.let {
         BigStat(
             formatDay(context, it),
-            stringResource(R.string.your_biggest_day, formatListening(context, summary.busiestDayMs)),
+            stringResource(R.string.your_biggest_day, formatListening(context, summary.busiestDayMs, durationFormat)),
         )
     }
     summary.peakHour?.let {
@@ -755,10 +768,24 @@ private fun BigStat(value: String, label: String) {
 }
 
 @Composable
-private fun ColumnScope.Recap(summary: ReplaySummary, headline: List<HeadlineRun>) {
+private fun ColumnScope.Recap(
+    summary: ReplaySummary,
+    headline: List<HeadlineRun>,
+    durationFormat: ReplayDurationFormat,
+) {
+    val context = LocalContext.current
     Headline(headline)
     Spacer(Modifier.height(20.dp))
-    RecapLine(stringResource(R.string.minutes), formatMinutes(summary.totalMs))
+    RecapLine(
+        stringResource(
+            if (durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES) {
+                R.string.time_listened
+            } else {
+                R.string.minutes
+            },
+        ),
+        formatHeadlineDuration(context, summary.totalMs, durationFormat),
+    )
     summary.songs.firstOrNull()?.let { RecapLine(stringResource(R.string.top_song), it.song.title) }
     summary.artists.firstOrNull()?.let { RecapLine(stringResource(R.string.top_artist), it.title) }
     summary.albums.firstOrNull()?.let { RecapLine(stringResource(R.string.top_album), it.title) }

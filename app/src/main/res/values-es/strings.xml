@@ -1958,4 +1958,11 @@
     <string name="uninstall_current_app">Desinstalar aplicación actual</string>
     <string name="save_apk_again">Guardar APK de nuevo</string>
     <string name="reinstall_required">Reinstalación necesaria</string>
+    <string name="hours_minutes_grouped_short">%1$sh %2$dmin</string>
+    <string name="time_listened">Tiempo escuchado</string>
+    <string name="replay_time_format">Formato de tiempo de Replay</string>
+    <string name="replay_time_format_minutes">Minutos</string>
+    <string name="replay_time_format_hours_minutes">Horas y minutos</string>
+    <string name="replay_time_format_minutes_subtitle">Mostrar totales de escucha en minutos</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Mostrar totales de escucha en horas y minutos</string>
 </resources>

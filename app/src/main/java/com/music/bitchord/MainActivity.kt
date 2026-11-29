@@ -329,6 +329,7 @@ import com.music.bitchord.ui.components.LastfmLoginAlert
 import com.music.bitchord.ui.components.LocalAppBackdrop
 import com.music.bitchord.ui.components.LocalAppBackdropFrozen
 import com.music.bitchord.ui.components.LocalAppHazeState
+import com.music.bitchord.ui.components.LocalFrostedGlassDensity
 import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
 import com.music.bitchord.ui.components.LocalPageActive
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
@@ -619,10 +620,17 @@ class MainActivity : AppCompatActivity() {
                         fontScale = currentDensity.fontScale,
                     )
                 }
+                val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+                val frostedGlassDensity = if (liquidGlassEnabled && isGlassSupported()) {
+                    (0.65f + 0.55f * liquidGlassIntensity).coerceIn(0.55f, 1.25f)
+                } else {
+                    1f
+                }
                 CompositionLocalProvider(
                     LocalDensity provides scaledDensity,
                     LocalOverscrollFactory provides iosOverscrollFactory,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
+                    LocalFrostedGlassDensity provides frostedGlassDensity,
                     LocalAppBackdrop provides appBackdrop,
                     LocalAppBackdropFrozen provides {
                         GlassMotion.sheet.frozen() || GlassMotion.nav.frozen() || GlassMotion.scroll.frozen()
@@ -2792,9 +2800,10 @@ private fun BitChordApp(
     // See [rememberReplayState].
     val replayOpen = showReplay || replayStory != null || showReplayShare ||
         (libraryReplayVisible && selectedTab == TAB_LIBRARY && detail == null && !showSettings)
+    val replayDurationFormat by AppSettings.replayDurationFormat.collectAsStateWithLifecycle()
     val (replay, setReplayPeriod) = rememberReplayState(replayOpen)
-    val replayCards = remember(replay.summary) {
-        replay.summary?.takeUnless { it.isEmpty }?.cards(context).orEmpty()
+    val replayCards = remember(replay.summary, replayDurationFormat) {
+        replay.summary?.takeUnless { it.isEmpty }?.cards(context, replayDurationFormat).orEmpty()
     }
     val replayYear = com.music.bitchord.ui.replay.year.rememberReplayYear(
         active = selectedTab == TAB_HOME || yearStoryOpen,

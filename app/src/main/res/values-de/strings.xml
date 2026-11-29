@@ -1942,4 +1942,11 @@ Durch das Aktivieren stimmst du diesen Bedingungen zu.</string>
     <string name="uninstall_current_app">Aktuelle App deinstallieren</string>
     <string name="save_apk_again">APK erneut speichern</string>
     <string name="reinstall_required">Neuinstallation erforderlich</string>
+    <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="time_listened">Gehörte Zeit</string>
+    <string name="replay_time_format">Replay-Zeitformat</string>
+    <string name="replay_time_format_minutes">Minuten</string>
+    <string name="replay_time_format_hours_minutes">Stunden &amp; Minuten</string>
+    <string name="replay_time_format_minutes_subtitle">Hörzeiten in Minuten anzeigen</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Hörzeiten in Stunden und Minuten anzeigen</string>
 </resources>

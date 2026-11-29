@@ -1881,4 +1881,11 @@ Abilitando questa opzione accetti questi termini.</string>
     <string name="uninstall_current_app">Disinstalla app attuale</string>
     <string name="save_apk_again">Salva di nuovo l\'APK</string>
     <string name="reinstall_required">Reinstallazione richiesta</string>
+    <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="time_listened">Tempo di ascolto</string>
+    <string name="replay_time_format">Formato durata Replay</string>
+    <string name="replay_time_format_minutes">Minuti</string>
+    <string name="replay_time_format_hours_minutes">Ore e minuti</string>
+    <string name="replay_time_format_minutes_subtitle">Mostra i totali di ascolto in minuti</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Mostra i totali di ascolto in ore e minuti</string>
 </resources>

@@ -1855,4 +1855,11 @@
     <string name="uninstall_current_app">Uninstall Current App</string>
     <string name="save_apk_again">Save APK Again</string>
     <string name="reinstall_required">Reinstall Required</string>
+    <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="time_listened">Time listened</string>
+    <string name="replay_time_format">Replay time format</string>
+    <string name="replay_time_format_minutes">Minutes</string>
+    <string name="replay_time_format_hours_minutes">Hours &amp; minutes</string>
+    <string name="replay_time_format_minutes_subtitle">Show listening totals in minutes</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Show listening totals in hours and minutes</string>
 </resources>
