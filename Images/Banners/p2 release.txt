@@ -1,0 +1,18 @@
+## ChordPlay v2.3.0 — Signing Key Rotation & Security Milestone
+
+> [!IMPORTANT]
+> **One-Time Reinstall Required for Existing Users**
+> Starting with this release, ChordPlay is signed with a brand-new private release key (removing legacy signing keys from source control permanently). Because Android does not allow installing an APK signed with a different key over an older version, you must perform a quick **one-time uninstall + reinstall**.
+> Once installed, all future updates (`v2.3.1+`) will install automatically as normal!
+
+### Step-by-Step Upgrade (Takes ~30 Seconds)
+1. **Back up your data first** *(if you haven't already)*:
+   Open ChordPlay -> **Settings -> Backup & Restore**, and run **Google Drive Backup** or export your **ChordPlay Pass Card**. *(Backups preserve settings, playlists, and listening history; you will sign back into external accounts such as Spotify/Discord/Last.fm after reinstalling.)*
+2. **Download the new APK**:
+   - If updating from `v2.2.12` in-app: tap **Save APK to Downloads** in the update prompt (so uninstalling does not erase the downloaded installer).
+   - Or download `ChordPlay-v2.3.0-...-prodRelease-arm64-v8a.apk` (or `-universal.apk`) directly from the **Assets** below.
+3. **Uninstall** your older ChordPlay app.
+4. **Install** the newly downloaded APK from your **Downloads** folder / file manager, then restore your backup in **Settings -> Backup & Restore**.
+
+### Signing Certificate Verification (`v2.3.0+`)
+- **Signing Certificate SHA-256**: `<PASTE_YOUR_NEW_SHA256_FINGERPRINT_HERE>`

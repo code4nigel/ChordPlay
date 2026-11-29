@@ -81,8 +81,8 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = 137
-        versionName = "2.2.12"
+        versionCode = 138
+        versionName = "2.2.20"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -128,12 +128,10 @@ android {
         }
     }
 
-    val defaultKeystore = rootProject.file("app/keystore/chordplay.keystore")
     signingConfigs {
-        // Read custom signing configuration from `keystore.properties` or environment
+        // Read release signing configuration from `keystore.properties` or environment
         // variables (`ANDROID_KEYSTORE_PATH` / `KEYSTORE_FILE`, `ANDROID_STORE_PASSWORD`,
-        // `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) first; otherwise fall back to the
-        // permanent repository keystore so local & CI updates match existing user installs.
+        // `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). No fallback key is shipped in git.
         val storeFilePath = signing.getProperty("storeFile")?.takeIf { it.isNotBlank() }
             ?: System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
             ?: System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
@@ -159,29 +157,15 @@ android {
                 keyPassword = releaseKeyPassword
             }
         }
-
-        // Permanent repository keystore ensuring identical cryptographic signatures
-        // across developer machines, CI builds, and seamless in-place updates for
-        // existing installs.
-        if (defaultKeystore.exists()) {
-            create("chordplayDefault") {
-                storeFile = defaultKeystore
-                storePassword = "chordplay_release_key"
-                keyAlias = "chordplay"
-                keyPassword = "chordplay_release_key"
-            }
-        }
     }
 
-    val fallbackConfig = signingConfigs.findByName("chordplayDefault")
-    val activeSigningConfig = signingConfigs.findByName("release")
-        ?: fallbackConfig
-        ?: signingConfigs.getByName("debug")
+    val releaseSigningConfig = signingConfigs.findByName("release")
+    val debugSigningConfig = signingConfigs.getByName("debug")
 
     buildTypes {
         debug {
             if (betaSuffix.isNotEmpty()) versionNameSuffix = "-$betaSuffix"
-            signingConfig = activeSigningConfig
+            signingConfig = debugSigningConfig
         }
         release {
             // Carried here too — see [betaSuffix]. A sideloaded beta is a
@@ -206,7 +190,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = activeSigningConfig
+            signingConfig = releaseSigningConfig
         }
         /*
          * The release build, installable next to the dev and prod apps: same R8,
@@ -218,7 +202,7 @@ android {
          */
         create("benchmark") {
             initWith(getByName("release"))
-            signingConfig = activeSigningConfig
+            signingConfig = debugSigningConfig
             applicationIdSuffix = ".benchmark"
             matchingFallbacks += listOf("release")
         }
@@ -484,3 +468,19 @@ val verifyDevInstall = tasks.register("verifyDevInstall") {
     }
 }
 tasks.matching { it.name == "installDevDebug" }.configureEach { finalizedBy(verifyDevInstall) }
+
+gradle.taskGraph.whenReady {
+    val wantsReleasePackaging = allTasks.any { task ->
+        task.project == project &&
+            (task.name.startsWith("assemble") ||
+                task.name.startsWith("bundle") ||
+                task.name.startsWith("package")) &&
+            task.name.endsWith("Release")
+    }
+    if (wantsReleasePackaging && android.signingConfigs.findByName("release") == null) {
+        throw GradleException(
+            "Missing release signing configuration. Configure keystore.properties or " +
+                "ANDROID_KEYSTORE_PATH / ANDROID_STORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD."
+        )
+    }
+}

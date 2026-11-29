@@ -97,23 +97,33 @@ jobs:
           safe_branch="${GITHUB_REF_NAME//\//-}"
           echo "artifact_name=chordplay-${VARIANT}-${safe_branch}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare signing keystore (optional)
+      - name: Prepare signing keystore
         env:
+          VARIANT: ${{ inputs.variant }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            if [ -z "$ANDROID_STORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-              echo "::warning::ANDROID_KEYSTORE_BASE64 is set but one or more signing password/alias secrets are empty; falling back to repository keystore."
-              exit 0
-            fi
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_STORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
             KEYSTORE_PATH="$RUNNER_TEMP/chordplay-release.keystore"
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+            if [ ! -s "$KEYSTORE_PATH" ]; then
+              echo "::error::Decoded keystore file is empty." >&2
+              exit 1
+            fi
+            CERT_LINE=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass:env ANDROID_STORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" | grep -m1 'SHA256:' || true)
+            if [ -z "$CERT_LINE" ]; then
+              echo "::error::Failed to open keystore with the configured alias/store password." >&2
+              exit 1
+            fi
+            echo "Signing certificate \`$CERT_LINE\`" >> "$GITHUB_STEP_SUMMARY"
             echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          elif [ "$VARIANT" = "prodRelease" ] || [ "$VARIANT" = "devRelease" ]; then
+            echo "::error::Missing required release signing secret(s): ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD." >&2
+            exit 1
           else
-            echo "ANDROID_KEYSTORE_BASE64 is not set; using default repository keystore signing."
+            echo "Signing secrets not provided; $VARIANT will use debug signing."
           fi
 
       - name: Build APK (${{ inputs.variant }})
