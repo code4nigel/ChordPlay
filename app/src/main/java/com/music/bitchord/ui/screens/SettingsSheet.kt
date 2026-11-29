@@ -52,6 +52,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -494,7 +495,7 @@ private fun SettingsHub(
                     SettingsSection.SHELVES -> "preferences your preferences content shelves home your space speed dial quick picks top picks remixes videos arrangement customize melody replay hide show library square prefer music swipe"
                     SettingsSection.PLAYER -> "playback player queue lyrics miniplayer animation speed expand minimize fast smooth artwork sleeve full bleed canvas spotify mesh gradient volume bar song status seek nerd stats"
                     SettingsSection.LYRICS -> "lyrics typography font style scale size alignment center left sync syllable source translation"
-                    SettingsSection.AUDIO -> "audio quality streaming wifi cellular crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence hide ai music artificial slop filter"
+                    SettingsSection.AUDIO -> "audio quality streaming wifi cellular crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence smooth pause fade extra low volume quiet half 50% hide ai music artificial slop filter"
                     SettingsSection.DOWNLOADS -> "downloads save custom location offline lyrics folder quality wifi"
                     SettingsSection.LOCAL_MUSIC -> "local music folder device audio filter recording wav"
                     SettingsSection.STORAGE -> "storage cache clear limit download offline backup restore export import"
@@ -1628,6 +1629,22 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             icon = Icons.Rounded.VolumeUp,
             queryTarget = stringResource(R.string.loudness_normalization),
             keywords = listOf("loudness", "volume", "normalization", "replaygain"),
+        ),
+        GlobalSettingItem(
+            title = stringResource(R.string.extra_low_volume),
+            subtitle = stringResource(R.string.extra_low_volume_subtitle),
+            section = SettingsSection.AUDIO,
+            icon = Icons.AutoMirrored.Rounded.VolumeDown,
+            queryTarget = stringResource(R.string.extra_low_volume),
+            keywords = listOf("extra low volume", "low volume", "more low", "50%", "half", "quiet", "volume"),
+        ),
+        GlobalSettingItem(
+            title = stringResource(R.string.smooth_pause),
+            subtitle = stringResource(R.string.smooth_pause_subtitle),
+            section = SettingsSection.AUDIO,
+            icon = Icons.Rounded.GraphicEq,
+            queryTarget = stringResource(R.string.smooth_pause),
+            keywords = listOf("smooth pause", "pause", "fade", "soft"),
         ),
 
         // Downloads

@@ -31,6 +31,7 @@ import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.sources.SourceKind
+import com.music.bitchord.playback.LocalPlaybackVolume
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
 import com.music.bitchord.ui.player.LyricsCustomStyle
@@ -450,6 +451,12 @@ object AppSettings {
 
     /** Skip loudness normalization while the active output is the phone's own speaker. */
     val loudnessOffOnSpeaker = MutableStateFlow(true)
+
+    /** Cuts local output volume by an extra 50% across every volume step for quiet listening. */
+    val extraLowVolume = MutableStateFlow(false)
+
+    /** Fades active playback out smoothly before pausing instead of stopping abruptly. */
+    val smoothPause = MutableStateFlow(false)
 
     /**
      * Whether a source offering a Dolby Atmos rendition is allowed to serve it.
@@ -1219,6 +1226,9 @@ object AppSettings {
         preferUsbDac.value = prefs.getBoolean(KEY_PREFER_USB_DAC, false)
         loudnessNormalization.value = prefs.getBoolean(KEY_LOUDNESS_NORMALIZATION, true)
         loudnessOffOnSpeaker.value = prefs.getBoolean(KEY_LOUDNESS_OFF_ON_SPEAKER, true)
+        extraLowVolume.value = prefs.getBoolean(KEY_EXTRA_LOW_VOLUME, false)
+        LocalPlaybackVolume.extraLowEnabled = extraLowVolume.value
+        smoothPause.value = prefs.getBoolean(KEY_SMOOTH_PAUSE, false)
         dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
@@ -2812,6 +2822,17 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_LOUDNESS_NORMALIZATION, value).apply()
     }
 
+    fun setExtraLowVolume(value: Boolean) {
+        extraLowVolume.value = value
+        LocalPlaybackVolume.extraLowEnabled = value
+        prefs.edit().putBoolean(KEY_EXTRA_LOW_VOLUME, value).apply()
+    }
+
+    fun setSmoothPause(value: Boolean) {
+        smoothPause.value = value
+        prefs.edit().putBoolean(KEY_SMOOTH_PAUSE, value).apply()
+    }
+
     fun setExportDownloads(value: Boolean) {
         exportDownloads.value = value
         prefs.edit().putBoolean(KEY_EXPORT_DOWNLOADS, value).apply()
@@ -3638,6 +3659,8 @@ object AppSettings {
     private const val KEY_PREFER_USB_DAC = "prefer_usb_dac"
     private const val KEY_LOUDNESS_NORMALIZATION = "loudness_normalization"
     private const val KEY_LOUDNESS_OFF_ON_SPEAKER = "loudness_off_on_speaker"
+    private const val KEY_EXTRA_LOW_VOLUME = "extra_low_volume"
+    private const val KEY_SMOOTH_PAUSE = "smooth_pause"
     private const val KEY_DOLBY_ATMOS = "dolby_atmos"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"
     private const val KEY_EQ_ENABLED = "equalizer_enabled"

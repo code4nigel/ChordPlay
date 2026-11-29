@@ -1917,4 +1917,8 @@ Bu seçeneği etkinleştirerek bu koşulları kabul etmiş olursunuz.</string>
     <string name="download_format_m4a_detail">MP4 kapsayıcısında yerel AAC ses (yeniden kodlamasız)</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Kapak resmi ve ID3 etiketli evrensel MP3 ses</string>
+    <string name="extra_low_volume">Ekstra düşük ses</string>
+    <string name="extra_low_volume_subtitle">Daha kısık dinleme için çıkış sesini %50 daha azaltır</string>
+    <string name="smooth_pause">Yumuşak duraklatma</string>
+    <string name="smooth_pause_subtitle">Duraklatırken sesi aniden kesmek yerine yumuşakça kısar</string>
 </resources>

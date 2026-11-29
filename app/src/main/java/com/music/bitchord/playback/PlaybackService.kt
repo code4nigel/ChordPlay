@@ -756,6 +756,19 @@ class PlaybackService : MediaLibraryService() {
         say = { message -> Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show() },
     )
 
+    private val smoothPause = SmoothPauseController(
+        scope = scope,
+        isEnabled = { AppSettings.smoothPause.value },
+        isPlayerActiveAndPlaying = {
+            val active = player
+            active != null && active.isPlaying && !castPlayback.active
+        },
+        isTransitioning = { crossfade?.isActivelyFading() == true },
+        setCrossfadeScale = { scale -> crossfade?.setPauseFadeScale(scale) },
+        getPlayerVolume = { player?.volume ?: 1f },
+        setPlayerVolume = { volume -> player?.volume = volume },
+    )
+
     /**
      * Binds playback to a Listen Together party, when there is one.
      *
@@ -1826,6 +1839,7 @@ class PlaybackService : MediaLibraryService() {
     private fun newSessionPlayer(player: Player, crossfade: CrossfadeController) = SessionPlayer(
         player,
         crossfade,
+        smoothPause,
         onUserIntent = {
             automixStudio?.cancelPreview()
             partySync?.onLocalIntent()
@@ -2431,6 +2445,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun adoptPlayerForVersionSwap(outgoing: ExoPlayer, incoming: ExoPlayer) {
+        smoothPause.cancel(restoreVolume = true)
         setSessionOwner(outgoing, owns = false)
         setSessionOwner(incoming, owns = true)
 
@@ -2857,6 +2872,7 @@ class PlaybackService : MediaLibraryService() {
      * requests at once and never briefly holds none.
      */
     private fun adoptPlayer(outgoing: ExoPlayer, incoming: ExoPlayer) {
+        smoothPause.cancel(restoreVolume = true)
         setSessionOwner(outgoing, owns = false)
         setSessionOwner(incoming, owns = true)
 
@@ -6162,6 +6178,7 @@ class PlaybackService : MediaLibraryService() {
         val repeatMode = oldActive.repeatMode
         val shuffleMode = oldActive.shuffleModeEnabled
 
+        smoothPause.cancel(restoreVolume = true)
         oldActive.playWhenReady = false
         crossfade?.release()
         oldActive.removeListener(playbackListener)
@@ -6828,6 +6845,7 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        smoothPause.cancel(restoreVolume = false)
         automixStudio?.detach()
         automixStudio = null
         // Let go of the receiver's player but leave its session alone: a
@@ -7046,6 +7064,7 @@ class PlaybackService : MediaLibraryService() {
     private class SessionPlayer(
         player: Player,
         private val crossfade: CrossfadeController,
+        private val smoothPause: SmoothPauseController,
         /**
          * Reports that what just came through here was the *user's* doing.
          *
@@ -7256,6 +7275,7 @@ class PlaybackService : MediaLibraryService() {
         private fun locked(): Boolean = ListenTogether.state.value.controlsLocked
 
         override fun play() {
+            smoothPause.cancel(restoreVolume = true)
             // Locked, this plays only here — the party carries on untouched and
             // this device rejoins it wherever it has got to. See
             // [PartySync.onLockedTransport], which owns that catch-up.
@@ -7274,33 +7294,47 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun pause() {
-            if (lockedTransport(false)) return
+            if (lockedTransport(false)) {
+                smoothPause.cancel(restoreVolume = true)
+                return
+            }
             onUserIntent()
             if (cast.active) {
+                smoothPause.cancel(restoreVolume = true)
                 cast.pause()
                 return
             }
-            super.pause()
+            smoothPause.requestPause { super.pause() }
         }
 
         // Not blocked when locked: stopping is this device going quiet, which
         // is the listener's own business, and the lifecycle paths that call it
         // are not asking to move the party.
         override fun stop() {
+            smoothPause.cancel(restoreVolume = true)
             if (locked()) { super.stop(); return }
             onUserIntent()
             super.stop()
         }
 
         override fun setPlayWhenReady(playWhenReady: Boolean) {
-            if (lockedTransport(playWhenReady)) return
+            if (playWhenReady) smoothPause.cancel(restoreVolume = true)
+            if (lockedTransport(playWhenReady)) {
+                smoothPause.cancel(restoreVolume = true)
+                return
+            }
             onUserIntent()
             if (playWhenReady && deferPlayToParty()) return
             if (cast.active) {
+                smoothPause.cancel(restoreVolume = true)
                 if (playWhenReady) cast.play() else cast.pause()
                 return
             }
-            super.setPlayWhenReady(playWhenReady)
+            if (!playWhenReady) {
+                smoothPause.requestPause { super.setPlayWhenReady(false) }
+            } else {
+                super.setPlayWhenReady(true)
+            }
         }
 
         // The playhead belongs to the party while locked: it goes where the
@@ -7308,6 +7342,7 @@ class PlaybackService : MediaLibraryService() {
         // reconcile anyway.
         override fun seekTo(positionMs: Long) {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onUserIntent()
             if (cast.active) {
                 cast.seekTo(positionMs)
@@ -7318,6 +7353,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun seekBack() {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onUserIntent()
             if (cast.active) {
                 cast.seekTo(cast.positionMs - seekBackIncrement)
@@ -7328,6 +7364,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun seekForward() {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onUserIntent()
             if (cast.active) {
                 cast.seekTo(cast.positionMs + seekForwardIncrement)
@@ -7338,6 +7375,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun seekToPrevious() {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onUserIntent()
             crossfade.onSkipRequested()
             if (cast.active) {
@@ -7350,6 +7388,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun seekToDefaultPosition() {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onUserIntent()
             if (cast.active) {
                 cast.seekTo(0L)
@@ -7360,12 +7399,14 @@ class PlaybackService : MediaLibraryService() {
 
         override fun seekToDefaultPosition(mediaItemIndex: Int) {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onUserIntent()
             super.seekToDefaultPosition(mediaItemIndex)
         }
 
         override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onReplaceQueue(mediaItems.getOrNull(if (resetPosition) 0 else currentMediaItemIndex))
             onUserIntent()
             super.setMediaItems(mediaItems, resetPosition)
@@ -7377,6 +7418,7 @@ class PlaybackService : MediaLibraryService() {
             startPositionMs: Long,
         ) {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onReplaceQueue(mediaItems.getOrNull(startIndex))
             onUserIntent()
             super.setMediaItems(mediaItems, startIndex, startPositionMs)
@@ -7437,6 +7479,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun clearMediaItems() {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onReplaceQueue(null)
             onUserIntent()
             super.clearMediaItems()
@@ -7454,6 +7497,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onUserIntent()
             crossfade.onSkipRequested()
             if (mediaItemIndex !in 0 until wrappedPlayer.mediaItemCount) return
@@ -7506,6 +7550,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun seekToPreviousMediaItem() {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onUserIntent()
             crossfade.onSkipRequested()
             if (cast.active) {
@@ -7518,6 +7563,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun seekToNextMediaItem() {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onUserIntent()
             crossfade.onSkipRequested()
             AndroidCoverPlayback.skipRequested(wrappedPlayer, CoverChange.NEXT)
@@ -7526,6 +7572,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun seekToNext() {
             if (locked()) return
+            smoothPause.cancel(restoreVolume = true)
             onUserIntent()
             crossfade.onSkipRequested()
             AndroidCoverPlayback.skipRequested(wrappedPlayer, CoverChange.NEXT)

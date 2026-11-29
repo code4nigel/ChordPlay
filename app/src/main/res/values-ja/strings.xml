@@ -1938,4 +1938,8 @@
     <string name="download_format_m4a_detail">MP4 コンテナのネイティブ AAC（再エンコードなし）</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">カバーアートと ID3 タグ付きの汎用 MP3 オーディオ</string>
+    <string name="extra_low_volume">極小音量モード</string>
+    <string name="extra_low_volume_subtitle">出力音量をさらに50%下げて静かな再生を調整しやすくします</string>
+    <string name="smooth_pause">スムーズ一時停止</string>
+    <string name="smooth_pause_subtitle">一時停止時にすぐ止めず、音量を滑らかにフェードアウトします</string>
 </resources>

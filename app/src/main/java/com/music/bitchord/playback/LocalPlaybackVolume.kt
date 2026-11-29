@@ -15,8 +15,25 @@ import kotlin.math.roundToInt
 
 /** Audio output attenuation shared by the local playback and Studio decks. */
 internal object LocalPlaybackVolume {
+    /** Extra -6 dB amplitude multiplier applied when [extraLowEnabled] is on. */
+    const val EXTRA_LOW_GAIN_MULTIPLIER: Float = 0.5f
+
+    /** Sub-step fine gain requested by the player's local volume slider (`0f..1f`). */
     @Volatile var gain: Float = 1f
+
+    /** Reduces local playback gain by an additional 50% across every volume step. */
+    @Volatile var extraLowEnabled: Boolean = false
+
+    /** Combined sink gain applied to local playback and Studio decks. */
+    fun effectiveGain(): Float =
+        resolveEffectiveVolumeGain(baseGain = gain, extraLowEnabled = extraLowEnabled)
 }
+
+internal fun resolveEffectiveVolumeGain(
+    baseGain: Float,
+    extraLowEnabled: Boolean,
+): Float = (baseGain.coerceIn(0f, 1f) * if (extraLowEnabled) LocalPlaybackVolume.EXTRA_LOW_GAIN_MULTIPLIER else 1f)
+    .coerceIn(0f, 1f)
 
 internal data class LocalVolumeTarget(val index: Int, val gain: Float, val displayed: Float)
 

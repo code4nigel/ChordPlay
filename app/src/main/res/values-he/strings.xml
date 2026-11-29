@@ -1964,4 +1964,8 @@
     <string name="download_format_m4a_detail">אודיו AAC טבעי במכל MP4 (ללא המרה חוזרת)</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">אודיו MP3 אוניברסלי עם עטיפה ותגיות ID3</string>
+    <string name="extra_low_volume">עוצמה נמוכה במיוחד</string>
+    <string name="extra_low_volume_subtitle">מפחית את עוצמת הפלט ב-50% נוספים להאזנה שקטה יותר</string>
+    <string name="smooth_pause">השהיה חלקה</string>
+    <string name="smooth_pause_subtitle">מעמעם את הצליל בהדרגה בהשהיה במקום עצירה חדה</string>
 </resources>

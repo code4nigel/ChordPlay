@@ -1876,4 +1876,8 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="download_format_m4a_detail">Âm thanh AAC gốc trong MP4 (không mã hóa lại)</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Âm thanh MP3 phổ biến kèm ảnh bìa &amp; thẻ ID3</string>
+    <string name="extra_low_volume">Âm lượng cực thấp</string>
+    <string name="extra_low_volume_subtitle">Giảm thêm 50% âm lượng đầu ra để nghe nhỏ hơn</string>
+    <string name="smooth_pause">Tạm dừng mượt mà</string>
+    <string name="smooth_pause_subtitle">Giảm âm lượng êm ái khi tạm dừng thay vì ngắt đột ngột</string>
 </resources>

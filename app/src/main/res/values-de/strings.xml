@@ -1960,4 +1960,8 @@ Durch das Aktivieren stimmst du diesen Bedingungen zu.</string>
     <string name="download_format_m4a_detail">Natives AAC-Audio im MP4-Container (ohne Neucodierung)</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">Universelles MP3-Audio mit Coverbild &amp; ID3-Tags</string>
+    <string name="extra_low_volume">Besonders niedrige Lautstärke</string>
+    <string name="extra_low_volume_subtitle">Senkt die Ausgabelautstärke zusätzlich um 50 % für leises Hören</string>
+    <string name="smooth_pause">Sanftes Pausieren</string>
+    <string name="smooth_pause_subtitle">Blendet die Wiedergabe beim Pausieren sanft aus statt abrupt zu stoppen</string>
 </resources>

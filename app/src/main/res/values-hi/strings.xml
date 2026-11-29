@@ -2004,4 +2004,8 @@
     <string name="download_format_m4a_detail">MP4 कंटेनर में नेटिव AAC ऑडियो (बिना री-एन्कोडिंग)</string>
     <string name="download_format_mp3">MP3</string>
     <string name="download_format_mp3_detail">कवर आर्ट व ID3 टैग के साथ यूनिवर्सल MP3 ऑडियो</string>
+    <string name="extra_low_volume">अतिरिक्त कम वॉल्यूम</string>
+    <string name="extra_low_volume_subtitle">धीमी आवाज़ में सुनने के लिए आउटपुट वॉल्यूम 50% और कम करता है</string>
+    <string name="smooth_pause">स्मूथ पॉज़</string>
+    <string name="smooth_pause_subtitle">रोकने पर अचानक बंद होने के बजाय आवाज़ धीरे-धीरे कम होकर बंद होती है</string>
 </resources>
