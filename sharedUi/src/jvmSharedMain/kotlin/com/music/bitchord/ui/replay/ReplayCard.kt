@@ -69,7 +69,10 @@ fun String.toWordTitleCase(locale: Locale = Locale.getDefault()): String {
             startOfWord = true
         } else {
             val slice = substring(index, index + charCount)
-            result.append(if (startOfWord) slice.titlecase(locale) else slice.lowercase(locale))
+            result.append(
+                if (startOfWord) slice.replaceFirstChar { ch -> ch.titlecase(locale) }
+                else slice.lowercase(locale),
+            )
             startOfWord = false
         }
         index += charCount
