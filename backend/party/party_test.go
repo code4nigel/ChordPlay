@@ -60,7 +60,7 @@ func TestPartyCreationAndJoin(t *testing.T) {
 		t.Fatalf("Wrong token must not rotate member token")
 	}
 
-	// Re-join with same deviceId and valid token should return existing member with fresh token
+	// Re-join with same deviceId and valid token keeps the existing token idempotent
 	m1Again, err := p.JoinWithToken("user1", "device1", "Alice New", &avatar, oldToken)
 	if err != nil {
 		t.Fatalf("Re-join with valid token failed: %v", err)
@@ -71,16 +71,17 @@ func TestPartyCreationAndJoin(t *testing.T) {
 	if !m1Again.IsHost {
 		t.Errorf("Re-join should preserve host status")
 	}
-	if m1Again.Token == oldToken {
-		t.Errorf("Re-join should issue a fresh token")
+	if m1Again.Token != oldToken {
+		t.Errorf("Re-join must keep token idempotent; rotating would break retried requests")
 	}
 	if m1Again.DisplayName != "Alice New" {
 		t.Errorf("Re-join should update displayName")
 	}
 
-	// Previous rotated token must no longer work for rejoin
-	if _, err := p.JoinWithToken("user1", "device1", "Alice Old", &avatar, oldToken); err == nil {
-		t.Fatalf("Rotated previous token must not be accepted for rejoin")
+	// Retrying rejoin with the same token remains idempotent
+	m1Retry, err := p.JoinWithToken("user1", "device1", "Alice Retry", &avatar, oldToken)
+	if err != nil || m1Retry.Token != oldToken {
+		t.Fatalf("Repeated idempotent rejoin failed: err=%v tokenChanged=%v", err, m1Retry != nil && m1Retry.Token != oldToken)
 	}
 }
 

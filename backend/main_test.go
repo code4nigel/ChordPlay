@@ -484,7 +484,7 @@ func TestJoinRejoinAuthHTTP(t *testing.T) {
 		t.Fatalf("expected original host token to remain valid, got %v err=%v", getRes.StatusCode, err)
 	}
 
-	// 3. Rejoin with Authorization Bearer token succeeds and rotates token.
+	// 3. Rejoin with Authorization Bearer token succeeds and keeps token idempotent.
 	rejoinReq, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/parties/%s/join", ts.URL, code), strings.NewReader(`{"userId":"u_host","deviceId":"dev_host","displayName":"Host Bearer"}`))
 	rejoinReq.Header.Set("Content-Type", "application/json")
 	rejoinReq.Header.Set("Authorization", "Bearer "+token1)
@@ -495,11 +495,11 @@ func TestJoinRejoinAuthHTTP(t *testing.T) {
 	var rejoined map[string]interface{}
 	_ = json.NewDecoder(rejoinRes.Body).Decode(&rejoined)
 	token2 := rejoined["token"].(string)
-	if token2 == "" || token2 == token1 {
-		t.Fatalf("expected rotated token on valid rejoin")
+	if token2 != token1 {
+		t.Fatalf("expected idempotent token on valid rejoin, got changed token")
 	}
 
-	// 4. Rejoin with body sessionToken succeeds and rotates token again.
+	// 4. Rejoin with body sessionToken succeeds and keeps token idempotent.
 	bodyRejoin := fmt.Sprintf(`{"userId":"u_host","deviceId":"dev_host","displayName":"Host Body","sessionToken":%q}`, token2)
 	bodyRes, err := http.Post(fmt.Sprintf("%s/api/parties/%s/join", ts.URL, code), "application/json", strings.NewReader(bodyRejoin))
 	if err != nil || bodyRes.StatusCode != http.StatusOK {
@@ -508,14 +508,14 @@ func TestJoinRejoinAuthHTTP(t *testing.T) {
 	var rejoinedBody map[string]interface{}
 	_ = json.NewDecoder(bodyRes.Body).Decode(&rejoinedBody)
 	token3 := rejoinedBody["token"].(string)
-	if token3 == "" || token3 == token2 {
-		t.Fatalf("expected rotated token on body sessionToken rejoin")
+	if token3 != token2 {
+		t.Fatalf("expected idempotent token on body sessionToken rejoin")
 	}
 
-	// 5. Rejoin with query token succeeds too.
+	// 5. Query-parameter token must be rejected so credentials never travel in URLs.
 	queryRes, err := http.Post(fmt.Sprintf("%s/api/parties/%s/join?token=%s", ts.URL, code, url.QueryEscape(token3)), "application/json", strings.NewReader(`{"userId":"u_host","deviceId":"dev_host","displayName":"Host Query"}`))
-	if err != nil || queryRes.StatusCode != http.StatusOK {
-		t.Fatalf("expected query token rejoin to succeed, got %v err=%v", queryRes.StatusCode, err)
+	if err != nil || queryRes.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when query token is used for rejoin, got %v err=%v", queryRes.StatusCode, err)
 	}
 }
 

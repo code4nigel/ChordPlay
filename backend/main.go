@@ -462,12 +462,6 @@ func extractJoinToken(r *http.Request, req protocol.JoinRequest) string {
 	if tok := strings.TrimSpace(req.Token); tok != "" {
 		return tok
 	}
-	if tok := strings.TrimSpace(r.URL.Query().Get("sessionToken")); tok != "" {
-		return tok
-	}
-	if tok := strings.TrimSpace(r.URL.Query().Get("token")); tok != "" {
-		return tok
-	}
 	return ""
 }
 

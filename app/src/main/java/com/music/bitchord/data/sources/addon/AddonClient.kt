@@ -4,7 +4,9 @@ import com.music.bitchord.data.Http
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.DeviceCodecs
+import com.music.bitchord.data.sources.cleartextPermitted
 import com.music.bitchord.data.sources.module.SharedCalls
+import com.music.bitchord.data.sources.readBounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -311,19 +313,38 @@ class AddonClient(rawBaseUrl: String) {
      */
     private suspend fun body(url: String): String = withContext(Dispatchers.IO) {
         var attempt = 0
+        var redirects = 0
+        var currentUrl = url
         while (true) {
+            cleartextAddonRefusal(
+                currentUrl,
+                cleartextAllowed = cleartextPermitted(currentUrl),
+            )?.let { throw AddonException(it) }
             (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
 
-            val request = Request.Builder().url(url)
+            val request = Request.Builder().url(currentUrl)
                 .header("Accept", "application/json")
                 .header("User-Agent", USER_AGENT)
                 .build()
 
+            var redirect: String? = null
             val wait = client.newCall(request).execute().use { response ->
                 when {
-                    response.isSuccessful ->
-                        return@withContext response.body?.string()?.takeIf { it.isNotBlank() }
+                    response.code in 300..399 -> {
+                        // Followed manually so cleartext downgrades and redirect loops are bounded.
+                        redirect = response.header("Location")
+                            ?.let { addonRedirectTarget(currentUrl, it) }
+                            ?: throw AddonException("Addon redirect without a usable Location")
+                        RETRY_NOW
+                    }
+                    response.isSuccessful -> {
+                        val responseBody = response.body ?: throw AddonException("Empty response")
+                        val bytes = responseBody.byteStream().use {
+                            readBounded(it, MAX_ADDON_BODY_BYTES)
+                        }
+                        return@withContext bytes.toString(Charsets.UTF_8).takeIf { it.isNotBlank() }
                             ?: throw AddonException("Empty response")
+                    }
                     response.code == 404 -> throw AddonNotFound()
                     // A 5xx is a server having a bad minute and will be tried
                     // again on the next track; a 4xx is this app asking for
@@ -338,6 +359,13 @@ class AddonClient(rawBaseUrl: String) {
                     else -> retryAfterMs(response.header("Retry-After"), attempt)
                 }
             }
+            redirect?.let { next ->
+                redirects++
+                if (redirects > MAX_REDIRECTS) throw AddonException("Addon redirected too many times")
+                currentUrl = next
+                continue
+            }
+            if (wait == RETRY_NOW) continue
             quietUntilMs = System.currentTimeMillis() + wait
             attempt++
         }
@@ -471,6 +499,9 @@ class AddonClient(rawBaseUrl: String) {
         const val STREAM_TTL_MS = 5 * 60 * 1000L
 
         private const val MAX_RETRIES = 2
+        private const val MAX_REDIRECTS = 3
+        private const val RETRY_NOW = -1L
+        private const val MAX_ADDON_BODY_BYTES = 4L * 1024 * 1024
         private const val BACKOFF_BASE_MS = 500L
         private const val BACKOFF_CAP_MS = 8_000L
 
@@ -495,13 +526,26 @@ class AddonClient(rawBaseUrl: String) {
          * source-resolution slot indefinitely. The spec asks addons to answer
          * search in under five seconds and streams in under three.
          */
-        private val client: OkHttpClient by lazy {
-            Http.client.newBuilder()
+        /**
+         * Derived from [Http.transportClient] rather than [Http.client] so
+         * an addon matching the WebDAV host can never receive WebDAV credentials.
+         */
+        internal val client: OkHttpClient by lazy {
+            Http.transportClient.newBuilder()
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .callTimeout(20, TimeUnit.SECONDS)
                 .build()
         }
     }
 }
+
+/** Resolve a redirect against [currentUrl]; returns null when invalid or non-HTTP(S). */
+internal fun addonRedirectTarget(currentUrl: String, location: String): String? =
+    currentUrl.toHttpUrlOrNull()
+        ?.resolve(location)
+        ?.takeIf { it.scheme == "http" || it.scheme == "https" }
+        ?.toString()
 
 /**
  * Something about this addon or its URL that trying again will not fix — a

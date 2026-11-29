@@ -37,6 +37,29 @@ internal object EncryptedPrefs {
     fun open(context: Context, name: String, plainName: String): SharedPreferences =
         opened.getOrPut(name) { resolve(context.applicationContext, name, plainName) }
 
+    /**
+     * Encrypted-only store for secrets that must never have a plaintext or
+     * unencrypted fallback. Returns null when the Keystore/keyset cannot be
+     * initialized so callers fail closed instead of persisting secrets in plain prefs.
+     */
+    fun openSecure(context: Context, name: String): SharedPreferences? {
+        val appContext = context.applicationContext
+        return try {
+            create(appContext, name)
+        } catch (e: Throwable) {
+            val staleKeyset = isUnverifiable(e) &&
+                appContext.getSharedPreferences(name, Context.MODE_PRIVATE).contains(KEYSET_ENTRY)
+            if (staleKeyset) {
+                Log.w(TAG, "$name's keyset is stale (${describe(e)}); recreating secure store")
+                appContext.deleteSharedPreferences(name)
+                runCatching { create(appContext, name) }.getOrNull()
+            } else {
+                Log.w(TAG, "EncryptedSharedPreferences unavailable for $name: ${describe(e)}")
+                null
+            }
+        }
+    }
+
     fun isEncrypted(prefs: SharedPreferences): Boolean = prefs !is EphemeralSharedPreferences
 
     private fun resolve(context: Context, name: String, plainName: String): SharedPreferences {

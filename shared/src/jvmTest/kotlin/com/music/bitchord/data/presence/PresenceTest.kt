@@ -39,8 +39,16 @@ class PresenceTest {
     private fun JsonObject.isOpen() = getValue("open").jsonPrimitive.boolean
 
     @Test
+    fun disabledByDefaultSendsNothing() {
+        val presence = Presence(PresencePlatform.Android, id, server.url("/api/presence").toString())
+        presence.setOpen(true)
+        presence.closeBlocking()
+        assertNull(nextPing(timeoutSec = 2))
+    }
+
+    @Test
     fun opensThenClosesAfterTheDebounce() {
-        val presence = Presence(PresencePlatform.Pc, id, server.url("/api/presence").toString())
+        val presence = Presence(PresencePlatform.Pc, id, server.url("/api/presence").toString(), enabled = true)
         presence.setOpen(true)
         val open = nextPing()!!
         assertEquals(id, open.getValue("id").jsonPrimitive.content)
@@ -55,7 +63,7 @@ class PresenceTest {
 
     @Test
     fun aQuickReopenIsNotAClose() {
-        val presence = Presence(PresencePlatform.Android, id, server.url("/api/presence").toString())
+        val presence = Presence(PresencePlatform.Android, id, server.url("/api/presence").toString(), enabled = true)
         presence.setOpen(true)
         assertEquals("android", nextPing()!!.getValue("platform").jsonPrimitive.content)
 
@@ -69,7 +77,7 @@ class PresenceTest {
 
     @Test
     fun neverOpenedSendsNothing() {
-        val presence = Presence(PresencePlatform.Pc, id, server.url("/api/presence").toString())
+        val presence = Presence(PresencePlatform.Pc, id, server.url("/api/presence").toString(), enabled = true)
         presence.setOpen(false)
         presence.closeBlocking()
         assertNull(nextPing(timeoutSec = 3))
@@ -77,7 +85,7 @@ class PresenceTest {
 
     @Test
     fun closeBlockingSendsOnTheCallingThread() {
-        val presence = Presence(PresencePlatform.Pc, id, server.url("/api/presence").toString())
+        val presence = Presence(PresencePlatform.Pc, id, server.url("/api/presence").toString(), enabled = true)
         presence.setOpen(true)
         nextPing()!!
         presence.closeBlocking()

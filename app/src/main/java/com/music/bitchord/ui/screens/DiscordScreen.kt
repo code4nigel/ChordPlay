@@ -421,7 +421,10 @@ fun DiscordScreen(
             SettingsGroup {
                 DestructiveRow(
                     label = stringResource(R.string.disconnect),
-                    onClick = { AppSettings.clearDiscordAccount() },
+                    onClick = {
+                        com.music.bitchord.auth.clearDiscordWebSession()
+                        AppSettings.clearDiscordAccount()
+                    },
                 )
             }
         }

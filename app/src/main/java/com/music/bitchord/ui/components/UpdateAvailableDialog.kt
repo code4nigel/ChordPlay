@@ -60,6 +60,7 @@ import com.music.bitchord.data.settings.AppSettings
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
+import java.io.File
 
 /** UIAlertController's own metrics: fixed narrow width, 14pt corner, 44pt rows. Kept for smaller picker alerts. */
 internal val ALERT_WIDTH = 270.dp
@@ -168,6 +169,8 @@ fun UpdateAvailableDialog(
     onCancelDownload: () -> Unit,
     onInstall: () -> Unit,
     onOpenReleasePage: () -> Unit,
+    onSaveApkToDownloads: (File) -> Unit = {},
+    onUninstallApp: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -313,6 +316,8 @@ fun UpdateAvailableDialog(
                             stringResource(R.string.update_downloading_body, version)
                         is AppUpdateChecker.DownloadState.Ready ->
                             stringResource(R.string.update_ready_body, version)
+                        is AppUpdateChecker.DownloadState.SignatureMismatch ->
+                            stringResource(R.string.update_signature_mismatch_body, version)
                         is AppUpdateChecker.DownloadState.Failed ->
                             stringResource(R.string.update_failed_body, version)
                         else ->
@@ -326,6 +331,31 @@ fun UpdateAvailableDialog(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                     textAlign = TextAlign.Center,
                 )
+                if (state is AppUpdateChecker.DownloadState.SignatureMismatch) {
+                    val mismatch = state as AppUpdateChecker.DownloadState.SignatureMismatch
+                    Text(
+                        text = stringResource(R.string.update_signature_mismatch_steps),
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.5.sp),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                        textAlign = TextAlign.Center,
+                    )
+                    if (mismatch.savedUri != null) {
+                        Text(
+                            text = stringResource(
+                                R.string.apk_saved_to_downloads,
+                                mismatch.savedName ?: mismatch.file.name,
+                            ),
+                            modifier = Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.W600,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
 
                 // The download's progress, drawn as a thin fill across a
                 // hairline track — same weight as [AlertRule], so it reads as
@@ -446,6 +476,48 @@ fun UpdateAvailableDialog(
                     AlertAction(label = stringResource(R.string.install_now), emphasised = true, onClick = onInstall)
                     AlertRule()
                     AlertAction(label = stringResource(R.string.later), emphasised = false, onClick = onDismiss)
+                }
+                is AppUpdateChecker.DownloadState.SignatureMismatch -> {
+                    val mismatch = state as AppUpdateChecker.DownloadState.SignatureMismatch
+                    if (mismatch.savedUri == null) {
+                        AlertAction(
+                            label = stringResource(R.string.save_apk_to_downloads),
+                            emphasised = true,
+                            onClick = { onSaveApkToDownloads(mismatch.file) },
+                        )
+                        AlertRule()
+                        AlertAction(
+                            label = stringResource(R.string.uninstall_current_app),
+                            emphasised = false,
+                            destructive = true,
+                            onClick = onUninstallApp,
+                        )
+                        AlertRule()
+                        AlertAction(
+                            label = stringResource(R.string.open_releases_page),
+                            emphasised = false,
+                            onClick = onOpenReleasePage,
+                        )
+                    } else {
+                        AlertAction(
+                            label = stringResource(R.string.uninstall_current_app),
+                            emphasised = true,
+                            destructive = true,
+                            onClick = onUninstallApp,
+                        )
+                        AlertRule()
+                        AlertAction(
+                            label = stringResource(R.string.save_apk_again),
+                            emphasised = false,
+                            onClick = { onSaveApkToDownloads(mismatch.file) },
+                        )
+                        AlertRule()
+                        AlertAction(
+                            label = stringResource(R.string.later),
+                            emphasised = false,
+                            onClick = onDismiss,
+                        )
+                    }
                 }
                 is AppUpdateChecker.DownloadState.Failed -> {
                     AlertAction(label = stringResource(R.string.try_again), emphasised = true, onClick = onDownload)

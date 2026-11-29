@@ -310,6 +310,15 @@ fun AboutSection(
                                 Spacer(Modifier.width(8.dp))
                                 Text(stringResource(R.string.install_update))
                             }
+                            is AppUpdateChecker.DownloadState.SignatureMismatch -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.reinstall_required))
+                            }
                             else -> {
                                 if (updateInfo != null) {
                                     Icon(

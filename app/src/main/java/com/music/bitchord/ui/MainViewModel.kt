@@ -4514,6 +4514,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val source = _googleAccounts.value.firstOrNull { it.accountId == accountId } ?: return
         val profile = supplied ?: source.profiles.firstOrNull { it.profileId == selectedProfileId } ?: return
         if (accountId == _activeAccountId.value && profile.profileId == _activeProfileId.value) return
+        val switchingAccount = accountId != _activeAccountId.value
+        if (switchingAccount) {
+            viewModelScope.launch { runCatching { com.music.bitchord.data.listentogether.ListenTogether.leaveParty() } }
+        }
         cacheCurrentListener()
         val updated = source.copy(
             profiles = (source.profiles.filterNot { it.profileId == profile.profileId } + profile),
@@ -4544,8 +4548,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeAccount(accountId: String) {
+        val wasActive = accountId == _activeAccountId.value
         val fallback = authStore.removeAccount(accountId)
+        forgetListenerCache(accountId)
         _googleAccounts.value = authStore.sessions
+        if (wasActive && fallback != null) {
+            viewModelScope.launch { runCatching { com.music.bitchord.data.listentogether.ListenTogether.leaveParty() } }
+        }
         if (fallback == null) { signOut(); return }
         selectProfile(fallback.accountId, fallback.activeProfileId ?: fallback.profiles.firstOrNull()?.profileId ?: return)
     }
@@ -4598,7 +4607,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun listenerKey(): String? = _activeAccountId.value?.let { accountId ->
-        _activeProfileId.value?.let { profileId -> "$accountId:$profileId" }
+        _activeProfileId.value?.let { profileId -> listenerCacheKey(accountId, profileId) }
+    }
+
+    private fun forgetListenerCache(accountId: String) {
+        listenerCache.keys -= listenerCacheKeysOf(listenerCache.keys, accountId)
     }
 
     private fun clearListenerState(restoreCached: Boolean = false) {
@@ -4655,7 +4668,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             removeAccount(current)
             return
         }
+        viewModelScope.launch { runCatching { com.music.bitchord.data.listentogether.ListenTogether.leaveParty() } }
         authStore.signOut()
+        listenerCache.clear()
         AndroidAutomixStudio.profileChanged(null)
         Innertube.cookie = null
         // The mirror image: verdicts reached with a session in hand say nothing
@@ -5027,3 +5042,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 private const val MELODY_MOOD_PLAYLISTS = 4
 private const val MELODY_MOOD_PLAYLIST_SONGS = 15
 private const val MELODY_MOOD_POOL_SIZE = 40
+
+internal fun listenerCacheKey(accountId: String, profileId: String): String = "$accountId:$profileId"
+
+internal fun listenerCacheKeysOf(keys: Collection<String>, accountId: String): List<String> =
+    keys.filter { key -> key.startsWith("$accountId:") }

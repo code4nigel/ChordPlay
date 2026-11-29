@@ -1917,4 +1917,12 @@
     <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
     <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
     <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s ใช้คีย์ลงนามใหม่ ดังนั้น Android จึงต้องถอนการติดตั้งและติดตั้งใหม่แบบสะอาดหนึ่งครั้ง</string>
+    <string name="update_signature_mismatch_steps">สำรองข้อมูลก่อนที่ การตั้งค่า → การสำรองและกู้คืน บันทึก APK ลงในดาวน์โหลดเพื่อไม่ให้ถูกลบเมื่อถอนการติดตั้ง จากนั้นถอนการติดตั้งแอปเดิมแล้วติดตั้ง APK ที่บันทึกไว้</string>
+    <string name="save_apk_to_downloads">บันทึก APK ไปยังดาวน์โหลด</string>
+    <string name="apk_saved_to_downloads">บันทึก %1$s ลงในดาวน์โหลดแล้ว</string>
+    <string name="apk_save_failed">ไม่สามารถบันทึก APK: %1$s</string>
+    <string name="uninstall_current_app">ถอนการติดตั้งแอปปัจจุบัน</string>
+    <string name="save_apk_again">บันทึก APK อีกครั้ง</string>
+    <string name="reinstall_required">ต้องติดตั้งใหม่</string>
 </resources>

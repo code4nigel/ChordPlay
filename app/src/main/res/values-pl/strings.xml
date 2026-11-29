@@ -2017,4 +2017,12 @@
     <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
     <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
     <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s używa nowego klucza podpisu, więc Android wymaga jednorazowej czystej ponownej instalacji.</string>
+    <string name="update_signature_mismatch_steps">Najpierw utwórz kopię zapasową w Ustawienia → Kopia i przywracanie, zapisz plik APK w Pobranych, odinstaluj obecną wersję, a następnie zainstaluj zapisany APK.</string>
+    <string name="save_apk_to_downloads">Zapisz APK w Pobranych</string>
+    <string name="apk_saved_to_downloads">Zapisano %1$s w Pobranych</string>
+    <string name="apk_save_failed">Nie udało się zapisać APK: %1$s</string>
+    <string name="uninstall_current_app">Odinstaluj obecną aplikację</string>
+    <string name="save_apk_again">Zapisz APK ponownie</string>
+    <string name="reinstall_required">Wymagana ponowna instalacja</string>
 </resources>

@@ -14,7 +14,10 @@ package com.music.bitchord.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -283,6 +286,40 @@ internal fun MainDialogsHost(
 
     if (showUpdateDialog) {
         updateNotice?.let { update ->
+            var pendingApkExport by remember { mutableStateOf<Pair<java.io.File, String>?>(null) }
+            val exportApkLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/vnd.android.package-archive"),
+            ) { destUri ->
+                val pending = pendingApkExport ?: return@rememberLauncherForActivityResult
+                pendingApkExport = null
+                if (destUri == null) return@rememberLauncherForActivityResult
+                scope.launch {
+                    when (
+                        val result = AppUpdateChecker.writeApkToUri(
+                            context = context,
+                            file = pending.first,
+                            destUri = destUri,
+                            suggestedName = pending.second,
+                        )
+                    ) {
+                        is AppUpdateChecker.SaveApkResult.Saved -> {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.apk_saved_to_downloads, result.fileName),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        is AppUpdateChecker.SaveApkResult.Error -> {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.apk_save_failed, result.message),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        is AppUpdateChecker.SaveApkResult.NeedsDocumentPicker -> Unit
+                    }
+                }
+            }
             UpdateAvailableDialog(
                 version = update.version,
                 notes = update.notes,
@@ -306,6 +343,31 @@ internal fun MainDialogsHost(
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
                     onDismissUpdateDialog()
                 },
+                onSaveApkToDownloads = { apkFile ->
+                    scope.launch {
+                        when (val result = AppUpdateChecker.saveApkToDownloads(context, apkFile)) {
+                            is AppUpdateChecker.SaveApkResult.Saved -> {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.apk_saved_to_downloads, result.fileName),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                            is AppUpdateChecker.SaveApkResult.NeedsDocumentPicker -> {
+                                pendingApkExport = apkFile to result.suggestedName
+                                exportApkLauncher.launch(result.suggestedName)
+                            }
+                            is AppUpdateChecker.SaveApkResult.Error -> {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.apk_save_failed, result.message),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                    }
+                },
+                onUninstallApp = { AppUpdateChecker.launchUninstallCurrentApp(context) },
             )
         }
     }

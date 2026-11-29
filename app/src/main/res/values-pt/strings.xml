@@ -1938,4 +1938,12 @@ Ao ativar esta opção, você concorda com estes termos.</string>
     <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
     <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
     <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">O ChordPlay %1$s usa uma nova chave de assinatura, portanto o Android exige uma reinstalação limpa única.</string>
+    <string name="update_signature_mismatch_steps">Faça backup primeiro em Configurações → Backup e restauração, salve o APK em Downloads para que não seja apagado ao desinstalar, desinstale o app atual e instale o APK salvo.</string>
+    <string name="save_apk_to_downloads">Salvar APK em Downloads</string>
+    <string name="apk_saved_to_downloads">%1$s salvo em Downloads</string>
+    <string name="apk_save_failed">Não foi possível salvar o APK: %1$s</string>
+    <string name="uninstall_current_app">Desinstalar aplicativo atual</string>
+    <string name="save_apk_again">Salvar APK novamente</string>
+    <string name="reinstall_required">Reinstalação necessária</string>
 </resources>

@@ -1873,4 +1873,12 @@ Abilitando questa opzione accetti questi termini.</string>
     <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
     <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
     <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s usa una nuova chiave di firma, quindi Android richiede una reinstallazione pulita una tantum.</string>
+    <string name="update_signature_mismatch_steps">Esegui prima un backup in Impostazioni → Backup e ripristino, salva l\'APK in Download così non verrà eliminato alla disinstallazione, poi disinstalla e installa l\'APK salvato.</string>
+    <string name="save_apk_to_downloads">Salva APK in Download</string>
+    <string name="apk_saved_to_downloads">%1$s salvato in Download</string>
+    <string name="apk_save_failed">Impossibile salvare l\'APK: %1$s</string>
+    <string name="uninstall_current_app">Disinstalla app attuale</string>
+    <string name="save_apk_again">Salva di nuovo l\'APK</string>
+    <string name="reinstall_required">Reinstallazione richiesta</string>
 </resources>

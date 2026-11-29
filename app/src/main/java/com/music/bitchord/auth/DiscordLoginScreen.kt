@@ -4,9 +4,11 @@ import android.annotation.SuppressLint
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -56,6 +58,44 @@ private const val TOKEN_SNIPPET = """
  */
 private const val MAX_TOKEN_ATTEMPTS = 12
 private const val TOKEN_RETRY_MS = 500L
+
+private val DISCORD_SESSION_ORIGINS = listOf(
+    "https://discord.com",
+    "https://discordapp.com",
+)
+
+/**
+ * Clears Discord WebView cookies and origin storage when disconnecting without
+ * disturbing Google or Spotify cookies in the shared WebView jar.
+ */
+fun clearDiscordWebSession() {
+    val cookies = runCatching { CookieManager.getInstance() }.getOrNull()
+    if (cookies != null) {
+        DISCORD_SESSION_ORIGINS.forEach { origin ->
+            val names = cookies.getCookie(origin)?.split(";")
+                ?.map { it.substringBefore("=").trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+            for (name in names) {
+                val expired = "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/"
+                cookies.setCookie(origin, expired)
+                cookies.setCookie(origin, "$expired; Domain=.discord.com")
+                cookies.setCookie(origin, "$expired; Domain=.discordapp.com")
+            }
+        }
+        runCatching { cookies.flush() }
+    }
+    runCatching {
+        val storage = WebStorage.getInstance()
+        DISCORD_SESSION_ORIGINS.forEach { storage.deleteOrigin(it) }
+    }
+}
+
+/** Basic structural check keeping arbitrary non-token alert strings out of storage. */
+internal fun isDiscordTokenShape(token: String): Boolean =
+    token.length >= 50 &&
+        token.none { it.isWhitespace() } &&
+        token.count { it == '.' } == 2
 
 private val WEBVIEW_VERSION_TOKEN = Regex("""Version/\d+(\.\d+)*\s*""")
 
@@ -240,8 +280,8 @@ fun DiscordLoginScreen(
                         val token = message.takeUnless {
                             it.isBlank() || it == "null" || it == "undefined"
                         }
-                        if (token == null) {
-                            // Client still booting — the key isn't written yet.
+                        if (token == null || !isDiscordTokenShape(token)) {
+                            // Client still booting or non-token alert text.
                             view.postDelayed({ harvestToken() }, TOKEN_RETRY_MS)
                             return true
                         }

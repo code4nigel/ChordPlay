@@ -59,7 +59,6 @@ import kotlinx.serialization.json.put
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import java.net.URI
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -611,18 +610,22 @@ object ListenTogether {
         }
     }
 
+    private lateinit var appContext: Context
     private lateinit var prefs: SharedPreferences
-    private lateinit var secretPrefs: SharedPreferences
     private var token: String? = null
+
+    private fun openPartySecretPrefs(): SharedPreferences? =
+        if (this::appContext.isInitialized) EncryptedPrefs.openSecure(appContext, SECRET_PREFS) else null
 
     @Volatile
     private var session: DefaultClientWebSocketSession? = null
     private var socketJob: Job? = null
 
     fun init(context: Context) {
-        val appContext = context.applicationContext
+        appContext = context.applicationContext
         prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        secretPrefs = EncryptedPrefs.open(appContext, "bitchord_auth", "bitchord_auth_plain")
+        val authPrefs = EncryptedPrefs.open(appContext, "bitchord_auth", "bitchord_auth_plain")
+        val partySecretPrefs = openPartySecretPrefs()
         val rawSaved = prefs.getString(KEY_SERVER, null)?.trim().orEmpty()
         val normalizedSaved = when (val res = parseAndNormalizeServerUrl(rawSaved)) {
             is ServerUrlValidationResult.Valid -> res.normalizedUrl
@@ -637,14 +640,22 @@ object ListenTogether {
 
         val legacyCode = prefs.getString(KEY_CODE, null)
         val legacyToken = prefs.getString(KEY_TOKEN, null)
-        val encryptedCode = secretPrefs.getString(KEY_SECRET_CODE, null)
-        val encryptedToken = secretPrefs.getString(KEY_SECRET_TOKEN, null)
+        val oldAuthCode = authPrefs.getString(KEY_SECRET_CODE, null)
+        val oldAuthToken = authPrefs.getString(KEY_SECRET_TOKEN, null)
+        val secureCode = partySecretPrefs?.getString(KEY_SECRET_CODE, null)
+        val secureToken = partySecretPrefs?.getString(KEY_SECRET_TOKEN, null)
+        val secureServer = partySecretPrefs?.getString(KEY_SECRET_SERVER, null)
         prefs.edit().remove(KEY_CODE).remove(KEY_TOKEN).apply()
-        secretPrefs.edit().remove(KEY_SECRET_CODE).remove(KEY_SECRET_TOKEN).apply()
-        val code = encryptedCode ?: legacyCode
-        val saved = encryptedToken ?: legacyToken
+        authPrefs.edit().remove(KEY_SECRET_CODE).remove(KEY_SECRET_TOKEN).apply()
+        partySecretPrefs?.edit()
+            ?.remove(KEY_SECRET_CODE)
+            ?.remove(KEY_SECRET_TOKEN)
+            ?.remove(KEY_SECRET_SERVER)
+            ?.apply()
+        val code = secureCode ?: oldAuthCode ?: legacyCode
+        val saved = secureToken ?: oldAuthToken ?: legacyToken
         if (!code.isNullOrBlank() && !saved.isNullOrBlank()) {
-            releaseStaleSlot(code, saved)
+            releaseStaleSlot(code, saved, secureServer)
         }
 
         val manager = context.getSystemService(ConnectivityManager::class.java)
@@ -694,28 +705,36 @@ object ListenTogether {
         }
     }
 
-    private fun savePartySession(code: String, partyToken: String) {
-        if (!this::secretPrefs.isInitialized) return
-        secretPrefs.edit()
-            .putString(KEY_SECRET_CODE, code)
-            .putString(KEY_SECRET_TOKEN, partyToken)
-            .apply()
+    private fun savePartySession(serverBase: String, code: String, partyToken: String) {
+        openPartySecretPrefs()?.let { secure ->
+            secure.edit()
+                .putString(KEY_SECRET_SERVER, PartyPseudonyms.canonicalServer(serverBase))
+                .putString(KEY_SECRET_CODE, code)
+                .putString(KEY_SECRET_TOKEN, partyToken)
+                .apply()
+        }
         if (this::prefs.isInitialized && (prefs.contains(KEY_CODE) || prefs.contains(KEY_TOKEN))) {
             prefs.edit().remove(KEY_CODE).remove(KEY_TOKEN).apply()
         }
     }
 
     private fun clearPartySession() {
-        if (this::secretPrefs.isInitialized) {
-            secretPrefs.edit().remove(KEY_SECRET_CODE).remove(KEY_SECRET_TOKEN).apply()
+        openPartySecretPrefs()?.let { secure ->
+            secure.edit()
+                .remove(KEY_SECRET_SERVER)
+                .remove(KEY_SECRET_CODE)
+                .remove(KEY_SECRET_TOKEN)
+                .apply()
         }
         if (this::prefs.isInitialized && (prefs.contains(KEY_CODE) || prefs.contains(KEY_TOKEN))) {
             prefs.edit().remove(KEY_CODE).remove(KEY_TOKEN).apply()
         }
     }
 
-    private fun releaseStaleSlot(code: String, held: String) {
-        val server = activePartyServerBase ?: resolveHttpBase(effectiveIdleServerBase())
+    private fun releaseStaleSlot(code: String, held: String, serverOverride: String? = null) {
+        val server = serverOverride?.takeIf { it.isNotBlank() }
+            ?: activePartyServerBase
+            ?: resolveHttpBase(effectiveIdleServerBase())
         releaseStaleSlotOnServer(server, code, held)
     }
 
@@ -793,7 +812,7 @@ object ListenTogether {
     }
 
     private suspend fun doCreateOnServer(serverBase: String, nickname: String, maxMembers: Int): String {
-        val who = identity(nickname) ?: throw PartyException("not_signed_in", "Sign in to listen together.")
+        val who = identity(nickname, serverBase) ?: throw PartyException("not_signed_in", "Sign in to listen together.")
         if (serverBase.isBlank()) throw PartyException("no_server", "Set the party server address first.")
         requireSecureServerTransport(serverBase)
         val membership = post(
@@ -807,7 +826,7 @@ object ListenTogether {
         withContext(NonCancellable) {
             activePartyServerBase = serverBase
             token = membership.token
-            savePartySession(membership.code, membership.token)
+            savePartySession(serverBase, membership.code, membership.token)
             clock.reset()
             _state.value = State(
                 code = membership.code,
@@ -846,7 +865,7 @@ object ListenTogether {
     }
 
     private suspend fun doJoinOnServer(serverBase: String, code: String, nickname: String): String {
-        val who = identity(nickname) ?: throw PartyException("not_signed_in", "Sign in to listen together.")
+        val who = identity(nickname, serverBase) ?: throw PartyException("not_signed_in", "Sign in to listen together.")
         if (serverBase.isBlank()) throw PartyException("no_server", "Set the party server address first.")
         requireSecureServerTransport(serverBase)
         val cleaned = code.filter { it.isLetterOrDigit() }.uppercase()
@@ -857,12 +876,13 @@ object ListenTogether {
         val membership = post(
             "$serverBase/api/parties/$cleaned/join",
             JoinRequest(who.userId, who.deviceId, who.name, who.avatar),
+            rejoinToken = storedTokenFor(serverBase, cleaned),
         )
 
         withContext(NonCancellable) {
             activePartyServerBase = serverBase
             token = membership.token
-            savePartySession(membership.code, membership.token)
+            savePartySession(serverBase, membership.code, membership.token)
             clock.reset()
             _state.value = State(
                 code = membership.code,
@@ -908,13 +928,6 @@ object ListenTogether {
         nickname: String = nickname(),
     ): SwitchPartyResult = switchMutex.withLock {
         withContext(Dispatchers.IO) {
-            val who = identity(nickname)
-                ?: return@withContext if (_state.value.inParty) {
-                    SwitchPartyResult.TargetFailedRecovered(_state.value.code.orEmpty(), "Sign in to listen together.")
-                } else {
-                    SwitchPartyResult.TargetFailedNoParty("Sign in to listen together.")
-                }
-
             val normTarget = when (val res = parseAndNormalizeServerUrl(targetCustomServer)) {
                 is ServerUrlValidationResult.Valid -> res.normalizedUrl
                 is ServerUrlValidationResult.Invalid -> return@withContext if (_state.value.inParty) {
@@ -940,6 +953,13 @@ object ListenTogether {
                     SwitchPartyResult.TargetFailedNoParty(msg)
                 }
             }
+
+            val who = identity(nickname, targetBase)
+                ?: return@withContext if (_state.value.inParty) {
+                    SwitchPartyResult.TargetFailedRecovered(_state.value.code.orEmpty(), "Sign in to listen together.")
+                } else {
+                    SwitchPartyResult.TargetFailedNoParty("Sign in to listen together.")
+                }
 
             val cleanedTargetCode = targetCode.filter { it.isLetterOrDigit() }.uppercase()
             if (cleanedTargetCode.length != CODE_LENGTH) {
@@ -968,6 +988,7 @@ object ListenTogether {
                 post(
                     "$targetBase/api/parties/$cleanedTargetCode/join",
                     JoinRequest(who.userId, who.deviceId, who.name, who.avatar),
+                    rejoinToken = storedTokenFor(targetBase, cleanedTargetCode),
                 )
             }
 
@@ -1003,7 +1024,7 @@ object ListenTogether {
 
                 // Commit new party session
                 token = membership.token
-                savePartySession(membership.code, membership.token)
+                savePartySession(targetBase, membership.code, membership.token)
                 clock.reset()
                 _state.value = State(
                     code = membership.code,
@@ -1449,7 +1470,10 @@ object ListenTogether {
      * which Google account it stands for, and a party server that accumulated
      * real account identifiers would be holding something it has no use for.
      */
-    private fun identity(nickname: String = nickname()): Identity? {
+    private fun identity(
+        nickname: String = nickname(),
+        serverBase: String = activePartyServerBase ?: resolveHttpBase(effectiveIdleServerBase()),
+    ): Identity? {
         val store = BitChordApplication.authStore
         if (!store.isSignedIn) return null
         val account = store.activeSession ?: return null
@@ -1460,12 +1484,39 @@ object ListenTogether {
             ?: account.name.takeIf { it.isNotBlank() }
             ?: account.email.substringBefore('@').takeIf { it.isNotBlank() }
             ?: return null
+        val secret = pseudonymSecret() ?: return null
         return Identity(
-            userId = sha256("${account.accountId}:${profile?.profileId.orEmpty()}").take(32),
-            deviceId = deviceId(),
+            userId = PartyPseudonyms.derive(
+                secret,
+                serverBase,
+                "user:${account.accountId}:${profile?.profileId.orEmpty()}",
+            ),
+            deviceId = PartyPseudonyms.derive(secret, serverBase, "device:${deviceId()}"),
             name = name,
             avatar = profile?.avatar?.takeIf { it.startsWith("http") },
         )
+    }
+
+    @Volatile private var cachedPseudonymSecret: String? = null
+    private val pseudonymSecretLock = Any()
+
+    private fun pseudonymSecret(): String? {
+        cachedPseudonymSecret?.let { return it }
+        return synchronized(pseudonymSecretLock) {
+            cachedPseudonymSecret ?: run {
+                val secure = openPartySecretPrefs() ?: return@run null
+                val legacyPrefs = if (this::prefs.isInitialized) prefs else null
+                PartySecretStore(
+                    readSecure = { secure.getString(KEY_PSEUDONYM_SECRET, null) },
+                    writeSecureVerified = { value ->
+                        secure.edit().putString(KEY_PSEUDONYM_SECRET, value).commit() &&
+                            secure.getString(KEY_PSEUDONYM_SECRET, null) == value
+                    },
+                    readLegacy = { legacyPrefs?.getString(KEY_PSEUDONYM_SECRET, null) },
+                    removeLegacy = { legacyPrefs?.edit()?.remove(KEY_PSEUDONYM_SECRET)?.apply() },
+                ).secretOrNull()
+            }?.also { cachedPseudonymSecret = it }
+        }
     }
 
     // ------------------------------------------------------- recent kicks --
@@ -1600,9 +1651,30 @@ object ListenTogether {
         }
     }
 
-    private suspend fun post(url: String, body: JoinRequest): PartyMembership {
+    private fun storedTokenFor(serverBase: String, code: String): String? {
+        val canonical = PartyPseudonyms.canonicalServer(serverBase)
+        val liveServer = activePartyServerBase?.let(PartyPseudonyms::canonicalServer)
+        if (_state.value.code.equals(code, ignoreCase = true) &&
+            (liveServer == null || liveServer == canonical)
+        ) {
+            token?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        val secure = openPartySecretPrefs() ?: return null
+        val savedCode = secure.getString(KEY_SECRET_CODE, null) ?: return null
+        val savedServer = secure.getString(KEY_SECRET_SERVER, null)
+        if (!savedCode.equals(code, ignoreCase = true)) return null
+        if (savedServer != null && savedServer != canonical) return null
+        return secure.getString(KEY_SECRET_TOKEN, null)?.takeIf { it.isNotBlank() }
+    }
+
+    private suspend fun post(
+        url: String,
+        body: JoinRequest,
+        rejoinToken: String? = null,
+    ): PartyMembership {
         val response = http.post(url) {
             contentType(ContentType.Application.Json)
+            if (!rejoinToken.isNullOrBlank()) header("Authorization", "Bearer $rejoinToken")
             setBody(body)
         }
         if (!response.status.isSuccess()) throw response.toPartyException()
@@ -1715,14 +1787,11 @@ object ListenTogether {
     private fun wsBase(): String =
         resolveWebSocketBase(activePartyServerBase ?: effectiveIdleServerBase())
 
-    private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
-        .digest(value.toByteArray())
-        .joinToString("") { "%02x".format(it) }
-
     const val CODE_LENGTH = 6
 
     private const val TAG = "ListenTogether"
     private const val PREFS = "bitchord_listen_together"
+    private const val SECRET_PREFS = "bitchord_party_secret"
     private const val KEY_SERVER = "server_url"
 
     /** What a redacted address reads as. Not a hostname, so it cannot be resolved back. */
@@ -1733,8 +1802,10 @@ object ListenTogether {
     private val ABSOLUTE_URL = Regex("""(?:https?|wss?)://[^\s,;)\]}'\"]+""", RegexOption.IGNORE_CASE)
     private const val KEY_CODE = "party_code"
     private const val KEY_TOKEN = "party_token"
+    private const val KEY_SECRET_SERVER = "listen_together_party_server"
     private const val KEY_SECRET_CODE = "listen_together_party_code"
     private const val KEY_SECRET_TOKEN = "listen_together_party_token"
+    private const val KEY_PSEUDONYM_SECRET = "pseudonym_secret"
     private const val KEY_DEVICE = "device_id"
     private const val KEY_NICKNAME = "party_nickname"
     private const val KEY_KICKED = "party_kicked_until"

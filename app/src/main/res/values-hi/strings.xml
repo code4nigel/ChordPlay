@@ -1978,4 +1978,12 @@
     <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
     <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
     <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s नई साइनिंग कुंजी का उपयोग करता है, इसलिए Android को एक बार साफ़ रीइंस्टॉल की आवश्यकता है।</string>
+    <string name="update_signature_mismatch_steps">पहले सेटिंग्स → बैकअप और रीस्टोर में बैकअप लें, अनइंस्टॉल होने से पहले APK को Downloads में सेव करें, फिर इस ऐप को अनइंस्टॉल करके सेव किया गया APK इंस्टॉल करें।</string>
+    <string name="save_apk_to_downloads">APK को Downloads में सेव करें</string>
+    <string name="apk_saved_to_downloads">%1$s Downloads में सेव हो गया</string>
+    <string name="apk_save_failed">APK सेव नहीं हो सका: %1$s</string>
+    <string name="uninstall_current_app">मौजूदा ऐप अनइंस्टॉल करें</string>
+    <string name="save_apk_again">APK फिर से सेव करें</string>
+    <string name="reinstall_required">रीइंस्टॉल आवश्यक है</string>
 </resources>

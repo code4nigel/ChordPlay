@@ -606,7 +606,8 @@ func (p *Party) JoinWithToken(userId, deviceId, displayName string, avatarUrl *s
 			m.AvatarUrl = avatarUrl
 			m.UserId = userId
 			m.LastSeenMs = now
-			m.Token = randomToken(24)
+			// Keep m.Token idempotent across legitimate rejoins: rotating here
+			// would lock the device out if a response is dropped and retried.
 			p.Touch()
 			return m, nil
 		}
