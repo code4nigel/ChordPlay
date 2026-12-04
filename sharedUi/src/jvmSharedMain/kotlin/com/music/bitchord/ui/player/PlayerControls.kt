@@ -572,7 +572,7 @@ internal fun VolumeRow(
  * Queue, or any segment of the center capsule organically pulls, pushes, tilts, and
  * illuminates its neighbors.
  */
-private class ActionRowFieldState(
+internal class ActionRowFieldState(
     private val scope: CoroutineScope,
     private val reduceAnimation: () -> Boolean,
 ) {

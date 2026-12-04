@@ -1769,6 +1769,8 @@
     <string name="player_elastic_physics">Elastic button physics</string>
     <string name="player_elastic_master_title">Elastic neighbor animations</string>
     <string name="player_elastic_master_subtitle">Buttons push, pull, and ripple organically across surrounding controls.</string>
+    <string name="player_elastic_podcast_title">Podcast player animations</string>
+    <string name="player_elastic_podcast_subtitle">Enable elastic bounces, neighbor ripples, and slow orbital rings for podcast &amp; audiobook buttons separately.</string>
     <string name="player_elastic_cross_title">Play &amp; quality pill interaction</string>
     <string name="player_elastic_cross_subtitle">Play/Pause, Previous, and Next elastically shift and glow the bottom quality pill and dock — and taps below ripple upward.</string>
     <string name="player_elastic_buttons_header">Individual button animations</string>

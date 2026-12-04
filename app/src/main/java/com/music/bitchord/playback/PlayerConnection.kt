@@ -42,6 +42,8 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.audiobooks.LibriVox
+import com.music.bitchord.data.podcasts.EpisodeProgress
+import com.music.bitchord.data.podcasts.KnownEpisodes
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.EpisodeInfo
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
@@ -49,6 +51,7 @@ import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.isEpisode
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.download.Downloads
@@ -725,7 +728,10 @@ fun MediaItem.toSong() = Song(
         localConfiguration?.uri?.getQueryParameter("live") == "1",
     liveViewersText = mediaMetadata.extras?.getString(EXTRA_LIVE_VIEWERS),
     episode = if (mediaMetadata.extras?.getBoolean(EXTRA_IS_EPISODE) == true) {
-        EpisodeInfo(showId = mediaMetadata.extras?.getString(EXTRA_EPISODE_SHOW_ID))
+        EpisodeInfo(
+            playedPercent = mediaMetadata.extras?.getInt(EXTRA_EPISODE_PLAYED_PERCENT) ?: 0,
+            showId = mediaMetadata.extras?.getString(EXTRA_EPISODE_SHOW_ID),
+        )
     } else {
         null
     },
@@ -813,6 +819,7 @@ internal const val EXTRA_IS_LIVE = "bitchord.isLive"
 internal const val EXTRA_LIVE_VIEWERS = "bitchord.liveViewers"
 private const val EXTRA_IS_EPISODE = "bitchord.isEpisode"
 private const val EXTRA_EPISODE_SHOW_ID = "bitchord.episodeShowId"
+private const val EXTRA_EPISODE_PLAYED_PERCENT = "bitchord.episodePlayedPercent"
 private const val EXTRA_IS_AUDIOBOOK = "bitchord.isAudiobook"
 
 /** Set only on the replacement item produced by [QualityUpgrade]. */
@@ -1002,6 +1009,7 @@ fun Song.toMediaItem(): MediaItem {
                             EXTRA_LIVE_VIEWERS to liveViewersText,
                             EXTRA_IS_EPISODE to (episode != null),
                             EXTRA_EPISODE_SHOW_ID to episode?.showId,
+                            EXTRA_EPISODE_PLAYED_PERCENT to (episode?.playedPercent ?: 0),
                             EXTRA_IS_AUDIOBOOK to isAudiobook,
                         ),
                     )
@@ -1112,7 +1120,17 @@ suspend fun MediaController.playSongs(songs: List<Song>, startIndex: Int) {
         }
         queue.map { it.toMediaItem() }
     }
-    val startPos = if (songs.getOrNull(startIndex)?.isLive == true) C.TIME_UNSET else 0L
+    val targetSong = songs.getOrNull(startIndex)
+    val startPos = when {
+        targetSong == null -> 0L
+        targetSong.isLive -> C.TIME_UNSET
+        targetSong.isEpisode || KnownEpisodes.contains(targetSong.videoId) -> {
+            EpisodeProgress.know(listOf(targetSong.videoId))
+            KnownEpisodes.add(targetSong.videoId)
+            EpisodeProgress.fallbackResumeMs(targetSong)
+        }
+        else -> 0L
+    }
     setMediaItems(items, queueStartIndex(startIndex, items.size, shuffled), startPos)
     prepare()
     play()

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -10,6 +11,9 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +26,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -227,7 +232,7 @@ fun PodcastsScreen(
     }
 
     // Trigger pagination near the end of the Podcasts feed
-    val shouldLoadMore by remember(feedState, sectionIndex) {
+    val shouldLoadMore by remember(feedState, sectionIndex, podcastQuery) {
         derivedStateOf {
             if (sectionIndex != 0 || podcastQuery.isNotBlank()) return@derivedStateOf false
             val feed = (feedState as? UiState.Success)?.data ?: return@derivedStateOf false
@@ -241,6 +246,73 @@ fun PodcastsScreen(
         if (shouldLoadMore) onLoadMore()
     }
 
+    // Audiobooks paging & state kept hoisted so switching tabs preserves the header animation continuously
+    val bookTerm = audiobookQuery.trim()
+    val cachedBooks = AudiobookListCache.pages[bookTerm]
+    var books by remember(bookTerm) { mutableStateOf(cachedBooks?.first.orEmpty()) }
+    var booksHasMore by remember(bookTerm) { mutableStateOf(cachedBooks?.second ?: false) }
+    var booksLoading by remember(bookTerm) { mutableStateOf(cachedBooks == null) }
+    var booksLoadingMore by remember { mutableStateOf(false) }
+    var booksFailed by remember(bookTerm) { mutableStateOf(false) }
+    var booksRetry by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(sectionIndex, bookTerm, booksRetry) {
+        if (sectionIndex != 1) return@LaunchedEffect
+        if (AudiobookListCache.pages[bookTerm] != null && !booksFailed) return@LaunchedEffect
+        booksLoading = true
+        booksFailed = false
+        if (bookTerm.isNotEmpty()) delay(280)
+        try {
+            val page = LibriVox.search(bookTerm, page = 1)
+            books = page.books
+            booksHasMore = page.hasMore
+            AudiobookListCache.pages[bookTerm] = page.books to page.hasMore
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            if (books.isEmpty()) booksFailed = true
+        } finally {
+            booksLoading = false
+        }
+    }
+
+    val shouldLoadMoreBooks by remember(sectionIndex, bookTerm, booksHasMore, booksLoading, booksLoadingMore, books.size) {
+        derivedStateOf {
+            if (sectionIndex != 1 || !booksHasMore || booksLoading || booksLoadingMore || books.isEmpty()) {
+                return@derivedStateOf false
+            }
+            val layout = listState.layoutInfo
+            val last = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
+            layout.totalItemsCount > 0 && last >= layout.totalItemsCount - 4
+        }
+    }
+    LaunchedEffect(shouldLoadMoreBooks) {
+        if (!shouldLoadMoreBooks) return@LaunchedEffect
+        booksLoadingMore = true
+        val nextPage = (books.size / LibriVox.PAGE_SIZE) + 1
+        try {
+            val page = LibriVox.search(bookTerm, page = nextPage)
+            val combined = (books + page.books).distinctBy { it.id }
+            books = combined
+            booksHasMore = page.hasMore
+            AudiobookListCache.pages[bookTerm] = combined to page.hasMore
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            booksHasMore = false
+        } finally {
+            booksLoadingMore = false
+        }
+    }
+
+    val activeQuery = if (sectionIndex == 0) podcastQuery else audiobookQuery
+    val activeTitle = if (sectionIndex == 0) podcastsLabel else audiobooksLabel
+    val activeSearchPlaceholder = if (sectionIndex == 0) {
+        stringResource(R.string.podcasts_search_hint)
+    } else {
+        stringResource(R.string.audiobooks_search_hint)
+    }
+
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         PullToRefreshBox(
             isRefreshing = refreshing && sectionIndex == 0,
@@ -248,28 +320,31 @@ fun PodcastsScreen(
             state = pullState,
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (sectionIndex == 0) {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = contentPadding,
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    item(key = "header_controls") {
-                        PodcastsTopSectionHeader(
-                            title = podcastsLabel,
-                            podcastsLabel = podcastsLabel,
-                            audiobooksLabel = audiobooksLabel,
-                            selectedIndex = sectionIndex,
-                            onSelectSection = {
-                                haptics.play(Haptic.Select)
-                                sectionIndex = it
-                            },
-                            query = podcastQuery,
-                            onQueryChange = { podcastQuery = it },
-                            searchPlaceholder = stringResource(R.string.podcasts_search_hint),
-                        )
-                    }
+            LazyColumn(
+                state = listState,
+                contentPadding = contentPadding,
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                item(key = "header_controls") {
+                    PodcastsTopSectionHeader(
+                        title = activeTitle,
+                        podcastsLabel = podcastsLabel,
+                        audiobooksLabel = audiobooksLabel,
+                        selectedIndex = sectionIndex,
+                        onSelectSection = {
+                            haptics.play(Haptic.Select)
+                            sectionIndex = it
+                        },
+                        query = activeQuery,
+                        onQueryChange = { newText ->
+                            if (sectionIndex == 0) podcastQuery = newText else audiobookQuery = newText
+                        },
+                        searchPlaceholder = activeSearchPlaceholder,
+                    )
+                }
+
+                if (sectionIndex == 0) {
 
                 val q = podcastQuery.trim()
                 if (q.length >= 2) {
@@ -430,23 +505,208 @@ fun PodcastsScreen(
                         }
                     }
                 }
-            }
-            } else {
-                AudiobooksSectionContent(
-                    contentPadding = contentPadding,
-                    podcastsLabel = podcastsLabel,
-                    audiobooksLabel = audiobooksLabel,
-                    selectedIndex = sectionIndex,
-                    onSelectSection = {
-                        haptics.play(Haptic.Select)
-                        sectionIndex = it
-                    },
-                    query = audiobookQuery,
-                    onQueryChange = { audiobookQuery = it },
-                    bookmarks = bookmarks,
-                    onOpenBook = openBook,
-                    onForgetBookmark = { bookId -> AudiobookProgress.forget(context, bookId) },
-                )
+                } else {
+                    if (bookTerm.isEmpty() && bookmarks.isNotEmpty()) {
+                        item(key = "audiobooks_continue") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = stringResource(R.string.audiobooks_continue_listening),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.padding(horizontal = PAGE_GUTTER),
+                                )
+                                ShelfRow(
+                                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    items(bookmarks, key = { it.book.id }) { mark ->
+                                        Box(
+                                            modifier = Modifier
+                                                .width(142.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { openBook(mark.book) },
+                                        ) {
+                                            Column {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .aspectRatio(1f)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .thumbnailBorder(RoundedCornerShape(12.dp))
+                                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                                ) {
+                                                    AsyncImage(
+                                                        model = mark.book.coverUrl,
+                                                        contentDescription = mark.book.title,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                    IconButton(
+                                                        onClick = { AudiobookProgress.forget(context, mark.book.id) },
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .padding(4.dp)
+                                                            .size(28.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color.Black.copy(alpha = 0.55f)),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.BookmarkRemove,
+                                                            contentDescription = null,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(6.dp))
+                                                Text(
+                                                    text = mark.book.title,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                    color = MaterialTheme.colorScheme.onBackground,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (mark.book.author.isNotBlank()) {
+                                                    Text(
+                                                        text = mark.book.author,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (bookTerm.isEmpty()) {
+                        item(key = "audiobooks_popular_label") {
+                            Text(
+                                text = stringResource(R.string.audiobooks_popular),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(horizontal = PAGE_GUTTER),
+                            )
+                        }
+                    }
+
+                    when {
+                        booksLoading -> {
+                            item(key = "books_loading") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 48.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        }
+                        booksFailed -> {
+                            item(key = "books_error") {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = PAGE_GUTTER, vertical = 24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.podcasts_no_results),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Button(onClick = { booksRetry++ }) {
+                                        Text(stringResource(R.string.retry))
+                                    }
+                                }
+                            }
+                        }
+                        books.isEmpty() -> {
+                            item(key = "books_empty") {
+                                Text(
+                                    text = stringResource(R.string.podcasts_no_results),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = PAGE_GUTTER),
+                                )
+                            }
+                        }
+                        else -> {
+                            items(books, key = { it.id }) { book ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { openBook(book) }
+                                        .padding(horizontal = PAGE_GUTTER, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(60.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .thumbnailBorder(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MenuBook,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                        AsyncImage(
+                                            model = book.coverUrl,
+                                            contentDescription = book.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = book.title,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val sub = listOfNotNull(
+                                            book.author.takeIf { it.isNotBlank() },
+                                            book.runtime.takeIf { it.isNotBlank() },
+                                        ).joinToString(" • ")
+                                        if (sub.isNotBlank()) {
+                                            Text(
+                                                text = sub,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (booksLoadingMore) {
+                                item(key = "books_more") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -477,298 +737,6 @@ fun PodcastsScreen(
 }
 
 @Composable
-private fun AudiobooksSectionContent(
-    contentPadding: PaddingValues,
-    podcastsLabel: String,
-    audiobooksLabel: String,
-    selectedIndex: Int,
-    onSelectSection: (Int) -> Unit,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    bookmarks: List<AudiobookBookmark>,
-    onOpenBook: (AudiobookSummary) -> Unit,
-    onForgetBookmark: (String) -> Unit,
-) {
-    val term = query.trim()
-    val cached = AudiobookListCache.pages[term]
-    var books by remember(term) { mutableStateOf(cached?.first.orEmpty()) }
-    var hasMore by remember(term) { mutableStateOf(cached?.second ?: false) }
-    var loading by remember(term) { mutableStateOf(cached == null) }
-    var loadingMore by remember { mutableStateOf(false) }
-    var failed by remember(term) { mutableStateOf(false) }
-    var retry by rememberSaveable { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
-
-    LaunchedEffect(term, retry) {
-        if (AudiobookListCache.pages[term] != null && !failed) return@LaunchedEffect
-        loading = true
-        failed = false
-        if (term.isNotEmpty()) delay(280)
-        try {
-            val page = LibriVox.search(term, page = 1)
-            books = page.books
-            hasMore = page.hasMore
-            AudiobookListCache.pages[term] = page.books to page.hasMore
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            if (books.isEmpty()) failed = true
-        } finally {
-            loading = false
-        }
-    }
-
-    val shouldLoadMore by remember(term, hasMore, loading, loadingMore, books.size) {
-        derivedStateOf {
-            if (!hasMore || loading || loadingMore || books.isEmpty()) return@derivedStateOf false
-            val layout = listState.layoutInfo
-            val last = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
-            layout.totalItemsCount > 0 && last >= layout.totalItemsCount - 4
-        }
-    }
-    LaunchedEffect(shouldLoadMore) {
-        if (!shouldLoadMore) return@LaunchedEffect
-        loadingMore = true
-        val nextPage = (books.size / LibriVox.PAGE_SIZE) + 1
-        try {
-            val page = LibriVox.search(term, page = nextPage)
-            val combined = (books + page.books).distinctBy { it.id }
-            books = combined
-            hasMore = page.hasMore
-            AudiobookListCache.pages[term] = combined to page.hasMore
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            hasMore = false
-        } finally {
-            loadingMore = false
-        }
-    }
-
-    LazyColumn(
-        state = listState,
-        contentPadding = contentPadding,
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "audiobooks_header") {
-            PodcastsTopSectionHeader(
-                title = audiobooksLabel,
-                podcastsLabel = podcastsLabel,
-                audiobooksLabel = audiobooksLabel,
-                selectedIndex = selectedIndex,
-                onSelectSection = onSelectSection,
-                query = query,
-                onQueryChange = onQueryChange,
-                searchPlaceholder = stringResource(R.string.audiobooks_search_hint),
-            )
-        }
-
-        if (term.isEmpty() && bookmarks.isNotEmpty()) {
-            item(key = "audiobooks_continue") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(R.string.audiobooks_continue_listening),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = PAGE_GUTTER),
-                    )
-                    ShelfRow(
-                        contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(bookmarks, key = { it.book.id }) { mark ->
-                            Box(
-                                modifier = Modifier
-                                    .width(142.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { onOpenBook(mark.book) },
-                            ) {
-                                Column {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .aspectRatio(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .thumbnailBorder(RoundedCornerShape(12.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                                    ) {
-                                        AsyncImage(
-                                            model = mark.book.coverUrl,
-                                            contentDescription = mark.book.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                        IconButton(
-                                            onClick = { onForgetBookmark(mark.book.id) },
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(4.dp)
-                                                .size(28.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.Black.copy(alpha = 0.55f)),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.BookmarkRemove,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = mark.book.title,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = MaterialTheme.colorScheme.onBackground,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (mark.book.author.isNotBlank()) {
-                                        Text(
-                                            text = mark.book.author,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (term.isEmpty()) {
-            item(key = "audiobooks_popular_label") {
-                Text(
-                    text = stringResource(R.string.audiobooks_popular),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = PAGE_GUTTER),
-                )
-            }
-        }
-
-        when {
-            loading -> {
-                item(key = "books_loading") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-            }
-            failed -> {
-                item(key = "books_error") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = PAGE_GUTTER, vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.podcasts_no_results),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Button(onClick = { retry++ }) {
-                            Text(stringResource(R.string.retry))
-                        }
-                    }
-                }
-            }
-            books.isEmpty() -> {
-                item(key = "books_empty") {
-                    Text(
-                        text = stringResource(R.string.podcasts_no_results),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = PAGE_GUTTER),
-                    )
-                }
-            }
-            else -> {
-                items(books, key = { it.id }) { book ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenBook(book) }
-                            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(60.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .thumbnailBorder(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MenuBook,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            AsyncImage(
-                                model = book.coverUrl,
-                                contentDescription = book.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = book.title,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val sub = listOfNotNull(
-                                book.author.takeIf { it.isNotBlank() },
-                                book.runtime.takeIf { it.isNotBlank() },
-                            ).joinToString(" • ")
-                            if (sub.isNotBlank()) {
-                                Text(
-                                    text = sub,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-                if (loadingMore) {
-                    item(key = "books_more") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PodcastsTopSectionHeader(
     title: String,
     podcastsLabel: String,
@@ -781,8 +749,17 @@ private fun PodcastsTopSectionHeader(
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val pillBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.72f else 0.88f)
-    val pillBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+    val containerBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.66f else 0.88f)
+    val containerBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+    val dividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.12f else 0.10f)
+    val sheenBrush = remember(isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isDark) 0.07f else 0.36f),
+                Color.Transparent,
+            ),
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -790,36 +767,57 @@ private fun PodcastsTopSectionHeader(
             .padding(horizontal = PAGE_GUTTER),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.displayLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(top = 8.dp),
-        )
+        AnimatedContent(
+            targetState = title,
+            transitionSpec = {
+                if (reduceAnimation) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 5 }) togetherWith
+                        (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 5 })
+                }
+            },
+            label = "podcastsTitleMorph",
+        ) { currentTitle ->
+            Text(
+                text = currentTitle,
+                style = MaterialTheme.typography.displayLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+
+        // Single continuous unified frosted capsule containing [Podcasts | Search | Audiobooks]
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .height(46.dp)
+                .clip(CircleShape)
+                .background(containerBg, CircleShape)
+                .background(sheenBrush, CircleShape)
+                .border(0.75.dp, containerBorder, CircleShape)
+                .padding(3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MorphingTabPill(
+            MorphingTabSegment(
                 label = podcastsLabel,
                 icon = BitChordIcons.Podcasts,
                 expanded = selectedIndex == 0,
                 isDark = isDark,
                 reduceAnimation = reduceAnimation,
-                defaultBg = pillBg,
-                defaultBorder = pillBorder,
                 onClick = { onSelectSection(0) },
             )
             Box(
                 modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .width(0.75.dp)
+                    .height(20.dp)
+                    .background(dividerColor),
+            )
+            Box(
+                modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
-                    .clip(CircleShape)
-                    .background(pillBg, CircleShape)
-                    .border(0.75.dp, pillBorder, CircleShape),
+                    .fillMaxHeight(),
                 contentAlignment = Alignment.Center,
             ) {
                 SearchField(
@@ -829,17 +827,23 @@ private fun PodcastsTopSectionHeader(
                     placeholder = searchPlaceholder,
                     containerColor = Color.Transparent,
                     shape = CircleShape,
-                    height = 46.dp,
+                    height = 40.dp,
+                    animatePlaceholder = !reduceAnimation,
                 )
             }
-            MorphingTabPill(
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .width(0.75.dp)
+                    .height(20.dp)
+                    .background(dividerColor),
+            )
+            MorphingTabSegment(
                 label = audiobooksLabel,
                 icon = Icons.Rounded.MenuBook,
                 expanded = selectedIndex == 1,
                 isDark = isDark,
                 reduceAnimation = reduceAnimation,
-                defaultBg = pillBg,
-                defaultBorder = pillBorder,
                 onClick = { onSelectSection(1) },
             )
         }
@@ -847,45 +851,36 @@ private fun PodcastsTopSectionHeader(
 }
 
 @Composable
-private fun MorphingTabPill(
+private fun MorphingTabSegment(
     label: String,
     icon: ImageVector,
     expanded: Boolean,
     isDark: Boolean,
     reduceAnimation: Boolean,
-    defaultBg: Color,
-    defaultBorder: Color,
     onClick: () -> Unit,
 ) {
     val activeBg = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.24f else 0.14f)
-    val activeBorder = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     val bgColor by animateColorAsState(
-        targetValue = if (expanded) activeBg else defaultBg,
-        animationSpec = if (reduceAnimation) snap() else tween(220),
-        label = "podcastMorphPillBg",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (expanded) activeBorder else defaultBorder,
-        animationSpec = if (reduceAnimation) snap() else tween(220),
-        label = "podcastMorphPillBorder",
+        targetValue = if (expanded) activeBg else Color.Transparent,
+        animationSpec = if (reduceAnimation) snap() else tween(240),
+        label = "podcastMorphSegBg",
     )
     val contentTint by animateColorAsState(
-        targetValue = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = if (reduceAnimation) snap() else tween(220),
-        label = "podcastMorphPillTint",
+        label = "podcastMorphSegTint",
     )
 
     Row(
         modifier = Modifier
-            .height(46.dp)
+            .fillMaxHeight()
             .animateContentSize(
-                animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.82f, stiffness = 460f),
+                animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.80f, stiffness = 420f),
             )
             .clip(CircleShape)
             .background(bgColor, CircleShape)
-            .border(0.75.dp, borderColor, CircleShape)
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = if (expanded) 14.dp else 13.dp),
+            .padding(horizontal = if (expanded) 12.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -893,12 +888,12 @@ private fun MorphingTabPill(
             imageVector = icon,
             contentDescription = label,
             tint = contentTint,
-            modifier = Modifier.size(19.dp),
+            modifier = Modifier.size(18.dp),
         )
         AnimatedVisibility(
             visible = expanded,
-            enter = if (reduceAnimation) fadeIn(snap()) else fadeIn(tween(180)) + expandHorizontally(tween(220)),
-            exit = if (reduceAnimation) fadeOut(snap()) else fadeOut(tween(140)) + shrinkHorizontally(tween(200)),
+            enter = if (reduceAnimation) fadeIn(snap()) else fadeIn(tween(200, delayMillis = 40)) + expandHorizontally(spring(dampingRatio = 0.82f, stiffness = 440f)),
+            exit = if (reduceAnimation) fadeOut(snap()) else fadeOut(tween(120)) + shrinkHorizontally(spring(dampingRatio = 0.86f, stiffness = 480f)),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(6.dp))

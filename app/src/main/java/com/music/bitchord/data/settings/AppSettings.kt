@@ -1333,6 +1333,7 @@ object AppSettings {
         }
         playerElasticConfig.value = PlayerElasticConfig(
             enabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_ENABLED, true),
+            podcastEnabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_PODCAST_ENABLED, true),
             playPillInteraction = prefs.getBoolean(KEY_PLAYER_ELASTIC_PLAY_PILL, true),
             shuffle = prefs.getBoolean(KEY_PLAYER_ELASTIC_SHUFFLE, true),
             previous = prefs.getBoolean(KEY_PLAYER_ELASTIC_PREVIOUS, true),
@@ -2617,6 +2618,7 @@ object AppSettings {
         playerElasticConfig.value = value
         prefs.edit()
             .putBoolean(KEY_PLAYER_ELASTIC_ENABLED, value.enabled)
+            .putBoolean(KEY_PLAYER_ELASTIC_PODCAST_ENABLED, value.podcastEnabled)
             .putBoolean(KEY_PLAYER_ELASTIC_PLAY_PILL, value.playPillInteraction)
             .putBoolean(KEY_PLAYER_ELASTIC_SHUFFLE, value.shuffle)
             .putBoolean(KEY_PLAYER_ELASTIC_PREVIOUS, value.previous)
@@ -3793,6 +3795,7 @@ object AppSettings {
     private const val KEY_MINIPLAYER_TIMELINE_STYLE = "miniplayer_timeline_style"
     private const val KEY_PLAYER_WAVE_STYLE = "player_wave_style"
     private const val KEY_PLAYER_ELASTIC_ENABLED = "player_elastic_enabled"
+    private const val KEY_PLAYER_ELASTIC_PODCAST_ENABLED = "player_elastic_podcast_enabled"
     private const val KEY_PLAYER_ELASTIC_PLAY_PILL = "player_elastic_play_pill"
     private const val KEY_PLAYER_ELASTIC_SHUFFLE = "player_elastic_shuffle"
     private const val KEY_PLAYER_ELASTIC_PREVIOUS = "player_elastic_previous"

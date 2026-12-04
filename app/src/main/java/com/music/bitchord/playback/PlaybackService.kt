@@ -922,7 +922,10 @@ class PlaybackService : MediaLibraryService() {
             // stop being told about play: its sampler measures the gap between
             // ticks, and an unclosed one across a pause is an afternoon on the
             // lock screen arriving as an afternoon of listening.
-            if (!isPlaying) ListeningRecorder.onStopped()
+            if (!isPlaying) {
+                ListeningRecorder.onStopped()
+                flushEpisodeProgressNow(exoPlayer)
+            }
 
             // ListenBrainz: "now playing" on play/resume too, not just on
             // transition — a track started from idle or resumed from pause
@@ -7063,6 +7066,7 @@ class PlaybackService : MediaLibraryService() {
         // Last chance to get the current track's minutes onto disk: the scope is
         // cancelled a few lines down and the sampler goes with it.
         ListeningRecorder.onStopped()
+        flushEpisodeProgressNow(player)
         // Discord, on the same terms as the ListenBrainz submit above: the
         // service scope is cancelled a few lines down, and a presence left up
         // would advertise a track that stopped when the process did — until
@@ -7505,6 +7509,7 @@ class PlaybackService : MediaLibraryService() {
                 cast.seekTo(positionMs)
                 return
             }
+            flushEpisodeProgressNow(wrappedPlayer, overridePosMs = positionMs)
             super.seekTo(positionMs)
         }
 
@@ -7564,6 +7569,7 @@ class PlaybackService : MediaLibraryService() {
         override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
             if (locked()) return
             smoothPause.cancel(restoreVolume = true)
+            flushEpisodeProgressNow(wrappedPlayer)
             onReplaceQueue(mediaItems.getOrNull(if (resetPosition) 0 else currentMediaItemIndex))
             onUserIntent()
             super.setMediaItems(mediaItems, resetPosition)
@@ -7576,9 +7582,23 @@ class PlaybackService : MediaLibraryService() {
         ) {
             if (locked()) return
             smoothPause.cancel(restoreVolume = true)
+            flushEpisodeProgressNow(wrappedPlayer)
             onReplaceQueue(mediaItems.getOrNull(startIndex))
             onUserIntent()
-            super.setMediaItems(mediaItems, startIndex, startPositionMs)
+            val targetSong = mediaItems.getOrNull(startIndex)?.toSong()
+            val effectiveStartPos = if (
+                (startPositionMs <= 0L || startPositionMs == C.TIME_UNSET) &&
+                targetSong != null &&
+                !targetSong.isLive &&
+                (targetSong.isEpisode || com.music.bitchord.data.podcasts.KnownEpisodes.contains(targetSong.videoId))
+            ) {
+                com.music.bitchord.data.podcasts.EpisodeProgress.know(listOf(targetSong.videoId))
+                com.music.bitchord.data.podcasts.KnownEpisodes.add(targetSong.videoId)
+                com.music.bitchord.data.podcasts.EpisodeProgress.fallbackResumeMs(targetSong)
+            } else {
+                startPositionMs
+            }
+            super.setMediaItems(mediaItems, startIndex, effectiveStartPos)
         }
 
         // Every other way the running order can change from outside: Play next,
@@ -8346,10 +8366,22 @@ class PlaybackService : MediaLibraryService() {
             return scope.future(Dispatchers.IO) {
             val resolved = resolveMediaItems(mediaItems, allowRawUris = ownApp)
             val validIndex = startIndex.coerceIn(0, (resolved.size - 1).coerceAtLeast(0))
+            val targetSong = resolved.getOrNull(validIndex)?.toSong()
+            val resolvedStartPos = when {
+                targetSong == null -> startPositionMs.coerceAtLeast(0L)
+                targetSong.isLive -> C.TIME_UNSET
+                startPositionMs > 0L -> startPositionMs
+                targetSong.isEpisode || com.music.bitchord.data.podcasts.KnownEpisodes.contains(targetSong.videoId) -> {
+                    com.music.bitchord.data.podcasts.EpisodeProgress.know(listOf(targetSong.videoId))
+                    com.music.bitchord.data.podcasts.KnownEpisodes.add(targetSong.videoId)
+                    com.music.bitchord.data.podcasts.EpisodeProgress.fallbackResumeMs(targetSong)
+                }
+                else -> 0L
+            }
             MediaSession.MediaItemsWithStartPosition(
                 ImmutableList.copyOf(resolved),
                 validIndex,
-                startPositionMs.coerceAtLeast(0L),
+                resolvedStartPos,
             )
         }
         }
@@ -9073,4 +9105,16 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private class OfflineModeException(message: String) : java.io.IOException(message)
+}
+
+private fun flushEpisodeProgressNow(exoPlayer: Player?, overridePosMs: Long? = null) {
+    val song = exoPlayer?.currentMediaItem?.toSong() ?: return
+    if (song.isEpisode || com.music.bitchord.data.podcasts.KnownEpisodes.contains(song.videoId)) {
+        val pos = (overridePosMs ?: exoPlayer.currentPosition).coerceAtLeast(0L)
+        com.music.bitchord.data.podcasts.EpisodeProgress.savePositionNow(
+            videoId = song.videoId,
+            positionMs = pos,
+            durationMs = exoPlayer.duration,
+        )
+    }
 }

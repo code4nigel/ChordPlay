@@ -1150,7 +1150,7 @@ internal val LocalDeckPhysicsCoupling = staticCompositionLocalOf<DeckPhysicsCoup
  * (elastic push/pull displacement, sympathetic squash/stretch, tilt, and center orb spotlight drift),
  * turning the transport row into a single cohesive organic environment.
  */
-private class TransportFieldState(
+internal class TransportFieldState(
     private val scope: kotlinx.coroutines.CoroutineScope,
     private val reduceAnimation: () -> Boolean,
 ) {
@@ -2085,6 +2085,7 @@ fun ChordPlayPipelineBottomPill(
     onOpenPipeline: () -> Unit,
     onOpenOutput: () -> Unit,
     palette: MeshPalette = remember { MeshPalette(emptyList()) },
+    isVideoPlayback: Boolean = song.isVideo,
     modifier: Modifier = Modifier,
     leftInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     rightInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
@@ -2113,7 +2114,7 @@ fun ChordPlayPipelineBottomPill(
 
     val primaryLabel = when {
         song.isLive -> "LIVE • $qualityBadge"
-        song.isVideo -> "VIDEO • $qualityBadge"
+        isVideoPlayback -> "VIDEO • $qualityBadge"
         isLoading || stillRacing || !hasMeasuredAudio -> "PROCESSING..."
         stats?.isHiRes == true -> "HD LOSSLESS"
         stats?.isLossless == true -> "LOSSLESS ${NerdStats.codecLabel(stats.mimeType) ?: "FLAC"}"
@@ -2128,7 +2129,7 @@ fun ChordPlayPipelineBottomPill(
     val sampleRate = stats?.sampleRateHz
     val secondaryLabel = when {
         song.isLive -> "24/7 LIVE STATION"
-        song.isVideo -> "VIDEO STREAM"
+        isVideoPlayback -> "VIDEO STREAM"
         isLoading || stillRacing || !hasMeasuredAudio -> "AUDIO PIPELINE"
         stats?.isLossless == true -> {
             val depth = stats.bitDepth ?: if (stats.isHiRes) 24 else 16
@@ -2212,7 +2213,7 @@ fun ChordPlayPipelineBottomPill(
                 .padding(end = 8.dp),
         ) {
             Icon(
-                imageVector = if (song.isVideo) Icons.Rounded.HighQuality else Icons.Rounded.GraphicEq,
+                imageVector = if (isVideoPlayback) Icons.Rounded.HighQuality else Icons.Rounded.GraphicEq,
                 contentDescription = null,
                 tint = highlightAccent,
                 modifier = Modifier.size(16.dp),

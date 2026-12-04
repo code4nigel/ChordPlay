@@ -1403,7 +1403,7 @@ object BitChordIcons {
         ).build()
     }
 
-    /** Studio podcast microphone inspired by ChordPlay's podcast badge: rounded capsule, U-cradle, and detached pill stand. */
+    /** Studio podcast microphone inspired by ChordPlay's minimal podcast badge: bold rounded capsule inside a thick U-cradle. */
     val Podcasts: ImageVector by lazy {
         ImageVector.Builder(
             name = "bc_podcasts",
@@ -1412,31 +1412,22 @@ object BitChordIcons {
             viewportWidth = 24f,
             viewportHeight = 24f,
         ).apply {
-            // Bold vertical rounded capsule mic head
+            // Bold vertical rounded capsule mic head (concentric with U-cradle below)
             addPath(
                 pathData = addPathNodes(
-                    "M12,2.2A3.4,3.4 0 0,1 15.4,5.6V11.3A3.4,3.4 0 0,1 8.6,11.3V5.6A3.4,3.4 0 0,1 12,2.2Z",
+                    "M12,2.6A3.8,3.8 0 0,1 15.8,6.4V12.6A3.8,3.8 0 0,1 8.2,12.6V6.4A3.8,3.8 0 0,1 12,2.6Z",
                 ),
                 fill = stroke,
             )
-            // U-shaped cradle arc with round caps (no stem)
+            // Thick U-shaped cradle arc with rounded caps (no bottom base bar)
             path(
                 stroke = stroke,
-                strokeLineWidth = 2.4f,
+                strokeLineWidth = 2.6f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
-                moveTo(5.6f, 11.4f)
-                arcToRelative(6.4f, 6.4f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12.8f, 0f)
-            }
-            // Horizontal detached pill base bar
-            path(
-                stroke = stroke,
-                strokeLineWidth = 2.4f,
-                strokeLineCap = StrokeCap.Round,
-            ) {
-                moveTo(8.9f, 20.6f)
-                horizontalLineTo(15.1f)
+                moveTo(5.0f, 12.6f)
+                arcToRelative(7.0f, 7.0f, 0f, isMoreThanHalf = false, isPositiveArc = false, 14.0f, 0f)
             }
         }.build()
     }

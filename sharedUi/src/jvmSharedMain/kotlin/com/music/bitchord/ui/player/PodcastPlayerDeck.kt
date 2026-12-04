@@ -13,6 +13,14 @@ package com.music.bitchord.ui.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -20,12 +28,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +37,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,11 +46,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Replay10
@@ -56,35 +55,49 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.audio_output
 import com.music.bitchord.sharedui.resources.ic_player_next
 import com.music.bitchord.sharedui.resources.ic_player_pause
 import com.music.bitchord.sharedui.resources.ic_player_play
@@ -98,26 +111,103 @@ import com.music.bitchord.ui.components.optimizedHazeEffect
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.rememberIsForeground
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.HazeMaterials
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.roundToLong
+import kotlin.math.sin
 
 private val SPOKEN_SPEED_PRESETS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
+@Stable
+internal class PodcastSpeedDismissState {
+    var isOpen by mutableStateOf(false)
+    var barBounds by mutableStateOf(Rect.Zero)
+    var rootCoordinates: LayoutCoordinates? = null
+}
+
+internal val LocalPodcastSpeedDismiss = staticCompositionLocalOf<PodcastSpeedDismissState?> { null }
+
+private class PodcastRipple(
+    val anim: Animatable<Float, androidx.compose.animation.core.AnimationVector1D> = Animatable(0f),
+)
+
+private class OrbitalClockState(initialPlaying: Boolean) {
+    var primaryPhase by mutableFloatStateOf(0.4f)
+    var secondaryPhase by mutableFloatStateOf(2.1f)
+    var playMix by mutableFloatStateOf(if (initialPlaying) 1f else 0f)
+}
+
+@Composable
+private fun rememberOrbitalClock(
+    enabled: Boolean,
+    isPlaying: Boolean,
+): OrbitalClockState {
+    val state = remember { OrbitalClockState(initialPlaying = isPlaying && enabled) }
+
+    LaunchedEffect(enabled, isPlaying) {
+        if (!enabled) {
+            state.playMix = 0f
+            return@LaunchedEffect
+        }
+        val targetMix = if (isPlaying) 1f else 0f
+        if (!isPlaying && state.playMix <= 0.002f) {
+            state.playMix = 0f
+            return@LaunchedEffect
+        }
+        var lastMs = -1L
+        while (true) {
+            var keepRunning = true
+            withFrameMillis { frameMs ->
+                val dt = if (lastMs < 0L) 0.016f else ((frameMs - lastMs) / 1000f).coerceIn(0f, 0.05f)
+                lastMs = frameMs
+
+                val mixRate = if (isPlaying) 3.8f else 4.6f
+                state.playMix += (targetMix - state.playMix) * (1f - exp(-mixRate * dt))
+                if (abs(targetMix - state.playMix) < 0.002f) {
+                    state.playMix = targetMix
+                }
+
+                // Smooth planetary orbital rotation scaled down smoothly to rest when paused
+                val motion = state.playMix
+                if (motion > 0.001f) {
+                    state.primaryPhase = (state.primaryPhase + dt * 0.44f * motion) % (2f * PI.toFloat())
+                    state.secondaryPhase = (state.secondaryPhase - dt * 0.28f * motion) % (2f * PI.toFloat())
+                }
+
+                if (!isPlaying && state.playMix <= 0.002f) {
+                    state.playMix = 0f
+                    keepRunning = false
+                }
+            }
+            if (!keepRunning) break
+        }
+    }
+
+    return state
+}
+
 /**
- * Calm, relaxed player deck tailored for podcasts and audiobooks:
- * - Thumb-less rounded capsule scrubber with tabular hours/minutes timestamps (no kinetic wave).
- * - Composed Play/Pause orb flanked by -10s / +30s skip droplets and outer prev/next chapter/episode controls.
- * - Speed selector pill, borderless glass Earbuds output pill (with Liquid Glass variant), and Queue droplet.
+ * Calm, expressive player deck tailored for podcasts and audiobooks:
+ * - Frosted glass capsule scrubber with quartile ticks, artwork gradient, and glowing pearl playhead (no jagged waves).
+ * - Artwork-colored ChordPlay Play/Pause orb that dulls and settles when paused and orbits slow planetary rings when playing.
+ * - Coupled elastic physics across -10s / +30s / Prev / Next / Speed / Quality & Audio Output / Queue,
+ *   separately toggleable under Settings -> Appearance -> Player style.
  */
 @Composable
 internal fun PodcastPlayerDeck(
     song: Song,
     isPlaying: Boolean,
     isLoading: Boolean,
+    isVideoPlayback: Boolean = song.isVideo,
     shown: () -> Float,
     durationMs: Long,
     controlsLocked: Boolean,
@@ -131,6 +221,7 @@ internal fun PodcastPlayerDeck(
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    onOpenPipeline: () -> Unit = {},
     onOpenOutput: () -> Unit,
     onToggleQueue: () -> Unit,
     palette: MeshPalette,
@@ -138,57 +229,72 @@ internal fun PodcastPlayerDeck(
     controlSpread: Dp,
 ) {
     val playbackSpeed by PlayerPlatform.host.playbackSpeed.collectAsStateWithLifecycle()
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val elasticConfig by PlayerSettings.playerElasticConfig.collectAsStateWithLifecycle()
+    val podcastMotionEnabled = !reduceAnimation && elasticConfig.podcastEnabled
     val accents = rememberLiftedArtworkAccents(palette)
 
-    Column(
-        modifier = Modifier
-            .widthIn(max = PLAYER_MAX_WIDTH)
-            .fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(6.dp))
-        PodcastScrubber(
-            shown = shown,
-            durationMs = durationMs,
-            isAudiobook = song.isAudiobook,
-            accentColor = accents.primary,
-            highlightAccent = accents.highlight,
-            onScrub = onScrub,
-            onScrubFinished = onScrubFinished,
-        )
+    val deckScope = rememberCoroutineScope()
+    val deckCoupling = remember(deckScope) { DeckPhysicsCoupling(deckScope) { !podcastMotionEnabled } }
 
-        Spacer(Modifier.height(14.dp + (controlSpread * 0.2f)))
+    CompositionLocalProvider(LocalDeckPhysicsCoupling provides if (podcastMotionEnabled) deckCoupling else null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(6.dp))
+            PodcastScrubber(
+                shown = shown,
+                durationMs = durationMs,
+                isAudiobook = song.isAudiobook,
+                isPlaying = isPlaying,
+                accentColor = accents.primary,
+                secondaryAccent = accents.secondary,
+                highlightAccent = accents.highlight,
+                onScrub = onScrub,
+                onScrubFinished = onScrubFinished,
+            )
 
-        PodcastTransportDeck(
-            isPlaying = isPlaying,
-            isLoading = isLoading,
-            controlsLocked = controlsLocked,
-            previousEnabled = !controlsLocked && (hasPrevious || pastRestartPoint),
-            nextEnabled = !controlsLocked && hasNext,
-            onSeekBack = { if (!controlsLocked) onSeekBy(-10_000L) },
-            onSeekForward = { if (!controlsLocked) onSeekBy(30_000L) },
-            onPrevious = onPrevious,
-            onPlayPause = onPlayPause,
-            onNext = onNext,
-            accentColor = accents.primary,
-            highlightAccent = accents.highlight,
-            hazeState = hazeState,
-        )
+            Spacer(Modifier.height(10.dp + (controlSpread * 0.2f)))
 
-        Spacer(Modifier.height(14.dp + (controlSpread * 0.25f)))
+            PodcastTransportDeck(
+                isPlaying = isPlaying,
+                isLoading = isLoading,
+                controlsLocked = controlsLocked,
+                previousEnabled = !controlsLocked && (hasPrevious || pastRestartPoint),
+                nextEnabled = !controlsLocked && hasNext,
+                motionEnabled = podcastMotionEnabled,
+                onSeekBack = { if (!controlsLocked) onSeekBy(-10_000L) },
+                onSeekForward = { if (!controlsLocked) onSeekBy(30_000L) },
+                onPrevious = onPrevious,
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+                palette = palette,
+                accents = accents,
+                hazeState = hazeState,
+            )
 
-        PodcastActionRow(
-            playbackSpeed = playbackSpeed,
-            onSelectSpeed = { speed -> PlayerPlatform.host.setPlaybackSpeed(speed) },
-            queueOpen = queueOpen,
-            onOpenOutput = onOpenOutput,
-            onToggleQueue = onToggleQueue,
-            accentColor = accents.primary,
-            highlightAccent = accents.highlight,
-            hazeState = hazeState,
-        )
+            Spacer(Modifier.height(10.dp + (controlSpread * 0.25f)))
 
-        Spacer(Modifier.height(18.dp))
+            PodcastActionRow(
+                song = song,
+                isLoading = isLoading,
+                isVideoPlayback = isVideoPlayback,
+                playbackSpeed = playbackSpeed,
+                onSelectSpeed = { speed -> PlayerPlatform.host.setPlaybackSpeed(speed) },
+                queueOpen = queueOpen,
+                motionEnabled = podcastMotionEnabled,
+                onOpenPipeline = onOpenPipeline,
+                onOpenOutput = onOpenOutput,
+                onToggleQueue = onToggleQueue,
+                palette = palette,
+                accents = accents,
+                hazeState = hazeState,
+            )
+
+            Spacer(Modifier.height(18.dp))
+        }
     }
 }
 
@@ -201,22 +307,31 @@ internal fun PodcastScrubber(
     highlightAccent: Color,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
+    isPlaying: Boolean = true,
+    secondaryAccent: Color = highlightAccent,
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     var dragging by remember { mutableStateOf(false) }
 
     val trackHeight by animateDpAsState(
-        targetValue = if (dragging) 9.dp else 5.dp,
-        animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.78f, stiffness = 480f),
+        targetValue = if (dragging) 10.dp else 6.dp,
+        animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.74f, stiffness = 460f),
         label = "podcastTrackHeight",
+    )
+    val orbScale by animateFloatAsState(
+        targetValue = if (dragging) 1.38f else 1f,
+        animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "podcastOrbScrubScale",
     )
     val latestOnScrub by rememberUpdatedState(onScrub)
     val latestOnFinished by rememberUpdatedState(onScrubFinished)
 
-    val fillStart = Color.White.copy(alpha = 0.88f)
-    val fillEnd = lerp(Color.White.copy(alpha = 0.92f), highlightAccent, 0.36f)
-    val trackBg = Color.White.copy(alpha = 0.16f)
+    val fillStart = lerp(secondaryAccent, Color.White, 0.12f).copy(alpha = 0.92f)
+    val fillMid = accentColor
+    val fillEnd = lerp(highlightAccent, Color.White, 0.30f)
+    val trackBg = Color.White.copy(alpha = 0.14f)
+    val trackTopEdge = Color.White.copy(alpha = 0.16f)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
@@ -252,34 +367,93 @@ internal fun PodcastScrubber(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(trackHeight),
+                    .height(28.dp),
             ) {
                 val frac = shown().coerceIn(0f, 1f)
-                val h = size.height
-                val r = CornerRadius(h / 2f, h / 2f)
+                val barH = trackHeight.toPx()
+                val topY = (size.height - barH) / 2f
+                val midY = size.height / 2f
+                val corner = CornerRadius(barH / 2f, barH / 2f)
+
+                // Frosted glass track groove
                 drawRoundRect(
                     color = trackBg,
-                    topLeft = Offset.Zero,
-                    size = size,
-                    cornerRadius = r,
+                    topLeft = Offset(0f, topY),
+                    size = Size(size.width, barH),
+                    cornerRadius = corner,
                 )
-                val activeW = (size.width * frac).coerceAtLeast(if (frac > 0f) h else 0f)
-                if (activeW > 0f) {
-                    if (dragging) {
-                        drawRoundRect(
-                            color = accentColor.copy(alpha = 0.28f),
-                            topLeft = Offset(0f, -2.dp.toPx()),
-                            size = Size(activeW, h + 4.dp.toPx()),
-                            cornerRadius = CornerRadius((h + 4.dp.toPx()) / 2f, (h + 4.dp.toPx()) / 2f),
+                // Delicate top specular glint on track
+                drawRoundRect(
+                    color = trackTopEdge,
+                    topLeft = Offset(barH * 0.4f, topY + 0.5.dp.toPx()),
+                    size = Size((size.width - barH * 0.8f).coerceAtLeast(0f), 1.dp.toPx()),
+                    cornerRadius = CornerRadius(1f, 1f),
+                )
+
+                // Soft quartile chapter dots inside the unfilled portion for spatial rhythm
+                for (q in 1..3) {
+                    val qf = q * 0.25f
+                    if (qf > frac + 0.02f) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.24f),
+                            radius = 1.25.dp.toPx(),
+                            center = Offset(size.width * qf, midY),
                         )
                     }
+                }
+
+                val knobRadius = (5.4.dp.toPx() * orbScale)
+                val usableW = (size.width - 2f * knobRadius).coerceAtLeast(1f)
+                val knobX = (knobRadius + frac * usableW).coerceIn(knobRadius, size.width - knobRadius)
+                val activeW = (if (frac >= 0.998f) size.width else knobX).coerceAtLeast(0f)
+
+                if (activeW > 0f) {
+                    // Ambient luminous glow beneath played span
                     drawRoundRect(
-                        brush = Brush.horizontalGradient(listOf(fillStart, fillEnd), endX = activeW.coerceAtLeast(1f)),
-                        topLeft = Offset.Zero,
-                        size = Size(activeW, h),
-                        cornerRadius = r,
+                        color = accentColor.copy(alpha = if (dragging) 0.34f else if (isPlaying) 0.22f else 0.12f),
+                        topLeft = Offset(0f, topY - 2.dp.toPx()),
+                        size = Size(activeW, barH + 4.dp.toPx()),
+                        cornerRadius = CornerRadius((barH + 4.dp.toPx()) / 2f, (barH + 4.dp.toPx()) / 2f),
+                    )
+                    // Artwork-tinted gradient fill
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(fillStart, fillMid, fillEnd),
+                            startX = 0f,
+                            endX = activeW.coerceAtLeast(1f),
+                        ),
+                        topLeft = Offset(0f, topY),
+                        size = Size(activeW, barH),
+                        cornerRadius = corner,
                     )
                 }
+
+                // Glowing pearlescent playhead orb
+                val crest = Offset(knobX, midY)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            highlightAccent.copy(alpha = if (dragging) 0.72f else if (isPlaying) 0.48f else 0.24f),
+                            accentColor.copy(alpha = 0.16f),
+                            Color.Transparent,
+                        ),
+                        center = crest,
+                        radius = knobRadius * 2.6f,
+                    ),
+                    center = crest,
+                    radius = knobRadius * 2.6f,
+                )
+                drawCircle(
+                    color = lerp(accentColor, Color.White, if (isPlaying) 0.28f else 0.45f),
+                    center = crest,
+                    radius = knobRadius,
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = if (isPlaying || dragging) 0.96f else 0.78f),
+                    center = crest,
+                    radius = knobRadius,
+                    style = Stroke(width = 1.4.dp.toPx()),
+                )
             }
         }
 
@@ -291,7 +465,7 @@ internal fun PodcastScrubber(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 2.dp),
+                .padding(top = 1.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -301,7 +475,7 @@ internal fun PodcastScrubber(
                     fontFeatureSettings = "tnum",
                     fontSize = 11.sp,
                 ),
-                color = Color.White.copy(alpha = 0.72f),
+                color = Color.White.copy(alpha = 0.74f),
             )
             Box(
                 modifier = Modifier
@@ -320,7 +494,7 @@ internal fun PodcastScrubber(
                         letterSpacing = 0.8.sp,
                     ),
                     textAlign = TextAlign.Center,
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = Color.White.copy(alpha = 0.74f),
                 )
             }
             Text(
@@ -329,7 +503,7 @@ internal fun PodcastScrubber(
                     fontFeatureSettings = "tnum",
                     fontSize = 11.sp,
                 ),
-                color = Color.White.copy(alpha = 0.72f),
+                color = Color.White.copy(alpha = 0.74f),
             )
         }
     }
@@ -342,42 +516,195 @@ private fun PodcastTransportDeck(
     controlsLocked: Boolean,
     previousEnabled: Boolean,
     nextEnabled: Boolean,
+    motionEnabled: Boolean,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
-    accentColor: Color,
-    highlightAccent: Color,
+    palette: MeshPalette,
+    accents: ChordPlayLiftedAccents,
     hazeState: HazeState,
 ) {
     val haptics = rememberHaptics()
-    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val isForeground = rememberIsForeground()
+
+    val accentColor = accents.primary
+    val secondaryAccent = accents.secondary
+    val highlightAccent = accents.highlight
+
+    val field = remember(scope) { TransportFieldState(scope) { !motionEnabled } }
+    val deckCoupling = LocalDeckPhysicsCoupling.current
+
+    val ripples = remember { mutableStateListOf<PodcastRipple>() }
+    val triggerRipple: () -> Unit = {
+        if (motionEnabled) {
+            if (ripples.size >= 4) ripples.removeAt(0)
+            val wave = PodcastRipple()
+            ripples.add(wave)
+            scope.launch {
+                try {
+                    wave.anim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 620, easing = CubicBezierEasing(0.12f, 1f, 0.28f, 1f)),
+                    )
+                } finally {
+                    ripples.remove(wave)
+                }
+            }
+        }
+    }
+
+    val rewindKickAnim = remember { Animatable(0f) }
+    val forwardKickAnim = remember { Animatable(0f) }
+
+    val prevInteraction = remember { MutableInteractionSource() }
+    val isPrevPressed by prevInteraction.collectIsPressedAsState()
+
+    val rewindInteraction = remember { MutableInteractionSource() }
+    val isRewindPressed by rewindInteraction.collectIsPressedAsState()
+
+    val playInteraction = remember { MutableInteractionSource() }
+    val isPlayPressed by playInteraction.collectIsPressedAsState()
+
+    val forwardInteraction = remember { MutableInteractionSource() }
+    val isForwardPressed by forwardInteraction.collectIsPressedAsState()
+
+    val nextInteraction = remember { MutableInteractionSource() }
+    val isNextPressed by nextInteraction.collectIsPressedAsState()
+
+    val motionScale = if (motionEnabled) 1f else 0f
+
+    LaunchedEffect(deckCoupling, isRewindPressed, isPlayPressed, isForwardPressed, motionScale) {
+        deckCoupling?.let {
+            it.isPrevPressed = isRewindPressed && motionScale > 0f
+            it.isPlayPressed = isPlayPressed && motionScale > 0f
+            it.isNextPressed = isForwardPressed && motionScale > 0f
+        }
+    }
+    DisposableEffect(deckCoupling) {
+        onDispose {
+            deckCoupling?.let {
+                it.isPrevPressed = false
+                it.isPlayPressed = false
+                it.isNextPressed = false
+            }
+        }
+    }
+
+    val holdSpring = spring<Float>(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
+    val holdPrev by animateFloatAsState(if (isPrevPressed && motionScale > 0f) 1f else 0f, holdSpring, label = "PodHoldPrev")
+    val holdRewind by animateFloatAsState(if (isRewindPressed && motionScale > 0f) 1f else 0f, holdSpring, label = "PodHoldRewind")
+    val holdPlay by animateFloatAsState(if (isPlayPressed && motionScale > 0f) 1f else 0f, holdSpring, label = "PodHoldPlay")
+    val holdForward by animateFloatAsState(if (isForwardPressed && motionScale > 0f) 1f else 0f, holdSpring, label = "PodHoldForward")
+    val holdNext by animateFloatAsState(if (isNextPressed && motionScale > 0f) 1f else 0f, holdSpring, label = "PodHoldNext")
+
+    val bHoldSpeed by animateFloatAsState(
+        targetValue = if (deckCoupling?.isLyricsPressed == true && motionScale > 0f) 1f else 0f,
+        animationSpec = holdSpring,
+        label = "PodBottomHoldSpeed",
+    )
+    val bHoldPill by animateFloatAsState(
+        targetValue = if (deckCoupling?.isBottomPillPressed == true && motionScale > 0f) 1f else 0f,
+        animationSpec = holdSpring,
+        label = "PodBottomHoldPill",
+    )
+    val bHoldQueue by animateFloatAsState(
+        targetValue = if (deckCoupling?.isQueuePressed == true && motionScale > 0f) 1f else 0f,
+        animationSpec = holdSpring,
+        label = "PodBottomHoldQueue",
+    )
+
+    val playMorphProgress by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = if (motionEnabled) spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium) else snap(),
+        label = "PodcastPlayMorph",
+    )
+
+    val orbitalClock = rememberOrbitalClock(
+        enabled = motionEnabled && isForeground && !disableInfiniteLoops,
+        isPlaying = isPlaying,
+    )
+    val settledBrightness by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = if (motionEnabled) tween(380) else snap(),
+        label = "PodcastOrbPlayMix",
+    )
+    val liveMix = if (motionEnabled && !disableInfiniteLoops) orbitalClock.playMix else settledBrightness
+
+    val w0 = field.impulse[0].value
+    val w1 = field.impulse[1].value
+    val w2 = field.impulse[2].value
+    val w3 = field.impulse[3].value
+    val w4 = field.impulse[4].value
+
+    val bw0 = (deckCoupling?.bottomToUpper?.get(0)?.value ?: 0f) * motionScale
+    val bw1 = (deckCoupling?.bottomToUpper?.get(1)?.value ?: 0f) * motionScale
+    val bw2 = (deckCoupling?.bottomToUpper?.get(2)?.value ?: 0f) * motionScale
+    val bw3 = (deckCoupling?.bottomToUpper?.get(3)?.value ?: 0f) * motionScale
+    val bw4 = (deckCoupling?.bottomToUpper?.get(4)?.value ?: 0f) * motionScale
+    val bs0 = deckCoupling?.bottomPushSign?.get(0) ?: 0f
+    val bs1 = deckCoupling?.bottomPushSign?.get(1) ?: 0f
+    val bs2 = deckCoupling?.bottomPushSign?.get(2) ?: 0f
+    val bs3 = deckCoupling?.bottomPushSign?.get(3) ?: 0f
+    val bs4 = deckCoupling?.bottomPushSign?.get(4) ?: 0f
+
+    val orbFocalBias = ((holdForward * 0.45f + holdNext * 0.25f + bHoldQueue * 0.22f) -
+        (holdRewind * 0.45f + holdPrev * 0.25f + bHoldSpeed * 0.22f) +
+        (w2 * field.pushSign[2] * 0.55f) + (bw2 * bs2 * 0.22f)) * motionScale
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // [0] Previous Episode
+        val prevShiftX = ((-4.8f * w0 * (if (field.pushSign[0] < 0f) 1f else -0.65f)) +
+            (2.2f * holdPlay) - (1.8f * holdPrev) +
+            (bs0 * 1.4f * bw0) - (0.8f * bHoldSpeed) + (0.6f * bHoldPill)) * motionScale
+        val prevShiftY = (-1.9f * bw0 + 1.0f * bHoldSpeed + 0.5f * bHoldPill) * motionScale
+        val prevScaleX = if (isPrevPressed && motionScale > 0f) 0.86f else 1f + (0.18f * w0 + 0.06f * bw0) * motionScale
+        val prevScaleY = if (isPrevPressed && motionScale > 0f) 0.86f else 1f + (-0.13f * w0 - 0.04f * bw0) * motionScale
+        val prevRot = ((field.pushSign[0] * 4.5f * w0 + bs0 * 2.2f * bw0) * if (isPrevPressed) 0f else 1f) * motionScale
+
         PodcastFrostedDroplet(
             size = 38.dp,
             enabled = previousEnabled,
             accentColor = accentColor,
             hazeState = hazeState,
             contentDescription = stringResource(Res.string.widget_previous),
+            interactionSource = prevInteraction,
+            motionModifier = Modifier.graphicsLayer {
+                translationX = prevShiftX.dp.toPx()
+                translationY = prevShiftY.dp.toPx()
+                scaleX = prevScaleX
+                scaleY = prevScaleY
+                rotationZ = prevRot
+            },
             onClick = {
-                haptics.play(Haptic.Tap)
+                haptics.play(Haptic.SkipPrevious)
+                if (motionEnabled) field.triggerWave(origin = 0, strength = 0.95f, directionalSign = 1f)
                 onPrevious()
             },
         ) {
             Icon(
                 painter = painterResource(Res.drawable.ic_player_previous),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = if (previousEnabled) 0.86f else 0.34f),
+                tint = Color.White.copy(alpha = if (previousEnabled) 0.88f else 0.34f),
                 modifier = Modifier.size(19.dp),
             )
         }
+
+        // [1] -10s Rewind
+        val rewindShiftX = (if (field.pushSign[1] == -1f) -6.4f * w1 else 4.6f * w1 +
+            (2.4f * holdPlay) - (2.2f * holdRewind) - (1.8f * holdPrev) +
+            (bs1 * 1.5f * bw1) - (0.8f * bHoldSpeed) + (0.7f * bHoldPill)) * motionScale
+        val rewindShiftY = (-2.1f * bw1 + 1.0f * bHoldSpeed + 0.8f * bHoldPill) * motionScale
+        val rewindScaleX = if (isRewindPressed && motionScale > 0f) 0.85f else 1f + (0.12f * w1 + 0.05f * bw1) * motionScale
+        val rewindScaleY = if (isRewindPressed && motionScale > 0f) 0.85f else 1f + (-0.09f * w1 - 0.035f * bw1) * motionScale
+        val rewindRot = (field.pushSign[1] * 5.0f * w1 + bs1 * 2.2f * bw1) * motionScale
 
         PodcastFrostedDroplet(
             size = 48.dp,
@@ -385,8 +712,26 @@ private fun PodcastTransportDeck(
             accentColor = accentColor,
             hazeState = hazeState,
             contentDescription = "Rewind 10 seconds",
+            interactionSource = rewindInteraction,
+            motionModifier = Modifier.graphicsLayer {
+                translationX = rewindShiftX.dp.toPx()
+                translationY = rewindShiftY.dp.toPx()
+                scaleX = rewindScaleX
+                scaleY = rewindScaleY
+                rotationZ = rewindRot
+            },
             onClick = {
                 haptics.play(Haptic.Tap)
+                if (motionEnabled) {
+                    field.triggerWave(origin = 1, strength = 1.0f, directionalSign = -1f)
+                    deckCoupling?.triggerUpperAction(origin = 1, strength = 0.82f, directionalSign = -1f)
+                    scope.launch {
+                        rewindKickAnim.stop()
+                        rewindKickAnim.snapTo(0f)
+                        rewindKickAnim.animateTo(-20f, tween(70, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+                        rewindKickAnim.animateTo(0f, spring(dampingRatio = 0.48f, stiffness = 460f))
+                    }
+                }
                 onSeekBack()
             },
         ) {
@@ -394,101 +739,272 @@ private fun PodcastTransportDeck(
                 imageVector = Icons.Rounded.Replay10,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = if (!controlsLocked) 0.94f else 0.36f),
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier
+                    .size(26.dp)
+                    .graphicsLayer { rotationZ = rewindKickAnim.value },
             )
         }
 
-        val orbInteraction = remember { MutableInteractionSource() }
-        val orbPressed by orbInteraction.collectIsPressedAsState()
-        val orbScale by animateFloatAsState(
-            targetValue = if (orbPressed && !reduceAnimation) 0.93f else 1f,
-            animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.72f, stiffness = 620f),
-            label = "podcastOrbScale",
-        )
-        val orbBg by animateColorAsState(
-            targetValue = lerp(accentColor.copy(alpha = 0.24f), Color.White.copy(alpha = 0.20f), 0.4f),
-            animationSpec = tween(260),
-            label = "podcastOrbBg",
-        )
-        val liquidGlass = PlayerPlatform.host.playerControlGlassModifier(
-            shape = CircleShape,
-            accentColor = highlightAccent,
-            showBorder = false,
-        )
-        val orbSurface = if (liquidGlass != null) {
-            Modifier
-                .clip(CircleShape)
-                .then(
-                    if (!reduceDynamicBlur) Modifier.optimizedHazeEffect(hazeState, HazeMaterials.ultraThin()) else Modifier,
-                )
-                .then(liquidGlass)
-        } else {
-            Modifier
-                .clip(CircleShape)
-                .then(
-                    if (!reduceDynamicBlur) Modifier.optimizedHazeEffect(hazeState, HazeMaterials.ultraThin()) else Modifier,
-                )
-                .background(Color.Black.copy(alpha = 0.20f))
-                .background(orbBg)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            Color.Transparent,
-                        ),
-                    ),
-                )
+        // [2] Artwork-Colored Play/Pause Orb with Planetary Orbital Rings
+        val playShiftX = (field.pushSign[2] * 5.4f * w2 +
+            (2.2f * holdForward) - (2.2f * holdRewind) + (bs2 * 1.4f * bw2)) * motionScale
+        val playShiftY = (-2.6f * bw2 + 1.2f * bHoldPill + 0.5f * (bHoldSpeed + bHoldQueue)) * motionScale
+        val playScaleX = if (isPlayPressed && motionScale > 0f) 0.91f else {
+            val rebound = if (field.pushSign[2] == 0f) -0.07f * w2 else 0.08f * w2
+            1f + (rebound + 0.045f * bw2) * motionScale
         }
+        val playScaleY = if (isPlayPressed && motionScale > 0f) 0.91f else {
+            val rebound = if (field.pushSign[2] == 0f) 0.10f * w2 else -0.04f * w2
+            1f + (rebound - 0.032f * bw2) * motionScale
+        }
+        val playRot = (field.pushSign[2] * 2.8f * w2 + bs2 * 1.5f * bw2) * motionScale
 
+        val orbScalePress by animateFloatAsState(
+            targetValue = if (isPlayPressed && motionEnabled) 0.93f else 1f,
+            animationSpec = if (motionEnabled) spring(dampingRatio = 0.62f, stiffness = 560f) else snap(),
+            label = "podcastOrbPress",
+        )
+        val orbAlpha by animateFloatAsState(
+            targetValue = if (isPlaying) 1f else 0.78f,
+            animationSpec = if (motionEnabled) tween(360) else snap(),
+            label = "podcastOrbAlpha",
+        )
+
+        val mutedTone = Color(0xFF3E4047)
+        val primaryPaletteBase = palette.colors.getOrElse(0) { accentColor }
         val playLabel = stringResource(if (isPlaying) Res.string.pause else Res.string.play)
+
         Box(
             modifier = Modifier
-                .size(76.dp)
+                .size(86.dp)
                 .graphicsLayer {
-                    scaleX = orbScale
-                    scaleY = orbScale
+                    translationX = playShiftX.dp.toPx()
+                    translationY = playShiftY.dp.toPx()
+                    scaleX = playScaleX * orbScalePress
+                    scaleY = playScaleY * orbScalePress
+                    rotationZ = playRot
+                    alpha = orbAlpha
+                    clip = false
+                }
+                .semantics { contentDescription = playLabel }
+                .clickable(
+                    interactionSource = playInteraction,
+                    indication = null,
+                    enabled = !controlsLocked,
+                ) {
+                    if (motionEnabled) {
+                        triggerRipple()
+                        field.triggerWave(origin = 2, strength = 1.05f, directionalSign = 0f)
+                        deckCoupling?.triggerUpperAction(origin = 2, strength = 1.0f, directionalSign = 0f)
+                    }
+                    haptics.play(if (isPlaying) Haptic.Pause else Haptic.Resume)
+                    onPlayPause()
                 },
             contentAlignment = Alignment.Center,
         ) {
-            // Soft radial artwork halo
-            Canvas(modifier = Modifier.fillMaxSize()) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { clip = false },
+            ) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val coreR = 33.dp.toPx()
+                val biasX = orbFocalBias * coreR * 0.38f
+
+                // Tap expansion ripples (elastic wave only, never standing wobble waves)
+                for (wave in ripples) {
+                    val p = wave.anim.value
+                    val r = coreR * (1f + p * 1.95f)
+                    val a = (1f - p) * (1f - p) * 0.56f
+                    drawCircle(
+                        color = accentColor.copy(alpha = a * 0.24f),
+                        radius = r * 0.9f,
+                        center = Offset(cx, cy),
+                    )
+                    drawCircle(
+                        color = highlightAccent.copy(alpha = a),
+                        radius = r,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 2.0.dp.toPx() * (1f - p * 0.5f)),
+                    )
+                }
+
+                // Soft artwork ambient halo (fades softly when paused & settled)
+                val haloMix = maxOf(liveMix, abs(orbFocalBias) * 0.55f)
+                if (haloMix > 0.01f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = 0.42f * haloMix),
+                                secondaryAccent.copy(alpha = 0.16f * haloMix),
+                                Color.Transparent,
+                            ),
+                            center = Offset(cx + biasX, cy),
+                            radius = coreR * 1.66f,
+                        ),
+                        center = Offset(cx + biasX, cy),
+                        radius = coreR * 1.66f,
+                    )
+                }
+
+                // Planetary back orbital arcs (drawn behind the orb core? Or clean full revolving orbits framing the orb)
+                if (liveMix > 0.01f && motionEnabled && !disableInfiniteLoops) {
+                    val ring1Rx = coreR * 1.28f
+                    val ring1Ry = coreR * 1.06f
+                    val ring2Rx = coreR * 1.38f
+                    val ring2Ry = coreR * 1.13f
+
+                    val tilt1Deg = -22f + Math.toDegrees((sin(orbitalClock.primaryPhase) * 0.10).toDouble()).toFloat()
+                    val tilt2Deg = 19f + Math.toDegrees((cos(orbitalClock.secondaryPhase) * 0.08).toDouble()).toFloat()
+
+                    // Inner planetary ring + small orbiting moon
+                    withTransform({
+                        rotate(degrees = tilt1Deg, pivot = Offset(cx, cy))
+                    }) {
+                        drawOval(
+                            brush = Brush.sweepGradient(
+                                colors = listOf(
+                                    highlightAccent.copy(alpha = 0.72f * liveMix),
+                                    accentColor.copy(alpha = 0.24f * liveMix),
+                                    secondaryAccent.copy(alpha = 0.54f * liveMix),
+                                    highlightAccent.copy(alpha = 0.72f * liveMix),
+                                ),
+                                center = Offset(cx, cy),
+                            ),
+                            topLeft = Offset(cx - ring1Rx, cy - ring1Ry),
+                            size = Size(ring1Rx * 2f, ring1Ry * 2f),
+                            style = Stroke(width = 1.25.dp.toPx()),
+                        )
+                        val sx = cx + ring1Rx * cos(orbitalClock.primaryPhase)
+                        val sy = cy + ring1Ry * sin(orbitalClock.primaryPhase)
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.88f * liveMix),
+                            radius = 2.3.dp.toPx(),
+                            center = Offset(sx, sy),
+                        )
+                    }
+
+                    // Outer secondary planetary ring + faint companion moon
+                    withTransform({
+                        rotate(degrees = tilt2Deg, pivot = Offset(cx, cy))
+                    }) {
+                        drawOval(
+                            brush = Brush.sweepGradient(
+                                colors = listOf(
+                                    secondaryAccent.copy(alpha = 0.48f * liveMix),
+                                    Color.Transparent,
+                                    highlightAccent.copy(alpha = 0.42f * liveMix),
+                                    secondaryAccent.copy(alpha = 0.48f * liveMix),
+                                ),
+                                center = Offset(cx, cy),
+                            ),
+                            topLeft = Offset(cx - ring2Rx, cy - ring2Ry),
+                            size = Size(ring2Rx * 2f, ring2Ry * 2f),
+                            style = Stroke(width = 1.05.dp.toPx()),
+                        )
+                        val sx2 = cx + ring2Rx * cos(orbitalClock.secondaryPhase + 1.8f)
+                        val sy2 = cy + ring2Ry * sin(orbitalClock.secondaryPhase + 1.8f)
+                        drawCircle(
+                            color = highlightAccent.copy(alpha = 0.82f * liveMix),
+                            radius = 1.8.dp.toPx(),
+                            center = Offset(sx2, sy2),
+                        )
+                    }
+                }
+
+                // Artwork-sampled ChordPlay Core Orb (vibrant when playing, softly dulled when paused)
+                val coreCenter = lerp(mutedTone, accentColor, 0.35f + 0.65f * liveMix)
+                val coreMid = lerp(mutedTone, primaryPaletteBase, 0.35f + 0.65f * liveMix)
+                val coreEdge = lerp(mutedTone.copy(alpha = 0.9f), secondaryAccent, 0.35f + 0.65f * liveMix)
+
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(accentColor.copy(alpha = 0.26f), Color.Transparent),
+                        colors = listOf(
+                            coreCenter.copy(alpha = 0.94f),
+                            coreMid,
+                            coreEdge,
+                        ),
+                        center = Offset(cx + biasX * 0.7f, cy - coreR * 0.16f),
+                        radius = coreR * 1.08f,
                     ),
+                    center = Offset(cx, cy),
+                    radius = coreR,
+                )
+                drawCircle(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.14f + 0.11f * liveMix), Color.Transparent),
+                        startY = cy - coreR,
+                        endY = cy + coreR * 0.2f,
+                    ),
+                    center = Offset(cx, cy),
+                    radius = coreR * 0.96f,
+                )
+                drawCircle(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.46f + 0.40f * liveMix),
+                            lerp(mutedTone, highlightAccent, liveMix).copy(alpha = 0.64f),
+                            coreEdge.copy(alpha = 0.82f),
+                        ),
+                        start = Offset(cx - coreR, cy - coreR),
+                        end = Offset(cx + coreR, cy + coreR),
+                    ),
+                    center = Offset(cx, cy),
+                    radius = coreR,
+                    style = Stroke(width = 1.5.dp.toPx()),
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(66.dp)
-                    .then(orbSurface)
-                    .semantics { contentDescription = playLabel }
-                    .clickable(
-                        interactionSource = orbInteraction,
-                        indication = null,
-                        enabled = !controlsLocked,
-                    ) {
-                        haptics.play(Haptic.Tap)
-                        onPlayPause()
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.4.dp,
-                        modifier = Modifier.size(26.dp),
-                    )
-                } else {
+
+            if (isLoading) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.6.dp,
+                    modifier = Modifier.size(28.dp),
+                )
+            } else {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        painter = painterResource(if (isPlaying) Res.drawable.ic_player_pause else Res.drawable.ic_player_play),
+                        painter = painterResource(Res.drawable.ic_player_pause),
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier
+                            .size(31.dp)
+                            .graphicsLayer {
+                                val s = 0.55f + 0.45f * playMorphProgress
+                                scaleX = s
+                                scaleY = s
+                                rotationZ = (1f - playMorphProgress) * -70f
+                                alpha = playMorphProgress
+                            },
+                    )
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_player_play),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(31.dp)
+                            .graphicsLayer {
+                                val inv = 1f - playMorphProgress
+                                val s = 0.55f + 0.45f * inv
+                                scaleX = s
+                                scaleY = s
+                                rotationZ = playMorphProgress * 70f
+                                alpha = inv
+                            },
                     )
                 }
             }
         }
+
+        // [3] +30s Forward
+        val forwardShiftX = (if (field.pushSign[3] == 1f) 6.4f * w3 else -4.6f * w3 -
+            (2.4f * holdPlay) + (2.2f * holdForward) + (1.8f * holdNext) +
+            (bs3 * 1.5f * bw3) + (0.8f * bHoldQueue) - (0.7f * bHoldPill)) * motionScale
+        val forwardShiftY = (-2.1f * bw3 + 1.0f * bHoldQueue + 0.8f * bHoldPill) * motionScale
+        val forwardScaleX = if (isForwardPressed && motionScale > 0f) 0.85f else 1f + (0.12f * w3 + 0.05f * bw3) * motionScale
+        val forwardScaleY = if (isForwardPressed && motionScale > 0f) 0.85f else 1f + (-0.09f * w3 - 0.035f * bw3) * motionScale
+        val forwardRot = (field.pushSign[3] * 5.0f * w3 + bs3 * 2.2f * bw3) * motionScale
 
         PodcastFrostedDroplet(
             size = 48.dp,
@@ -496,8 +1012,26 @@ private fun PodcastTransportDeck(
             accentColor = accentColor,
             hazeState = hazeState,
             contentDescription = "Forward 30 seconds",
+            interactionSource = forwardInteraction,
+            motionModifier = Modifier.graphicsLayer {
+                translationX = forwardShiftX.dp.toPx()
+                translationY = forwardShiftY.dp.toPx()
+                scaleX = forwardScaleX
+                scaleY = forwardScaleY
+                rotationZ = forwardRot
+            },
             onClick = {
                 haptics.play(Haptic.Tap)
+                if (motionEnabled) {
+                    field.triggerWave(origin = 3, strength = 1.0f, directionalSign = 1f)
+                    deckCoupling?.triggerUpperAction(origin = 3, strength = 0.82f, directionalSign = 1f)
+                    scope.launch {
+                        forwardKickAnim.stop()
+                        forwardKickAnim.snapTo(0f)
+                        forwardKickAnim.animateTo(20f, tween(70, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+                        forwardKickAnim.animateTo(0f, spring(dampingRatio = 0.48f, stiffness = 460f))
+                    }
+                }
                 onSeekForward()
             },
         ) {
@@ -505,9 +1039,20 @@ private fun PodcastTransportDeck(
                 imageVector = Icons.Rounded.Forward30,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = if (!controlsLocked) 0.94f else 0.36f),
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier
+                    .size(26.dp)
+                    .graphicsLayer { rotationZ = forwardKickAnim.value },
             )
         }
+
+        // [4] Next Episode
+        val nextShiftX = ((4.8f * w4 * (if (field.pushSign[4] > 0f) 1f else -0.65f)) -
+            (2.2f * holdPlay) + (1.8f * holdNext) +
+            (bs4 * 1.4f * bw4) + (0.8f * bHoldQueue) - (0.6f * bHoldPill)) * motionScale
+        val nextShiftY = (-1.9f * bw4 + 1.0f * bHoldQueue + 0.5f * bHoldPill) * motionScale
+        val nextScaleX = if (isNextPressed && motionScale > 0f) 0.86f else 1f + (0.18f * w4 + 0.06f * bw4) * motionScale
+        val nextScaleY = if (isNextPressed && motionScale > 0f) 0.86f else 1f + (-0.13f * w4 - 0.04f * bw4) * motionScale
+        val nextRot = ((field.pushSign[4] * 4.5f * w4 + bs4 * 2.2f * bw4) * if (isNextPressed) 0f else 1f) * motionScale
 
         PodcastFrostedDroplet(
             size = 38.dp,
@@ -515,15 +1060,24 @@ private fun PodcastTransportDeck(
             accentColor = accentColor,
             hazeState = hazeState,
             contentDescription = stringResource(Res.string.widget_next),
+            interactionSource = nextInteraction,
+            motionModifier = Modifier.graphicsLayer {
+                translationX = nextShiftX.dp.toPx()
+                translationY = nextShiftY.dp.toPx()
+                scaleX = nextScaleX
+                scaleY = nextScaleY
+                rotationZ = nextRot
+            },
             onClick = {
-                haptics.play(Haptic.Tap)
+                haptics.play(Haptic.SkipNext)
+                if (motionEnabled) field.triggerWave(origin = 4, strength = 0.95f, directionalSign = -1f)
                 onNext()
             },
         ) {
             Icon(
                 painter = painterResource(Res.drawable.ic_player_next),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = if (nextEnabled) 0.86f else 0.34f),
+                tint = Color.White.copy(alpha = if (nextEnabled) 0.88f else 0.34f),
                 modifier = Modifier.size(19.dp),
             )
         }
@@ -532,22 +1086,94 @@ private fun PodcastTransportDeck(
 
 @Composable
 private fun PodcastActionRow(
+    song: Song,
+    isLoading: Boolean,
+    isVideoPlayback: Boolean,
     playbackSpeed: Float,
     onSelectSpeed: (Float) -> Unit,
     queueOpen: Boolean,
+    motionEnabled: Boolean,
+    onOpenPipeline: () -> Unit,
     onOpenOutput: () -> Unit,
     onToggleQueue: () -> Unit,
-    accentColor: Color,
-    highlightAccent: Color,
+    palette: MeshPalette,
+    accents: ChordPlayLiftedAccents,
     hazeState: HazeState,
 ) {
     val haptics = rememberHaptics()
-    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val outputName = rememberAudioOutputName(accountName = null)
-    var speedPickerOpen by remember { mutableStateOf(false) }
+    val dismissState = LocalPodcastSpeedDismiss.current
+    var localSpeedOpen by remember { mutableStateOf(false) }
+
+    val speedPickerOpen = dismissState?.isOpen ?: localSpeedOpen
+    val setSpeedPickerOpen: (Boolean) -> Unit = { open ->
+        if (dismissState != null) {
+            dismissState.isOpen = open
+        } else {
+            localSpeedOpen = open
+        }
+    }
+    DisposableEffect(dismissState) {
+        onDispose {
+            dismissState?.isOpen = false
+        }
+    }
+
+    val field = remember(scope) { ActionRowFieldState(scope) { !motionEnabled } }
+    val deckCoupling = LocalDeckPhysicsCoupling.current
+
+    val speedInteraction = remember { MutableInteractionSource() }
+    val isSpeedPressed by speedInteraction.collectIsPressedAsState()
+    val pillLeftInteraction = remember { MutableInteractionSource() }
+    val isPillLeftPressed by pillLeftInteraction.collectIsPressedAsState()
+    val pillRightInteraction = remember { MutableInteractionSource() }
+    val isPillRightPressed by pillRightInteraction.collectIsPressedAsState()
+    val queueInteraction = remember { MutableInteractionSource() }
+    val isQueuePressed by queueInteraction.collectIsPressedAsState()
+
+    val anyPillPressed = isPillLeftPressed || isPillRightPressed
+    val motionScale = if (motionEnabled) 1f else 0f
+
+    LaunchedEffect(deckCoupling, isSpeedPressed, anyPillPressed, isQueuePressed, motionScale) {
+        deckCoupling?.let {
+            it.isLyricsPressed = isSpeedPressed && motionScale > 0f
+            it.isBottomPillPressed = anyPillPressed && motionScale > 0f
+            it.isQueuePressed = isQueuePressed && motionScale > 0f
+        }
+    }
+    DisposableEffect(deckCoupling) {
+        onDispose {
+            deckCoupling?.let {
+                it.isLyricsPressed = false
+                it.isBottomPillPressed = false
+                it.isQueuePressed = false
+            }
+        }
+    }
+
+    val holdSpring = spring<Float>(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium)
+    val prevOrbHold by animateFloatAsState(if (deckCoupling?.isPrevPressed == true && motionScale > 0f) 1f else 0f, holdSpring, label = "PodPrevOrbHold")
+    val playOrbHold by animateFloatAsState(if (deckCoupling?.isPlayPressed == true && motionScale > 0f) 1f else 0f, holdSpring, label = "PodPlayOrbHold")
+    val nextOrbHold by animateFloatAsState(if (deckCoupling?.isNextPressed == true && motionScale > 0f) 1f else 0f, holdSpring, label = "PodNextOrbHold")
+
+    val upperWave = (deckCoupling?.upperImpulse?.value ?: 0f) * motionScale
+    val upperOrigin = deckCoupling?.upperOrigin ?: 2
+    val upperDir = deckCoupling?.upperDirection ?: 0f
+    val playWave = if (upperOrigin == 2) upperWave else 0f
+    val prevWave = if (upperOrigin == 1) upperWave else 0f
+    val nextWave = if (upperOrigin == 3) upperWave else 0f
+
+    val holdSpeed by animateFloatAsState(if (isSpeedPressed && motionScale > 0f) 1f else 0f, holdSpring, label = "PodHoldSpeed")
+    val holdPill by animateFloatAsState(if (anyPillPressed && motionScale > 0f) 1f else 0f, holdSpring, label = "PodHoldPill")
+    val holdQueue by animateFloatAsState(if (isQueuePressed && motionScale > 0f) 1f else 0f, holdSpring, label = "PodHoldQueue")
+
+    val queueLiftAnim = remember { Animatable(0f) }
+    val queueTiltAnim = remember { Animatable(0f) }
 
     val speedLabel = remember(playbackSpeed) { formatSpeedLabel(playbackSpeed) }
+    val accentColor = accents.primary
+    val highlightAccent = accents.highlight
 
     val liquidGlassPill = PlayerPlatform.host.playerControlGlassModifier(
         shape = CircleShape,
@@ -580,7 +1206,7 @@ private fun PodcastActionRow(
     AnimatedContent(
         targetState = speedPickerOpen,
         transitionSpec = {
-            if (reduceAnimation) {
+            if (!motionEnabled) {
                 fadeIn(snap()) togetherWith fadeOut(snap())
             } else if (targetState) {
                 (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { -it / 4 } + scaleIn(initialScale = 0.94f)) togetherWith
@@ -593,7 +1219,7 @@ private fun PodcastActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(
-                animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.82f, stiffness = 460f),
+                animationSpec = if (!motionEnabled) snap() else spring(dampingRatio = 0.82f, stiffness = 460f),
             ),
         label = "podcastSpeedMorph",
     ) { expanded ->
@@ -602,6 +1228,12 @@ private fun PodcastActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
+                    .onGloballyPositioned { coords ->
+                        dismissState?.barBounds = dismissState?.rootCoordinates
+                            ?.takeIf { it.isAttached }
+                            ?.localBoundingBoxOf(coords, clipBounds = false)
+                            ?: coords.boundsInRoot()
+                    }
                     .then(pillSurface)
                     .pointerInput(Unit) {
                         awaitEachGesture {
@@ -613,7 +1245,7 @@ private fun PodcastActionRow(
                                     .toInt()
                                     .coerceIn(0, SPOKEN_SPEED_PRESETS.lastIndex)
                                 val chosen = SPOKEN_SPEED_PRESETS[idx]
-                                if (kotlin.math.abs(chosen - playbackSpeed) >= 0.05f) {
+                                if (abs(chosen - playbackSpeed) >= 0.05f) {
                                     haptics.play(Haptic.Tick)
                                     onSelectSpeed(chosen)
                                 }
@@ -624,12 +1256,12 @@ private fun PodcastActionRow(
                                 if (!change.pressed) {
                                     if (moved) {
                                         change.consume()
-                                        speedPickerOpen = false
+                                        setSpeedPickerOpen(false)
                                     }
                                     break
                                 }
                                 if (change.positionChanged() &&
-                                    kotlin.math.abs(change.position.x - down.position.x) > viewConfiguration.touchSlop
+                                    abs(change.position.x - down.position.x) > viewConfiguration.touchSlop
                                 ) {
                                     moved = true
                                     change.consume()
@@ -643,10 +1275,10 @@ private fun PodcastActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 SPOKEN_SPEED_PRESETS.forEach { preset ->
-                    val selected = kotlin.math.abs(preset - playbackSpeed) < 0.05f
+                    val selected = abs(preset - playbackSpeed) < 0.05f
                     val chipBg by animateColorAsState(
                         targetValue = if (selected) accentColor.copy(alpha = 0.34f) else Color.Transparent,
-                        animationSpec = if (reduceAnimation) snap() else tween(180),
+                        animationSpec = if (!motionEnabled) snap() else tween(180),
                         label = "speedChipBg",
                     )
                     Box(
@@ -658,7 +1290,7 @@ private fun PodcastActionRow(
                             .clickable {
                                 haptics.play(Haptic.Select)
                                 onSelectSpeed(preset)
-                                speedPickerOpen = false
+                                setSpeedPickerOpen(false)
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -674,83 +1306,190 @@ private fun PodcastActionRow(
                 }
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Left: Morphing Speed Pill
-                Box(
-                    modifier = Modifier
-                        .height(44.dp)
-                        .then(pillSurface)
-                        .clickable {
-                            haptics.play(Haptic.Expand)
-                            speedPickerOpen = true
-                        }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = speedLabel,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.05f) highlightAccent else Color.White.copy(alpha = 0.90f),
-                    )
-                }
+            val w0 = field.impulse[0].value
+            val w1 = field.impulse[1].value
+            val w2 = field.impulse[2].value
 
-                // Center: Audio Output Glass Pill (borderless glass + Liquid Glass variant + new Earbuds icon)
+            val speedShiftX = ((if (field.pushSign[0] < 0f) -3.8f * w0 else 2.6f * w0) +
+                (1.4f * holdSpeed) - (2.4f * holdPill) + (0.8f * holdQueue) -
+                (1.4f * playWave) - (1.8f * prevWave) + (0.7f * nextWave) +
+                (0.9f * playOrbHold) + (0.9f * prevOrbHold)) * motionScale
+            val speedShiftY = (1.6f * playWave + 1.1f * prevWave + 0.5f * nextWave -
+                0.8f * playOrbHold - 0.7f * prevOrbHold) * motionScale
+            val speedScaleX = if (isSpeedPressed && motionScale > 0f) 0.87f else 1f + (0.11f * w0 + 0.035f * playWave + 0.04f * prevWave) * motionScale
+            val speedScaleY = if (isSpeedPressed && motionScale > 0f) 0.87f else 1f + (-0.08f * w0 - 0.030f * playWave - 0.03f * prevWave) * motionScale
+            val speedRotZ = (field.pushSign[0] * 3.8f * w0 - 2.4f * playWave - 2.2f * prevWave) * motionScale
+
+            val pillShiftX = ((field.pushSign[1] * 3.2f * w1) -
+                (2.2f * holdSpeed) + (2.2f * holdQueue) -
+                (0.9f * isPillLeftPressed.compareTo(false)) +
+                (0.9f * isPillRightPressed.compareTo(false)) -
+                (1.6f * prevOrbHold) + (1.6f * nextOrbHold) +
+                (upperDir * 2.2f * (prevWave + nextWave))) * motionScale
+            val pillShiftY = (-2.6f * playOrbHold - 1.5f * prevOrbHold - 1.5f * nextOrbHold +
+                4.0f * playWave + 2.6f * (prevWave + nextWave)) * motionScale
+            val pillScaleX = if (anyPillPressed && motionScale > 0f) {
+                0.965f
+            } else {
+                1f + (0.040f * w1 + 0.055f * playWave + 0.032f * (prevWave + nextWave) -
+                    0.022f * playOrbHold - 0.012f * (prevOrbHold + nextOrbHold)) * motionScale
+            }
+            val pillScaleY = if (anyPillPressed && motionScale > 0f) {
+                0.965f
+            } else {
+                1f + (-0.024f * w1 - 0.085f * playWave - 0.050f * (prevWave + nextWave) +
+                    0.044f * playOrbHold + 0.024f * (prevOrbHold + nextOrbHold)) * motionScale
+            }
+            val pillRotZ = (field.pushSign[1] * 1.2f * w1 +
+                (-1.0f * holdSpeed + 1.0f * holdQueue) +
+                (-1.1f * prevOrbHold + 1.1f * nextOrbHold) +
+                (upperDir * 1.5f * (prevWave + nextWave))) * motionScale
+            val pillFocalBias = ((-holdSpeed + holdQueue -
+                0.55f * prevOrbHold + 0.55f * nextOrbHold +
+                (upperDir * 0.65f * (prevWave + nextWave)) +
+                if (field.pushSign[1] != 0f) field.pushSign[1] * 0.65f * w1 else 0f) * motionScale)
+                .coerceIn(-1f, 1f)
+            val pillGlowBoost = ((w1 + 0.85f * playWave + 0.65f * (prevWave + nextWave) +
+                0.55f * playOrbHold + 0.40f * (prevOrbHold + nextOrbHold)) * motionScale).coerceIn(0f, 1.35f)
+
+            val queueShiftX = ((if (field.pushSign[2] > 0f) 3.8f * w2 else -2.6f * w2) -
+                (0.8f * holdSpeed) + (2.4f * holdPill) - (1.4f * holdQueue) +
+                (1.4f * playWave) + (1.8f * nextWave) - (0.7f * prevWave) -
+                (0.9f * playOrbHold) - (0.9f * nextOrbHold)) * motionScale
+            val queueShiftY = (1.6f * playWave + 1.1f * nextWave + 0.5f * prevWave -
+                0.8f * playOrbHold - 0.7f * nextOrbHold) * motionScale
+            val queueScaleX = if (isQueuePressed && motionScale > 0f) 0.87f else 1f + (0.11f * w2 + 0.035f * playWave + 0.04f * nextWave) * motionScale
+            val queueScaleY = if (isQueuePressed && motionScale > 0f) 0.87f else 1f + (-0.08f * w2 - 0.030f * playWave - 0.03f * nextWave) * motionScale
+            val queueRotZ = (field.pushSign[2] * 3.8f * w2 + 2.4f * playWave + 2.2f * nextWave) * motionScale
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val widestRow = 48.dp * 2 + PIPELINE_PILL_WIDTH
+                val edgeInset = ((maxWidth - widestRow) / 4).coerceAtLeast(0.dp)
                 Row(
                     modifier = Modifier
-                        .widthIn(min = 148.dp, max = 210.dp)
-                        .height(44.dp)
-                        .then(pillSurface)
-                        .clickable {
-                            haptics.play(Haptic.Tap)
-                            onOpenOutput()
-                        }
-                        .padding(horizontal = 16.dp),
+                        .fillMaxWidth()
+                        .padding(horizontal = edgeInset),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
                 ) {
-                    Icon(
-                        imageVector = BitChordIcons.Earbuds,
-                        contentDescription = stringResource(Res.string.audio_output),
-                        tint = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = outputName,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = Color.White.copy(alpha = 0.90f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.basicMarquee(),
-                    )
-                }
+                    // Left: Morphing Speed Pill
+                    Box(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .graphicsLayer {
+                                translationX = speedShiftX.dp.toPx()
+                                translationY = speedShiftY.dp.toPx()
+                                scaleX = speedScaleX
+                                scaleY = speedScaleY
+                                rotationZ = speedRotZ
+                            }
+                            .then(pillSurface)
+                            .clickable(
+                                interactionSource = speedInteraction,
+                                indication = null,
+                            ) {
+                                haptics.play(Haptic.Expand)
+                                if (motionEnabled) {
+                                    field.triggerWave(origin = 0, strength = 0.90f, directionalSign = 1f)
+                                    deckCoupling?.triggerBottomAction(origin = 0, strength = 0.85f)
+                                }
+                                setSpeedPickerOpen(true)
+                            }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = speedLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = if (abs(playbackSpeed - 1.0f) > 0.05f) highlightAccent else Color.White.copy(alpha = 0.90f),
+                        )
+                    }
 
-                // Right: Queue / Chapters droplet
-                PodcastFrostedDroplet(
-                    size = 42.dp,
-                    enabled = true,
-                    highlighted = queueOpen,
-                    accentColor = accentColor,
-                    hazeState = hazeState,
-                    contentDescription = stringResource(Res.string.up_next),
-                    onClick = {
-                        haptics.play(if (queueOpen) Haptic.Tap else Haptic.Expand)
-                        onToggleQueue()
-                    },
-                ) {
-                    Icon(
-                        imageVector = BitChordIcons.Queue,
-                        contentDescription = null,
-                        tint = if (queueOpen) highlightAccent else Color.White.copy(alpha = 0.90f),
-                        modifier = Modifier.size(20.dp),
+                    // Center: Quality & Audio Output Glass Pill (identical capabilities to Music player)
+                    ChordPlayPipelineBottomPill(
+                        song = song,
+                        isLoading = isLoading,
+                        onOpenPipeline = {
+                            if (motionEnabled) {
+                                field.triggerWave(origin = 1, strength = 0.85f, directionalSign = -1f)
+                                deckCoupling?.triggerBottomAction(origin = 1, strength = 0.92f)
+                            }
+                            onOpenPipeline()
+                        },
+                        onOpenOutput = {
+                            if (motionEnabled) {
+                                field.triggerWave(origin = 1, strength = 0.85f, directionalSign = 1f)
+                                deckCoupling?.triggerBottomAction(origin = 1, strength = 0.92f)
+                            }
+                            onOpenOutput()
+                        },
+                        palette = palette,
+                        isVideoPlayback = isVideoPlayback,
+                        leftInteractionSource = pillLeftInteraction,
+                        rightInteractionSource = pillRightInteraction,
+                        focalBias = pillFocalBias,
+                        highlightBoost = pillGlowBoost,
+                        modifier = Modifier.graphicsLayer {
+                            translationX = pillShiftX.dp.toPx()
+                            translationY = pillShiftY.dp.toPx()
+                            scaleX = pillScaleX
+                            scaleY = pillScaleY
+                            rotationZ = pillRotZ
+                        },
                     )
+
+                    // Right: Queue / Chapters droplet
+                    PodcastFrostedDroplet(
+                        size = 40.dp,
+                        enabled = true,
+                        highlighted = queueOpen,
+                        accentColor = accentColor,
+                        hazeState = hazeState,
+                        contentDescription = stringResource(Res.string.up_next),
+                        interactionSource = queueInteraction,
+                        motionModifier = Modifier.graphicsLayer {
+                            translationX = queueShiftX.dp.toPx()
+                            translationY = queueShiftY.dp.toPx()
+                            scaleX = queueScaleX
+                            scaleY = queueScaleY
+                            rotationZ = queueRotZ
+                        },
+                        onClick = {
+                            haptics.play(if (queueOpen) Haptic.Tap else Haptic.Expand)
+                            if (motionEnabled) {
+                                field.triggerWave(origin = 2, strength = 0.95f, directionalSign = -1f)
+                                deckCoupling?.triggerBottomAction(origin = 2, strength = 0.90f)
+                                scope.launch {
+                                    queueTiltAnim.stop()
+                                    queueTiltAnim.snapTo(0f)
+                                    queueTiltAnim.animateTo(10f, tween(60, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+                                    queueTiltAnim.animateTo(0f, spring(dampingRatio = 0.66f, stiffness = 560f))
+                                }
+                                scope.launch {
+                                    queueLiftAnim.stop()
+                                    queueLiftAnim.snapTo(0f)
+                                    queueLiftAnim.animateTo(-3.2f, tween(60, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+                                    queueLiftAnim.animateTo(0f, spring(dampingRatio = 0.64f, stiffness = 540f))
+                                }
+                            }
+                            onToggleQueue()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = BitChordIcons.Queue,
+                            contentDescription = null,
+                            tint = if (queueOpen) highlightAccent else Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer {
+                                    translationY = queueLiftAnim.value.dp.toPx()
+                                    rotationZ = queueTiltAnim.value
+                                },
+                        )
+                    }
                 }
             }
         }
@@ -775,18 +1514,12 @@ private fun PodcastFrostedDroplet(
     hazeState: HazeState,
     contentDescription: String,
     highlighted: Boolean = false,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    motionModifier: Modifier = Modifier,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && !reduceAnimation) 0.90f else 1f,
-        animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.72f, stiffness = 620f),
-        label = "dropletScale",
-    )
     val liquid = PlayerPlatform.host.playerControlGlassModifier(
         shape = CircleShape,
         accentColor = if (highlighted) accentColor else null,
@@ -813,13 +1546,10 @@ private fun PodcastFrostedDroplet(
     Box(
         modifier = Modifier
             .size(48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .then(motionModifier)
             .semantics { this.contentDescription = contentDescription }
             .clickable(
-                interactionSource = interaction,
+                interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled,
                 onClick = onClick,

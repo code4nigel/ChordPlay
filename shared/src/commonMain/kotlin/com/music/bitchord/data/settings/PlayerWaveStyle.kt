@@ -38,6 +38,7 @@ class TrackAudioWaveform(
  */
 data class PlayerElasticConfig(
     val enabled: Boolean = true,
+    val podcastEnabled: Boolean = true,
     val playPillInteraction: Boolean = true,
     val shuffle: Boolean = true,
     val previous: Boolean = true,

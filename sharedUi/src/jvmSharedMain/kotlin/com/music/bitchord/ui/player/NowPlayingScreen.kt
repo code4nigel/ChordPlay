@@ -67,7 +67,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -251,6 +253,7 @@ fun NowPlayingScreen(
     val playerHaze = remember { HazeState() }
     val overlays = remember { PlayerOverlayState() }
     val openAudioOutput = rememberOutputPicker { overlays.audioOutput = true }
+    val podcastSpeedDismiss = remember { PodcastSpeedDismissState() }
     var automixStudioOpen by remember { mutableStateOf(false) }
     val queueActions = queueTools?.let { QueueActions(it.onSave) { overlays.queueSearch = true } }
     val controlsLocked = rememberControlsLocked()
@@ -700,7 +703,7 @@ fun NowPlayingScreen(
             isLoading = isLoading,
             isModernOrVinyl = isWavePlay,
             onOpenPipeline = {
-                if (song.isVideo || effectiveIsLive) {
+                if (song.isVideo || effectiveIsLive || (isPodcastEpisode && videoMode)) {
                     overlays.videoQuality = true
                 } else {
                     overlays.audioPipeline = true
@@ -970,11 +973,27 @@ fun NowPlayingScreen(
             LocalPlayerHazeState provides playerHaze,
             LocalOpenAutomixStudio provides openAutomixStudio,
             LocalQueueActions provides queueActions,
+            LocalPodcastSpeedDismiss provides podcastSpeedDismiss,
         ) {
             Box(
                 modifier = dockHost
                     .fillMaxSize()
                     .onSizeChanged { measures.playerBounds = it }
+                    .onGloballyPositioned { podcastSpeedDismiss.rootCoordinates = it }
+                    .pointerInput(podcastSpeedDismiss) {
+                        awaitEachGesture {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (podcastSpeedDismiss.isOpen) {
+                                    val down = event.changes.firstOrNull { it.pressed && !it.previousPressed }
+                                    if (down != null && !podcastSpeedDismiss.barBounds.contains(down.position)) {
+                                        podcastSpeedDismiss.isOpen = false
+                                    }
+                                }
+                                if (event.changes.none { it.pressed }) break
+                            }
+                        }
+                    }
                     .background(Color.Black),
             ) {
                 Box(
@@ -1562,6 +1581,14 @@ fun NowPlayingScreen(
                                 onSeek(target)
                             },
                             onOpenOutput = openAudioOutput,
+                            onOpenPipeline = {
+                                if (song.isVideo || effectiveIsLive || (isPodcastEpisode && videoMode)) {
+                                    overlays.videoQuality = true
+                                } else {
+                                    overlays.audioPipeline = true
+                                }
+                            },
+                            isVideoPlayback = song.isVideo || (isPodcastEpisode && videoMode),
                             playerActions = playerActions,
                         )
                     }

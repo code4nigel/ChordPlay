@@ -57,40 +57,103 @@ object EpisodeProgress {
     }
 
     fun onSample(videoId: String, positionMs: Long, durationMs: Long, nowMs: Long = System.currentTimeMillis()) {
-        val percent = percentOf(positionMs, durationMs) ?: return
+        val percent = percentOf(positionMs, durationMs)
         synchronized(lock) {
             open()
             if (videoId !in known && videoId !in stored) return
-            if (percent >= 100) {
-                positionsMs.remove(videoId)
-                posPrefs?.edit()?.remove(videoId)?.apply()
-            } else {
-                val prevPos = positionsMs[videoId] ?: 0L
-                if (kotlin.math.abs(positionMs - prevPos) >= 3_000L) {
-                    positionsMs[videoId] = positionMs.coerceAtLeast(0L)
-                    posPrefs?.edit()?.putLong(videoId, positionMs.coerceAtLeast(0L))?.apply()
-                }
-            }
+            recordPositionLocked(videoId, positionMs, percent)
+            if (percent == null) return
             val before = stored[videoId]?.let(::percentIn) ?: 0
             if (percent <= before) return
-            val packed = pack(percent, nowMs)
-            stored[videoId] = packed
-            val editor = prefs?.edit()?.putLong(videoId, packed)
-            if (stored.size > MAX_KEPT) {
-                val dropped = oldest(stored, DROPPED_AT_ONCE)
-                val posEditor = posPrefs?.edit()
-                dropped.forEach { id ->
-                    stored.remove(id)
-                    positionsMs.remove(id)
-                    editor?.remove(id)
-                    posEditor?.remove(id)
-                }
-                posEditor?.apply()
-            }
-            editor?.apply()
-            _played.value = stored.mapValues { percentIn(it.value) }
+            savePercentLocked(videoId, percent, nowMs)
         }
     }
+
+    /**
+     * Immediately persists an episode's exact playback position (e.g. on pause, seek, or service teardown),
+     * even if the episode is still under 1% or duration has not settled yet.
+     */
+    fun savePositionNow(
+        videoId: String,
+        positionMs: Long,
+        durationMs: Long = 0L,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        if (videoId.isBlank()) return
+        val percent = percentOf(positionMs, durationMs)
+        synchronized(lock) {
+            open()
+            known.add(videoId)
+            if (percent != null && percent >= 100) {
+                positionsMs.remove(videoId)
+                posPrefs?.edit()?.remove(videoId)?.apply()
+            } else if (positionMs >= MIN_RESUME_MS) {
+                positionsMs[videoId] = positionMs
+                posPrefs?.edit()?.putLong(videoId, positionMs)?.apply()
+            }
+            if (percent != null) {
+                val before = stored[videoId]?.let(::percentIn) ?: 0
+                if (percent > before) savePercentLocked(videoId, percent, nowMs)
+            }
+        }
+    }
+
+    /**
+     * Resolves where playback should resume for an episode:
+     * prefers exact on-device position, and falls back to YouTube's synced [playedPercent] when present.
+     */
+    fun fallbackResumeMs(song: com.music.bitchord.data.model.Song): Long {
+        positionOf(song.videoId)?.takeIf { it >= MIN_RESUME_MS }?.let { return it }
+        val ytPct = song.episode?.playedPercent ?: 0
+        if (ytPct !in 1 until PLAYED_OUT) return 0L
+        val durMs = parseDurationMs(song.durationText) ?: return 0L
+        val target = (durMs * ytPct) / 100L
+        return target.takeIf { it >= MIN_RESUME_MS } ?: 0L
+    }
+
+    private fun recordPositionLocked(videoId: String, positionMs: Long, percent: Int?) {
+        if (percent != null && percent >= 100) {
+            positionsMs.remove(videoId)
+            posPrefs?.edit()?.remove(videoId)?.apply()
+        } else if (positionMs >= MIN_RESUME_MS) {
+            val prevPos = positionsMs[videoId] ?: 0L
+            if (kotlin.math.abs(positionMs - prevPos) >= 3_000L) {
+                positionsMs[videoId] = positionMs
+                posPrefs?.edit()?.putLong(videoId, positionMs)?.apply()
+            }
+        }
+    }
+
+    private fun savePercentLocked(videoId: String, percent: Int, nowMs: Long) {
+        val packed = pack(percent, nowMs)
+        stored[videoId] = packed
+        val editor = prefs?.edit()?.putLong(videoId, packed)
+        if (stored.size > MAX_KEPT) {
+            val dropped = oldest(stored, DROPPED_AT_ONCE)
+            val posEditor = posPrefs?.edit()
+            dropped.forEach { id ->
+                stored.remove(id)
+                positionsMs.remove(id)
+                editor?.remove(id)
+                posEditor?.remove(id)
+            }
+            posEditor?.apply()
+        }
+        editor?.apply()
+        _played.value = stored.mapValues { percentIn(it.value) }
+    }
+
+    private fun parseDurationMs(text: String?): Long? {
+        val parts = text?.trim()?.split(':')?.mapNotNull { it.toLongOrNull() } ?: return null
+        val seconds = when (parts.size) {
+            2 -> parts[0] * 60L + parts[1]
+            3 -> parts[0] * 3600L + parts[1] * 60L + parts[2]
+            else -> return null
+        }
+        return (seconds * 1000L).takeIf { it > 0L }
+    }
+
+    private const val MIN_RESUME_MS = 3_000L
 
     private fun open() {
         if (prefs != null) return

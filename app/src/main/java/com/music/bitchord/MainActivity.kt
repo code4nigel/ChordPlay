@@ -4696,27 +4696,13 @@ private fun BitChordApp(
                                         showId = item.artistIds.firstOrNull(),
                                     ),
                                 )
-                                val resumeMs = com.music.bitchord.data.podcasts.EpisodeProgress.positionOf(vid) ?: 0L
                                 playFrom(listOf(song), 0, QueueSource(song.artist, PlaybackSourceType.EXPLORE))
-                                if (resumeMs > 0L) {
-                                    scope.launch {
-                                        kotlinx.coroutines.delay(450L)
-                                        controller?.seekTo(resumeMs)
-                                    }
-                                }
                             },
                             onPlaySearchedEpisode = { ep ->
                                 com.music.bitchord.data.podcasts.EpisodeProgress.know(listOf(ep.videoId))
                                 com.music.bitchord.data.podcasts.KnownEpisodes.add(ep.videoId)
                                 val ensured = if (ep.episode != null) ep else ep.copy(episode = com.music.bitchord.data.model.EpisodeInfo())
-                                val resumeMs = com.music.bitchord.data.podcasts.EpisodeProgress.positionOf(ep.videoId) ?: 0L
                                 playFrom(listOf(ensured), 0, QueueSource(ensured.artist, PlaybackSourceType.SEARCH))
-                                if (resumeMs > 0L) {
-                                    scope.launch {
-                                        kotlinx.coroutines.delay(450L)
-                                        controller?.seekTo(resumeMs)
-                                    }
-                                }
                             },
                             onItemLongPress = onShelfLongPress,
                             onCustomize = { showPodcastCustomizeSheet = true },

@@ -95,6 +95,8 @@ internal fun PortraitControlDeck(
     onVolumeChangeFinished: () -> Unit,
     onSeekBy: (Long) -> Unit = {},
     onOpenOutput: () -> Unit = {},
+    onOpenPipeline: () -> Unit = {},
+    isVideoPlayback: Boolean = song.isVideo,
     playerActions: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -117,6 +119,7 @@ internal fun PortraitControlDeck(
                     song = song,
                     isPlaying = isPlaying,
                     isLoading = isLoading || audioVersionSwitching,
+                    isVideoPlayback = isVideoPlayback,
                     shown = shown,
                     durationMs = durationMs,
                     controlsLocked = controlsLocked,
@@ -130,6 +133,7 @@ internal fun PortraitControlDeck(
                     onPrevious = onPrevious,
                     onPlayPause = onPlayPause,
                     onNext = onNext,
+                    onOpenPipeline = onOpenPipeline,
                     onOpenOutput = onOpenOutput,
                     onToggleQueue = panels.toggleQueue,
                     palette = synesthesiaPalette,
