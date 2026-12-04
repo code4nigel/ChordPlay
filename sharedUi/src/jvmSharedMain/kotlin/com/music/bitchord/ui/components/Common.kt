@@ -339,6 +339,8 @@ fun SongRow(
     showSourceQuality: Boolean = false,
     badge: (@Composable () -> Unit)? = null,
     leftSwipeAction: SongSwipeAction? = null,
+    episodePlayedPercent: Int = 0,
+    episodeRemainingText: String? = null,
 ) {
     val haptics = rememberHaptics()
     val swipeStateHolder = remember { mutableStateOf<SwipeToDismissBoxState?>(null) }
@@ -397,6 +399,8 @@ fun SongRow(
             selected = selected,
             showSourceQuality = showSourceQuality,
             badge = badge,
+            episodePlayedPercent = episodePlayedPercent,
+            episodeRemainingText = episodeRemainingText,
         )
         return
     }
@@ -454,6 +458,8 @@ fun SongRow(
             selected = selected,
             showSourceQuality = showSourceQuality,
             badge = badge,
+            episodePlayedPercent = episodePlayedPercent,
+            episodeRemainingText = episodeRemainingText,
         )
     }
 }
@@ -539,6 +545,8 @@ private fun SongRowContent(
     selected: Boolean = false,
     showSourceQuality: Boolean = false,
     badge: (@Composable () -> Unit)? = null,
+    episodePlayedPercent: Int = 0,
+    episodeRemainingText: String? = null,
 ) {
     val titleColor by animateColorAsState(
         targetValue = if (isCurrent) activeTint else MaterialTheme.colorScheme.onBackground,
@@ -589,13 +597,16 @@ private fun SongRowContent(
                 }
             }
         } else {
-            Box(Modifier.size(52.dp)) {
+            Box(
+                Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(8.dp)),
+            ) {
                 AsyncImage(
                     model = com.music.bitchord.ui.player.rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX),
                     contentDescription = null,
                     modifier = Modifier
                         .matchParentSize()
-                        .clip(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
                 if (song.isLive) {
@@ -610,6 +621,22 @@ private fun SongRowContent(
                 if (searchPlayingStyle && isCurrent && isPlaying) {
                     SearchPlayingBars(Modifier.align(Alignment.Center))
                 }
+                if (episodePlayedPercent > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(Color.Black.copy(alpha = 0.52f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth((episodePlayedPercent / 100f).coerceIn(0.02f, 1f))
+                                .height(3.dp)
+                                .background(activeTint),
+                        )
+                    }
+                }
             }
         }
         // A number is followed by the page gutter again, so the gap from the
@@ -623,9 +650,12 @@ private fun SongRowContent(
                 color = titleColor,
             )
             Spacer(Modifier.height(2.dp))
+            val episodeCompleted = episodePlayedPercent >= 95
             val subtitle = listOfNotNull(
                 song.artist.takeIf { it.isNotBlank() },
                 song.downloadFormat,
+                episodeRemainingText?.takeIf { !episodeCompleted && episodePlayedPercent > 0 },
+                "Played".takeIf { episodeCompleted },
             ).joinToString(" · ")
             val quality = if (showSourceQuality) song.sourceQualityBadge() else null
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -634,6 +664,16 @@ private fun SongRowContent(
                         quality = quality,
                         color = subtitleColor,
                         style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (episodeCompleted) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = "Played",
+                        tint = activeTint,
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .size(13.dp),
                     )
                 }
                 Text(

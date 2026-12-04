@@ -5553,6 +5553,11 @@ class PlaybackService : MediaLibraryService() {
     /** Restore the bounded queue without preparing or resolving a stream. */
     private fun restoreLastQueue(player: ExoPlayer): Boolean {
         val last = LastPlayed.load() ?: return false
+        val episodeIds = last.songs.filter { it.isEpisode }.map { it.videoId }
+        if (episodeIds.isNotEmpty()) {
+            com.music.bitchord.data.podcasts.KnownEpisodes.add(episodeIds)
+            com.music.bitchord.data.podcasts.EpisodeProgress.know(episodeIds)
+        }
         persistedQueueStart = 0
         player.setMediaItems(last.songs.map { it.toMediaItem() }, last.index, last.positionMs)
         return true

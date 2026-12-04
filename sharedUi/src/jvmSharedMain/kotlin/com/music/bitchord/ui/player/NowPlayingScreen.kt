@@ -894,6 +894,11 @@ fun NowPlayingScreen(
                     volume = volume,
                     onScrub = onScrub,
                     onScrubFinished = onScrubFinished,
+                    onSeekBy = { deltaMs ->
+                        val maxDur = durationMs.coerceAtLeast(0L)
+                        val target = (position.positionMs + deltaMs).coerceIn(0L, maxDur)
+                        onSeek(target)
+                    },
                     onVolumeChange = onVolumeChange,
                     onVolumeChangeFinished = onVolumeChangeFinished,
                     onExitFullscreen = exitFullscreen,
@@ -1435,6 +1440,12 @@ fun NowPlayingScreen(
                             onMeshFrameCaptured = { clipState.frames.offer(it) },
                             onDismissBandTop = { measures.dismissBandTop = it },
                             heroFadeFraction = HERO_FADE_FRACTION,
+                            canSeekBy = isSeekable && !effectiveIsLive && !controlsLocked,
+                            onSeekBy = { deltaMs ->
+                                val maxDur = durationMs.coerceAtLeast(0L)
+                                val target = (position.positionMs + deltaMs).coerceIn(0L, maxDur)
+                                onSeek(target)
+                            },
                             onToggleFullBleedArtwork = if (!canvasActiveOnPlayer && !videoMode && tapArtworkToToggleFullScreen && !panels.lyricsOpen && !panels.queueOpen) {
                                 {
                                     haptics.play(Haptic.Tap)

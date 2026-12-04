@@ -269,6 +269,31 @@ fun Song.isSameTrackAs(other: Song?): Boolean {
  */
 fun Song.durationMillis(): Long = durationText.durationMillis()
 
+/**
+ * Formats remaining playback time for a partially played podcast episode or audiobook chapter
+ * (e.g. `"1h 12m left"`, `"48m left"`, `"<1m left"`). Returns null when total duration is unknown.
+ */
+fun Song.formatEpisodeRemainingText(playedPercent: Int, savedPosMs: Long?): String? {
+    if (playedPercent <= 0 || playedPercent >= 95) return null
+    val totalMs = durationMillis()
+    if (totalMs <= 0L) return null
+    val remainingMs = if (savedPosMs != null && savedPosMs > 0L) {
+        (totalMs - savedPosMs).coerceAtLeast(0L)
+    } else {
+        (totalMs * (100 - playedPercent)) / 100L
+    }
+    val totalMinutes = (remainingMs / 60_000L).toInt()
+    return when {
+        totalMinutes <= 0 -> "<1m left"
+        totalMinutes >= 60 -> {
+            val h = totalMinutes / 60
+            val m = totalMinutes % 60
+            if (m > 0) "${h}h ${m}m left" else "${h}h left"
+        }
+        else -> "${totalMinutes}m left"
+    }
+}
+
 /** As [Song.durationMillis], for a `M:SS` or `H:MM:SS` string on its own. */
 fun String?.durationMillis(): Long {
     val parts = this?.trim()?.takeIf { it.isNotEmpty() }?.split(":") ?: return 0L

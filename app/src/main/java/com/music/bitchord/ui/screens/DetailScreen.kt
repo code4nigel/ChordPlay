@@ -152,7 +152,11 @@ import com.music.bitchord.data.model.SubscriptionState
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.durationMillis
+import com.music.bitchord.data.model.formatEpisodeRemainingText
 import com.music.bitchord.data.model.isSameTrackAs
+import com.music.bitchord.data.model.isSpokenWord
+import com.music.bitchord.data.podcasts.EpisodeProgress
+import com.music.bitchord.data.podcasts.KnownEpisodes
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.DownloadedBadge
@@ -336,6 +340,9 @@ fun DetailScreen(
     onLiveStationClick: ((List<ShelfItem>, Int) -> Unit)? = null,
 ) {
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
+    val episodePlayed by EpisodeProgress.played.collectAsStateWithLifecycle()
+    val episodePositions by EpisodeProgress.positions.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { EpisodeProgress.load() }
     val songs = remember(rawSongs, songSort) { rawSongs.sortedForDetail(songSort) }
     // What a numbered row shows regardless of [songSort] — an album's track
     // numbers are the sleeve's own and must not relabel themselves to match
@@ -749,6 +756,21 @@ fun DetailScreen(
                                 song.copy(thumbnailUrl = page.thumbnailUrl)
                             }
                         }
+                        val isEpisodeRow = song.isSpokenWord ||
+                            KnownEpisodes.contains(song.videoId) ||
+                            (episodePlayed[song.videoId] ?: 0) > 0
+                        val epPlayedPercent = if (isEpisodeRow) {
+                            EpisodeProgress.shown(song.episode?.playedPercent ?: 0, episodePlayed[song.videoId])
+                        } else {
+                            0
+                        }
+                        val epRemainingText = remember(song, epPlayedPercent, episodePositions[song.videoId]) {
+                            if (isEpisodeRow) {
+                                song.formatEpisodeRemainingText(epPlayedPercent, episodePositions[song.videoId])
+                            } else {
+                                null
+                            }
+                        }
                         SongRow(
                             song = rowSong,
                             onClick = {
@@ -769,6 +791,8 @@ fun DetailScreen(
                             isPlaying = isCurrent && isPlaying,
                             activeTint = palette.accent,
                             searchPlayingStyle = true,
+                            episodePlayedPercent = epPlayedPercent,
+                            episodeRemainingText = epRemainingText,
                         )
                         if (position < matches.lastIndex) {
                             HorizontalDivider(

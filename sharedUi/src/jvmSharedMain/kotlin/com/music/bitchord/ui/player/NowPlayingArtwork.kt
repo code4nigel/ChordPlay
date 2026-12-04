@@ -189,6 +189,8 @@ internal fun BoxScope.PortraitSleeve(
     onMeshFrameCaptured: (ImageBitmap?) -> Unit,
     onDismissBandTop: (Float) -> Unit,
     heroFadeFraction: Float,
+    canSeekBy: Boolean = false,
+    onSeekBy: ((Long) -> Unit)? = null,
     onToggleFullBleedArtwork: (() -> Unit)? = null,
 ) {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -464,8 +466,19 @@ internal fun BoxScope.PortraitSleeve(
         }
     }
 
-    // The card's slot: takes click gestures and holds nerd stats.
-    Box(
+    // The card's slot: takes click gestures (20/60/20 double-tap edges to ±5s) and holds nerd stats.
+    val cardPanelOpen = panels.queueOpen || panels.lyricsOpen
+    val cardSingleTap: (() -> Unit)? = when {
+        cardPanelOpen -> { { panels.closePanels() } }
+        videoHeroMode -> onToggleVideoControls
+        !videoMode && onToggleFullBleedArtwork != null -> onToggleFullBleedArtwork
+        else -> null
+    }
+    HorizontalSeekZonesOverlay(
+        canSeekBy = canSeekBy && !cardPanelOpen,
+        onSeekBy = onSeekBy,
+        onSingleTap = cardSingleTap,
+        consumeSingleTap = cardSingleTap != null,
         modifier = Modifier
             .offset { IntOffset(artStart().roundToPx(), artTop().roundToPx()) }
             .layout { measurable, constraints ->
@@ -479,26 +492,7 @@ internal fun BoxScope.PortraitSleeve(
                 scaleX = idle
                 scaleY = idle
                 translationX = swipeSettle * (1f - p())
-            }
-            .then(
-                when {
-                    panels.queueOpen || panels.lyricsOpen -> Modifier.clickable {
-                        panels.closePanels()
-                    }
-                    videoHeroMode -> Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onToggleVideoControls,
-                    )
-                    !videoMode && onToggleFullBleedArtwork != null -> Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onToggleFullBleedArtwork,
-                    )
-                    else -> Modifier
-                },
-            ),
-        contentAlignment = Alignment.Center,
+            },
     ) {
         WhileShown({ !collapse.pastHalf }) {
             SleeveNerdStats(
@@ -517,7 +511,10 @@ internal fun BoxScope.PortraitSleeve(
     if (videoMode && !videoHeroMode) {
         WhileShown({ !collapse.pastHalf && !docking() }) {
             val aspect = videoAspect.coerceIn(1f, 2.4f)
-            Box(
+            HorizontalSeekZonesOverlay(
+                canSeekBy = canSeekBy && !cardPanelOpen,
+                onSeekBy = onSeekBy,
+                onSingleTap = onToggleVideoControls,
                 modifier = Modifier
                     .offset {
                         val width = if (videoFill && playerBounds.width > boxWidthPx) {
@@ -550,12 +547,7 @@ internal fun BoxScope.PortraitSleeve(
                     .graphicsLayer {
                         alpha = (1f - p() * 2f).coerceIn(0f, 1f)
                         translationX = swipeSettle * (1f - p())
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onToggleVideoControls,
-                    ),
+                    },
             ) {
                 if (!videoRendered) {
                     VideoLoadingBackdrop(

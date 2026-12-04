@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -2087,6 +2088,7 @@ fun ChordPlayPipelineBottomPill(
     palette: MeshPalette = remember { MeshPalette(emptyList()) },
     isVideoPlayback: Boolean = song.isVideo,
     modifier: Modifier = Modifier,
+    pillWidth: Dp = PIPELINE_PILL_WIDTH,
     leftInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     rightInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     focalBias: Float = 0f,
@@ -2193,7 +2195,7 @@ fun ChordPlayPipelineBottomPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier
-            .width(PIPELINE_PILL_WIDTH)
+            .width(pillWidth)
             .height(44.dp)
             .then(surfaceModifier)
             .padding(start = 13.dp, end = 4.dp),

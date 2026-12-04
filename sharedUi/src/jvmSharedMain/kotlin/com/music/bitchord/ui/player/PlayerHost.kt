@@ -235,10 +235,18 @@ interface PlayerHost {
 
     /** Updates podcast episode video toggle state. */
     fun setPodcastVideoEnabled(enabled: Boolean) = Unit
+
+    /** On-device episode played percentage per videoId (0..100). */
+    val episodePlayedPercent: StateFlow<Map<String, Int>> get() = DefaultEmptyEpisodePlayed
+
+    /** On-device episode saved playback position in ms per videoId. */
+    val episodePositionMs: StateFlow<Map<String, Long>> get() = DefaultEmptyEpisodePositions
 }
 
 private val DefaultPlaybackSpeed = MutableStateFlow(1.0f)
 private val DefaultPodcastVideoDisabled = MutableStateFlow(false)
+private val DefaultEmptyEpisodePlayed = MutableStateFlow<Map<String, Int>>(emptyMap())
+private val DefaultEmptyEpisodePositions = MutableStateFlow<Map<String, Long>>(emptyMap())
 
 private val NoCast = MutableStateFlow(CastUi())
 private val NotInPictureInPicture = MutableStateFlow(false)

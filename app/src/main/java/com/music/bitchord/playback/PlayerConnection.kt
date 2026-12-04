@@ -727,15 +727,22 @@ fun MediaItem.toSong() = Song(
     isLive = mediaMetadata.extras?.getBoolean(EXTRA_IS_LIVE) == true ||
         localConfiguration?.uri?.getQueryParameter("live") == "1",
     liveViewersText = mediaMetadata.extras?.getString(EXTRA_LIVE_VIEWERS),
-    episode = if (mediaMetadata.extras?.getBoolean(EXTRA_IS_EPISODE) == true) {
+    episode = if (mediaMetadata.extras?.getBoolean(EXTRA_IS_EPISODE) == true ||
+        mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE ||
+        KnownEpisodes.contains(mediaId)
+    ) {
         EpisodeInfo(
+            description = mediaMetadata.extras?.getString(EXTRA_EPISODE_DESCRIPTION),
+            released = mediaMetadata.extras?.getString(EXTRA_EPISODE_RELEASED),
             playedPercent = mediaMetadata.extras?.getInt(EXTRA_EPISODE_PLAYED_PERCENT) ?: 0,
             showId = mediaMetadata.extras?.getString(EXTRA_EPISODE_SHOW_ID),
+            views = mediaMetadata.extras?.getString(EXTRA_EPISODE_VIEWS),
         )
     } else {
         null
     },
     isAudiobook = mediaMetadata.extras?.getBoolean(EXTRA_IS_AUDIOBOOK) == true ||
+        mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_AUDIO_BOOK ||
         LibriVox.isChapterId(mediaId),
 )
 
@@ -820,6 +827,9 @@ internal const val EXTRA_LIVE_VIEWERS = "bitchord.liveViewers"
 private const val EXTRA_IS_EPISODE = "bitchord.isEpisode"
 private const val EXTRA_EPISODE_SHOW_ID = "bitchord.episodeShowId"
 private const val EXTRA_EPISODE_PLAYED_PERCENT = "bitchord.episodePlayedPercent"
+private const val EXTRA_EPISODE_DESCRIPTION = "bitchord.episodeDescription"
+private const val EXTRA_EPISODE_RELEASED = "bitchord.episodeReleased"
+private const val EXTRA_EPISODE_VIEWS = "bitchord.episodeViews"
 private const val EXTRA_IS_AUDIOBOOK = "bitchord.isAudiobook"
 
 /** Set only on the replacement item produced by [QualityUpgrade]. */
@@ -917,6 +927,8 @@ internal fun Song.playbackMimeType(offlineUri: String? = null): String? {
 }
 
 fun Song.toMediaItem(): MediaItem {
+    val isKnownEpisode = episode != null || KnownEpisodes.contains(videoId)
+    if (episode != null) KnownEpisodes.add(videoId)
     val offlineUri = if (isLive) {
         null
     } else {
@@ -957,7 +969,7 @@ fun Song.toMediaItem(): MediaItem {
             .setMediaType(
                 when {
                     isAudiobook -> MediaMetadata.MEDIA_TYPE_AUDIO_BOOK
-                    episode != null -> MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE
+                    isKnownEpisode -> MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE
                     else -> MediaMetadata.MEDIA_TYPE_MUSIC
                 },
             )
@@ -984,7 +996,7 @@ fun Song.toMediaItem(): MediaItem {
                     artistId != null || albumId != null || setVideoId != null ||
                     isExplicit != null || isVideo || isVideoOrigin || isLive ||
                     liveViewersText != null || radioName != null ||
-                    episode != null || isAudiobook ||
+                    isKnownEpisode || isAudiobook ||
                     playbackSource != null || playbackSourceType != null || playbackSourceId != null
                 ) {
                     setExtras(
@@ -1007,9 +1019,12 @@ fun Song.toMediaItem(): MediaItem {
                             EXTRA_VIDEO_ORIGIN to isVideoOrigin,
                             EXTRA_IS_LIVE to isLive,
                             EXTRA_LIVE_VIEWERS to liveViewersText,
-                            EXTRA_IS_EPISODE to (episode != null),
+                            EXTRA_IS_EPISODE to isKnownEpisode,
                             EXTRA_EPISODE_SHOW_ID to episode?.showId,
                             EXTRA_EPISODE_PLAYED_PERCENT to (episode?.playedPercent ?: 0),
+                            EXTRA_EPISODE_DESCRIPTION to episode?.description,
+                            EXTRA_EPISODE_RELEASED to episode?.released,
+                            EXTRA_EPISODE_VIEWS to episode?.views,
                             EXTRA_IS_AUDIOBOOK to isAudiobook,
                         ),
                     )

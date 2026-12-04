@@ -262,6 +262,12 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         AppSettings.setPodcastVideoEnabled(enabled)
     }
 
+    override val episodePlayedPercent: StateFlow<Map<String, Int>>
+        get() = com.music.bitchord.data.podcasts.EpisodeProgress.played
+
+    override val episodePositionMs: StateFlow<Map<String, Long>>
+        get() = com.music.bitchord.data.podcasts.EpisodeProgress.positions
+
     override val outputFormat: StateFlow<OutputFormatUi> by lazy {
         AudioOutputStatus.current
             .map { it.toOutputFormat() }

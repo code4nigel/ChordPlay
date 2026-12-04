@@ -30,6 +30,9 @@ object EpisodeProgress {
     private val _played = MutableStateFlow<Map<String, Int>>(emptyMap())
     val played: StateFlow<Map<String, Int>> = _played.asStateFlow()
 
+    private val _positions = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val positions: StateFlow<Map<String, Long>> = _positions.asStateFlow()
+
     fun init(context: Context) {
         this.context = context.applicationContext
     }
@@ -87,9 +90,11 @@ object EpisodeProgress {
             if (percent != null && percent >= 100) {
                 positionsMs.remove(videoId)
                 posPrefs?.edit()?.remove(videoId)?.apply()
+                _positions.value = HashMap(positionsMs)
             } else if (positionMs >= MIN_RESUME_MS) {
                 positionsMs[videoId] = positionMs
                 posPrefs?.edit()?.putLong(videoId, positionMs)?.apply()
+                _positions.value = HashMap(positionsMs)
             }
             if (percent != null) {
                 val before = stored[videoId]?.let(::percentIn) ?: 0
@@ -115,11 +120,13 @@ object EpisodeProgress {
         if (percent != null && percent >= 100) {
             positionsMs.remove(videoId)
             posPrefs?.edit()?.remove(videoId)?.apply()
+            _positions.value = HashMap(positionsMs)
         } else if (positionMs >= MIN_RESUME_MS) {
             val prevPos = positionsMs[videoId] ?: 0L
             if (kotlin.math.abs(positionMs - prevPos) >= 3_000L) {
                 positionsMs[videoId] = positionMs
                 posPrefs?.edit()?.putLong(videoId, positionMs)?.apply()
+                _positions.value = HashMap(positionsMs)
             }
         }
     }
@@ -138,6 +145,7 @@ object EpisodeProgress {
                 posEditor?.remove(id)
             }
             posEditor?.apply()
+            _positions.value = HashMap(positionsMs)
         }
         editor?.apply()
         _played.value = stored.mapValues { percentIn(it.value) }
@@ -165,6 +173,7 @@ object EpisodeProgress {
         opened.all.forEach { (id, value) -> if (value is Long) stored[id] = value }
         openedPos.all.forEach { (id, value) -> if (value is Long) positionsMs[id] = value }
         _played.value = stored.mapValues { percentIn(it.value) }
+        _positions.value = HashMap(positionsMs)
     }
 
     internal fun percentOf(positionMs: Long, durationMs: Long): Int? {

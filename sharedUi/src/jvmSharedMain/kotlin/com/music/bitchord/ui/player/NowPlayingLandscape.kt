@@ -60,6 +60,7 @@ import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.Haptics
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
@@ -99,6 +100,7 @@ internal fun LandscapeAndVideoNowPlaying(
     volume: PlayerVolume,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
+    onSeekBy: (Long) -> Unit,
     onVolumeChange: (Float) -> Unit,
     onVolumeChangeFinished: () -> Unit,
     onExitFullscreen: () -> Unit,
@@ -188,6 +190,12 @@ internal fun LandscapeAndVideoNowPlaying(
     }
 
     if (landscape && videoMode) {
+        val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+        val elasticConfig by PlayerSettings.playerElasticConfig.collectAsStateWithLifecycle()
+        val playbackSpeed by PlayerPlatform.host.playbackSpeed.collectAsStateWithLifecycle()
+        val podcastMotionEnabled = !reduceAnimation && elasticConfig.podcastEnabled
+        val accents = rememberLiftedArtworkAccents(synesthesiaPalette)
+
         CompositionLocalProvider(
             LocalLikeBurstState provides likeBurstState,
             LocalPlayerHazeState provides playerHaze,
@@ -203,6 +211,14 @@ internal fun LandscapeAndVideoNowPlaying(
                     onExitFullscreen = onExitFullscreen,
                     onOpenQuality = onOpenVideoQuality,
                     isLive = isLive,
+                    isSeekable = isSeekable && !controlsLocked,
+                    onSeekBy = onSeekBy,
+                    playbackSpeed = playbackSpeed,
+                    onSelectSpeed = { PlayerPlatform.host.setPlaybackSpeed(it) },
+                    accentColor = accents.primary,
+                    highlightAccent = accents.highlight,
+                    motionEnabled = podcastMotionEnabled,
+                    hazeState = playerHaze,
                     scrubber = {
                         when {
                             isLive -> LiveStationBar(
@@ -220,13 +236,15 @@ internal fun LandscapeAndVideoNowPlaying(
                                 palette = synesthesiaPalette,
                             )
                             song.isSpokenWord -> {
-                                val accents = rememberLiftedArtworkAccents(synesthesiaPalette)
                                 PodcastScrubber(
                                     shown = shown,
                                     durationMs = durationMs,
                                     isAudiobook = song.isAudiobook,
+                                    isPlaying = isPlaying && position.advancing,
                                     accentColor = accents.primary,
+                                    secondaryAccent = accents.secondary,
                                     highlightAccent = accents.highlight,
+                                    motionEnabled = podcastMotionEnabled,
                                     onScrub = onScrub,
                                     onScrubFinished = onScrubFinished,
                                 )
@@ -253,8 +271,26 @@ internal fun LandscapeAndVideoNowPlaying(
                     },
                     transport = {
                         val previousEnabled = !controlsLocked && if (isLive) hasPrevious else (hasPrevious || pastRestartPoint)
-                        if (isWavePlay) {
-                            ChordPlayTransportDeck(
+                        when {
+                            song.isSpokenWord && !isLive -> {
+                                PodcastTransportDeck(
+                                    isPlaying = isPlaying,
+                                    isLoading = isLoading || audioVersionSwitching,
+                                    controlsLocked = controlsLocked,
+                                    previousEnabled = previousEnabled,
+                                    nextEnabled = !controlsLocked && hasNext,
+                                    motionEnabled = podcastMotionEnabled,
+                                    onSeekBack = { if (!controlsLocked) onSeekBy(-10_000L) },
+                                    onSeekForward = { if (!controlsLocked) onSeekBy(30_000L) },
+                                    onPrevious = onPrevious,
+                                    onPlayPause = onPlayPause,
+                                    onNext = onNext,
+                                    palette = synesthesiaPalette,
+                                    accents = accents,
+                                    hazeState = playerHaze,
+                                )
+                            }
+                            isWavePlay -> ChordPlayTransportDeck(
                                 isPlaying = isPlaying,
                                 isLoading = isLoading || audioVersionSwitching,
                                 previousEnabled = previousEnabled,
@@ -271,8 +307,7 @@ internal fun LandscapeAndVideoNowPlaying(
                                 queueOpen = panels.queueOpen,
                                 isLive = isLive,
                             )
-                        } else {
-                            TransportRow(
+                            else -> TransportRow(
                                 isPlaying = isPlaying,
                                 isLoading = isLoading,
                                 previousEnabled = previousEnabled,

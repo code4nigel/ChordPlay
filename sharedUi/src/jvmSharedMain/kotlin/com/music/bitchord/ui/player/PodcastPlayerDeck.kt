@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forward30
@@ -78,6 +79,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -122,10 +124,11 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlin.math.sin
 
-private val SPOKEN_SPEED_PRESETS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+internal val SPOKEN_SPEED_PRESETS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
 @Stable
 internal class PodcastSpeedDismissState {
@@ -252,6 +255,7 @@ internal fun PodcastPlayerDeck(
                 accentColor = accents.primary,
                 secondaryAccent = accents.secondary,
                 highlightAccent = accents.highlight,
+                motionEnabled = podcastMotionEnabled,
                 onScrub = onScrub,
                 onScrubFinished = onScrubFinished,
             )
@@ -298,6 +302,66 @@ internal fun PodcastPlayerDeck(
     }
 }
 
+private class MeteorClockState(initialPlaying: Boolean) {
+    var phase by mutableFloatStateOf(0f)
+    var playMix by mutableFloatStateOf(if (initialPlaying) 1f else 0f)
+    var scrubMix by mutableFloatStateOf(0f)
+}
+
+@Composable
+private fun rememberMeteorClock(
+    enabled: Boolean,
+    isPlaying: Boolean,
+    dragging: Boolean,
+): MeteorClockState {
+    val state = remember { MeteorClockState(initialPlaying = isPlaying && enabled) }
+
+    LaunchedEffect(enabled, isPlaying, dragging) {
+        if (!enabled) {
+            state.playMix = 0f
+            state.scrubMix = 0f
+            return@LaunchedEffect
+        }
+        val targetPlay = if (isPlaying) 1f else 0f
+        val targetScrub = if (dragging) 1f else 0f
+        if (!isPlaying && !dragging && state.playMix <= 0.002f && state.scrubMix <= 0.002f) {
+            state.playMix = 0f
+            state.scrubMix = 0f
+            return@LaunchedEffect
+        }
+        var lastMs = -1L
+        while (true) {
+            var keepRunning = true
+            withFrameMillis { frameMs ->
+                val dt = if (lastMs < 0L) 0.016f else ((frameMs - lastMs) / 1000f).coerceIn(0f, 0.05f)
+                lastMs = frameMs
+
+                val playRate = if (isPlaying) 3.4f else 4.2f
+                state.playMix += (targetPlay - state.playMix) * (1f - exp(-playRate * dt))
+                if (abs(targetPlay - state.playMix) < 0.002f) state.playMix = targetPlay
+
+                val scrubRate = if (dragging) 9.0f else 6.0f
+                state.scrubMix += (targetScrub - state.scrubMix) * (1f - exp(-scrubRate * dt))
+                if (abs(targetScrub - state.scrubMix) < 0.002f) state.scrubMix = targetScrub
+
+                val activeMotion = (state.playMix * 0.65f + state.scrubMix * 1.15f).coerceAtMost(1.6f)
+                if (activeMotion > 0.001f) {
+                    state.phase = (state.phase + dt * (0.55f + 1.25f * state.scrubMix) * activeMotion.coerceAtLeast(0.2f)) % 1000f
+                }
+
+                if (!isPlaying && !dragging && state.playMix <= 0.002f && state.scrubMix <= 0.002f) {
+                    state.playMix = 0f
+                    state.scrubMix = 0f
+                    keepRunning = false
+                }
+            }
+            if (!keepRunning) break
+        }
+    }
+
+    return state
+}
+
 @Composable
 internal fun PodcastScrubber(
     shown: () -> Float,
@@ -309,29 +373,39 @@ internal fun PodcastScrubber(
     onScrubFinished: () -> Unit,
     isPlaying: Boolean = true,
     secondaryAccent: Color = highlightAccent,
+    motionEnabled: Boolean = true,
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val haptics = rememberHaptics()
+    val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val isForeground = rememberIsForeground()
+    val effectiveMotion = motionEnabled && !reduceAnimation && !disableInfiniteLoops && isForeground
     var dragging by remember { mutableStateOf(false) }
+    val meteorClock = rememberMeteorClock(
+        enabled = effectiveMotion,
+        isPlaying = isPlaying,
+        dragging = dragging,
+    )
+    val haptics = rememberHaptics()
 
     val trackHeight by animateDpAsState(
-        targetValue = if (dragging) 10.dp else 6.dp,
+        targetValue = if (dragging) 9.dp else 5.5.dp,
         animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.74f, stiffness = 460f),
         label = "podcastTrackHeight",
     )
     val orbScale by animateFloatAsState(
-        targetValue = if (dragging) 1.38f else 1f,
+        targetValue = if (dragging) 1.36f else 1f,
         animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.62f, stiffness = 520f),
         label = "podcastOrbScrubScale",
     )
     val latestOnScrub by rememberUpdatedState(onScrub)
     val latestOnFinished by rememberUpdatedState(onScrubFinished)
 
-    val fillStart = lerp(secondaryAccent, Color.White, 0.12f).copy(alpha = 0.92f)
+    val fillStart = lerp(secondaryAccent, Color.White, 0.08f)
     val fillMid = accentColor
-    val fillEnd = lerp(highlightAccent, Color.White, 0.30f)
-    val trackBg = Color.White.copy(alpha = 0.14f)
-    val trackTopEdge = Color.White.copy(alpha = 0.16f)
+    val fillEnd = lerp(highlightAccent, Color.White, 0.42f)
+    val trackBg = Color.White.copy(alpha = 0.13f)
+    val trackTopEdge = Color.White.copy(alpha = 0.14f)
+    val tailPath = remember { Path() }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
@@ -367,7 +441,7 @@ internal fun PodcastScrubber(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp),
+                    .height(30.dp),
             ) {
                 val frac = shown().coerceIn(0f, 1f)
                 val barH = trackHeight.toPx()
@@ -375,14 +449,17 @@ internal fun PodcastScrubber(
                 val midY = size.height / 2f
                 val corner = CornerRadius(barH / 2f, barH / 2f)
 
-                // Frosted glass track groove
+                val livePlayMix = if (effectiveMotion) meteorClock.playMix else if (isPlaying) 0.35f else 0f
+                val liveScrubMix = if (effectiveMotion) meteorClock.scrubMix else if (dragging) 0.8f else 0f
+                val phase = meteorClock.phase
+
+                // 1. Frosted glass groove track
                 drawRoundRect(
                     color = trackBg,
                     topLeft = Offset(0f, topY),
                     size = Size(size.width, barH),
                     cornerRadius = corner,
                 )
-                // Delicate top specular glint on track
                 drawRoundRect(
                     color = trackTopEdge,
                     topLeft = Offset(barH * 0.4f, topY + 0.5.dp.toPx()),
@@ -390,69 +467,156 @@ internal fun PodcastScrubber(
                     cornerRadius = CornerRadius(1f, 1f),
                 )
 
-                // Soft quartile chapter dots inside the unfilled portion for spatial rhythm
+                // Soft quartile chapter dots in the unfilled track
                 for (q in 1..3) {
                     val qf = q * 0.25f
                     if (qf > frac + 0.02f) {
                         drawCircle(
-                            color = Color.White.copy(alpha = 0.24f),
-                            radius = 1.25.dp.toPx(),
+                            color = Color.White.copy(alpha = 0.22f),
+                            radius = 1.2.dp.toPx(),
                             center = Offset(size.width * qf, midY),
                         )
                     }
                 }
 
-                val knobRadius = (5.4.dp.toPx() * orbScale)
+                val knobRadius = 5.2.dp.toPx() * orbScale
                 val usableW = (size.width - 2f * knobRadius).coerceAtLeast(1f)
                 val knobX = (knobRadius + frac * usableW).coerceIn(knobRadius, size.width - knobRadius)
-                val activeW = (if (frac >= 0.998f) size.width else knobX).coerceAtLeast(0f)
+                val tailLen = (knobX - barH * 0.3f).coerceAtLeast(0f)
 
-                if (activeW > 0f) {
-                    // Ambient luminous glow beneath played span
-                    drawRoundRect(
-                        color = accentColor.copy(alpha = if (dragging) 0.34f else if (isPlaying) 0.22f else 0.12f),
-                        topLeft = Offset(0f, topY - 2.dp.toPx()),
-                        size = Size(activeW, barH + 4.dp.toPx()),
-                        cornerRadius = CornerRadius((barH + 4.dp.toPx()) / 2f, (barH + 4.dp.toPx()) / 2f),
-                    )
-                    // Artwork-tinted gradient fill
+                if (tailLen > 1f) {
+                    // 2. Ambient soft nebula wake along played span
+                    val wakeAlpha = (0.14f + 0.14f * livePlayMix + 0.16f * liveScrubMix).coerceAtMost(0.45f)
                     drawRoundRect(
                         brush = Brush.horizontalGradient(
-                            colors = listOf(fillStart, fillMid, fillEnd),
+                            0f to Color.Transparent,
+                            0.45f to secondaryAccent.copy(alpha = wakeAlpha * 0.45f),
+                            0.85f to accentColor.copy(alpha = wakeAlpha * 0.85f),
+                            1f to highlightAccent.copy(alpha = wakeAlpha),
                             startX = 0f,
-                            endX = activeW.coerceAtLeast(1f),
+                            endX = knobX.coerceAtLeast(1f),
                         ),
-                        topLeft = Offset(0f, topY),
-                        size = Size(activeW, barH),
-                        cornerRadius = corner,
+                        topLeft = Offset(0f, topY - 3.dp.toPx()),
+                        size = Size(knobX, barH + 6.dp.toPx()),
+                        cornerRadius = CornerRadius((barH + 6.dp.toPx()) / 2f, (barH + 6.dp.toPx()) / 2f),
                     )
+
+                    // 3. Tapered luminous comet tail behind meteor head
+                    val halfHead = barH * 0.58f
+                    val halfOrigin = barH * 0.18f
+                    tailPath.reset()
+                    val steps = 16
+                    for (i in 0..steps) {
+                        val u = i / steps.toFloat()
+                        val x = u * knobX
+                        val taper = halfOrigin + (halfHead - halfOrigin) * u.pow(1.45f)
+                        if (i == 0) tailPath.moveTo(x, midY - taper) else tailPath.lineTo(x, midY - taper)
+                    }
+                    for (i in steps downTo 0) {
+                        val u = i / steps.toFloat()
+                        val x = u * knobX
+                        val taper = halfOrigin + (halfHead - halfOrigin) * u.pow(1.45f)
+                        tailPath.lineTo(x, midY + taper)
+                    }
+                    tailPath.close()
+
+                    drawPath(
+                        path = tailPath,
+                        brush = Brush.horizontalGradient(
+                            0f to fillStart.copy(alpha = 0.18f),
+                            0.45f to fillMid.copy(alpha = 0.72f),
+                            0.88f to fillEnd.copy(alpha = 0.95f),
+                            1f to Color.White.copy(alpha = 0.96f),
+                            startX = 0f,
+                            endX = knobX.coerceAtLeast(1f),
+                        ),
+                    )
+
+                    // Inner pearlescent filament near the meteor head
+                    val filamentStart = (knobX - (knobX * 0.42f).coerceAtMost(72.dp.toPx())).coerceAtLeast(0f)
+                    if (knobX - filamentStart > 2f) {
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                0.55f to highlightAccent.copy(alpha = 0.55f),
+                                1f to Color.White.copy(alpha = 0.92f),
+                                startX = filamentStart,
+                                endX = knobX,
+                            ),
+                            start = Offset(filamentStart, midY),
+                            end = Offset(knobX, midY),
+                            strokeWidth = (barH * 0.34f).coerceAtLeast(1.4.dp.toPx()),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+
+                    // 4. Calm drifting stardust motes in meteor wake
+                    val maxTrailSpan = knobX.coerceAtMost(112.dp.toPx())
+                    if (maxTrailSpan > 12.dp.toPx()) {
+                        val moteCount = 9
+                        val moteVisibility = (0.30f + 0.55f * livePlayMix + 0.30f * liveScrubMix).coerceAtMost(1f)
+                        for (m in 0 until moteCount) {
+                            val seedOffset = m / moteCount.toFloat()
+                            val driftU = if (effectiveMotion) {
+                                (seedOffset + phase * (0.28f + (m % 3) * 0.08f)) % 1f
+                            } else {
+                                seedOffset
+                            }
+                            val mx = knobX - (0.06f + driftU * 0.92f) * maxTrailSpan
+                            if (mx > barH) {
+                                val fadeTail = (1f - driftU).pow(1.25f)
+                                val spreadY = ((m % 5) - 2) * 1.9.dp.toPx() * (0.35f + 0.65f * driftU)
+                                val swayY = if (effectiveMotion) {
+                                    sin((phase * 2.2f + m * 1.7f).toDouble()).toFloat() * 1.1.dp.toPx() * livePlayMix
+                                } else {
+                                    0f
+                                }
+                                val moteAlpha = (fadeTail * moteVisibility * (0.65f + 0.35f * sin((phase * 3.1f + m * 2.3f).toDouble()).toFloat())).coerceIn(0f, 0.92f)
+                                val moteRadius = (0.95f + (m % 2) * 0.45f).dp.toPx() * (0.6f + 0.4f * fadeTail)
+                                val moteColor = if (m % 3 == 0) Color.White else lerp(highlightAccent, Color.White, 0.5f)
+                                drawCircle(
+                                    color = moteColor.copy(alpha = moteAlpha),
+                                    radius = moteRadius,
+                                    center = Offset(mx, midY + spreadY + swayY),
+                                )
+                            }
+                        }
+                    }
                 }
 
-                // Glowing pearlescent playhead orb
+                // 5. Glowing pearlescent meteor head + artwork corona
                 val crest = Offset(knobX, midY)
+                val coronaRadius = knobRadius * (2.65f + 0.35f * livePlayMix + 0.55f * liveScrubMix)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            highlightAccent.copy(alpha = if (dragging) 0.72f else if (isPlaying) 0.48f else 0.24f),
-                            accentColor.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = (0.45f + 0.25f * livePlayMix + 0.22f * liveScrubMix).coerceAtMost(0.92f)),
+                            highlightAccent.copy(alpha = (0.38f + 0.22f * livePlayMix + 0.18f * liveScrubMix).coerceAtMost(0.75f)),
+                            accentColor.copy(alpha = 0.14f + 0.08f * livePlayMix),
                             Color.Transparent,
                         ),
                         center = crest,
-                        radius = knobRadius * 2.6f,
+                        radius = coronaRadius,
                     ),
                     center = crest,
-                    radius = knobRadius * 2.6f,
+                    radius = coronaRadius,
                 )
                 drawCircle(
-                    color = lerp(accentColor, Color.White, if (isPlaying) 0.28f else 0.45f),
+                    color = lerp(accentColor, Color.White, 0.58f + 0.22f * livePlayMix),
                     center = crest,
                     radius = knobRadius,
                 )
                 drawCircle(
-                    color = Color.White.copy(alpha = if (isPlaying || dragging) 0.96f else 0.78f),
+                    color = Color.White.copy(alpha = (0.84f + 0.14f * livePlayMix + 0.10f * liveScrubMix).coerceAtMost(0.98f)),
                     center = crest,
                     radius = knobRadius,
                     style = Stroke(width = 1.4.dp.toPx()),
+                )
+                // Inner bright meteor nucleus glint
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.92f),
+                    center = Offset(knobX - knobRadius * 0.22f, midY - knobRadius * 0.22f),
+                    radius = knobRadius * 0.28f,
                 )
             }
         }
@@ -510,7 +674,7 @@ internal fun PodcastScrubber(
 }
 
 @Composable
-private fun PodcastTransportDeck(
+internal fun PodcastTransportDeck(
     isPlaying: Boolean,
     isLoading: Boolean,
     controlsLocked: Boolean,
@@ -1224,87 +1388,26 @@ private fun PodcastActionRow(
         label = "podcastSpeedMorph",
     ) { expanded ->
         if (expanded) {
-            Row(
+            PodcastSpeedStrip(
+                playbackSpeed = playbackSpeed,
+                motionEnabled = motionEnabled,
+                accentColor = accentColor,
+                highlightAccent = highlightAccent,
+                pillSurface = pillSurface,
+                onSelectSpeed = { preset ->
+                    onSelectSpeed(preset)
+                    setSpeedPickerOpen(false)
+                },
+                onDragDismiss = { setSpeedPickerOpen(false) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
                     .onGloballyPositioned { coords ->
                         dismissState?.barBounds = dismissState?.rootCoordinates
                             ?.takeIf { it.isAttached }
                             ?.localBoundingBoxOf(coords, clipBounds = false)
                             ?: coords.boundsInRoot()
-                    }
-                    .then(pillSurface)
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            var moved = false
-                            val width = size.width.toFloat().coerceAtLeast(1f)
-                            fun pickAt(x: Float) {
-                                val idx = ((x / width) * SPOKEN_SPEED_PRESETS.size)
-                                    .toInt()
-                                    .coerceIn(0, SPOKEN_SPEED_PRESETS.lastIndex)
-                                val chosen = SPOKEN_SPEED_PRESETS[idx]
-                                if (abs(chosen - playbackSpeed) >= 0.05f) {
-                                    haptics.play(Haptic.Tick)
-                                    onSelectSpeed(chosen)
-                                }
-                            }
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull() ?: break
-                                if (!change.pressed) {
-                                    if (moved) {
-                                        change.consume()
-                                        setSpeedPickerOpen(false)
-                                    }
-                                    break
-                                }
-                                if (change.positionChanged() &&
-                                    abs(change.position.x - down.position.x) > viewConfiguration.touchSlop
-                                ) {
-                                    moved = true
-                                    change.consume()
-                                    pickAt(change.position.x)
-                                }
-                            }
-                        }
-                    }
-                    .padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                SPOKEN_SPEED_PRESETS.forEach { preset ->
-                    val selected = abs(preset - playbackSpeed) < 0.05f
-                    val chipBg by animateColorAsState(
-                        targetValue = if (selected) accentColor.copy(alpha = 0.34f) else Color.Transparent,
-                        animationSpec = if (!motionEnabled) snap() else tween(180),
-                        label = "speedChipBg",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp)
-                            .clip(CircleShape)
-                            .background(chipBg)
-                            .clickable {
-                                haptics.play(Haptic.Select)
-                                onSelectSpeed(preset)
-                                setSpeedPickerOpen(false)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = formatSpeedLabel(preset),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = if (selected) highlightAccent else Color.White.copy(alpha = 0.84f),
-                        )
-                    }
-                }
-            }
+                    },
+            )
         } else {
             val w0 = field.impulse[0].value
             val w1 = field.impulse[1].value
@@ -1363,18 +1466,24 @@ private fun PodcastActionRow(
             val queueRotZ = (field.pushSign[2] * 3.8f * w2 + 2.4f * playWave + 2.2f * nextWave) * motionScale
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val widestRow = 48.dp * 2 + PIPELINE_PILL_WIDTH
-                val edgeInset = ((maxWidth - widestRow) / 4).coerceAtLeast(0.dp)
+                val speedWidth = 52.dp
+                val queueWidth = 48.dp
+                val minGap = 10.dp
+                val pillWidth = (maxWidth - speedWidth - queueWidth - minGap * 2)
+                    .coerceIn(156.dp, PIPELINE_PILL_WIDTH)
+                val widestRow = speedWidth + queueWidth + pillWidth + minGap * 2
+                val edgeInset = ((maxWidth - widestRow) / 2).coerceAtLeast(0.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = edgeInset),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(minGap, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Left: Morphing Speed Pill
+                    // Left: Fixed-width 52dp Morphing Speed Pill so 1.25x / 1.75x never collides with neighbors
                     Box(
                         modifier = Modifier
+                            .width(speedWidth)
                             .height(44.dp)
                             .graphicsLayer {
                                 translationX = speedShiftX.dp.toPx()
@@ -1395,12 +1504,15 @@ private fun PodcastActionRow(
                                 }
                                 setSpeedPickerOpen(true)
                             }
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 4.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = speedLabel,
+                            maxLines = 1,
+                            softWrap = false,
                             style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum",
                             ),
@@ -1408,7 +1520,7 @@ private fun PodcastActionRow(
                         )
                     }
 
-                    // Center: Quality & Audio Output Glass Pill (identical capabilities to Music player)
+                    // Center: Quality & Audio Output Glass Pill (responsive 156..186dp so 10dp spacing holds)
                     ChordPlayPipelineBottomPill(
                         song = song,
                         isLoading = isLoading,
@@ -1428,6 +1540,7 @@ private fun PodcastActionRow(
                         },
                         palette = palette,
                         isVideoPlayback = isVideoPlayback,
+                        pillWidth = pillWidth,
                         leftInteractionSource = pillLeftInteraction,
                         rightInteractionSource = pillRightInteraction,
                         focalBias = pillFocalBias,
@@ -1496,7 +1609,96 @@ private fun PodcastActionRow(
     }
 }
 
-private fun formatSpeedLabel(speed: Float): String {
+@Composable
+internal fun PodcastSpeedStrip(
+    playbackSpeed: Float,
+    motionEnabled: Boolean,
+    accentColor: Color,
+    highlightAccent: Color,
+    pillSurface: Modifier,
+    onSelectSpeed: (Float) -> Unit,
+    onDragDismiss: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberHaptics()
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .then(pillSurface)
+            .pointerInput(playbackSpeed) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var moved = false
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    fun pickAt(x: Float) {
+                        val idx = ((x / width) * SPOKEN_SPEED_PRESETS.size)
+                            .toInt()
+                            .coerceIn(0, SPOKEN_SPEED_PRESETS.lastIndex)
+                        val chosen = SPOKEN_SPEED_PRESETS[idx]
+                        if (abs(chosen - playbackSpeed) >= 0.05f) {
+                            haptics.play(Haptic.Tick)
+                            onSelectSpeed(chosen)
+                        }
+                    }
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        if (!change.pressed) {
+                            if (moved) {
+                                change.consume()
+                                onDragDismiss()
+                            }
+                            break
+                        }
+                        if (change.positionChanged() &&
+                            abs(change.position.x - down.position.x) > viewConfiguration.touchSlop
+                        ) {
+                            moved = true
+                            change.consume()
+                            pickAt(change.position.x)
+                        }
+                    }
+                }
+            }
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        SPOKEN_SPEED_PRESETS.forEach { preset ->
+            val selected = abs(preset - playbackSpeed) < 0.05f
+            val chipBg by animateColorAsState(
+                targetValue = if (selected) accentColor.copy(alpha = 0.34f) else Color.Transparent,
+                animationSpec = if (!motionEnabled) snap() else tween(180),
+                label = "speedChipBg",
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(CircleShape)
+                    .background(chipBg)
+                    .clickable {
+                        haptics.play(Haptic.Select)
+                        onSelectSpeed(preset)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = formatSpeedLabel(preset),
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = if (selected) highlightAccent else Color.White.copy(alpha = 0.84f),
+                )
+            }
+        }
+    }
+}
+
+internal fun formatSpeedLabel(speed: Float): String {
     val rounded = (speed * 100f).toInt()
     return when (rounded) {
         100 -> "1×"
