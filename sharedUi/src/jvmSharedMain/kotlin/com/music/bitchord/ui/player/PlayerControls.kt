@@ -135,6 +135,8 @@ import com.music.bitchord.data.listentogether.PartyMember
 import com.music.bitchord.data.settings.TrackAnalysisState
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.ui.components.optimizedHazeEffect
+import dev.chrisbanes.haze.materials.HazeMaterials
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.pow
@@ -1346,44 +1348,63 @@ private fun Pill(
     content: @Composable RowScope.() -> Unit,
 ) {
     val secondary = secondaryAccent ?: accentColor
-    val capsuleRimBrush = remember(accentColor, secondary) {
-        if (accentColor != null && secondary != null) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.28f),
-                    accentColor.copy(alpha = 0.38f),
-                    secondary.copy(alpha = 0.48f),
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val hazeState = LocalPlayerHazeState.current
+    val pillSheen = remember(accentColor, secondary) {
+        if (accentColor != null) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.16f),
+                    accentColor.copy(alpha = 0.05f),
+                    Color.Transparent,
                 ),
             )
         } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.22f),
-                    Color.White.copy(alpha = 0.14f),
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.16f),
+                    Color.White.copy(alpha = 0.04f),
+                    Color.Transparent,
                 ),
             )
         }
     }
+    val liquidGlassSurface = PlayerPlatform.host.playerControlGlassModifier(
+        shape = CircleShape,
+        accentColor = accentColor ?: secondary,
+        showBorder = false,
+    )
+    val hazeMod = if (!reduceDynamicBlur && hazeState != null) {
+        Modifier.optimizedHazeEffect(
+            state = hazeState,
+            style = HazeMaterials.ultraThin(),
+        )
+    } else {
+        Modifier
+    }
+    val surfaceModifier = if (liquidGlassSurface != null) {
+        Modifier
+            .clip(CircleShape)
+            .then(hazeMod)
+            .then(liquidGlassSurface)
+            .background(accentColor?.copy(alpha = 0.08f) ?: Color.White.copy(alpha = 0.05f))
+    } else {
+        Modifier
+            .clip(CircleShape)
+            .then(
+                if (!reduceDynamicBlur && hazeState != null) {
+                    hazeMod
+                } else {
+                    Modifier.background(Color.Black.copy(alpha = 0.28f))
+                },
+            )
+            .background(accentColor?.copy(alpha = 0.13f) ?: Color.White.copy(alpha = 0.09f))
+            .background(pillSheen)
+    }
     Row(
         modifier = modifier
             .height(BOTTOM_ACTION_SIZE)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.28f))
-            .background(accentColor?.copy(alpha = 0.12f) ?: Color.White.copy(alpha = 0.12f))
-            .background(Color.White.copy(alpha = 0.08f))
-            .drawWithContent {
-                drawContent()
-                val strokePx = 0.85.dp.toPx()
-                val half = strokePx / 2f
-                val corner = (size.height - strokePx) / 2f
-                drawRoundRect(
-                    brush = capsuleRimBrush,
-                    topLeft = Offset(half, half),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = CornerRadius(corner, corner),
-                    style = Stroke(width = strokePx),
-                )
-            }
+            .then(surfaceModifier)
             .animateContentSize(
                 animationSpec = spring(
                     dampingRatio = 0.82f,
@@ -1401,7 +1422,8 @@ private fun PillDivider() {
         Modifier
             .width(1.dp)
             .fillMaxHeight()
-            .background(Color.White.copy(alpha = 0.20f)),
+            .padding(vertical = 10.dp)
+            .background(Color.White.copy(alpha = 0.14f)),
     )
 }
 

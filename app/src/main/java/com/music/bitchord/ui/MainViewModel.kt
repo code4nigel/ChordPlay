@@ -64,6 +64,11 @@ import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.data.model.orderHomeShelfIds
 import com.music.bitchord.data.model.orderRawHomeShelves
 import com.music.bitchord.data.model.withoutRepeatsOf
+import com.music.bitchord.data.podcasts.EpisodeProgress
+import com.music.bitchord.data.podcasts.KnownEpisodes
+import com.music.bitchord.data.podcasts.PodcastsDial
+import com.music.bitchord.data.podcasts.PodcastsFeed
+import com.music.bitchord.data.podcasts.isPodcastTile
 import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.LibraryState
 import com.music.bitchord.data.model.LikeStatus
@@ -191,6 +196,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _home = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val home: StateFlow<UiState<List<HomeShelf>>> = _home.asStateFlow()
+
+    private val _podcastsFeed = MutableStateFlow<UiState<PodcastsFeed>>(UiState.Loading)
+    val podcastsFeed: StateFlow<UiState<PodcastsFeed>> = _podcastsFeed.asStateFlow()
+
+    private val _podcastsLoadingMore = MutableStateFlow(false)
+    val podcastsLoadingMore: StateFlow<Boolean> = _podcastsLoadingMore.asStateFlow()
+
+    private data class PodcastsBundle(
+        val home: Result<com.music.bitchord.data.model.HomeFeed>,
+        val landing: Result<List<HomeShelf>>,
+        val followed: List<ShelfItem>,
+        val newEpisodes: List<Song>,
+    )
+
+    private var podcastsLoadedIdentity: String? = null
+    private var podcastsLoadInFlight = false
 
     /**
      * Token for the next page of Home shelves; null once there's nothing
@@ -2320,7 +2341,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * as one flag: a pull on Library while Home is still refreshing in the
      * background shouldn't leave the wrong tab showing a loader.
      */
-    enum class Feed { HOME, EXPLORE, LIBRARY }
+    enum class Feed { HOME, EXPLORE, LIBRARY, PODCASTS }
 
     private val _refreshing = MutableStateFlow(emptySet<Feed>())
     val refreshing: StateFlow<Set<Feed>> = _refreshing.asStateFlow()
@@ -2348,8 +2369,80 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     mixesJob.await()
                 }
                 Feed.LIBRARY -> fetchLibrary(identity)
+                Feed.PODCASTS -> fetchPodcasts(identity, inPlace = true)
             }
             _refreshing.value = _refreshing.value - feed
+        }
+    }
+
+    fun ensurePodcastsLoaded() {
+        val identity = listenerKey()
+        if (_podcastsFeed.value is UiState.Success && podcastsLoadedIdentity == identity) return
+        if (podcastsLoadInFlight) return
+        loadPodcasts()
+    }
+
+    fun loadPodcasts() {
+        val identity = listenerKey()
+        if (_podcastsFeed.value !is UiState.Success || podcastsLoadedIdentity != identity) {
+            _podcastsFeed.value = UiState.Loading
+        }
+        viewModelScope.launch { fetchPodcasts(identity, inPlace = false) }
+    }
+
+    private suspend fun fetchPodcasts(identity: String?, inPlace: Boolean) {
+        if (podcastsLoadInFlight) return
+        podcastsLoadInFlight = true
+        try {
+            val (homeResult, landingResult, followedResult, newEpisodesResult) = coroutineScope {
+                val h = async { YtMusicRepository.podcastsHome() }
+                val l = async { YtMusicRepository.podcastsLanding() }
+                val f = async { if (_signedIn.value) YtMusicRepository.followedShows().getOrNull().orEmpty() else emptyList() }
+                val n = async { if (_signedIn.value) YtMusicRepository.newEpisodes().getOrNull().orEmpty() else emptyList() }
+                PodcastsBundle(h.await(), l.await(), f.await(), n.await())
+            }
+            if (identity != listenerKey()) return
+            val homeFeed = homeResult.getOrNull()
+            val landing = landingResult.getOrNull().orEmpty()
+            if (homeFeed == null && landing.isEmpty()) {
+                val err = homeResult.exceptionOrNull() ?: landingResult.exceptionOrNull()
+                if (!inPlace || _podcastsFeed.value !is UiState.Success) {
+                    _podcastsFeed.value = UiState.Error(err?.friendly() ?: "Could not load podcasts")
+                }
+                return
+            }
+            val homeShelves = homeFeed?.shelves.orEmpty()
+            val fresh = PodcastsDial.fresh(newEpisodesResult, followedResult, PodcastsDial.picks(homeShelves, landing))
+            val feed = PodcastsDial.feed(homeShelves, homeFeed?.continuation, landing, fresh)
+            val epIds = (feed.shelves + feed.landing).flatMap { it.items }.mapNotNull { it.videoId }
+            EpisodeProgress.know(epIds)
+            KnownEpisodes.add(epIds)
+            podcastsLoadedIdentity = identity
+            _podcastsFeed.value = UiState.Success(feed)
+        } finally {
+            podcastsLoadInFlight = false
+        }
+    }
+
+    fun loadMorePodcasts() {
+        val current = (_podcastsFeed.value as? UiState.Success)?.data ?: return
+        val token = current.continuation ?: return
+        if (_podcastsLoadingMore.value) return
+        val identity = listenerKey()
+        _podcastsLoadingMore.value = true
+        viewModelScope.launch {
+            try {
+                YtMusicRepository.morePodcastsHome(token).onSuccess { more ->
+                    if (identity != listenerKey()) return@onSuccess
+                    val latest = (_podcastsFeed.value as? UiState.Success)?.data ?: return@onSuccess
+                    val epIds = more.shelves.flatMap { it.items }.mapNotNull { it.videoId }
+                    EpisodeProgress.know(epIds)
+                    KnownEpisodes.add(epIds)
+                    _podcastsFeed.value = UiState.Success(PodcastsDial.more(latest, more.shelves, more.continuation))
+                }
+            } finally {
+                _podcastsLoadingMore.value = false
+            }
         }
     }
 
@@ -2681,7 +2774,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _home.value = UiState.Success(
             com.music.bitchord.data.aimusic.AiMusicFilter.shelves(
                 ordered.filterNot { it.title in hidden },
-            ),
+            ).mapNotNull { shelf ->
+                val music = shelf.items.filterNot { it.isPodcastTile() }
+                if (music.isEmpty()) null else shelf.copy(items = music)
+            },
         )
     }
 

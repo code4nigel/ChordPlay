@@ -223,7 +223,15 @@ interface PlayerHost {
         accentColor: Color? = null,
         showBorder: Boolean = true,
     ): Modifier? = null
+
+    /** Spoken-word (podcast & audiobook) playback speed multiplier. */
+    val playbackSpeed: StateFlow<Float> get() = DefaultPlaybackSpeed
+
+    /** Updates spoken-word playback speed multiplier. */
+    fun setPlaybackSpeed(speed: Float) = Unit
 }
+
+private val DefaultPlaybackSpeed = MutableStateFlow(1.0f)
 
 private val NoCast = MutableStateFlow(CastUi())
 private val NotInPictureInPicture = MutableStateFlow(false)

@@ -51,6 +51,7 @@ import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isSpokenWord
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.lyrics_not_available
@@ -217,6 +218,18 @@ internal fun LandscapeAndVideoNowPlaying(
                                 trackKey = song.videoId,
                                 palette = synesthesiaPalette,
                             )
+                            song.isSpokenWord -> {
+                                val accents = rememberLiftedArtworkAccents(synesthesiaPalette)
+                                PodcastScrubber(
+                                    shown = shown,
+                                    durationMs = durationMs,
+                                    isAudiobook = song.isAudiobook,
+                                    accentColor = accents.primary,
+                                    highlightAccent = accents.highlight,
+                                    onScrub = onScrub,
+                                    onScrubFinished = onScrubFinished,
+                                )
+                            }
                             isWavePlay -> SynesthesiaWaveformScrubber(
                                 shown = shown,
                                 durationMs = durationMs,
@@ -535,6 +548,17 @@ internal fun LandscapeAndVideoNowPlaying(
                                     onJumpToLive = onJumpToLive,
                                     trackKey = song.videoId,
                                     palette = synesthesiaPalette,
+                                )
+                            } else if (song.isSpokenWord) {
+                                val accents = rememberLiftedArtworkAccents(synesthesiaPalette)
+                                PodcastScrubber(
+                                    shown = shown,
+                                    durationMs = durationMs,
+                                    isAudiobook = song.isAudiobook,
+                                    accentColor = accents.primary,
+                                    highlightAccent = accents.highlight,
+                                    onScrub = onScrub,
+                                    onScrubFinished = onScrubFinished,
                                 )
                             } else if (isWavePlay) {
                                 SynesthesiaWaveformScrubber(

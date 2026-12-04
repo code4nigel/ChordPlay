@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -478,6 +479,7 @@ fun AppearanceLivePreview(
                             NavPage.HOME -> BitChordIcons.Home
                             NavPage.RADIO -> BitChordIcons.TabRadio
                             NavPage.LIBRARY -> BitChordIcons.TabLibrary
+                            NavPage.PODCASTS -> Icons.Rounded.Podcasts
                             NavPage.SEARCH -> BitChordIcons.TabSearch
                         }
                         val tabLabel = stringResource(
@@ -485,6 +487,7 @@ fun AppearanceLivePreview(
                                 NavPage.HOME -> R.string.home
                                 NavPage.RADIO -> R.string.radio
                                 NavPage.LIBRARY -> R.string.library
+                                NavPage.PODCASTS -> R.string.podcasts
                                 NavPage.SEARCH -> R.string.search
                             },
                         )

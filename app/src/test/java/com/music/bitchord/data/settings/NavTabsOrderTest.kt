@@ -34,6 +34,7 @@ class NavTabsOrderTest {
                 OrderedToggle(NavPage.HOME, false),
                 OrderedToggle(NavPage.RADIO, false),
                 OrderedToggle(NavPage.LIBRARY, false),
+                OrderedToggle(NavPage.PODCASTS, false),
             ),
         )
         assertEquals(
@@ -48,6 +49,7 @@ class NavTabsOrderTest {
         val input = listOf(
             OrderedToggle(NavPage.LIBRARY, true),
             OrderedToggle(NavPage.HOME, true),
+            OrderedToggle(NavPage.PODCASTS, false),
             OrderedToggle(NavPage.RADIO, false),
         )
         val encoded = AppSettings.writeOrdered(input) { it.name }

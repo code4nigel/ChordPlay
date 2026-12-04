@@ -135,6 +135,8 @@ import com.music.bitchord.data.innertube.PlayerClient
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isEpisode
+import com.music.bitchord.data.model.isSpokenWord
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.scrobbling.ListenBrainzManager
 import com.music.bitchord.data.scrobbling.OfflineScrobbleStore
@@ -1416,6 +1418,13 @@ class PlaybackService : MediaLibraryService() {
             }
             val videoId = dataSpec.uri.getQueryParameter("v")
                 ?: return@Resolver dataSpec
+            com.music.bitchord.data.audiobooks.LibriVox.streamUrlForVideoId(videoId)?.let { mp3Url ->
+                NerdStats.recordSource(videoId, "LibriVox")
+                TrackLog.d("BitChord", "serving LibriVox chapter $videoId", about = videoId)
+                return@Resolver dataSpec.buildUpon()
+                    .setUri(Uri.parse(mp3Url))
+                    .build()
+            }
             if (dataSpec.uri.getQueryParameter("live") == "1" || StreamResolver.isKnownLive(videoId)) {
                 val (streamUrl, headers) = resolveLiveStream(videoId)
                 TrackLog.d("BitChord", "serving live HLS stream for $videoId", about = videoId)
@@ -1725,6 +1734,7 @@ class PlaybackService : MediaLibraryService() {
         observeOfflineScrobbles()
         observeDiscord()
         watchSleepTimer()
+        watchSpokenPlaybackSpeed()
         val restored = if (PartyPersonalQueueStash.hasStash()) {
             val stashed = PartyPersonalQueueStash.load()
             PartyPersonalQueueStash.clear()
@@ -3172,24 +3182,31 @@ class PlaybackService : MediaLibraryService() {
         val currentIsLive = newSong?.isLive == true ||
             exoPlayer.isCurrentMediaItemLive ||
             StreamResolver.isKnownLive(newSong?.videoId)
+        val currentIsSpoken = newSong?.isSpokenWord == true ||
+            com.music.bitchord.data.podcasts.KnownEpisodes.contains(newSong?.videoId)
         updateLiveTrackSelection(exoPlayer, currentIsLive)
+        if (currentIsSpoken) {
+            exoPlayer.setPlaybackSpeed(AppSettings.spokenPlaybackSpeed.value)
+        } else {
+            exoPlayer.setPlaybackSpeed(1.0f)
+        }
         val durationMs = if (currentIsLive) null else exoPlayer.duration.takeIf { it > 0 }
-        if (exoPlayer.isPlaying && !currentIsLive) {
+        if (exoPlayer.isPlaying && !currentIsLive && !currentIsSpoken) {
             scrobbleManager?.onSongStart(newSong, durationMs)
         }
 
         // ListenBrainz: submit finished for old song, playing_now for new song.
-        // Live streams do not submit scrobbles.
+        // Live streams and spoken word (podcasts/audiobooks) do not submit scrobbles.
         val ended = previousEnded
         val prevSong = listenBrainzSong
         val prevStart = listenBrainzStartMs
-        if (prevSong != null && !prevSong.isLive && ended && prevStart > 0L) {
+        if (prevSong != null && !prevSong.isLive && !prevSong.isSpokenWord && ended && prevStart > 0L) {
             submitListenBrainzFinished(prevSong, prevStart, listenBrainzDurationMs)
         }
-        listenBrainzSong = newSong?.takeUnless { currentIsLive }
-        listenBrainzStartMs = if (exoPlayer.isPlaying && !currentIsLive) System.currentTimeMillis() else 0L
+        listenBrainzSong = newSong?.takeUnless { currentIsLive || currentIsSpoken }
+        listenBrainzStartMs = if (exoPlayer.isPlaying && !currentIsLive && !currentIsSpoken) System.currentTimeMillis() else 0L
         listenBrainzDurationMs = durationMs
-        if (newSong != null && !currentIsLive && exoPlayer.isPlaying) {
+        if (newSong != null && !currentIsLive && !currentIsSpoken && exoPlayer.isPlaying) {
             submitListenBrainzPlayingNow(newSong, 0L, durationMs)
         }
 
@@ -5718,17 +5735,34 @@ class PlaybackService : MediaLibraryService() {
                 val player = this@PlaybackService.player
                 if (player != null && player.isPlaying) {
                     lastPositionSeconds = player.currentPosition / 1000
-                    player.currentMediaItem?.mediaId?.let {
-                        PlaybackTracker.onProgress(it, lastPositionSeconds)
+                    val activeSong = player.currentMediaItem?.toSong()
+                    val isSpoken = activeSong?.isSpokenWord == true ||
+                        com.music.bitchord.data.podcasts.KnownEpisodes.contains(activeSong?.videoId)
+                    if (!isSpoken) {
+                        player.currentMediaItem?.mediaId?.let {
+                            PlaybackTracker.onProgress(it, lastPositionSeconds)
+                        }
                     }
-                    // The device's own listening record — see [ListeningRecorder],
-                    // which counts wall-clock time between ticks rather than
-                    // reading the position. This loop is the only place in the app
-                    // that ticks exactly while audio is coming out, which is what
-                    // makes it the right place to count from.
-                    player.currentMediaItem?.toSong()?.let {
-                        if (!it.isLive && !StreamResolver.isKnownLive(it.videoId)) {
-                            ListeningRecorder.onSample(it, player.duration)
+                    activeSong?.let { song ->
+                        when {
+                            song.isAudiobook -> {
+                                com.music.bitchord.data.audiobooks.AudiobookProgress.record(
+                                    this@PlaybackService,
+                                    song.videoId,
+                                    player.currentPosition,
+                                )
+                            }
+                            song.isEpisode || com.music.bitchord.data.podcasts.KnownEpisodes.contains(song.videoId) -> {
+                                com.music.bitchord.data.podcasts.EpisodeProgress.know(listOf(song.videoId))
+                                com.music.bitchord.data.podcasts.EpisodeProgress.onSample(
+                                    song.videoId,
+                                    player.currentPosition,
+                                    player.duration,
+                                )
+                            }
+                            !song.isLive && !StreamResolver.isKnownLive(song.videoId) -> {
+                                ListeningRecorder.onSample(song, player.duration)
+                            }
                         }
                     }
                     // Only two primitive preference values. Queue JSON is
@@ -5774,6 +5808,20 @@ class PlaybackService : MediaLibraryService() {
                 if (remaining > 0) delay(remaining)
                 player?.pause()
                 SleepTimer.cancel()
+            }
+        }
+    }
+
+    private fun watchSpokenPlaybackSpeed() {
+        scope.launch(Dispatchers.Main) {
+            AppSettings.spokenPlaybackSpeed.collectLatest { speed ->
+                val exo = player ?: return@collectLatest
+                val song = exo.currentMediaItem?.toSong()
+                val isSpoken = song?.isSpokenWord == true ||
+                    com.music.bitchord.data.podcasts.KnownEpisodes.contains(song?.videoId)
+                if (isSpoken) {
+                    exo.setPlaybackSpeed(speed)
+                }
             }
         }
     }
@@ -7057,7 +7105,7 @@ class PlaybackService : MediaLibraryService() {
             return
         }
 
-        if (!AppSettings.syncedLyrics.value || currentSong.isLive || StreamResolver.isKnownLive(currentSong.videoId)) {
+        if (!AppSettings.syncedLyrics.value || currentSong.isLive || currentSong.isSpokenWord || StreamResolver.isKnownLive(currentSong.videoId)) {
             serviceLyrics = null
             stopLyricsTicker()
             return

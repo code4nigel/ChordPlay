@@ -56,6 +56,7 @@ internal fun NavPage.label(): String = stringResource(
         NavPage.HOME -> R.string.home
         NavPage.RADIO -> R.string.radio
         NavPage.LIBRARY -> R.string.library
+        NavPage.PODCASTS -> R.string.podcasts
         NavPage.SEARCH -> R.string.search
     },
 )

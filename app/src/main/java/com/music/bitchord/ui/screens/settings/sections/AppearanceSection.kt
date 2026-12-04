@@ -215,8 +215,9 @@ fun AppearanceSection(
             stringResource(R.string.dock_style_section),
             stringResource(R.string.nav_bar_tabs),
             stringResource(R.string.nav_bar_tabs_subtitle),
+            stringResource(R.string.podcasts),
             "dock bar customisation", "dock bar customization", "navigation bar tabs",
-            "navigation", "bar", "tabs", "bottom bar", "reorder", "hide",
+            "navigation", "bar", "tabs", "bottom bar", "reorder", "hide", "podcasts", "audiobooks",
         )
         val showDockSection = showDockStyle || showNavTabs
 

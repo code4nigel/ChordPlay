@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isSpokenWord
 import com.music.bitchord.playback.PlaybackPosition
 import dev.chrisbanes.haze.HazeState
 
@@ -92,6 +93,8 @@ internal fun PortraitControlDeck(
     volume: PlayerVolume,
     onVolumeChange: (Float) -> Unit,
     onVolumeChangeFinished: () -> Unit,
+    onSeekBy: (Long) -> Unit = {},
+    onOpenOutput: () -> Unit = {},
     playerActions: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -109,6 +112,31 @@ internal fun PortraitControlDeck(
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (!isLive && song.isSpokenWord) {
+                PodcastPlayerDeck(
+                    song = song,
+                    isPlaying = isPlaying,
+                    isLoading = isLoading || audioVersionSwitching,
+                    shown = shown,
+                    durationMs = durationMs,
+                    controlsLocked = controlsLocked,
+                    hasPrevious = hasPrevious,
+                    pastRestartPoint = pastRestartPoint,
+                    hasNext = hasNext,
+                    queueOpen = panels.queueOpen,
+                    onScrub = onScrub,
+                    onScrubFinished = onScrubFinished,
+                    onSeekBy = onSeekBy,
+                    onPrevious = onPrevious,
+                    onPlayPause = onPlayPause,
+                    onNext = onNext,
+                    onOpenOutput = onOpenOutput,
+                    onToggleQueue = panels.toggleQueue,
+                    palette = synesthesiaPalette,
+                    hazeState = playerHaze,
+                    controlSpread = controlSpread,
+                )
+            } else {
             val showInlineLyricStrip = syncedLyricsEnabled && !hideLyricsPreview
             val lyricOffsetY = if (isWavePlay) 2.dp else 6.dp
             if (!panels.lyricsOpen && showInlineLyricStrip) {
@@ -285,6 +313,7 @@ internal fun PortraitControlDeck(
                 playerActions()
             }
             Spacer(Modifier.height(18.dp))
+            }
         }
     }
 }

@@ -1880,4 +1880,15 @@
     <string name="offline_mode">Offline mode</string>
     <string name="offline_mode_desc">Play only downloaded and local music</string>
     <string name="offline_mode_active_error">Offline mode is active</string>
+    <string name="podcasts">Podcasts</string>
+    <string name="audiobooks">Audiobooks</string>
+    <string name="podcasts_search_hint">Search shows or episodes</string>
+    <string name="audiobooks_search_hint">Search audiobooks or authors</string>
+    <string name="audiobooks_continue_listening">Continue listening</string>
+    <string name="audiobooks_popular">Popular on LibriVox</string>
+    <string name="audiobooks_chapters_count">%1$d chapters</string>
+    <string name="audiobooks_play_book">Play audiobook</string>
+    <string name="audiobooks_resume_book">Resume chapter</string>
+    <string name="podcasts_recommended_shows">Recommended shows</string>
+    <string name="podcasts_no_results">Nothing found yet</string>
 </resources>

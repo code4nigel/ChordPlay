@@ -119,6 +119,7 @@ import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
@@ -788,6 +789,7 @@ private fun BitChordApp(
                 NavPage.HOME -> TAB_HOME
                 NavPage.RADIO -> TAB_RADIO
                 NavPage.LIBRARY -> TAB_LIBRARY
+                NavPage.PODCASTS -> TAB_PODCASTS
                 NavPage.SEARCH -> TAB_SEARCH
             }
         }
@@ -1029,6 +1031,8 @@ private fun BitChordApp(
     SystemBarIcons(dark = !darkTheme && !showNowPlaying && !showReplay && replayStory == null && !yearStoryOpen)
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
+    val podcastsFeedState by viewModel.podcastsFeed.collectAsStateWithLifecycle()
+    val podcastsLoadingMore by viewModel.podcastsLoadingMore.collectAsStateWithLifecycle()
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
 
@@ -1444,6 +1448,7 @@ private fun BitChordApp(
     val moodGenreListState = rememberLazyListState()
     val melodyListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
+    val podcastsListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
     val searchListState = rememberLazyListState()
@@ -1453,6 +1458,7 @@ private fun BitChordApp(
         selectedTab == TAB_HOME -> if (selectedMoodGenre == null) homeListState else moodGenreListState
         selectedTab == TAB_RADIO -> if (selectedMoodGenre == null) radioListState else moodGenreListState
         selectedTab == TAB_LIBRARY -> libraryListState
+        selectedTab == TAB_PODCASTS -> podcastsListState
         else -> searchListState
     }
 
@@ -1461,17 +1467,20 @@ private fun BitChordApp(
     val homePull = rememberPullToRefreshState()
     val radioPull = rememberPullToRefreshState()
     val libraryPull = rememberPullToRefreshState()
+    val podcastsPull = rememberPullToRefreshState()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val currentFeed = when {
         showSettings || showAccountScrobbling || showMelody || detail != null -> null
         selectedTab == TAB_HOME -> MainViewModel.Feed.HOME
         selectedTab == TAB_RADIO || showGenres -> MainViewModel.Feed.EXPLORE
         selectedTab == TAB_LIBRARY -> MainViewModel.Feed.LIBRARY
+        selectedTab == TAB_PODCASTS -> MainViewModel.Feed.PODCASTS
         else -> null
     }
     LaunchedEffect(selectedTab, showGenres) {
         if (selectedTab == TAB_RADIO || showGenres) viewModel.ensureExploreLoaded()
         if (selectedTab == TAB_RADIO) viewModel.onRadioShown()
+        if (selectedTab == TAB_PODCASTS) viewModel.ensurePodcastsLoaded()
     }
     LaunchedEffect(showMelody) {
         if (showMelody) viewModel.ensureMelodyTracks()
@@ -1494,6 +1503,7 @@ private fun BitChordApp(
         MainViewModel.Feed.HOME -> homePull
         MainViewModel.Feed.EXPLORE -> radioPull
         MainViewModel.Feed.LIBRARY -> libraryPull
+        MainViewModel.Feed.PODCASTS -> podcastsPull
         null -> null
     }
     val scrolled by remember(currentListState) {
@@ -1559,16 +1569,18 @@ private fun BitChordApp(
     val playLabel = stringResource(R.string.play)
     val radioLabel = stringResource(R.string.radio)
     val libraryLabel = stringResource(R.string.library)
+    val podcastsLabel = stringResource(R.string.podcasts)
     val searchLabel = stringResource(R.string.search)
     val historyLabel = stringResource(R.string.history)
     val replayLabel = stringResource(R.string.replay)
     val queueLabel = stringResource(R.string.queue)
     val sharedLinkLabel = stringResource(R.string.shared_link)
-    val pageTabs = remember(homeLabel, radioLabel, libraryLabel, searchLabel) {
+    val pageTabs = remember(homeLabel, radioLabel, libraryLabel, podcastsLabel, searchLabel) {
         mapOf(
             TAB_HOME to BottomTab(homeLabel, BitChordIcons.Home, BitChordIcons.Home),
             TAB_RADIO to BottomTab(radioLabel, BitChordIcons.TabRadio, BitChordIcons.TabRadio),
             TAB_LIBRARY to BottomTab(libraryLabel, BitChordIcons.TabLibrary, BitChordIcons.TabLibrary),
+            TAB_PODCASTS to BottomTab(podcastsLabel, Icons.Rounded.Podcasts, Icons.Rounded.Podcasts),
             TAB_SEARCH to BottomTab(searchLabel, BitChordIcons.TabSearch, BitChordIcons.TabSearch),
         )
     }
@@ -4634,6 +4646,79 @@ private fun BitChordApp(
                                 )
                             },
                         )
+                        TAB_PODCASTS -> com.music.bitchord.ui.screens.PodcastsScreen(
+                            feedState = podcastsFeedState,
+                            loadingMore = podcastsLoadingMore,
+                            refreshing = MainViewModel.Feed.PODCASTS in refreshing,
+                            pullState = podcastsPull,
+                            listState = podcastsListState,
+                            currentSong = player.song,
+                            isPlaying = player.isPlaying,
+                            contentPadding = listPadding,
+                            onRetry = viewModel::loadPodcasts,
+                            onRefresh = { viewModel.refresh(MainViewModel.Feed.PODCASTS) },
+                            onLoadMore = viewModel::loadMorePodcasts,
+                            onShowClick = { item ->
+                                item.browseId?.let { browseId ->
+                                    viewModel.openDetail(
+                                        browseId = browseId,
+                                        title = item.title,
+                                        subtitle = item.subtitle,
+                                        thumbnailUrl = item.thumbnailUrl,
+                                    )
+                                }
+                            },
+                            onPlayEpisode = { item, shelfTitle ->
+                                val vid = item.videoId ?: return@PodcastsScreen
+                                com.music.bitchord.data.podcasts.EpisodeProgress.know(listOf(vid))
+                                com.music.bitchord.data.podcasts.KnownEpisodes.add(vid)
+                                val song = Song(
+                                    videoId = vid,
+                                    title = item.title,
+                                    artist = item.subtitle.ifBlank { shelfTitle },
+                                    thumbnailUrl = item.thumbnailUrl,
+                                    durationText = item.durationText,
+                                    playbackSource = item.subtitle.ifBlank { shelfTitle },
+                                    playbackSourceType = PlaybackSourceType.EXPLORE,
+                                    episode = com.music.bitchord.data.model.EpisodeInfo(
+                                        showId = item.artistIds.firstOrNull(),
+                                    ),
+                                )
+                                val resumeMs = com.music.bitchord.data.podcasts.EpisodeProgress.positionOf(vid) ?: 0L
+                                playFrom(listOf(song), 0, QueueSource(song.artist, PlaybackSourceType.EXPLORE))
+                                if (resumeMs > 0L) {
+                                    scope.launch {
+                                        kotlinx.coroutines.delay(450L)
+                                        controller?.seekTo(resumeMs)
+                                    }
+                                }
+                            },
+                            onPlaySearchedEpisode = { ep ->
+                                com.music.bitchord.data.podcasts.EpisodeProgress.know(listOf(ep.videoId))
+                                com.music.bitchord.data.podcasts.KnownEpisodes.add(ep.videoId)
+                                val ensured = if (ep.episode != null) ep else ep.copy(episode = com.music.bitchord.data.model.EpisodeInfo())
+                                val resumeMs = com.music.bitchord.data.podcasts.EpisodeProgress.positionOf(ep.videoId) ?: 0L
+                                playFrom(listOf(ensured), 0, QueueSource(ensured.artist, PlaybackSourceType.SEARCH))
+                                if (resumeMs > 0L) {
+                                    scope.launch {
+                                        kotlinx.coroutines.delay(450L)
+                                        controller?.seekTo(resumeMs)
+                                    }
+                                }
+                            },
+                            onItemLongPress = onShelfLongPress,
+                            onPlayAudiobook = { tracks, chapterIdx, positionMs ->
+                                val bookTitle = tracks.getOrNull(chapterIdx)?.albumName ?: podcastsLabel
+                                val bookId = tracks.getOrNull(chapterIdx)?.playbackSourceId
+                                playFrom(tracks, chapterIdx, QueueSource(bookTitle, PlaybackSourceType.BROWSE, bookId))
+                                if (positionMs > 0L) {
+                                    scope.launch {
+                                        kotlinx.coroutines.delay(450L)
+                                        controller?.seekTo(positionMs)
+                                    }
+                                }
+                            },
+                        )
                         else -> LibraryScreen(
                             richLibraryCards = true,
                             signedIn = signedIn,
@@ -6604,6 +6689,7 @@ private const val TAB_HOME = 0
 private const val TAB_RADIO = 1
 private const val TAB_LIBRARY = 2
 private const val TAB_SEARCH = 3
+private const val TAB_PODCASTS = 4
 
 /**
  * What a tab's key is prefixed with in the content switcher above.

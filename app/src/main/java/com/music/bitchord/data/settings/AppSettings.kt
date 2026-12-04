@@ -228,10 +228,11 @@ enum class NavPage(val id: Int) {
     RADIO(1),
     LIBRARY(2),
     SEARCH(3),
+    PODCASTS(4),
     ;
 
     companion object {
-        val pillPages = listOf(HOME, RADIO, LIBRARY)
+        val pillPages = listOf(HOME, RADIO, LIBRARY, PODCASTS)
         val defaultOrder = pillPages
     }
 }
@@ -394,6 +395,7 @@ object AppSettings {
 
     /** User-controlled offline mode: blocks remote streaming, upgrades, sync, and presence. */
     val offlineMode = MutableStateFlow(false)
+    val spokenPlaybackSpeed = MutableStateFlow(1.0f)
 
     // `losslessAudio` used to live here, behind a "Prefer lossless" switch on
     // the Sources screen. It is gone: sources are asked for their best and each
@@ -1205,6 +1207,7 @@ object AppSettings {
         downloadFormat.value = readDownloadFormat()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         offlineMode.value = prefs.getBoolean(KEY_OFFLINE_MODE, false)
+        spokenPlaybackSpeed.value = prefs.getFloat(KEY_SPOKEN_PLAYBACK_SPEED, 1.0f).coerceIn(0.5f, 3.0f)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         saveToCustomDownloadLocation.value = prefs.getBoolean(KEY_SAVE_TO_CUSTOM_DOWNLOAD_LOCATION, false)
         customDownloadLocationUri.value = prefs.getString(KEY_CUSTOM_DOWNLOAD_LOCATION_URI, null)
@@ -1795,6 +1798,14 @@ object AppSettings {
     fun setOfflineMode(value: Boolean) {
         offlineMode.value = value
         prefs.edit().putBoolean(KEY_OFFLINE_MODE, value).apply()
+    }
+
+    fun setSpokenPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 3.0f)
+        spokenPlaybackSpeed.value = clamped
+        if (this::prefs.isInitialized) {
+            prefs.edit().putFloat(KEY_SPOKEN_PLAYBACK_SPEED, clamped).apply()
+        }
     }
 
     fun setCrossfadeSeconds(value: Int) {
@@ -3653,6 +3664,7 @@ object AppSettings {
     private const val KEY_DOWNLOAD_FORMAT = "download_format"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_OFFLINE_MODE = "offline_mode"
+    private const val KEY_SPOKEN_PLAYBACK_SPEED = "spoken_playback_speed"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_SAVE_TO_CUSTOM_DOWNLOAD_LOCATION = "save_to_custom_download_location"
     private const val KEY_CUSTOM_DOWNLOAD_LOCATION_URI = "custom_download_location_uri"

@@ -29,6 +29,7 @@ import com.music.bitchord.data.model.LibraryState
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.LiveStationCategory
 import com.music.bitchord.data.model.MoodGenreSection
+import com.music.bitchord.data.model.PODCAST_SHOW_PREFIX
 import com.music.bitchord.data.model.playlistMoves
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
@@ -37,6 +38,8 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.SongMenu
 import com.music.bitchord.data.model.UserPlaylist
+import com.music.bitchord.data.model.isPodcast
+import com.music.bitchord.data.model.isPodcastShow
 import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -182,6 +185,64 @@ object YtMusicRepository {
         emptyList()
     }
 
+    /** Home's Podcasts chip feed (picked shows and episode shelves). */
+    suspend fun podcastsHome(): Result<HomeFeed> = callDeduped("podcasts", "podcasts") {
+        val response = Innertube.browse("FEmusic_home", PODCASTS_CHIP_PARAMS)
+        HomeFeed(InnertubeParser.parsePodcastShelves(response), InnertubeParser.continuationToken(response))
+    }
+
+    /** Next page of [podcastsHome] shelves. */
+    suspend fun morePodcastsHome(token: String): Result<HomeFeed> =
+        callDeduped("podcasts:more:$token", "podcasts:more") {
+            val response = Innertube.browseContinuation(token)
+            HomeFeed(InnertubeParser.parsePodcastShelves(response), InnertubeParser.continuationToken(response))
+        }
+
+    /** YouTube Music Podcasts landing page (popular shows/episodes and categories). */
+    suspend fun podcastsLanding(): Result<List<HomeShelf>> = callDeduped("podcasts:landing", "podcasts:landing") {
+        InnertubeParser.parsePodcastShelves(Innertube.browse("FEmusic_non_music_audio"))
+    }
+
+    /** Followed shows' newest episodes playlist. */
+    suspend fun newEpisodes(): Result<List<Song>> = callDeduped("podcasts:new", "podcasts:new") {
+        val response = Innertube.browse(NEW_EPISODES)
+        InnertubeParser.parsePlaylistShelf(response)?.songs
+            ?: InnertubeParser.collectSongsDeep(response)
+    }
+
+    /** Followed podcast shows from the library. */
+    suspend fun followedShows(): Result<List<ShelfItem>> = callDeduped("podcasts:followed", "podcasts:followed") {
+        InnertubeParser.parseLibraryItems(Innertube.browse(LIBRARY_PODCASTS)).filter { it.isPodcastShow }
+    }
+
+    /** Podcast shows matching [query]. */
+    suspend fun searchShows(query: String): Result<List<ShelfItem>> = callDeduped("search:shows:$query", "search:shows") {
+        fun shows(response: JsonObject): List<ShelfItem> =
+            InnertubeParser.parseSearchPage(response, includeVideos = false).rows
+                .filterIsInstance<SearchResult.Browse>()
+                .map { it.item }
+                .filter { it.browseId.startsWith(PODCAST_SHOW_PREFIX) }
+                .map { ShelfItem(it.title, it.subtitle.substringAfterLast("•").trim(), it.thumbnailUrl, null, it.browseId) }
+        shows(Innertube.search(query, PODCASTS_SEARCH_PARAMS)).ifEmpty { shows(Innertube.search(query)) }
+    }
+
+    /** Podcast episodes matching [query]. */
+    suspend fun searchEpisodes(query: String): Result<List<Song>> = callDeduped("search:episodes:$query", "search:episodes") {
+        fun episodes(response: JsonObject): List<Song> =
+            InnertubeParser.parseSearchPage(response, includeVideos = false).rows
+                .mapNotNull { row ->
+                    when (row) {
+                        is SearchResult.Track -> row.song
+                        is SearchResult.TopTrack -> row.song
+                        else -> null
+                    }
+                }
+                .distinctBy { it.videoId }
+        episodes(Innertube.search(query, EPISODES_SEARCH_PARAMS)).ifEmpty {
+            episodes(Innertube.search(query)).filter { it.episode != null }
+        }
+    }
+
     /**
      * Recommended discovery tracks for Quick Picks, strictly excluding listening history and recents.
      */
@@ -194,6 +255,7 @@ object YtMusicRepository {
 
         val videoIdPattern = Regex("[A-Za-z0-9_-]{11}")
         fun track(item: ShelfItem): Song? {
+            if (item.isPodcast) return null
             val id = item.videoId ?: return null
             if (songsOnly && (item.isLive || item.isVideo || item.browseId != null ||
                     item.browseType != null || !videoIdPattern.matches(id))
@@ -1051,9 +1113,12 @@ object YtMusicRepository {
         )
     }
 
+    private val showByToken = ConcurrentHashMap<String, String>()
+
     /** The page [SongPage.continuation] points at. */
     suspend fun moreSongs(token: String): Result<SongPage> = callDeduped("browse:more:$token", "browse:more") {
-        pageOf(Innertube.browseContinuation(token)).withoutAiMusic(null)
+        val show = showByToken.remove(token)
+        pageOf(Innertube.browseContinuation(token), show).withoutAiMusic(null)
     }
 
     /**
@@ -1070,7 +1135,7 @@ object YtMusicRepository {
         InnertubeParser.parsePlaylistOwned(Innertube.browse(browseId))
     }
 
-    private fun pageOf(response: JsonObject): SongPage {
+    private fun pageOf(response: JsonObject, show: String? = null): SongPage {
         val library = InnertubeParser.parseLibraryState(response)
         val header = InnertubeParser.parseBrowseHeader(response)
         // A playlist page is scoped to its own shelf so its "Suggested
@@ -1080,12 +1145,15 @@ object YtMusicRepository {
         InnertubeParser.parsePlaylistShelf(response)?.let { shelf ->
             return SongPage(shelf.songs, shelf.continuation, shelf.suggested, library, header = header)
         }
+        val podcast = InnertubeParser.podcastShow(response) ?: show
+        val continuation = InnertubeParser.continuationToken(response)
+        if (podcast != null && continuation != null) showByToken[continuation] = podcast
         return SongPage(
             // One response can name the same track twice — an album page that
             // also carries a "you might also like" shelf, say. Collecting into a
             // map used to take care of that; paging by hand means saying so.
-            songs = InnertubeParser.collectSongsDeep(response).distinctBy { it.videoId },
-            continuation = InnertubeParser.continuationToken(response),
+            songs = InnertubeParser.collectSongsDeep(response, podcast).distinctBy { it.videoId },
+            continuation = continuation,
             library = library,
             header = header,
             description = InnertubeParser.parseDescription(response),
@@ -1129,12 +1197,13 @@ object YtMusicRepository {
             }
         }
         var page = 1
+        val show = InnertubeParser.podcastShow(response)
         while (true) {
             // Same shelf-scoping as pageOf: a playlist (Liked Music and the
             // Library Songs auto-playlist included) is read from its own
             // shelf so a trailing "Suggested tracks" shelf never joins in.
             val shelf = InnertubeParser.parsePlaylistShelf(response)
-            (shelf?.songs ?: InnertubeParser.collectSongsDeep(response)).forEach {
+            (shelf?.songs ?: InnertubeParser.collectSongsDeep(response, show)).forEach {
                 out[it.videoId to it.setVideoId.takeIf { shelf != null }] = it
             }
             val token = shelf?.continuation ?: InnertubeParser.continuationToken(response)
@@ -1182,6 +1251,12 @@ object YtMusicRepository {
     }
 
     private suspend fun libraryItemsPaged(browseId: String): List<ShelfItem> = itemsPaged(browseId, null)
+
+    private const val PODCASTS_CHIP_PARAMS = "ggMGSgQIDBAD"
+    private const val PODCASTS_SEARCH_PARAMS = "EgWKAQJQAWoKEAkQChAFEAMQBA=="
+    private const val EPISODES_SEARCH_PARAMS = "EgWKAQJIAWoKEAkQChAFEAMQBA=="
+    private const val NEW_EPISODES = "VLRDPN"
+    private const val LIBRARY_PODCASTS = "FEmusic_library_non_music_audio_list"
 
     const val MAX_PAGES = 10
     const val MAX_CONTINUATION_PAGES = 100

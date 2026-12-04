@@ -1539,6 +1539,12 @@ fun NowPlayingScreen(
                             volume = volume,
                             onVolumeChange = onVolumeChange,
                             onVolumeChangeFinished = onVolumeChangeFinished,
+                            onSeekBy = { deltaMs ->
+                                val maxDur = durationMs.coerceAtLeast(0L)
+                                val target = (position.positionMs + deltaMs).coerceIn(0L, maxDur)
+                                onSeek(target)
+                            },
+                            onOpenOutput = openAudioOutput,
                             playerActions = playerActions,
                         )
                     }

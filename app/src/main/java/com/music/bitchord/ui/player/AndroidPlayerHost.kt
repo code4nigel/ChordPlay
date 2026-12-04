@@ -250,6 +250,12 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         AudioRouting.select(id)
     }
 
+    override val playbackSpeed: StateFlow<Float> get() = AppSettings.spokenPlaybackSpeed
+
+    override fun setPlaybackSpeed(speed: Float) {
+        AppSettings.setSpokenPlaybackSpeed(speed)
+    }
+
     override val outputFormat: StateFlow<OutputFormatUi> by lazy {
         AudioOutputStatus.current
             .map { it.toOutputFormat() }

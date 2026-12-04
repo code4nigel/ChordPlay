@@ -41,7 +41,9 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.music.bitchord.data.innertube.StreamResolver
+import com.music.bitchord.data.audiobooks.LibriVox
 import com.music.bitchord.data.model.ArtistRef
+import com.music.bitchord.data.model.EpisodeInfo
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueTier
@@ -722,6 +724,13 @@ fun MediaItem.toSong() = Song(
     isLive = mediaMetadata.extras?.getBoolean(EXTRA_IS_LIVE) == true ||
         localConfiguration?.uri?.getQueryParameter("live") == "1",
     liveViewersText = mediaMetadata.extras?.getString(EXTRA_LIVE_VIEWERS),
+    episode = if (mediaMetadata.extras?.getBoolean(EXTRA_IS_EPISODE) == true) {
+        EpisodeInfo(showId = mediaMetadata.extras?.getString(EXTRA_EPISODE_SHOW_ID))
+    } else {
+        null
+    },
+    isAudiobook = mediaMetadata.extras?.getBoolean(EXTRA_IS_AUDIOBOOK) == true ||
+        LibriVox.isChapterId(mediaId),
 )
 
 /** @see Song.fromAutoplay */
@@ -802,6 +811,9 @@ private const val EXTRA_IS_VIDEO = "bitchord.isVideo"
 private const val EXTRA_VIDEO_ORIGIN = "bitchord.isVideoOrigin"
 internal const val EXTRA_IS_LIVE = "bitchord.isLive"
 internal const val EXTRA_LIVE_VIEWERS = "bitchord.liveViewers"
+private const val EXTRA_IS_EPISODE = "bitchord.isEpisode"
+private const val EXTRA_EPISODE_SHOW_ID = "bitchord.episodeShowId"
+private const val EXTRA_IS_AUDIOBOOK = "bitchord.isAudiobook"
 
 /** Set only on the replacement item produced by [QualityUpgrade]. */
 const val EXTRA_QUALITY_UPGRADED = "bitchord.qualityUpgraded"
@@ -883,6 +895,7 @@ internal fun Song.playbackUriString(offlineUri: String? = null): String {
     val sourceTrack = SourceRegistry.parseTrackKey(videoId)
     return when {
         videoId.startsWith("content://") || videoId.startsWith("file://") -> videoId
+        LibriVox.isChapterId(videoId) -> "bitchord://watch?v=${encodeQueryValue(videoId)}"
         isLive -> "bitchord://watch?v=$videoId${matchQuery()}"
         sourceTrack != null -> SourceRegistry.trackUri(sourceTrack.first, sourceTrack.second)
             .let { "$it${matchQuery()}" }
@@ -934,7 +947,13 @@ fun Song.toMediaItem(): MediaItem {
             // System media surfaces (One UI's Now Bar, Android Auto, Assistant)
             // classify a session by its media type; untyped sessions get treated
             // as generic audio and lose the music-specific card.
-            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setMediaType(
+                when {
+                    isAudiobook -> MediaMetadata.MEDIA_TYPE_AUDIO_BOOK
+                    episode != null -> MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE
+                    else -> MediaMetadata.MEDIA_TYPE_MUSIC
+                },
+            )
             .setIsPlayable(true)
             .setIsBrowsable(false)
             // What a queue entry has to carry about itself: which section of
@@ -958,6 +977,7 @@ fun Song.toMediaItem(): MediaItem {
                     artistId != null || albumId != null || setVideoId != null ||
                     isExplicit != null || isVideo || isVideoOrigin || isLive ||
                     liveViewersText != null || radioName != null ||
+                    episode != null || isAudiobook ||
                     playbackSource != null || playbackSourceType != null || playbackSourceId != null
                 ) {
                     setExtras(
@@ -980,6 +1000,9 @@ fun Song.toMediaItem(): MediaItem {
                             EXTRA_VIDEO_ORIGIN to isVideoOrigin,
                             EXTRA_IS_LIVE to isLive,
                             EXTRA_LIVE_VIEWERS to liveViewersText,
+                            EXTRA_IS_EPISODE to (episode != null),
+                            EXTRA_EPISODE_SHOW_ID to episode?.showId,
+                            EXTRA_IS_AUDIOBOOK to isAudiobook,
                         ),
                     )
                 }

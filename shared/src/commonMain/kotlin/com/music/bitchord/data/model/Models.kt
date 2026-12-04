@@ -23,6 +23,23 @@ data class ArtistRef(
     val browseId: String? = null,
 )
 
+/**
+ * What a podcast episode's row on its show's page says beyond a track's.
+ */
+data class EpisodeInfo(
+    val description: String? = null,
+    val released: String? = null,
+    val playedPercent: Int = 0,
+    val showId: String? = null,
+    val views: String? = null,
+)
+
+/** Whether this item is a podcast episode. */
+val Song.isEpisode: Boolean get() = episode != null
+
+/** Whether this track is spoken-word audio (podcast episode or audiobook chapter). */
+val Song.isSpokenWord: Boolean get() = isEpisode || isAudiobook
+
 /** A playable YouTube Music track. */
 data class Song(
     val videoId: String,
@@ -126,6 +143,10 @@ data class Song(
     val isLive: Boolean = false,
     /** Live viewer count label when advertised (e.g. "1.2K watching"). */
     val liveViewersText: String? = null,
+    /** Podcast episode metadata when this entry represents a podcast episode. */
+    val episode: EpisodeInfo? = null,
+    /** True when this entry represents an audiobook chapter (e.g. LibriVox). */
+    val isAudiobook: Boolean = false,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY
@@ -186,6 +207,8 @@ data class Song(
         playbackSource = playbackSource,
         playbackSourceType = playbackSourceType,
         playbackSourceId = playbackSourceId,
+        episode = null,
+        isAudiobook = false,
     )
 }
 
@@ -396,7 +419,30 @@ data class ShelfItem(
     val libraryAddedAt: Long? = null,
     val browseType: BrowseType? = null,
     val artistIds: List<String> = emptyList(),
+    val durationText: String? = null,
+    val isPodcastEpisode: Boolean = false,
 )
+
+/** What the browse id of a podcast show's page starts with. */
+const val PODCAST_SHOW_PREFIX = "MPSP"
+
+/** Whether this card is a podcast show: opens the show's page, plays nothing by itself. */
+val ShelfItem.isPodcastShow: Boolean
+    get() = videoId == null && browseId?.startsWith(PODCAST_SHOW_PREFIX) == true
+
+private val PODCAST_LIST_IDS = setOf("VLSE", "SE", "VLRDPN", "RDPN")
+
+/** Whether this card represents podcast content rather than music. */
+val ShelfItem.isPodcast: Boolean
+    get() = isPodcastShow || isPodcastEpisode || durationText != null ||
+        browseId in PODCAST_LIST_IDS || browseId?.startsWith("spotify:show:") == true ||
+        browseId?.startsWith("spotify:episode:") == true
+
+/** Filters podcast items and shelves out of music feeds. */
+fun List<HomeShelf>.withoutPodcasts(): List<HomeShelf> = mapNotNull { shelf ->
+    val music = shelf.items.filterNot { it.isPodcast }
+    if (music.isEmpty()) null else shelf.copy(items = music)
+}
 
 /** The signed-in Google account, as YouTube Music reports it. */
 data class Account(

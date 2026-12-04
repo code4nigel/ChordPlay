@@ -1369,112 +1369,38 @@ object BitChordIcons {
     }
 
     /**
-     * Dual true-wireless stem earbuds (pro style) used for Audio Output controls.
-     * Matches an upright left earbud and tilted front-facing right earbud with
-     * pill vents, ear-tip domes, and subtle acoustic sparks.
+     * Dual true-wireless stem earbuds (solid silhouette with acoustic cutouts)
+     * used for Audio Output controls across ChordPlay.
      */
     val Earbuds: ImageVector by lazy {
-        val outline = 1.65f
-        val detail = 1.25f
         ImageVector.Builder(
             name = "bc_earbuds",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f,
-        ).apply {
-            // Left upright earbud outer housing + vertical stem
-            path(
-                stroke = stroke,
-                strokeLineWidth = outline,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                moveTo(5.1f, 10.1f)
-                curveTo(2.3f, 8.9f, 1.8f, 5.8f, 2.7f, 3.5f)
-                curveTo(3.5f, 1.7f, 6.2f, 1.4f, 8.7f, 2.3f)
-                curveTo(10.8f, 3.1f, 12.0f, 4.9f, 11.6f, 7.1f)
-                curveTo(11.2f, 8.8f, 9.7f, 9.6f, 8.3f, 9.7f)
-                moveTo(5.1f, 10.1f)
-                lineTo(5.1f, 15.6f)
-                curveTo(5.1f, 16.5f, 5.65f, 17.0f, 6.7f, 17.0f)
-                curveTo(7.75f, 17.0f, 8.3f, 16.5f, 8.3f, 15.6f)
-                lineTo(8.3f, 9.7f)
-                // Left earbud inner ear-tip protrusion arc
-                moveTo(11.1f, 4.6f)
-                curveTo(12.6f, 5.2f, 13.1f, 6.8f, 12.4f, 8.4f)
-                curveTo(11.7f, 9.6f, 10.1f, 10.1f, 8.9f, 9.6f)
-            }
-            // Right angled earbud outer bean housing + descending stem
-            path(
-                stroke = stroke,
-                strokeLineWidth = outline,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                moveTo(12.9f, 9.8f)
-                curveTo(14.5f, 7.5f, 18.2f, 6.8f, 20.5f, 8.5f)
-                curveTo(22.7f, 10.2f, 22.6f, 13.6f, 20.3f, 15.6f)
-                curveTo(19.7f, 16.1f, 19.6f, 16.4f, 19.6f, 17.0f)
-                lineTo(19.6f, 21.1f)
-                curveTo(19.6f, 22.0f, 19.05f, 22.5f, 18.0f, 22.5f)
-                curveTo(16.95f, 22.5f, 16.4f, 22.0f, 16.4f, 21.1f)
-                lineTo(16.4f, 16.5f)
-                // Lower cheek curving into ear-tip dome
-                moveTo(16.4f, 16.5f)
-                curveTo(14.2f, 16.7f, 12.0f, 15.9f, 11.1f, 14.3f)
-                curveTo(10.2f, 12.7f, 10.9f, 10.8f, 12.9f, 9.8f)
-                // Right earbud cuff ridge
-                moveTo(12.6f, 10.2f)
-                curveTo(14.4f, 11.1f, 15.2f, 12.9f, 14.9f, 15.5f)
-            }
-            // Right earbud inner ear-tip acoustic bore
-            path(
-                stroke = stroke,
-                strokeLineWidth = detail,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                moveTo(11.3f, 12.6f)
-                curveTo(12.0f, 11.9f, 13.1f, 12.3f, 13.5f, 13.1f)
-                curveTo(13.9f, 13.9f, 13.4f, 14.9f, 12.6f, 14.9f)
-                curveTo(11.7f, 14.9f, 10.8f, 13.4f, 11.3f, 12.6f)
-                close()
-                // Stem base contact ring lines
-                moveTo(5.9f, 15.3f)
-                lineTo(7.5f, 15.3f)
-                moveTo(17.2f, 20.9f)
-                lineTo(18.8f, 20.9f)
-            }
-            // Solid pill acoustic vents on both housings
-            path(
-                stroke = stroke,
-                strokeLineWidth = 1.75f,
-                strokeLineCap = StrokeCap.Round,
-            ) {
-                // Vertical vent on upright left earbud
-                moveTo(6.7f, 4.7f)
-                lineTo(6.7f, 7.1f)
-                // Tilted vent on right earbud
-                moveTo(17.1f, 10.7f)
-                lineTo(19.3f, 9.4f)
-            }
-            // Crisp radial sound sparks around the earbuds
-            path(
-                stroke = stroke,
-                strokeLineWidth = detail,
-                strokeLineCap = StrokeCap.Round,
-            ) {
-                moveTo(13.0f, 2.5f)
-                lineTo(13.6f, 1.3f)
-                moveTo(14.6f, 5.4f)
-                lineTo(15.9f, 5.0f)
-                moveTo(10.1f, 18.0f)
-                lineTo(9.0f, 19.1f)
-                moveTo(12.9f, 20.0f)
-                lineTo(13.2f, 21.4f)
-            }
-        }.build()
+        ).addPath(
+            pathData = addPathNodes(
+                // Left upright earbud head & stem
+                "M4.78,0.12Q4.31,0.09 3.98,0.14Q3.66,0.19 3.28,0.30Q2.91,0.42 2.41,0.70Q1.92,0.98 1.59,1.29Q1.27,1.59 0.98,1.99Q0.70,2.39 0.52,2.79Q0.33,3.19 0.21,3.70Q0.09,4.22 0.09,4.66Q0.09,5.11 0.21,5.62Q0.33,6.14 0.61,6.68Q0.89,7.22 1.31,7.66Q1.73,8.11 2.44,8.53L2.37,7.92Q2.30,7.31 2.09,6.54Q1.88,5.77 1.88,5.60Q1.88,5.44 1.99,5.32Q2.11,5.20 2.25,5.20Q2.39,5.20 2.53,5.37Q2.67,5.53 2.88,6.38Q3.09,7.22 3.16,7.73Q3.23,8.25 3.23,14.81L4.12,14.81Q5.02,14.81 5.16,14.93Q5.30,15.05 5.30,15.21Q5.30,15.38 5.18,15.49Q5.06,15.61 3.23,15.61L3.26,15.84Q3.28,16.08 3.40,16.34Q3.52,16.59 3.70,16.78Q3.89,16.97 4.05,17.06Q4.22,17.16 4.38,17.20Q4.55,17.25 5.11,17.25Q5.67,17.25 5.98,17.13Q6.28,17.02 6.49,16.80Q6.70,16.59 6.84,16.22Q6.98,15.84 6.98,12.40Q6.98,8.95 7.08,8.30Q7.17,7.64 7.38,6.89Q7.59,6.14 7.73,5.98Q7.88,5.81 8.04,5.84Q8.20,5.86 8.30,5.98Q8.39,6.09 8.39,6.23Q8.39,6.38 8.27,6.68Q8.16,6.98 8.02,7.59Q7.88,8.20 7.78,9.61L8.04,9.49Q8.30,9.38 8.60,9.16Q8.91,8.95 9.19,8.67Q9.47,8.39 9.68,8.09Q9.89,7.78 10.05,7.43Q10.22,7.08 10.31,6.75Q10.41,6.42 10.43,5.72Q10.45,5.02 10.38,4.69Q10.31,4.36 10.15,3.94Q9.98,3.52 9.75,3.16Q9.52,2.81 9.16,2.46Q8.81,2.11 8.06,1.57Q7.31,1.03 6.84,0.75Q6.38,0.47 5.81,0.30Q5.25,0.14 4.78,0.12Z" +
+                    // Left earbud vertical vent cutout
+                    "M4.88,5.04Q5.02,4.88 5.18,4.90Q5.34,4.92 5.44,5.04Q5.53,5.16 5.53,6.45Q5.53,7.73 5.39,7.88Q5.25,8.02 5.13,8.02Q5.02,8.02 4.88,7.85Q4.73,7.69 4.73,6.45Q4.73,5.20 4.88,5.04Z" +
+                    // Left earbud ear-tip dome
+                    "M11.06,4.08L11.16,4.52Q11.25,4.97 11.25,5.58Q11.25,6.19 11.18,6.54Q11.11,6.89 10.97,7.29Q10.83,7.69 10.66,7.99Q10.50,8.30 10.22,8.67Q9.94,9.05 9.61,9.35Q9.28,9.66 8.98,9.87Q8.67,10.08 7.78,10.45L7.83,10.78L8.16,10.85Q8.48,10.92 8.86,10.92Q9.23,10.92 9.49,10.88Q9.75,10.83 10.20,10.64Q10.64,10.45 11.06,10.10Q11.48,9.75 11.88,9.14Q12.28,8.53 12.45,7.99Q12.61,7.45 12.61,7.01Q12.61,6.56 12.49,6.12Q12.38,5.67 12.16,5.30Q11.95,4.92 11.06,4.08Z" +
+                    // Right earbud outer housing
+                    "M20.44,6.87Q19.97,6.75 19.36,6.75Q18.75,6.75 18.23,6.89Q17.72,7.03 17.32,7.24Q16.92,7.45 16.10,8.04Q15.28,8.62 14.48,9.42L14.95,9.47Q15.42,9.52 15.70,9.61Q15.98,9.70 16.36,9.91Q16.73,10.12 17.16,10.55Q17.58,10.97 18.12,11.81Q18.66,12.66 18.87,13.22Q19.08,13.78 19.10,14.34Q19.12,14.91 19.01,15.38Q18.89,15.84 18.56,16.50L18.77,16.48Q18.98,16.45 19.31,16.34Q19.64,16.22 20.91,15.49Q22.17,14.77 22.43,14.53Q22.69,14.30 22.97,13.92Q23.25,13.55 23.44,13.15Q23.62,12.75 23.72,12.40Q23.81,12.05 23.84,11.44Q23.86,10.83 23.77,10.38Q23.67,9.94 23.48,9.52Q23.30,9.09 23.09,8.77Q22.88,8.44 22.59,8.13Q22.31,7.83 21.91,7.55Q21.52,7.27 21.21,7.12Q20.91,6.98 20.44,6.87Z" +
+                    // Right earbud housing vent cutout
+                    "M21.59,9.66Q21.70,9.75 21.73,9.91Q21.75,10.08 21.66,10.20Q21.56,10.31 20.74,10.85Q19.92,11.39 19.80,11.41Q19.69,11.44 19.52,11.32Q19.36,11.20 19.36,11.04Q19.36,10.88 19.48,10.76Q19.59,10.64 20.37,10.12Q21.14,9.61 21.30,9.59Q21.47,9.56 21.59,9.66Z" +
+                    // Right earbud front ear-tip dome
+                    "M13.99,10.27Q13.73,10.31 13.36,10.48Q12.98,10.64 12.70,10.85Q12.42,11.06 12.16,11.37Q11.91,11.67 11.74,11.98Q11.58,12.28 11.46,12.73Q11.34,13.17 11.34,13.62Q11.34,14.06 11.44,14.44Q11.53,14.81 11.65,15.07Q11.77,15.33 12.09,15.82Q12.42,16.31 12.75,16.62Q13.08,16.92 13.31,17.06Q13.55,17.20 14.09,17.37Q14.62,17.53 15.09,17.53Q15.56,17.53 15.94,17.44Q16.31,17.34 16.83,17.04Q17.34,16.73 17.55,16.50Q17.77,16.27 17.93,15.98Q18.09,15.70 18.21,15.28Q18.33,14.86 18.33,14.51Q18.33,14.16 18.23,13.78Q18.14,13.41 17.51,12.38Q16.88,11.34 16.62,11.09Q16.36,10.83 15.98,10.62Q15.61,10.41 15.35,10.34Q15.09,10.27 14.67,10.24Q14.25,10.22 13.99,10.27Z" +
+                    // Right earbud ear-tip inner arc cutout
+                    "M12.94,12.73Q13.03,12.61 13.31,12.59Q13.59,12.56 13.88,12.68Q14.16,12.80 14.34,12.96Q14.53,13.12 14.88,13.66Q15.23,14.20 15.35,14.51Q15.47,14.81 15.47,15.07Q15.47,15.33 15.42,15.49Q15.38,15.66 15.23,15.87Q15.09,16.08 14.91,16.10Q14.72,16.12 14.62,16.05Q14.53,15.98 14.51,15.80Q14.48,15.61 14.58,15.42Q14.67,15.23 14.65,15.00Q14.62,14.77 14.20,14.13Q13.78,13.50 13.64,13.43Q13.50,13.36 13.34,13.36Q13.17,13.36 13.03,13.24Q12.89,13.12 12.87,12.98Q12.84,12.84 12.94,12.73Z" +
+                    // Right earbud descending stem
+                    "M20.72,16.55L20.06,16.85Q19.41,17.16 18.98,17.25Q18.56,17.34 18.16,17.37Q17.77,17.39 17.39,17.62Q17.02,17.86 16.99,20.18Q16.97,22.50 17.02,22.69Q17.06,22.88 17.20,23.11Q17.34,23.34 17.70,23.58Q18.05,23.81 18.84,23.81Q19.64,23.81 19.92,23.65Q20.20,23.48 20.41,23.18Q20.62,22.88 20.72,22.22L19.80,22.22Q18.89,22.22 18.80,22.15Q18.70,22.08 18.66,21.94Q18.61,21.80 18.63,21.73Q18.66,21.66 18.82,21.54Q18.98,21.42 20.72,21.42L20.72,16.55Z",
+            ),
+            pathFillType = PathFillType.EvenOdd,
+            fill = stroke,
+        ).build()
     }
 
     private fun ImageVector.Builder.queueRowsWithBadge() {
