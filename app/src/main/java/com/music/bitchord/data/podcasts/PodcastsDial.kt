@@ -18,6 +18,11 @@ data class PodcastsFeed(
 
 data class FreshShow(val show: ShelfItem, val episodeId: String)
 
+object PodcastShelfSlot {
+    const val FRESH_SHOWS = "__podcast_fresh__"
+    const val FOR_YOU = "__podcast_for_you__"
+}
+
 object PodcastsDial {
     const val MAX_PAGES = 12
 

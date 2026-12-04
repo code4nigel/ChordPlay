@@ -1,7 +1,18 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,13 +41,14 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +58,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -60,9 +73,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,15 +100,17 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.isPodcastShow
 import com.music.bitchord.data.podcasts.EpisodeProgress
+import com.music.bitchord.data.podcasts.PodcastShelfSlot
 import com.music.bitchord.data.podcasts.PodcastsDial
 import com.music.bitchord.data.podcasts.PodcastsFeed
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.PAGE_GUTTER
-import com.music.bitchord.ui.components.PillSegmentedControl
 import com.music.bitchord.ui.components.SearchField
 import com.music.bitchord.ui.components.ShelfRow
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.icons.BitChordIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -129,13 +147,16 @@ fun PodcastsScreen(
     onPlaySearchedEpisode: (Song) -> Unit,
     onItemLongPress: (ShelfItem) -> Unit,
     onPlayAudiobook: (List<Song>, Int, Long) -> Unit,
+    onCustomize: (() -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
     var sectionIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = Podcasts, 1 = Audiobooks
     val podcastsLabel = stringResource(R.string.podcasts)
     val audiobooksLabel = stringResource(R.string.audiobooks)
+    val hiddenPodcastShelves by AppSettings.hiddenPodcastShelves.collectAsStateWithLifecycle()
 
     var podcastQuery by rememberSaveable { mutableStateOf("") }
+    var audiobookQuery by rememberSaveable { mutableStateOf("") }
     var podcastSearchShows by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
     var podcastSearchEpisodes by remember { mutableStateOf<List<Song>>(emptyList()) }
     var podcastSearching by remember { mutableStateOf(false) }
@@ -220,47 +241,35 @@ fun PodcastsScreen(
         if (shouldLoadMore) onLoadMore()
     }
 
-    PullToRefreshBox(
-        isRefreshing = refreshing && sectionIndex == 0,
-        onRefresh = { if (sectionIndex == 0) onRefresh() },
-        state = pullState,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        if (sectionIndex == 0) {
-            LazyColumn(
-                state = listState,
-                contentPadding = contentPadding,
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                item(key = "header_controls") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = PAGE_GUTTER),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = podcastsLabel,
-                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                        )
-                        PillSegmentedControl(
-                            options = listOf(podcastsLabel, audiobooksLabel),
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+        PullToRefreshBox(
+            isRefreshing = refreshing && sectionIndex == 0,
+            onRefresh = { if (sectionIndex == 0) onRefresh() },
+            state = pullState,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (sectionIndex == 0) {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = contentPadding,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    item(key = "header_controls") {
+                        PodcastsTopSectionHeader(
+                            title = podcastsLabel,
+                            podcastsLabel = podcastsLabel,
+                            audiobooksLabel = audiobooksLabel,
                             selectedIndex = sectionIndex,
-                            onSelect = {
+                            onSelectSection = {
                                 haptics.play(Haptic.Select)
                                 sectionIndex = it
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        SearchField(
                             query = podcastQuery,
                             onQueryChange = { podcastQuery = it },
-                            onSubmit = {},
-                            placeholder = stringResource(R.string.podcasts_search_hint),
+                            searchPlaceholder = stringResource(R.string.podcasts_search_hint),
                         )
                     }
-                }
 
                 val q = podcastQuery.trim()
                 if (q.length >= 2) {
@@ -353,27 +362,30 @@ fun PodcastsScreen(
                         is UiState.Success -> {
                             val feed = feedState.data
                             val freshShows = PodcastsDial.freshShows(feed.fresh, episodePlayed)
-                            if (freshShows.isNotEmpty()) {
+                            if (freshShows.isNotEmpty() && PodcastShelfSlot.FRESH_SHOWS !in hiddenPodcastShelves) {
                                 item(key = "fresh_shows") {
                                     PodcastShowCarousel(
-                                        title = stringResource(R.string.podcasts),
+                                        title = stringResource(R.string.podcasts_new_episodes_shelf),
                                         items = freshShows,
                                         onShowClick = onShowClick,
                                         onLongPress = onItemLongPress,
                                     )
                                 }
                             }
-                            feed.forYou?.let { forYou ->
-                                item(key = "for_you_shows") {
-                                    PodcastShowCarousel(
-                                        title = forYou.title,
-                                        items = forYou.items,
-                                        onShowClick = onShowClick,
-                                        onLongPress = onItemLongPress,
-                                    )
+                            if (PodcastShelfSlot.FOR_YOU !in hiddenPodcastShelves) {
+                                feed.forYou?.let { forYou ->
+                                    item(key = "for_you_shows") {
+                                        PodcastShowCarousel(
+                                            title = forYou.title,
+                                            items = forYou.items,
+                                            onShowClick = onShowClick,
+                                            onLongPress = onItemLongPress,
+                                        )
+                                    }
                                 }
                             }
                             val shelves = PodcastsDial.shelvesUnder(feed)
+                                .filterNot { it.title in hiddenPodcastShelves }
                             itemsIndexed(
                                 items = shelves,
                                 key = { idx, shelf -> "pod_shelf_${idx}_${shelf.title}" },
@@ -410,24 +422,32 @@ fun PodcastsScreen(
                                     }
                                 }
                             }
+                            if (onCustomize != null && !loadingMore) {
+                                item(key = "podcasts_customize_footer") {
+                                    PodcastsCustomizeFooterButton(onClick = onCustomize)
+                                }
+                            }
                         }
                     }
                 }
             }
-        } else {
-            AudiobooksSectionContent(
-                contentPadding = contentPadding,
-                podcastsLabel = podcastsLabel,
-                audiobooksLabel = audiobooksLabel,
-                selectedIndex = sectionIndex,
-                onSelectSection = {
-                    haptics.play(Haptic.Select)
-                    sectionIndex = it
-                },
-                bookmarks = bookmarks,
-                onOpenBook = openBook,
-                onForgetBookmark = { bookId -> AudiobookProgress.forget(context, bookId) },
-            )
+            } else {
+                AudiobooksSectionContent(
+                    contentPadding = contentPadding,
+                    podcastsLabel = podcastsLabel,
+                    audiobooksLabel = audiobooksLabel,
+                    selectedIndex = sectionIndex,
+                    onSelectSection = {
+                        haptics.play(Haptic.Select)
+                        sectionIndex = it
+                    },
+                    query = audiobookQuery,
+                    onQueryChange = { audiobookQuery = it },
+                    bookmarks = bookmarks,
+                    onOpenBook = openBook,
+                    onForgetBookmark = { bookId -> AudiobookProgress.forget(context, bookId) },
+                )
+            }
         }
     }
 
@@ -463,11 +483,12 @@ private fun AudiobooksSectionContent(
     audiobooksLabel: String,
     selectedIndex: Int,
     onSelectSection: (Int) -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
     bookmarks: List<AudiobookBookmark>,
     onOpenBook: (AudiobookSummary) -> Unit,
     onForgetBookmark: (String) -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
     val term = query.trim()
     val cached = AudiobookListCache.pages[term]
     var books by remember(term) { mutableStateOf(cached?.first.orEmpty()) }
@@ -532,29 +553,16 @@ private fun AudiobooksSectionContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "audiobooks_header") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PAGE_GUTTER),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = audiobooksLabel,
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                )
-                PillSegmentedControl(
-                    options = listOf(podcastsLabel, audiobooksLabel),
-                    selectedIndex = selectedIndex,
-                    onSelect = onSelectSection,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                SearchField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    onSubmit = {},
-                    placeholder = stringResource(R.string.audiobooks_search_hint),
-                )
-            }
+            PodcastsTopSectionHeader(
+                title = audiobooksLabel,
+                podcastsLabel = podcastsLabel,
+                audiobooksLabel = audiobooksLabel,
+                selectedIndex = selectedIndex,
+                onSelectSection = onSelectSection,
+                query = query,
+                onQueryChange = onQueryChange,
+                searchPlaceholder = stringResource(R.string.audiobooks_search_hint),
+            )
         }
 
         if (term.isEmpty() && bookmarks.isNotEmpty()) {
@@ -563,6 +571,7 @@ private fun AudiobooksSectionContent(
                     Text(
                         text = stringResource(R.string.audiobooks_continue_listening),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.padding(horizontal = PAGE_GUTTER),
                     )
                     ShelfRow(
@@ -612,6 +621,7 @@ private fun AudiobooksSectionContent(
                                     Text(
                                         text = mark.book.title,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.onBackground,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -637,6 +647,7 @@ private fun AudiobooksSectionContent(
                 Text(
                     text = stringResource(R.string.audiobooks_popular),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(horizontal = PAGE_GUTTER),
                 )
             }
@@ -720,6 +731,7 @@ private fun AudiobooksSectionContent(
                             Text(
                                 text = book.title,
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -756,6 +768,188 @@ private fun AudiobooksSectionContent(
     }
 }
 
+@Composable
+private fun PodcastsTopSectionHeader(
+    title: String,
+    podcastsLabel: String,
+    audiobooksLabel: String,
+    selectedIndex: Int,
+    onSelectSection: (Int) -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    searchPlaceholder: String,
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val pillBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.72f else 0.88f)
+    val pillBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.displayLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MorphingTabPill(
+                label = podcastsLabel,
+                icon = BitChordIcons.Podcasts,
+                expanded = selectedIndex == 0,
+                isDark = isDark,
+                reduceAnimation = reduceAnimation,
+                defaultBg = pillBg,
+                defaultBorder = pillBorder,
+                onClick = { onSelectSection(0) },
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .clip(CircleShape)
+                    .background(pillBg, CircleShape)
+                    .border(0.75.dp, pillBorder, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                SearchField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    onSubmit = {},
+                    placeholder = searchPlaceholder,
+                    containerColor = Color.Transparent,
+                    shape = CircleShape,
+                    height = 46.dp,
+                )
+            }
+            MorphingTabPill(
+                label = audiobooksLabel,
+                icon = Icons.Rounded.MenuBook,
+                expanded = selectedIndex == 1,
+                isDark = isDark,
+                reduceAnimation = reduceAnimation,
+                defaultBg = pillBg,
+                defaultBorder = pillBorder,
+                onClick = { onSelectSection(1) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MorphingTabPill(
+    label: String,
+    icon: ImageVector,
+    expanded: Boolean,
+    isDark: Boolean,
+    reduceAnimation: Boolean,
+    defaultBg: Color,
+    defaultBorder: Color,
+    onClick: () -> Unit,
+) {
+    val activeBg = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.24f else 0.14f)
+    val activeBorder = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    val bgColor by animateColorAsState(
+        targetValue = if (expanded) activeBg else defaultBg,
+        animationSpec = if (reduceAnimation) snap() else tween(220),
+        label = "podcastMorphPillBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (expanded) activeBorder else defaultBorder,
+        animationSpec = if (reduceAnimation) snap() else tween(220),
+        label = "podcastMorphPillBorder",
+    )
+    val contentTint by animateColorAsState(
+        targetValue = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = if (reduceAnimation) snap() else tween(220),
+        label = "podcastMorphPillTint",
+    )
+
+    Row(
+        modifier = Modifier
+            .height(46.dp)
+            .animateContentSize(
+                animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.82f, stiffness = 460f),
+            )
+            .clip(CircleShape)
+            .background(bgColor, CircleShape)
+            .border(0.75.dp, borderColor, CircleShape)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = if (expanded) 14.dp else 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = contentTint,
+            modifier = Modifier.size(19.dp),
+        )
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (reduceAnimation) fadeIn(snap()) else fadeIn(tween(180)) + expandHorizontally(tween(220)),
+            exit = if (reduceAnimation) fadeOut(snap()) else fadeOut(tween(140)) + shrinkHorizontally(tween(200)),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = contentTint,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PodcastsCustomizeFooterButton(onClick: () -> Unit) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val shape = RoundedCornerShape(16.dp)
+    val bg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.68f else 0.86f)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(shape)
+                .background(bg, shape)
+                .border(1.dp, borderColor, shape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.customize),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PodcastShowCarousel(
@@ -768,6 +962,7 @@ private fun PodcastShowCarousel(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(horizontal = PAGE_GUTTER),
         )
         ShelfRow(
@@ -794,7 +989,7 @@ private fun PodcastShowCarousel(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Podcasts,
+                            imageVector = BitChordIcons.Podcasts,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(28.dp),
@@ -810,6 +1005,7 @@ private fun PodcastShowCarousel(
                     Text(
                         text = item.title,
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -843,6 +1039,7 @@ private fun PodcastEpisodeShelf(
         Text(
             text = shelf.title,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(horizontal = PAGE_GUTTER),
         )
         ShelfRow(

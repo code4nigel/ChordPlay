@@ -401,4 +401,5 @@
     <string name="sort_title_ascending">Alphabetical (A to Z)</string>
     <string name="sort_title_descending">Alphabetical (Z to A)</string>
     <string name="studio_wait_for_waveforms">Wait for both waveforms to load before editing.</string>
+    <string name="customize">Customize</string>
 </resources>

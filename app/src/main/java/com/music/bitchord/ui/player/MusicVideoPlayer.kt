@@ -62,6 +62,7 @@ import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.innertube.InnerTubeXResolver
 import com.music.bitchord.data.innertube.PlayerClient
 import com.music.bitchord.data.innertube.StreamResolver
+import com.music.bitchord.data.model.isEpisode
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.HttpRangeVideoStreamSource
@@ -273,6 +274,9 @@ object MusicVideoEngine {
         }
         scope.launch {
             AppSettings.preferMusicOnly.drop(1).collect { refresh() }
+        }
+        scope.launch {
+            AppSettings.podcastVideoEnabled.drop(1).collect { refresh() }
         }
         scope.launch {
             AppSettings.videoQuality.drop(1).collect {
@@ -643,13 +647,15 @@ object MusicVideoEngine {
         val song = controller?.currentMediaItem?.toSong()
         val live = song?.isLive == true || (surfaceId != null && StreamResolver.isKnownLive(surfaceId))
         val explicitOverride = isExplicitVideoOverride(surfaceId) || isExplicitVideoOverride(song?.videoId)
-        if (AppSettings.preferMusicOnly.value && !live && !explicitOverride) {
+        val podcastVideo = song?.isEpisode == true && AppSettings.podcastVideoEnabled.value
+        if (AppSettings.preferMusicOnly.value && !live && !explicitOverride && !podcastVideo) {
             val skipId = surfaceId ?: song?.videoId
             TrackLog.d(TAG, "video: skipped $skipId (preferMusicOnly=true)", about = skipId)
             return null
         }
         val id = when {
             song?.isVideo == true || song?.isLive == true -> song.videoId
+            podcastVideo -> song!!.videoId
             surfaceId != null -> surfaceId
             else -> {
                 if (song != null && surfaces.isNotEmpty() && lastIgnoredAudioId != song.videoId) {

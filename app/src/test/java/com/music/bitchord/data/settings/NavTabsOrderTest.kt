@@ -15,6 +15,14 @@ import org.junit.Test
 
 class NavTabsOrderTest {
     @Test
+    fun defaultOrderPlacesPodcastsRightOfRadio() {
+        assertEquals(
+            listOf(NavPage.HOME, NavPage.RADIO, NavPage.PODCASTS, NavPage.LIBRARY),
+            NavPage.defaultOrder,
+        )
+    }
+
+    @Test
     fun visibleNavPagesKeepsOrderAndAppendsSearch() {
         val reordered = listOf(
             OrderedToggle(NavPage.LIBRARY, true),

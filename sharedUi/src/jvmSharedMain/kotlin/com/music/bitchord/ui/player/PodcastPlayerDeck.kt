@@ -10,7 +10,16 @@
  */
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -67,6 +76,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -169,11 +179,7 @@ internal fun PodcastPlayerDeck(
 
         PodcastActionRow(
             playbackSpeed = playbackSpeed,
-            onCycleSpeed = {
-                val idx = SPOKEN_SPEED_PRESETS.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }
-                val nextSpeed = SPOKEN_SPEED_PRESETS[(idx + 1) % SPOKEN_SPEED_PRESETS.size]
-                PlayerPlatform.host.setPlaybackSpeed(nextSpeed)
-            },
+            onSelectSpeed = { speed -> PlayerPlatform.host.setPlaybackSpeed(speed) },
             queueOpen = queueOpen,
             onOpenOutput = onOpenOutput,
             onToggleQueue = onToggleQueue,
@@ -299,18 +305,22 @@ internal fun PodcastScrubber(
             )
             Box(
                 modifier = Modifier
+                    .height(18.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.08f))
-                    .padding(horizontal = 9.dp, vertical = 2.dp),
+                    .padding(horizontal = 9.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = if (isAudiobook) "AUDIOBOOK" else "PODCAST",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 9.sp,
+                        lineHeight = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.8.sp,
                     ),
-                    color = Color.White.copy(alpha = 0.68f),
+                    textAlign = TextAlign.Center,
+                    color = Color.White.copy(alpha = 0.72f),
                 )
             }
             Text(
@@ -523,7 +533,7 @@ private fun PodcastTransportDeck(
 @Composable
 private fun PodcastActionRow(
     playbackSpeed: Float,
-    onCycleSpeed: () -> Unit,
+    onSelectSpeed: (Float) -> Unit,
     queueOpen: Boolean,
     onOpenOutput: () -> Unit,
     onToggleQueue: () -> Unit,
@@ -532,18 +542,12 @@ private fun PodcastActionRow(
     hazeState: HazeState,
 ) {
     val haptics = rememberHaptics()
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val outputName = rememberAudioOutputName(accountName = null)
+    var speedPickerOpen by remember { mutableStateOf(false) }
 
-    val speedLabel = remember(playbackSpeed) {
-        val rounded = (playbackSpeed * 100f).toInt()
-        when (rounded) {
-            100 -> "1×"
-            150 -> "1.5×"
-            200 -> "2×"
-            else -> "${playbackSpeed}×".replace(".0×", "×")
-        }
-    }
+    val speedLabel = remember(playbackSpeed) { formatSpeedLabel(playbackSpeed) }
 
     val liquidGlassPill = PlayerPlatform.host.playerControlGlassModifier(
         shape = CircleShape,
@@ -555,7 +559,7 @@ private fun PodcastActionRow(
     } else {
         Modifier
     }
-    val centerSurface = if (liquidGlassPill != null) {
+    val pillSurface = if (liquidGlassPill != null) {
         Modifier
             .clip(CircleShape)
             .then(hazeMod)
@@ -573,93 +577,193 @@ private fun PodcastActionRow(
             )
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Left: Speed Pill
-        Box(
-            modifier = Modifier
-                .height(44.dp)
-                .clip(CircleShape)
-                .then(
-                    if (liquidGlassPill != null) {
-                        Modifier.then(hazeMod).then(liquidGlassPill)
-                    } else {
-                        Modifier
-                            .then(if (!reduceDynamicBlur) hazeMod else Modifier.background(Color.Black.copy(alpha = 0.26f)))
-                            .background(Color.White.copy(alpha = 0.10f))
+    AnimatedContent(
+        targetState = speedPickerOpen,
+        transitionSpec = {
+            if (reduceAnimation) {
+                fadeIn(snap()) togetherWith fadeOut(snap())
+            } else if (targetState) {
+                (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { -it / 4 } + scaleIn(initialScale = 0.94f)) togetherWith
+                    (fadeOut(tween(150)) + slideOutHorizontally(tween(200)) { it / 5 })
+            } else {
+                (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { -it / 5 }) togetherWith
+                    (fadeOut(tween(150)) + slideOutHorizontally(tween(200)) { -it / 4 } + scaleOut(targetScale = 0.94f))
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.82f, stiffness = 460f),
+            ),
+        label = "podcastSpeedMorph",
+    ) { expanded ->
+        if (expanded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .then(pillSurface)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var moved = false
+                            val width = size.width.toFloat().coerceAtLeast(1f)
+                            fun pickAt(x: Float) {
+                                val idx = ((x / width) * SPOKEN_SPEED_PRESETS.size)
+                                    .toInt()
+                                    .coerceIn(0, SPOKEN_SPEED_PRESETS.lastIndex)
+                                val chosen = SPOKEN_SPEED_PRESETS[idx]
+                                if (kotlin.math.abs(chosen - playbackSpeed) >= 0.05f) {
+                                    haptics.play(Haptic.Tick)
+                                    onSelectSpeed(chosen)
+                                }
+                            }
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull() ?: break
+                                if (!change.pressed) {
+                                    if (moved) {
+                                        change.consume()
+                                        speedPickerOpen = false
+                                    }
+                                    break
+                                }
+                                if (change.positionChanged() &&
+                                    kotlin.math.abs(change.position.x - down.position.x) > viewConfiguration.touchSlop
+                                ) {
+                                    moved = true
+                                    change.consume()
+                                    pickAt(change.position.x)
+                                }
+                            }
+                        }
+                    }
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                SPOKEN_SPEED_PRESETS.forEach { preset ->
+                    val selected = kotlin.math.abs(preset - playbackSpeed) < 0.05f
+                    val chipBg by animateColorAsState(
+                        targetValue = if (selected) accentColor.copy(alpha = 0.34f) else Color.Transparent,
+                        animationSpec = if (reduceAnimation) snap() else tween(180),
+                        label = "speedChipBg",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(CircleShape)
+                            .background(chipBg)
+                            .clickable {
+                                haptics.play(Haptic.Select)
+                                onSelectSpeed(preset)
+                                speedPickerOpen = false
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = formatSpeedLabel(preset),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = if (selected) highlightAccent else Color.White.copy(alpha = 0.84f),
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Left: Morphing Speed Pill
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .then(pillSurface)
+                        .clickable {
+                            haptics.play(Haptic.Expand)
+                            speedPickerOpen = true
+                        }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = speedLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.05f) highlightAccent else Color.White.copy(alpha = 0.90f),
+                    )
+                }
+
+                // Center: Audio Output Glass Pill (borderless glass + Liquid Glass variant + new Earbuds icon)
+                Row(
+                    modifier = Modifier
+                        .widthIn(min = 148.dp, max = 210.dp)
+                        .height(44.dp)
+                        .then(pillSurface)
+                        .clickable {
+                            haptics.play(Haptic.Tap)
+                            onOpenOutput()
+                        }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = BitChordIcons.Earbuds,
+                        contentDescription = stringResource(Res.string.audio_output),
+                        tint = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = outputName,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = Color.White.copy(alpha = 0.90f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.basicMarquee(),
+                    )
+                }
+
+                // Right: Queue / Chapters droplet
+                PodcastFrostedDroplet(
+                    size = 42.dp,
+                    enabled = true,
+                    highlighted = queueOpen,
+                    accentColor = accentColor,
+                    hazeState = hazeState,
+                    contentDescription = stringResource(Res.string.up_next),
+                    onClick = {
+                        haptics.play(if (queueOpen) Haptic.Tap else Haptic.Expand)
+                        onToggleQueue()
                     },
-                )
-                .clickable {
-                    haptics.play(Haptic.Select)
-                    onCycleSpeed()
+                ) {
+                    Icon(
+                        imageVector = BitChordIcons.Queue,
+                        contentDescription = null,
+                        tint = if (queueOpen) highlightAccent else Color.White.copy(alpha = 0.90f),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = speedLabel,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.05f) highlightAccent else Color.White.copy(alpha = 0.90f),
-            )
+            }
         }
+    }
+}
 
-        // Center: Audio Output Glass Pill (borderless glass + Liquid Glass variant + new Earbuds icon)
-        Row(
-            modifier = Modifier
-                .widthIn(min = 148.dp, max = 210.dp)
-                .height(44.dp)
-                .then(centerSurface)
-                .clickable {
-                    haptics.play(Haptic.Tap)
-                    onOpenOutput()
-                }
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                imageVector = BitChordIcons.Earbuds,
-                contentDescription = stringResource(Res.string.audio_output),
-                tint = Color.White.copy(alpha = 0.92f),
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = outputName,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                color = Color.White.copy(alpha = 0.90f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee(),
-            )
-        }
-
-        // Right: Queue / Chapters droplet
-        PodcastFrostedDroplet(
-            size = 42.dp,
-            enabled = true,
-            highlighted = queueOpen,
-            accentColor = accentColor,
-            hazeState = hazeState,
-            contentDescription = stringResource(Res.string.up_next),
-            onClick = {
-                haptics.play(if (queueOpen) Haptic.Tap else Haptic.Expand)
-                onToggleQueue()
-            },
-        ) {
-            Icon(
-                imageVector = BitChordIcons.Queue,
-                contentDescription = null,
-                tint = if (queueOpen) highlightAccent else Color.White.copy(alpha = 0.90f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
+private fun formatSpeedLabel(speed: Float): String {
+    val rounded = (speed * 100f).toInt()
+    return when (rounded) {
+        100 -> "1×"
+        150 -> "1.5×"
+        200 -> "2×"
+        else -> "${speed}×".replace(".0×", "×")
     }
 }
 

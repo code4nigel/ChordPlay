@@ -229,9 +229,16 @@ interface PlayerHost {
 
     /** Updates spoken-word playback speed multiplier. */
     fun setPlaybackSpeed(speed: Float) = Unit
+
+    /** Whether video stream mode is enabled for podcast episodes (vs calm artwork). */
+    val podcastVideoEnabled: StateFlow<Boolean> get() = DefaultPodcastVideoDisabled
+
+    /** Updates podcast episode video toggle state. */
+    fun setPodcastVideoEnabled(enabled: Boolean) = Unit
 }
 
 private val DefaultPlaybackSpeed = MutableStateFlow(1.0f)
+private val DefaultPodcastVideoDisabled = MutableStateFlow(false)
 
 private val NoCast = MutableStateFlow(CastUi())
 private val NotInPictureInPicture = MutableStateFlow(false)

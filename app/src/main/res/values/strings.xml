@@ -1891,4 +1891,11 @@
     <string name="audiobooks_resume_book">Resume chapter</string>
     <string name="podcasts_recommended_shows">Recommended shows</string>
     <string name="podcasts_no_results">Nothing found yet</string>
+    <string name="podcasts_new_episodes_shelf">New episodes</string>
+    <string name="podcasts_for_you_shelf">Recommended shows</string>
+    <string name="arrange_podcast_shelves">Podcast Shelves</string>
+    <string name="podcast_shelves_subtitle">Toggle sections shown on the Podcasts tab</string>
+    <string name="customize_home_shelves">Customize Home</string>
+    <string name="customize_podcast_shelves">Customize Podcasts</string>
+    <string name="customize">Customize</string>
 </resources>

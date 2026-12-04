@@ -111,6 +111,7 @@ import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.ThumbUp
@@ -227,6 +228,7 @@ fun HomeScreen(
     onSpeedDialTabChange: ((YourSpaceDialTab) -> Unit)? = null,
     onReorderPinnedSpeedDial: ((List<ShelfItem>) -> Unit)? = null,
     onOpenYourSpaceCustomize: (() -> Unit)? = null,
+    onCustomize: (() -> Unit)? = null,
     melodyItem: ShelfItem? = null,
     onMelodyClick: (() -> Unit)? = null,
     onOpenReplay: (() -> Unit)? = null,
@@ -506,6 +508,11 @@ fun HomeScreen(
                         onFindMoodShowAll = onFindMoodShowAll,
                     )
                     if (loadingMore) feedMoreSkeleton()
+                    if (!loadingMore && onCustomize != null) {
+                        item(key = "home:customize_footer", contentType = "customize-footer") {
+                            HomeCustomizeFooterButton(onClick = onCustomize)
+                        }
+                    }
                 }
             }
         }
@@ -528,6 +535,43 @@ fun HomeScreen(
             }.collect { (lastVisible, total) ->
                 if (!loadingMore && total > 0 && lastVisible >= total - 3) loadMore()
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeCustomizeFooterButton(onClick: () -> Unit) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val shape = RoundedCornerShape(16.dp)
+    val bg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.68f else 0.86f)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(shape)
+                .background(bg, shape)
+                .border(1.dp, borderColor, shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(Res.string.customize),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
         }
     }
 }

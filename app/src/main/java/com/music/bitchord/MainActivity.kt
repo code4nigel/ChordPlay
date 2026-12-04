@@ -119,7 +119,7 @@ import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Podcasts
+
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
@@ -396,6 +396,9 @@ import com.music.bitchord.ui.screens.DetailScreen
 import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.LocalMusicScreen
 import com.music.bitchord.ui.screens.HomeScreen
+import com.music.bitchord.data.podcasts.PodcastsDial
+import com.music.bitchord.ui.screens.settings.sections.HomeShelvesCustomizeSheet
+import com.music.bitchord.ui.screens.settings.sections.PodcastShelvesCustomizeSheet
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
 import com.music.bitchord.ui.screens.LibrarySortMenu
@@ -1001,6 +1004,8 @@ private fun BitChordApp(
         browseRenameInSheet = false
         browseActions = target
     }
+    var showHomeCustomizeSheet by rememberSaveable { mutableStateOf(false) }
+    var showPodcastCustomizeSheet by rememberSaveable { mutableStateOf(false) }
     val autoplay by AppSettings.autoplay.collectAsStateWithLifecycle()
     val homeShelfTitles by viewModel.homeShelfTitles.collectAsStateWithLifecycle()
     val libraryReplayVisible by AppSettings.libraryReplayVisible.collectAsStateWithLifecycle()
@@ -1033,6 +1038,11 @@ private fun BitChordApp(
     val homeState by viewModel.home.collectAsStateWithLifecycle()
     val podcastsFeedState by viewModel.podcastsFeed.collectAsStateWithLifecycle()
     val podcastsLoadingMore by viewModel.podcastsLoadingMore.collectAsStateWithLifecycle()
+    val podcastShelfTitles = remember(podcastsFeedState) {
+        (podcastsFeedState as? UiState.Success)?.data
+            ?.let { PodcastsDial.shelvesUnder(it).map { shelf -> shelf.title } }
+            .orEmpty()
+    }
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
 
@@ -1580,7 +1590,7 @@ private fun BitChordApp(
             TAB_HOME to BottomTab(homeLabel, BitChordIcons.Home, BitChordIcons.Home),
             TAB_RADIO to BottomTab(radioLabel, BitChordIcons.TabRadio, BitChordIcons.TabRadio),
             TAB_LIBRARY to BottomTab(libraryLabel, BitChordIcons.TabLibrary, BitChordIcons.TabLibrary),
-            TAB_PODCASTS to BottomTab(podcastsLabel, Icons.Rounded.Podcasts, Icons.Rounded.Podcasts),
+            TAB_PODCASTS to BottomTab(podcastsLabel, BitChordIcons.Podcasts, BitChordIcons.Podcasts),
             TAB_SEARCH to BottomTab(searchLabel, BitChordIcons.TabSearch, BitChordIcons.TabSearch),
         )
     }
@@ -3913,6 +3923,7 @@ private fun BitChordApp(
                             onShowUpdate = { showUpdateDialog = true },
                             contentPadding = listPadding,
                             homeShelfTitles = homeShelfTitles,
+                            podcastShelfTitles = podcastShelfTitles,
                             currentSection = currentSettingsSection,
                             onSectionChange = { currentSettingsSection = it },
                             driveAlerts = driveAlerts,
@@ -4346,6 +4357,7 @@ private fun BitChordApp(
                                 onSpeedDialTabChange = { homeSpeedDialTabName = it.name },
                                 onReorderPinnedSpeedDial = AppSettings::reorderPinnedSpeedDial,
                                 onOpenYourSpaceCustomize = { showYourSpaceCustomize = true },
+                                onCustomize = { showHomeCustomizeSheet = true },
                                 melodyItem = melodyTile,
                                 onMelodyClick = { showMelody = true },
                                 onOpenReplay = {
@@ -4707,6 +4719,7 @@ private fun BitChordApp(
                                 }
                             },
                             onItemLongPress = onShelfLongPress,
+                            onCustomize = { showPodcastCustomizeSheet = true },
                             onPlayAudiobook = { tracks, chapterIdx, positionMs ->
                                 val bookTitle = tracks.getOrNull(chapterIdx)?.albumName ?: podcastsLabel
                                 val bookId = tracks.getOrNull(chapterIdx)?.playbackSourceId
@@ -5986,6 +5999,18 @@ private fun BitChordApp(
             visible = showYourSpaceCustomize,
             onDismiss = { showYourSpaceCustomize = false },
             hazeState = hazeState,
+        )
+
+        HomeShelvesCustomizeSheet(
+            visible = showHomeCustomizeSheet,
+            homeShelfTitles = homeShelfTitles,
+            onDismiss = { showHomeCustomizeSheet = false },
+        )
+
+        PodcastShelvesCustomizeSheet(
+            visible = showPodcastCustomizeSheet,
+            podcastShelfTitles = podcastShelfTitles,
+            onDismiss = { showPodcastCustomizeSheet = false },
         )
 
         // ---- Share the Replay ----

@@ -232,7 +232,7 @@ enum class NavPage(val id: Int) {
     ;
 
     companion object {
-        val pillPages = listOf(HOME, RADIO, LIBRARY, PODCASTS)
+        val pillPages = listOf(HOME, RADIO, PODCASTS, LIBRARY)
         val defaultOrder = pillPages
     }
 }
@@ -396,6 +396,7 @@ object AppSettings {
     /** User-controlled offline mode: blocks remote streaming, upgrades, sync, and presence. */
     val offlineMode = MutableStateFlow(false)
     val spokenPlaybackSpeed = MutableStateFlow(1.0f)
+    val podcastVideoEnabled = MutableStateFlow(false)
 
     // `losslessAudio` used to live here, behind a "Prefer lossless" switch on
     // the Sources screen. It is gone: sources are asked for their best and each
@@ -893,6 +894,8 @@ object AppSettings {
     val homeShelfOrder = MutableStateFlow<List<String>>(emptyList())
     /** Home sections hidden by title or [HomeShelfSlot] token; Quick picks stays hidden by default until enabled. */
     val hiddenHomeShelves = MutableStateFlow(setOf(DEFAULT_QUICK_PICKS_SHELF_TITLE))
+    /** Podcast sections hidden by title or [PodcastShelfSlot] token. */
+    val hiddenPodcastShelves = MutableStateFlow<Set<String>>(emptySet())
     /** Whether the ChordPlay Melody entry card is shown on Home. */
     val homeMelodyVisible = MutableStateFlow(true)
     /** Whether the Replay entry card is shown on Home. */
@@ -1208,6 +1211,7 @@ object AppSettings {
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         offlineMode.value = prefs.getBoolean(KEY_OFFLINE_MODE, false)
         spokenPlaybackSpeed.value = prefs.getFloat(KEY_SPOKEN_PLAYBACK_SPEED, 1.0f).coerceIn(0.5f, 3.0f)
+        podcastVideoEnabled.value = prefs.getBoolean(KEY_PODCAST_VIDEO_ENABLED, false)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         saveToCustomDownloadLocation.value = prefs.getBoolean(KEY_SAVE_TO_CUSTOM_DOWNLOAD_LOCATION, false)
         customDownloadLocationUri.value = prefs.getString(KEY_CUSTOM_DOWNLOAD_LOCATION_URI, null)
@@ -1529,6 +1533,7 @@ object AppSettings {
             }
         }
         hiddenHomeShelves.value = resolvedHidden
+        hiddenPodcastShelves.value = prefs.getStringSet(KEY_HIDDEN_PODCAST_SHELVES, null)?.toSet().orEmpty()
         homeMelodyVisible.value = prefs.getBoolean(KEY_HOME_MELODY_VISIBLE, true) &&
             HomeShelfSlot.MELODY !in resolvedHidden
         homeReplayVisible.value = prefs.getBoolean(KEY_HOME_REPLAY_VISIBLE, true) &&
@@ -1805,6 +1810,13 @@ object AppSettings {
         spokenPlaybackSpeed.value = clamped
         if (this::prefs.isInitialized) {
             prefs.edit().putFloat(KEY_SPOKEN_PLAYBACK_SPEED, clamped).apply()
+        }
+    }
+
+    fun setPodcastVideoEnabled(enabled: Boolean) {
+        podcastVideoEnabled.value = enabled
+        if (this::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_PODCAST_VIDEO_ENABLED, enabled).apply()
         }
     }
 
@@ -3106,6 +3118,29 @@ object AppSettings {
             .apply()
     }
 
+    fun setPodcastShelfHidden(id: String, hidden: Boolean) {
+        val current = hiddenPodcastShelves.value.toMutableSet()
+        if (hidden) current.add(id) else current.remove(id)
+        hiddenPodcastShelves.value = current
+        if (this::prefs.isInitialized) {
+            prefs.edit().putStringSet(KEY_HIDDEN_PODCAST_SHELVES, current).apply()
+        }
+    }
+
+    fun showAllPodcastShelves() {
+        hiddenPodcastShelves.value = emptySet()
+        if (this::prefs.isInitialized) {
+            prefs.edit().putStringSet(KEY_HIDDEN_PODCAST_SHELVES, emptySet()).apply()
+        }
+    }
+
+    fun resetPodcastShelves() {
+        hiddenPodcastShelves.value = emptySet()
+        if (this::prefs.isInitialized) {
+            prefs.edit().remove(KEY_HIDDEN_PODCAST_SHELVES).apply()
+        }
+    }
+
     fun setLibrarySort(value: LibrarySort) {
         librarySort.value = value
         prefs.edit().putString(KEY_LIBRARY_SORT, value.name).apply()
@@ -3665,6 +3700,7 @@ object AppSettings {
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_OFFLINE_MODE = "offline_mode"
     private const val KEY_SPOKEN_PLAYBACK_SPEED = "spoken_playback_speed"
+    private const val KEY_PODCAST_VIDEO_ENABLED = "podcast_video_enabled"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_SAVE_TO_CUSTOM_DOWNLOAD_LOCATION = "save_to_custom_download_location"
     private const val KEY_CUSTOM_DOWNLOAD_LOCATION_URI = "custom_download_location_uri"
@@ -3816,6 +3852,7 @@ object AppSettings {
     private const val KEY_HIDDEN_SPEED_DIAL_IDS = "hidden_speed_dial_ids"
     private const val KEY_HOME_SHELF_ORDER = "home_shelf_title_order"
     private const val KEY_HIDDEN_HOME_SHELVES = "hidden_home_shelf_titles"
+    private const val KEY_HIDDEN_PODCAST_SHELVES = "hidden_podcast_shelves"
     private const val KEY_HOME_MELODY_VISIBLE = "home_melody_visible"
     private const val KEY_HOME_REPLAY_VISIBLE = "home_replay_visible"
     private const val KEY_LIBRARY_REPLAY_VISIBLE = "library_replay_visible"

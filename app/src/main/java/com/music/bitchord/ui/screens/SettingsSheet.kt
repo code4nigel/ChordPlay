@@ -227,6 +227,7 @@ fun SettingsScreen(
     onShowUpdate: () -> Unit = {},
     contentPadding: PaddingValues,
     homeShelfTitles: List<String> = emptyList(),
+    podcastShelfTitles: List<String> = emptyList(),
     currentSection: SettingsSection? = null,
     onSectionChange: ((SettingsSection?) -> Unit)? = null,
     driveAlerts: DriveBackupAlerts = remember { DriveBackupAlerts() },
@@ -347,6 +348,7 @@ fun SettingsScreen(
                 onBack = { updateSection(null) },
                 contentPadding = contentPadding,
                 homeShelfTitles = homeShelfTitles,
+                podcastShelfTitles = podcastShelfTitles,
                 initialSearchQuery = query,
             )
             SettingsSection.PLAYER -> PlayerSection(

@@ -256,6 +256,12 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         AppSettings.setSpokenPlaybackSpeed(speed)
     }
 
+    override val podcastVideoEnabled: StateFlow<Boolean> get() = AppSettings.podcastVideoEnabled
+
+    override fun setPodcastVideoEnabled(enabled: Boolean) {
+        AppSettings.setPodcastVideoEnabled(enabled)
+    }
+
     override val outputFormat: StateFlow<OutputFormatUi> by lazy {
         AudioOutputStatus.current
             .map { it.toOutputFormat() }

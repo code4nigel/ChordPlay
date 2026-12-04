@@ -51,6 +51,7 @@ import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isEpisode
 import com.music.bitchord.data.model.isSpokenWord
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.Res
@@ -447,15 +448,26 @@ internal fun LandscapeAndVideoNowPlaying(
                     }
                 },
                 artworkActions = {
+                    val isPodcastEpisode = song.isEpisode && !song.isAudiobook
+                    val podcastVideoEnabled by PlayerPlatform.host.podcastVideoEnabled.collectAsStateWithLifecycle()
+                    val noPictureIds by PlayerPlatform.host.musicVideoNoPictureIds.collectAsStateWithLifecycle()
                     LandscapeArtworkActions(
                         song = song,
                         signedIn = signedIn,
                         likeStatus = likeStatus,
                         showRevertCue = showRevertCue,
-                        animatedCanvas = animatedCanvas,
+                        animatedCanvas = if (isPodcastEpisode) (podcastVideoEnabled && song.videoId !in noPictureIds) else animatedCanvas,
                         onToggleAnimatedCanvas = {
                             haptics.play(Haptic.Select)
-                            PlayerSettings.setAnimatedCanvas(!animatedCanvas)
+                            if (isPodcastEpisode) {
+                                if (song.videoId in noPictureIds) {
+                                    PlayerPlatform.host.showMessage("No video available for this episode")
+                                } else {
+                                    PlayerPlatform.host.setPodcastVideoEnabled(!podcastVideoEnabled)
+                                }
+                            } else {
+                                PlayerSettings.setAnimatedCanvas(!animatedCanvas)
+                            }
                         },
                         onToggleLike = onToggleLike,
                         onAddToPlaylist = onAddToPlaylist,

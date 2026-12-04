@@ -67,11 +67,15 @@ import com.music.bitchord.ui.components.SmoothCornerShape
 import com.music.bitchord.ui.components.YourSpaceCustomizeSheet
 import com.music.bitchord.ui.components.speedDialTileEdge
 import com.music.bitchord.ui.icons.BitChordIcons
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.music.bitchord.data.podcasts.PodcastShelfSlot
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -190,11 +194,13 @@ fun ShelvesSection(
     onBack: () -> Unit,
     contentPadding: PaddingValues,
     homeShelfTitles: List<String> = emptyList(),
+    podcastShelfTitles: List<String> = emptyList(),
     initialSearchQuery: String = "",
     modifier: Modifier = Modifier,
 ) {
     val homeShelfOrder by AppSettings.homeShelfOrder.collectAsStateWithLifecycle()
     val hiddenHomeShelves by AppSettings.hiddenHomeShelves.collectAsStateWithLifecycle()
+    val hiddenPodcastShelves by AppSettings.hiddenPodcastShelves.collectAsStateWithLifecycle()
     val libraryReplayVisible by AppSettings.libraryReplayVisible.collectAsStateWithLifecycle()
     val replayDurationFormat by AppSettings.replayDurationFormat.collectAsStateWithLifecycle()
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
@@ -241,6 +247,20 @@ fun ShelvesSection(
 
     val filteredRows = rowsWithMeta.filter { (id, meta) ->
         matchesSearch(searchQuery, meta.title, meta.subtitle, id)
+    }
+
+    val newEpisodesLabel = stringResource(R.string.podcasts_new_episodes_shelf)
+    val forYouLabel = stringResource(R.string.podcasts_for_you_shelf)
+    val podcastShelfRows = remember(podcastShelfTitles, hiddenPodcastShelves, newEpisodesLabel, forYouLabel) {
+        podcastShelfEntries(
+            dynamicTitles = podcastShelfTitles,
+            hiddenSet = hiddenPodcastShelves,
+            newEpisodesLabel = newEpisodesLabel,
+            forYouLabel = forYouLabel,
+        )
+    }
+    val filteredPodcastRows = podcastShelfRows.filter { entry ->
+        matchesSearch(searchQuery, entry.title, entry.id, "podcast", "podcasts")
     }
 
     val leftSwipeCustomized by AppSettings.songSwipeLeftCustomized.collectAsStateWithLifecycle()
@@ -394,7 +414,7 @@ fun ShelvesSection(
             )
         }
 
-        if (searchQuery.isNotBlank() && !showYourSpaceSection && !hasPreferencesToggles && !showSwipeGestures && filteredRows.isEmpty()) {
+        if (searchQuery.isNotBlank() && !showYourSpaceSection && !hasPreferencesToggles && !showSwipeGestures && filteredRows.isEmpty() && filteredPodcastRows.isEmpty()) {
             SettingsSearchEmpty(query = searchQuery)
         } else {
             // Single unified SettingsGroup containing all Your Preferences controls
@@ -689,6 +709,30 @@ fun ShelvesSection(
                         }
                     }
                 }
+                if (filteredPodcastRows.isNotEmpty()) {
+                    if (hasPreceding || filteredRows.isNotEmpty()) {
+                        SettingsSectionDivider(title = stringResource(R.string.arrange_podcast_shelves))
+                    }
+                    filteredPodcastRows.forEachIndexed { podIdx, entry ->
+                        if (podIdx > 0) RowDivider()
+                        val podSubtitle = if (entry.isHidden) {
+                            stringResource(R.string.shelves_hidden_subtitle)
+                        } else {
+                            stringResource(R.string.podcast_shelves_subtitle)
+                        }
+                        SettingsRow(
+                            title = entry.title,
+                            subtitle = podSubtitle,
+                            trailing = {
+                                IosSwitch(
+                                    checked = !entry.isHidden,
+                                    onCheckedChange = { enabled -> AppSettings.setPodcastShelfHidden(entry.id, !enabled) },
+                                )
+                            },
+                            onClick = { AppSettings.setPodcastShelfHidden(entry.id, !entry.isHidden) },
+                        )
+                    }
+                }
             }
         }
 
@@ -700,8 +744,13 @@ fun ShelvesSection(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (hiddenHomeShelves.isNotEmpty()) {
-                    TextButton(onClick = { AppSettings.showAllHomeShelves() }) {
+                if (hiddenHomeShelves.isNotEmpty() || hiddenPodcastShelves.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            AppSettings.showAllHomeShelves()
+                            AppSettings.showAllPodcastShelves()
+                        },
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Visibility,
                             contentDescription = null,
@@ -712,7 +761,10 @@ fun ShelvesSection(
                     }
                 }
                 OutlinedButton(
-                    onClick = { AppSettings.resetHomeShelves() },
+                    onClick = {
+                        AppSettings.resetHomeShelves()
+                        AppSettings.resetPodcastShelves()
+                    },
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Icon(
@@ -721,6 +773,196 @@ fun ShelvesSection(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.reset_to_default))
+                }
+            }
+        }
+    }
+}
+
+private data class PodcastShelfEntry(
+    val id: String,
+    val title: String,
+    val isHidden: Boolean,
+)
+
+private fun podcastShelfEntries(
+    dynamicTitles: List<String>,
+    hiddenSet: Set<String>,
+    newEpisodesLabel: String,
+    forYouLabel: String,
+): List<PodcastShelfEntry> = buildList {
+    add(PodcastShelfEntry(PodcastShelfSlot.FRESH_SHOWS, newEpisodesLabel, PodcastShelfSlot.FRESH_SHOWS in hiddenSet))
+    add(PodcastShelfEntry(PodcastShelfSlot.FOR_YOU, forYouLabel, PodcastShelfSlot.FOR_YOU in hiddenSet))
+    dynamicTitles
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .forEach { title ->
+            add(PodcastShelfEntry(title, title, title in hiddenSet))
+        }
+}
+
+/**
+ * Popup sheet opened directly from the bottom "Customize" button on Home.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeShelvesCustomizeSheet(
+    visible: Boolean,
+    homeShelfTitles: List<String>,
+    onDismiss: () -> Unit,
+) {
+    if (!visible) return
+    val homeShelfOrder by AppSettings.homeShelfOrder.collectAsStateWithLifecycle()
+    val hiddenHomeShelves by AppSettings.hiddenHomeShelves.collectAsStateWithLifecycle()
+    val orderedIds = remember(homeShelfTitles, homeShelfOrder) {
+        orderHomeShelfIds(
+            rawShelfTitles = homeShelfTitles,
+            savedOrder = homeShelfOrder,
+            includeSpeedDial = true,
+            includeMelody = true,
+            includeReplay = true,
+            includeFindYourMood = true,
+        )
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 28.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.customize_home_shelves),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            SettingsGroup(
+                header = stringResource(R.string.arrange_home_shelves),
+            ) {
+                orderedIds.forEachIndexed { idx, id ->
+                    if (idx > 0) RowDivider()
+                    val meta = shelfDisplayMeta(id = id, hiddenSet = hiddenHomeShelves)
+                    SettingsRow(
+                        title = meta.title,
+                        subtitle = meta.subtitle,
+                        trailing = {
+                            IosSwitch(
+                                checked = !meta.isHidden,
+                                onCheckedChange = { enabled -> AppSettings.setHomeShelfHidden(id, !enabled) },
+                            )
+                        },
+                        onClick = { AppSettings.setHomeShelfHidden(id, !meta.isHidden) },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            ) {
+                if (hiddenHomeShelves.isNotEmpty()) {
+                    TextButton(onClick = AppSettings::showAllHomeShelves) {
+                        Text(stringResource(R.string.shelves_show_all))
+                    }
+                }
+                OutlinedButton(
+                    onClick = AppSettings::resetHomeShelves,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(stringResource(R.string.reset_to_default))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Popup sheet opened directly from the bottom "Customize" button on Podcasts.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PodcastShelvesCustomizeSheet(
+    visible: Boolean,
+    podcastShelfTitles: List<String>,
+    onDismiss: () -> Unit,
+) {
+    if (!visible) return
+    val hiddenPodcastShelves by AppSettings.hiddenPodcastShelves.collectAsStateWithLifecycle()
+    val newEpisodesLabel = stringResource(R.string.podcasts_new_episodes_shelf)
+    val forYouLabel = stringResource(R.string.podcasts_for_you_shelf)
+    val rows = remember(podcastShelfTitles, hiddenPodcastShelves, newEpisodesLabel, forYouLabel) {
+        podcastShelfEntries(
+            dynamicTitles = podcastShelfTitles,
+            hiddenSet = hiddenPodcastShelves,
+            newEpisodesLabel = newEpisodesLabel,
+            forYouLabel = forYouLabel,
+        )
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 28.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.customize_podcast_shelves),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            SettingsGroup(
+                header = stringResource(R.string.arrange_podcast_shelves),
+            ) {
+                rows.forEachIndexed { idx, entry ->
+                    if (idx > 0) RowDivider()
+                    val subtitle = if (entry.isHidden) {
+                        stringResource(R.string.shelves_hidden_subtitle)
+                    } else {
+                        stringResource(R.string.podcast_shelves_subtitle)
+                    }
+                    SettingsRow(
+                        title = entry.title,
+                        subtitle = subtitle,
+                        trailing = {
+                            IosSwitch(
+                                checked = !entry.isHidden,
+                                onCheckedChange = { enabled -> AppSettings.setPodcastShelfHidden(entry.id, !enabled) },
+                            )
+                        },
+                        onClick = { AppSettings.setPodcastShelfHidden(entry.id, !entry.isHidden) },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            ) {
+                if (hiddenPodcastShelves.isNotEmpty()) {
+                    TextButton(onClick = AppSettings::showAllPodcastShelves) {
+                        Text(stringResource(R.string.shelves_show_all))
+                    }
+                }
+                OutlinedButton(
+                    onClick = AppSettings::resetPodcastShelves,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
                     Text(stringResource(R.string.reset_to_default))
                 }
             }

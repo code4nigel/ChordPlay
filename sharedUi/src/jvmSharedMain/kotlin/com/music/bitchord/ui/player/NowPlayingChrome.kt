@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -201,7 +202,7 @@ internal fun NowPlayingTopBar(
         modifier = modifier
             .zIndex(1f)
             .fillMaxWidth()
-            .height(topStrip)
+            .height(maxOf(topStrip, 44.dp))
             .drawBehind {
                 val above = statusBarTop.toPx()
                 translate(top = -above) {
@@ -251,7 +252,7 @@ internal fun NowPlayingTopBar(
                     val topAccents = rememberLiftedArtworkAccents(palette)
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .requiredSize(38.dp)
                             .playerTopBarGlassButton(
                                 isTopBright = isTopBright,
                                 accentColor = topAccents.primary,
@@ -473,7 +474,7 @@ internal fun ChordPlayCanvasToggleButton(
     val togglePressed by toggleInteraction.collectIsPressedAsState()
     val buttonSurfaceModifier = if (showGlassSurface) {
         Modifier
-            .size(38.dp)
+            .requiredSize(38.dp)
             .playerTopBarGlassButton(
                 isTopBright = isTopBright,
                 accentColor = if (animatedCanvas) activeTintTarget else null,

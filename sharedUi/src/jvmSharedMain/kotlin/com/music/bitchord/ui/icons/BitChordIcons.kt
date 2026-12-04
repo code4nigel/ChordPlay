@@ -1403,6 +1403,44 @@ object BitChordIcons {
         ).build()
     }
 
+    /** Studio podcast microphone inspired by ChordPlay's podcast badge: rounded capsule, U-cradle, and detached pill stand. */
+    val Podcasts: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_podcasts",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            // Bold vertical rounded capsule mic head
+            addPath(
+                pathData = addPathNodes(
+                    "M12,2.2A3.4,3.4 0 0,1 15.4,5.6V11.3A3.4,3.4 0 0,1 8.6,11.3V5.6A3.4,3.4 0 0,1 12,2.2Z",
+                ),
+                fill = stroke,
+            )
+            // U-shaped cradle arc with round caps (no stem)
+            path(
+                stroke = stroke,
+                strokeLineWidth = 2.4f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(5.6f, 11.4f)
+                arcToRelative(6.4f, 6.4f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12.8f, 0f)
+            }
+            // Horizontal detached pill base bar
+            path(
+                stroke = stroke,
+                strokeLineWidth = 2.4f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(8.9f, 20.6f)
+                horizontalLineTo(15.1f)
+            }
+        }.build()
+    }
+
     private fun ImageVector.Builder.queueRowsWithBadge() {
         path(
             stroke = stroke,
