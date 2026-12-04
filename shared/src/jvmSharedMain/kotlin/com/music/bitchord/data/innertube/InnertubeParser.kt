@@ -9,12 +9,14 @@ import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.completeArtistCredits
 import com.music.bitchord.data.model.BrowseItem
 import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.model.EpisodeInfo
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LibraryState
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.LiveStationCategory
 import com.music.bitchord.data.model.MoodGenre
 import com.music.bitchord.data.model.MoodGenreSection
+import com.music.bitchord.data.model.PODCAST_SHOW_PREFIX
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
@@ -27,6 +29,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import java.util.Locale
 
 /**
@@ -331,9 +334,88 @@ object InnertubeParser {
                 isLive = it.isLive,
                 liveViewersText = it.liveViewersText,
                 artistIds = it.artistIds(),
+                durationText = it.durationText.takeIf { _ -> it.episode != null },
+                isPodcastEpisode = it.episode != null,
             )
         }
         return if (items.isEmpty()) null else HomeShelf(title.ifBlank { "For you" }, items)
+    }
+
+    /**
+     * Parses podcast carousels on Home (Podcasts chip), Podcasts landing, and continuations.
+     */
+    fun parsePodcastShelves(root: JsonElement): List<HomeShelf> {
+        val out = mutableListOf<HomeShelf>()
+        fun walk(node: JsonElement) {
+            when (node) {
+                is JsonObject -> {
+                    (node["musicCarouselShelfRenderer"] as? JsonObject)?.let(::podcastShelf)?.let(out::add)
+                    node.values.forEach(::walk)
+                }
+                is JsonArray -> node.forEach(::walk)
+                else -> Unit
+            }
+        }
+        walk(root)
+        return out
+    }
+
+    private fun podcastShelf(carousel: JsonObject): HomeShelf? {
+        val header = carousel.o("header").o("musicCarouselShelfBasicHeaderRenderer")
+        val title = header.o("title").runs()
+        if (title.isBlank()) return null
+        val contents = carousel.a("contents").orEmpty()
+        val more = header.o("moreContentButton").o("buttonRenderer").o("navigationEndpoint").o("browseEndpoint")
+        val episodes = contents.mapNotNull { item ->
+            val renderer = item.o("musicMultiRowListItemRenderer")
+            parseMultiRowListItem(renderer, show = null)?.let { song ->
+                ShelfItem(
+                    title = song.title,
+                    subtitle = renderer.o("secondTitle").runs().ifBlank { song.artist },
+                    thumbnailUrl = song.thumbnailUrl,
+                    videoId = song.videoId,
+                    browseId = null,
+                    artistIds = listOfNotNull(song.episode?.showId),
+                    durationText = song.durationText,
+                    isPodcastEpisode = true,
+                )
+            }
+        }
+        if (episodes.isNotEmpty()) {
+            return HomeShelf(
+                title = title,
+                items = episodes,
+                subtitle = header.o("strapline").runs(),
+                moreBrowseId = more.s("browseId"),
+                moreParams = more.s("params"),
+            )
+        }
+        val shows = contents.mapNotNull { item -> podcastShowCard(item.o("musicTwoRowItemRenderer")) }
+        if (shows.isEmpty()) return null
+        return HomeShelf(
+            title = title,
+            items = shows,
+            subtitle = header.o("strapline").runs(),
+            moreBrowseId = more.s("browseId"),
+            moreParams = more.s("params"),
+        )
+    }
+
+    private fun podcastShowCard(renderer: JsonObject?): ShelfItem? {
+        if (renderer == null) return null
+        val browseId = renderer.o("navigationEndpoint").o("browseEndpoint").s("browseId")
+            ?.takeIf { it.startsWith(PODCAST_SHOW_PREFIX) }
+            ?: return null
+        val title = renderer.o("title").runs()
+        if (title.isBlank()) return null
+        return ShelfItem(
+            title = title,
+            subtitle = renderer.o("subtitle").runs(),
+            thumbnailUrl = renderer.o("thumbnailRenderer").o("musicThumbnailRenderer")
+                .o("thumbnail").a("thumbnails").best(),
+            videoId = null,
+            browseId = browseId,
+        )
     }
 
     /**
@@ -502,7 +584,7 @@ object InnertubeParser {
      * that carries a videoId. Layout-agnostic, so it survives the differences
      * between playlist, album, library and history pages.
      */
-    fun collectSongsDeep(root: JsonElement): List<Song> {
+    fun collectSongsDeep(root: JsonElement, show: String? = null): List<Song> {
         val out = LinkedHashMap<String, Song>()
         // A release's own rows are credited by its header, not one by one.
         val pageCredit = pageCredit(root)
@@ -513,6 +595,10 @@ object InnertubeParser {
                         parseResponsiveListItem(renderer as? JsonObject, pageCredit)
                             ?.let { out[it.videoId] = it }
                     }
+                    node["musicMultiRowListItemRenderer"]?.let { renderer ->
+                        parseMultiRowListItem(renderer as? JsonObject, show)
+                            ?.let { out[it.videoId] = it }
+                    }
                     node.values.forEach(::walk)
                 }
                 is JsonArray -> node.forEach(::walk)
@@ -521,6 +607,12 @@ object InnertubeParser {
         }
         walk(root)
         return out.values.toList()
+    }
+
+    /** The show name from a podcast show header, or null if the page lists no episode rows. */
+    fun podcastShow(root: JsonElement): String? {
+        if (collectRenderers(root, "musicMultiRowListItemRenderer").isEmpty()) return null
+        return parseBrowseHeader(root)?.title
     }
 
     /** A playlist page's own tracks, the ones YouTube suggests adding, and the token for the rest. */
@@ -740,6 +832,13 @@ object InnertubeParser {
         val viewersText = extractWatchingText(subtitle)
         val isStationTitle = duration == null && title.endsWith(": The Station", ignoreCase = true)
         val isLive = renderer.hasLiveBadge() || viewersText != null || isStationTitle
+        val videoType = renderer.o("overlay")
+            .o("musicItemThumbnailOverlayRenderer").o("content")
+            .o("musicPlayButtonRenderer").o("playNavigationEndpoint")
+            .o("watchEndpoint").o("watchEndpointMusicSupportedConfigs")
+            .o("watchEndpointMusicConfig").s("musicVideoType")
+        val isEpisodeRow = rowType == "episode" || videoType == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+        val showId = if (isEpisodeRow) showIdFromRuns(subtitleRuns) else null
 
         return Song(
             videoId = videoId,
@@ -748,14 +847,15 @@ object InnertubeParser {
             // names link to artist pages. The "All" tab can list only
             // "Song • 4:30" instead, and an album's own rows can carry no
             // credit at all, so retain the linked and page-level fallbacks.
-            artist = creditedArtists
+            artist = (if (isEpisodeRow) showNameFromRuns(subtitleRuns) else null)
+                ?: creditedArtists
                 ?: credits.artistName?.takeIf { it.isNotBlank() }
                 ?: artist
                 ?: fallback.artistName
                 ?: "Unknown artist",
             thumbnailUrl = thumbnails.best(),
             durationText = duration,
-            artistId = credits.artistId ?: fallback.artistId,
+            artistId = showId ?: credits.artistId ?: fallback.artistId,
             artists = completeArtistCredits(artist.orEmpty(), credits.artists.ifEmpty { fallback.artists }),
             albumId = credits.albumId ?: fallback.albumId,
             albumName = credits.albumName ?: fallback.albumName,
@@ -766,12 +866,118 @@ object InnertubeParser {
             // The row type word is the clean signal when present ("All" tab);
             // otherwise a music-video upload gives itself away with widescreen
             // art where a catalogue track has square album cover art.
-            isVideo = isLive || rowType == "video" || thumbnails.isNotSquare(),
+            isVideo = !isEpisodeRow && (isLive || rowType == "video" || thumbnails.isNotSquare()),
             isExplicit = renderer.hasExplicitBadge(),
             isLive = isLive,
             liveViewersText = viewersText,
+            episode = if (isEpisodeRow) {
+                EpisodeInfo(
+                    released = episodeReleased(subtitleRuns),
+                    views = episodeViews(subtitleRuns),
+                    showId = showId,
+                )
+            } else {
+                null
+            },
         )
     }
+
+    private fun parseMultiRowListItem(renderer: JsonObject?, show: String?): Song? {
+        if (renderer == null) return null
+        val videoId = renderer.o("onTap").o("watchEndpoint").s("videoId")
+            ?: renderer.o("overlay")
+                .o("musicItemThumbnailOverlayRenderer").o("content")
+                .o("musicPlayButtonRenderer").o("playNavigationEndpoint")
+                .o("watchEndpoint").s("videoId")
+            ?: return null
+        val title = renderer.o("title").runs()
+        if (title.isBlank()) return null
+        val progress = renderer.o("playbackProgress").o("musicPlaybackProgressRenderer")
+        val art = renderer.o("thumbnail").o("musicThumbnailRenderer")
+            .o("thumbnail").a("thumbnails").best()
+        val showId = showIdFromRuns(renderer.o("secondTitle").a("runs").orEmpty())
+        return Song(
+            videoId = videoId,
+            title = title,
+            artist = renderer.o("secondTitle").runs().takeIf { it.isNotBlank() }
+                ?: show
+                ?: "Unknown podcast",
+            thumbnailUrl = art,
+            durationText = episodeRuntime(progress.o("durationText").runs()),
+            artistId = showId,
+            isExplicit = renderer.hasExplicitBadge(),
+            episode = EpisodeInfo(
+                description = renderer.o("description").runs().trim().takeIf { it.isNotEmpty() },
+                released = episodeReleased(renderer.o("subtitle").a("runs")),
+                views = episodeViews(renderer.o("subtitle").a("runs")),
+                playedPercent = ((progress?.get("playbackProgressPercentage") as? JsonPrimitive)?.intOrNull ?: 0)
+                    .coerceIn(0, 100),
+                showId = showId,
+            ),
+        )
+    }
+
+    private fun episodeReleased(runs: List<JsonElement>?): String? {
+        val parts = runs.orEmpty()
+            .mapNotNull { it.s("text")?.trim() }
+            .filter { part -> part.any { it.isLetterOrDigit() } }
+        return parts.lastOrNull()?.takeIf { parts.size >= 2 }
+    }
+
+    internal fun episodeViews(runs: List<JsonElement>?): String? {
+        val parts = runs.orEmpty()
+            .mapNotNull { it.s("text")?.trim() }
+            .filter { part -> part.any { it.isLetterOrDigit() } }
+        val first = parts.firstOrNull() ?: return null
+        ENGLISH_VIEWS.matchEntire(first)?.let { return it.groupValues[1].replace(" ", "") }
+        return first.takeIf { parts.size >= 2 && it.any(Char::isDigit) }
+    }
+
+    internal fun episodeRuntime(text: String): String? {
+        var seconds = 0L
+        val numbers = RUNTIME_NUMBER.findAll(text).map { it.value.toLong() }.toList()
+        val english = RUNTIME_PART.findAll(text).toList()
+        if (english.size == numbers.size) {
+            english.forEach { part ->
+                val count = part.groupValues[1].toLong()
+                seconds += when (part.groupValues[2].lowercase(Locale.ROOT).first()) {
+                    'h' -> count * 3_600
+                    'm' -> count * 60
+                    else -> count
+                }
+            }
+        } else {
+            seconds = when (numbers.size) {
+                1 -> numbers[0] * if (HOUR_WORD.containsMatchIn(text)) 3_600 else 60
+                2 -> numbers[0] * 3_600 + numbers[1] * 60
+                3 -> numbers[0] * 3_600 + numbers[1] * 60 + numbers[2]
+                else -> 0L
+            }
+        }
+        if (seconds == 0L) return null
+        val hours = seconds / 3_600
+        val minutes = seconds % 3_600 / 60
+        val secs = seconds % 60
+        return if (hours > 0) {
+            String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, secs)
+        } else {
+            String.format(Locale.ROOT, "%d:%02d", minutes, secs)
+        }
+    }
+
+    private fun showIdFromRuns(runs: List<JsonElement>): String? =
+        runs.firstNotNullOfOrNull { run ->
+            run.o("navigationEndpoint").o("browseEndpoint").s("browseId")
+                ?.takeIf { it.startsWith(PODCAST_SHOW_PREFIX) }
+        }
+
+    private fun showNameFromRuns(runs: List<JsonElement>): String? =
+        runs.firstOrNull { run ->
+            run.o("navigationEndpoint").o("browseEndpoint")
+                .o("browseEndpointContextSupportedConfigs")
+                .o("browseEndpointContextMusicConfig").s("pageType")
+                .orEmpty().contains("PODCAST_SHOW")
+        }?.s("text")?.trim()?.takeIf { it.isNotBlank() }
 
     /**
      * The promoted result at the top of an unfiltered search is a
@@ -1489,13 +1695,17 @@ object InnertubeParser {
         val isStationTitle = title.endsWith(": The Station", ignoreCase = true)
         val isLive = (resolvedBrowseId == null && videoId != null) &&
             (renderer.hasLiveBadge() || viewersText != null || isStationTitle)
+        val videoType = endpoint.o("watchEndpoint").o("watchEndpointMusicSupportedConfigs")
+            .o("watchEndpointMusicConfig").s("musicVideoType")
+        val isEpisodeCard = (resolvedBrowseId == null && videoId != null) &&
+            (videoType == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" || pageType?.contains("PODCAST_EPISODE") == true)
         return ShelfItem(
             title = title,
             subtitle = subtitle,
             thumbnailUrl = thumbnails.best(),
             videoId = videoId,
             browseId = resolvedBrowseId,
-            isVideo = isLive || isWidescreenVideo || VIDEO_WORD.containsMatchIn(title),
+            isVideo = !isEpisodeCard && (isLive || isWidescreenVideo || VIDEO_WORD.containsMatchIn(title)),
             isLive = isLive,
             liveViewersText = viewersText,
             browseType = when {
@@ -1505,6 +1715,7 @@ object InnertubeParser {
                 else -> null
             },
             artistIds = renderer.o("subtitle").a("runs").orEmpty().channelIds(),
+            isPodcastEpisode = isEpisodeCard,
         )
     }
 
@@ -1673,6 +1884,13 @@ object InnertubeParser {
      * "Daily Top Music Videos".
      */
     private val VIDEO_WORD = Regex("""\bvideos?\b""", RegexOption.IGNORE_CASE)
+    private val RUNTIME_PART = Regex("""(\d+)\s*(hours?|hr|min|sec)""", RegexOption.IGNORE_CASE)
+    private val RUNTIME_NUMBER = Regex("""\d+""")
+    private val HOUR_WORD = Regex(
+        """\bh\b|\bhs?\.|hora|heure|\bstd|stunde|godz|\bjam\b|\bore?\b|\bsaat|giờ|ч|час|שע|घंट|時間|时|시간|ชั่วโมง|ชม""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ENGLISH_VIEWS = Regex("""([\d.,]+\s?[KMB]?)\s+views?""", RegexOption.IGNORE_CASE)
 }
 
 // ---- Tiny JSON navigation helpers (null-safe, never throw) ------------------

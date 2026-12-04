@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.Icon
@@ -56,6 +59,7 @@ internal fun NavPage.label(): String = stringResource(
         NavPage.HOME -> R.string.home
         NavPage.RADIO -> R.string.radio
         NavPage.LIBRARY -> R.string.library
+        NavPage.PODCASTS -> R.string.podcasts
         NavPage.SEARCH -> R.string.search
     },
 )
@@ -101,7 +105,12 @@ internal fun <T : Any> ReorderableToggleList(
     val haptics = LocalHapticFeedback.current
     val currentOnChange by rememberUpdatedState(onChange)
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 380.dp)
+            .verticalScroll(rememberScrollState()),
+    ) {
         working.forEach { entry ->
             key(entry.item) {
                 val isDragging = dragging == entry.item

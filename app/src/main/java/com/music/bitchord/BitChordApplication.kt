@@ -161,6 +161,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        com.music.bitchord.data.NetworkMonitor.start(this)
+        com.music.bitchord.data.podcasts.KnownEpisodes.init(this)
+        com.music.bitchord.data.podcasts.EpisodeProgress.init(this)
+        com.music.bitchord.data.audiobooks.AudiobookProgress.init(this)
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
         com.music.bitchord.playback.audio.LosslessOutput.init(this)

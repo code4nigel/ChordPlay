@@ -67,7 +67,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -84,6 +86,7 @@ import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PLAYER_ART_PX
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isEpisode
 import com.music.bitchord.data.model.playerArtPx
 import com.music.bitchord.data.settings.AppDesignStyle
 import com.music.bitchord.data.settings.LastPlayerScreen
@@ -138,7 +141,7 @@ private val THUMB_SIZE = 54.dp
 private val HEADER_HEIGHT = 60.dp
 private val ART_TITLE_GAP = 20.dp
 private const val QUEUE_TRAVEL_MS = 460
-private val DISMISS_STRIP_HEIGHT = 32.dp
+private val DISMISS_STRIP_HEIGHT = 44.dp
 private val ART_BOX_TOP_PAD = 8.dp
 private const val HERO_FADE_FRACTION = 0.42f
 private const val SUBVIEW_STATUS_SCRIM_MIN_ALPHA = 0.40f
@@ -250,6 +253,7 @@ fun NowPlayingScreen(
     val playerHaze = remember { HazeState() }
     val overlays = remember { PlayerOverlayState() }
     val openAudioOutput = rememberOutputPicker { overlays.audioOutput = true }
+    val podcastSpeedDismiss = remember { PodcastSpeedDismissState() }
     var automixStudioOpen by remember { mutableStateOf(false) }
     val queueActions = queueTools?.let { QueueActions(it.onSave) { overlays.queueSearch = true } }
     val controlsLocked = rememberControlsLocked()
@@ -294,9 +298,17 @@ fun NowPlayingScreen(
 
     val spotifyCanvasAutoHide by PlayerSettings.spotifyCanvasAutoHide.collectAsStateWithLifecycle()
     val animatedCanvas by PlayerSettings.animatedCanvas.collectAsStateWithLifecycle()
+    val podcastVideoEnabled by PlayerPlatform.host.podcastVideoEnabled.collectAsStateWithLifecycle()
     val mixing by PlayerSettings.smartMixInProgress.collectAsStateWithLifecycle()
     val noPictureIds by PlayerPlatform.host.musicVideoNoPictureIds.collectAsStateWithLifecycle()
-    val videoMode = showsMusicVideo(song) && song.videoId !in noPictureIds
+    val isPodcastEpisode = song.isEpisode && !song.isAudiobook
+    val videoMode = if (isPodcastEpisode) {
+        PlayerPlatform.host.musicVideoSupported &&
+            podcastVideoEnabled &&
+            song.videoId !in noPictureIds
+    } else {
+        showsMusicVideo(song) && song.videoId !in noPictureIds
+    }
     val videoFullBleed by PlayerSettings.videoFullBleed.collectAsStateWithLifecycle()
     val videoFill by PlayerSettings.videoFill.collectAsStateWithLifecycle()
     var videoControlsVisible by remember { mutableStateOf(true) }
@@ -691,7 +703,7 @@ fun NowPlayingScreen(
             isLoading = isLoading,
             isModernOrVinyl = isWavePlay,
             onOpenPipeline = {
-                if (song.isVideo || effectiveIsLive) {
+                if (song.isVideo || effectiveIsLive || (isPodcastEpisode && videoMode)) {
                     overlays.videoQuality = true
                 } else {
                     overlays.audioPipeline = true
@@ -882,6 +894,11 @@ fun NowPlayingScreen(
                     volume = volume,
                     onScrub = onScrub,
                     onScrubFinished = onScrubFinished,
+                    onSeekBy = { deltaMs ->
+                        val maxDur = durationMs.coerceAtLeast(0L)
+                        val target = (position.positionMs + deltaMs).coerceIn(0L, maxDur)
+                        onSeek(target)
+                    },
                     onVolumeChange = onVolumeChange,
                     onVolumeChangeFinished = onVolumeChangeFinished,
                     onExitFullscreen = exitFullscreen,
@@ -961,11 +978,27 @@ fun NowPlayingScreen(
             LocalPlayerHazeState provides playerHaze,
             LocalOpenAutomixStudio provides openAutomixStudio,
             LocalQueueActions provides queueActions,
+            LocalPodcastSpeedDismiss provides podcastSpeedDismiss,
         ) {
             Box(
                 modifier = dockHost
                     .fillMaxSize()
                     .onSizeChanged { measures.playerBounds = it }
+                    .onGloballyPositioned { podcastSpeedDismiss.rootCoordinates = it }
+                    .pointerInput(podcastSpeedDismiss) {
+                        awaitEachGesture {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (podcastSpeedDismiss.isOpen) {
+                                    val down = event.changes.firstOrNull { it.pressed && !it.previousPressed }
+                                    if (down != null && !podcastSpeedDismiss.barBounds.contains(down.position)) {
+                                        podcastSpeedDismiss.isOpen = false
+                                    }
+                                }
+                                if (event.changes.none { it.pressed }) break
+                            }
+                        }
+                    }
                     .background(Color.Black),
             ) {
                 Box(
@@ -1160,13 +1193,21 @@ fun NowPlayingScreen(
                     song = song,
                     playedBy = playedBy,
                     openPlaybackOrigin = openPlaybackOrigin,
-                    animatedCanvas = animatedCanvas,
+                    animatedCanvas = if (isPodcastEpisode) (podcastVideoEnabled && song.videoId !in noPictureIds) else animatedCanvas,
                     isTopBright = darkTopBarIcons,
                     palette = synesthesiaPalette,
                     reduceAnimation = reduceAnimation,
                     onToggleAnimatedCanvas = {
                         haptics.play(Haptic.Select)
-                        PlayerSettings.setAnimatedCanvas(!animatedCanvas)
+                        if (isPodcastEpisode) {
+                            if (song.videoId in noPictureIds) {
+                                PlayerPlatform.host.showMessage("No video available for this episode")
+                            } else {
+                                PlayerPlatform.host.setPodcastVideoEnabled(!podcastVideoEnabled)
+                            }
+                        } else {
+                            PlayerSettings.setAnimatedCanvas(!animatedCanvas)
+                        }
                     },
                 )
 
@@ -1399,6 +1440,12 @@ fun NowPlayingScreen(
                             onMeshFrameCaptured = { clipState.frames.offer(it) },
                             onDismissBandTop = { measures.dismissBandTop = it },
                             heroFadeFraction = HERO_FADE_FRACTION,
+                            canSeekBy = isSeekable && !effectiveIsLive && !controlsLocked,
+                            onSeekBy = { deltaMs ->
+                                val maxDur = durationMs.coerceAtLeast(0L)
+                                val target = (position.positionMs + deltaMs).coerceIn(0L, maxDur)
+                                onSeek(target)
+                            },
                             onToggleFullBleedArtwork = if (!canvasActiveOnPlayer && !videoMode && tapArtworkToToggleFullScreen && !panels.lyricsOpen && !panels.queueOpen) {
                                 {
                                     haptics.play(Haptic.Tap)
@@ -1539,6 +1586,20 @@ fun NowPlayingScreen(
                             volume = volume,
                             onVolumeChange = onVolumeChange,
                             onVolumeChangeFinished = onVolumeChangeFinished,
+                            onSeekBy = { deltaMs ->
+                                val maxDur = durationMs.coerceAtLeast(0L)
+                                val target = (position.positionMs + deltaMs).coerceIn(0L, maxDur)
+                                onSeek(target)
+                            },
+                            onOpenOutput = openAudioOutput,
+                            onOpenPipeline = {
+                                if (song.isVideo || effectiveIsLive || (isPodcastEpisode && videoMode)) {
+                                    overlays.videoQuality = true
+                                } else {
+                                    overlays.audioPipeline = true
+                                }
+                            },
+                            isVideoPlayback = song.isVideo || (isPodcastEpisode && videoMode),
                             playerActions = playerActions,
                         )
                     }

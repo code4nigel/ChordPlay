@@ -410,3 +410,60 @@ internal fun rememberPlayerLiquidGlassSurfaceModifier(
         .background(washGradient, shape)
         .border(1.0.dp, rimBrush, shape)
 }
+
+/**
+ * Lightweight Liquid Glass modifier for always-visible player controls (top bar buttons,
+ * bottom quality pill, and header action pill). Uses directional specular highlighting and
+ * intensity-scaled translucent glass tint without per-frame backdrop re-capture.
+ * Returns `null` when Liquid Glass is disabled or unsupported.
+ */
+@Composable
+internal fun rememberPlayerControlLiquidGlassModifier(
+    shape: CornerBasedShape,
+    accentColor: Color? = null,
+    showBorder: Boolean = true,
+): Modifier? {
+    val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
+    val liquidGlassActive by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val enabled = (liquidGlassActive || dockStyle == DockStyle.LIQUID || LocalLiquidGlassEnabled.current) &&
+        isGlassSupported()
+    if (!enabled) return null
+
+    val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val baseGlass = if (isLightSurface) Color(0xFFFAFAFA) else Color(0xFF141418)
+    val glassTint = remember(baseGlass, accentColor) {
+        if (accentColor != null) lerpColor(baseGlass, accentColor, 0.14f) else baseGlass
+    }
+    val tintAlpha = (0.30f * (0.65f + 0.45f * intensity)).coerceIn(0.18f, 0.52f)
+    val sheenBrush = remember(accentColor) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.16f),
+                (accentColor ?: Color.White).copy(alpha = 0.05f),
+                Color.Transparent,
+            ),
+        )
+    }
+    val shapeProvider = remember(shape) { ShapeProvider { shape } }
+
+    return Modifier
+        .clip(shape)
+        .background(glassTint.copy(alpha = tintAlpha), shape)
+        .background(sheenBrush, shape)
+        .then(
+            HighlightElement(
+                shapeProvider = shapeProvider,
+                highlight = {
+                    if (showBorder) Highlight.Default else Highlight.Default.copy(alpha = 0.55f)
+                },
+            ),
+        )
+        .then(
+            if (showBorder) {
+                Modifier.border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+            } else {
+                Modifier
+            },
+        )
+}

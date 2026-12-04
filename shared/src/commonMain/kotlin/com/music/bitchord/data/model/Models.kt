@@ -23,6 +23,23 @@ data class ArtistRef(
     val browseId: String? = null,
 )
 
+/**
+ * What a podcast episode's row on its show's page says beyond a track's.
+ */
+data class EpisodeInfo(
+    val description: String? = null,
+    val released: String? = null,
+    val playedPercent: Int = 0,
+    val showId: String? = null,
+    val views: String? = null,
+)
+
+/** Whether this item is a podcast episode. */
+val Song.isEpisode: Boolean get() = episode != null
+
+/** Whether this track is spoken-word audio (podcast episode or audiobook chapter). */
+val Song.isSpokenWord: Boolean get() = isEpisode || isAudiobook
+
 /** A playable YouTube Music track. */
 data class Song(
     val videoId: String,
@@ -126,6 +143,10 @@ data class Song(
     val isLive: Boolean = false,
     /** Live viewer count label when advertised (e.g. "1.2K watching"). */
     val liveViewersText: String? = null,
+    /** Podcast episode metadata when this entry represents a podcast episode. */
+    val episode: EpisodeInfo? = null,
+    /** True when this entry represents an audiobook chapter (e.g. LibriVox). */
+    val isAudiobook: Boolean = false,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY
@@ -186,6 +207,8 @@ data class Song(
         playbackSource = playbackSource,
         playbackSourceType = playbackSourceType,
         playbackSourceId = playbackSourceId,
+        episode = null,
+        isAudiobook = false,
     )
 }
 
@@ -245,6 +268,31 @@ fun Song.isSameTrackAs(other: Song?): Boolean {
  * caller has one thing to check rather than a nullable *and* a range.
  */
 fun Song.durationMillis(): Long = durationText.durationMillis()
+
+/**
+ * Formats remaining playback time for a partially played podcast episode or audiobook chapter
+ * (e.g. `"1h 12m left"`, `"48m left"`, `"<1m left"`). Returns null when total duration is unknown.
+ */
+fun Song.formatEpisodeRemainingText(playedPercent: Int, savedPosMs: Long?): String? {
+    if (playedPercent <= 0 || playedPercent >= 95) return null
+    val totalMs = durationMillis()
+    if (totalMs <= 0L) return null
+    val remainingMs = if (savedPosMs != null && savedPosMs > 0L) {
+        (totalMs - savedPosMs).coerceAtLeast(0L)
+    } else {
+        (totalMs * (100 - playedPercent)) / 100L
+    }
+    val totalMinutes = (remainingMs / 60_000L).toInt()
+    return when {
+        totalMinutes <= 0 -> "<1m left"
+        totalMinutes >= 60 -> {
+            val h = totalMinutes / 60
+            val m = totalMinutes % 60
+            if (m > 0) "${h}h ${m}m left" else "${h}h left"
+        }
+        else -> "${totalMinutes}m left"
+    }
+}
 
 /** As [Song.durationMillis], for a `M:SS` or `H:MM:SS` string on its own. */
 fun String?.durationMillis(): Long {
@@ -396,7 +444,30 @@ data class ShelfItem(
     val libraryAddedAt: Long? = null,
     val browseType: BrowseType? = null,
     val artistIds: List<String> = emptyList(),
+    val durationText: String? = null,
+    val isPodcastEpisode: Boolean = false,
 )
+
+/** What the browse id of a podcast show's page starts with. */
+const val PODCAST_SHOW_PREFIX = "MPSP"
+
+/** Whether this card is a podcast show: opens the show's page, plays nothing by itself. */
+val ShelfItem.isPodcastShow: Boolean
+    get() = videoId == null && browseId?.startsWith(PODCAST_SHOW_PREFIX) == true
+
+private val PODCAST_LIST_IDS = setOf("VLSE", "SE", "VLRDPN", "RDPN")
+
+/** Whether this card represents podcast content rather than music. */
+val ShelfItem.isPodcast: Boolean
+    get() = isPodcastShow || isPodcastEpisode || durationText != null ||
+        browseId in PODCAST_LIST_IDS || browseId?.startsWith("spotify:show:") == true ||
+        browseId?.startsWith("spotify:episode:") == true
+
+/** Filters podcast items and shelves out of music feeds. */
+fun List<HomeShelf>.withoutPodcasts(): List<HomeShelf> = mapNotNull { shelf ->
+    val music = shelf.items.filterNot { it.isPodcast }
+    if (music.isEmpty()) null else shelf.copy(items = music)
+}
 
 /** The signed-in Google account, as YouTube Music reports it. */
 data class Account(

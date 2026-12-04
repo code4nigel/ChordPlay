@@ -188,12 +188,26 @@ object LocalMediaRepository {
         takeUnless { it.isNullOrBlank() || it == "<unknown>" }
 
     /**
-     * Queries MediaStore for all audio files available on the device.
+     * Queries MediaStore (and, when needed, SAF / MediaStore.Files) for audio
+     * files available on the device.
+     *
+     * MediaStore.Audio often omits `.webm` audio files (Android indexes WebM
+     * under Video/None rather than Audio), so a user who points Local Music at
+     * a folder containing `.webm` downloads — or scans all folders — needs
+     * SAF tree traversal (for a selected folder) and `MediaStore.Files` (for
+     * all folders) as a fallback, deduplicated against whatever MediaStore.Audio
+     * already returned.
      */
     suspend fun getLocalMusic(context: Context): List<Song> = withContext(Dispatchers.IO) {
-        if (!hasStoragePermission(context)) return@withContext emptyList()
+        val hasPermission = hasStoragePermission(context)
+        val filterNonMusic = AppSettings.filterNonMusicAudio.value
+        val folderUri = AppSettings.localMusicFolderUri.value
+        val folder = selectedFolder(folderUri)
+        if (!hasPermission && folderUri.isBlank()) return@withContext emptyList()
 
         val songs = mutableListOf<Song>()
+        val seenPaths = HashSet<String>()
+        val seenKeys = HashSet<String>()
         // This scan runs over every audio file on the device, which includes
         // whatever this app has downloaded into Music/ChordPlay alongside
         // everything else — but by content URI, the only thing MediaStore
@@ -204,114 +218,386 @@ object LocalMediaRepository {
         // for — a content URI fails its id check on purpose, since most rows
         // here really are just local files with nothing to sync.
         val videoIdByUri = Downloads.saved.value.entries.associate { (id, uri) -> uri to id }
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.DISPLAY_NAME,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.DATA,
-            MediaStore.Audio.Media.DATE_ADDED,
-            MediaStore.Audio.Media.DATE_MODIFIED,
-        )
 
-        val filterNonMusic = AppSettings.filterNonMusicAudio.value
-        val folderUri = AppSettings.localMusicFolderUri.value
-        val folder = selectedFolder(folderUri)
-        val selection = if (filterNonMusic) {
-            buildString {
-                append("${MediaStore.Audio.Media.IS_MUSIC} != 0")
-                // A duration of 0 or NULL is the scanner failing to read one,
-                // not a short clip — fragmented MP4 (how ALAC downloads often
-                // come) reads as 0, high-rate DSD as NULL — so it is let
-                // through to the extension and path checks rather than
-                // dropped as too short.
-                append(
-                    " AND (${MediaStore.Audio.Media.DURATION} >= ?" +
-                        " OR ${MediaStore.Audio.Media.DURATION} <= 0" +
-                        " OR ${MediaStore.Audio.Media.DURATION} IS NULL)",
-                )
-                append(" AND ${MediaStore.Audio.Media.IS_ALARM} = 0")
-                append(" AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0")
-                append(" AND ${MediaStore.Audio.Media.IS_RINGTONE} = 0")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    append(" AND ${MediaStore.Audio.Media.IS_PODCAST} = 0")
+        if (hasPermission) {
+            val projection = arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.DISPLAY_NAME,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.ALBUM_ID,
+                MediaStore.Audio.Media.DURATION,
+                MediaStore.Audio.Media.DATA,
+                MediaStore.Audio.Media.DATE_ADDED,
+                MediaStore.Audio.Media.DATE_MODIFIED,
+            )
+
+            val selection = if (filterNonMusic) {
+                buildString {
+                    append("${MediaStore.Audio.Media.IS_MUSIC} != 0")
+                    // A duration of 0 or NULL is the scanner failing to read one,
+                    // not a short clip — fragmented MP4 (how ALAC downloads often
+                    // come) reads as 0, high-rate DSD as NULL — so it is let
+                    // through to the extension and path checks rather than
+                    // dropped as too short.
+                    append(
+                        " AND (${MediaStore.Audio.Media.DURATION} >= ?" +
+                            " OR ${MediaStore.Audio.Media.DURATION} <= 0" +
+                            " OR ${MediaStore.Audio.Media.DURATION} IS NULL)",
+                    )
+                    append(" AND ${MediaStore.Audio.Media.IS_ALARM} = 0")
+                    append(" AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0")
+                    append(" AND ${MediaStore.Audio.Media.IS_RINGTONE} = 0")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        append(" AND ${MediaStore.Audio.Media.IS_PODCAST} = 0")
+                    }
                 }
+            } else {
+                null
             }
-        } else {
-            null
+            val selectionArgs = if (filterNonMusic) {
+                arrayOf(MIN_LOCAL_MUSIC_DURATION_MS.toString())
+            } else {
+                null
+            }
+            val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
+
+            runCatching {
+                context.contentResolver.query(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    projection,
+                    selection,
+                    selectionArgs,
+                    sortOrder,
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                    val displayNameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                    val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                    val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                    val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                    val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                    val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+                    val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                    val dateModifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+
+                    val albumArtBaseUri = Uri.parse("content://media/external/audio/albumart")
+
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(idCol)
+                        val displayName = cursor.getString(displayNameCol).orEmpty()
+                        val rawTitle = cursor.getString(titleCol)
+                        val rawArtist = cursor.getString(artistCol)
+                        val rawAlbum = cursor.getString(albumCol)
+                        val albumId = cursor.getLong(albumIdCol)
+                        val durationMs = cursor.getLong(durationCol)
+                        val path = cursor.getString(dataCol)
+
+                        if (filterNonMusic && !isEligibleLocalMusic(durationMs, displayName, path)) continue
+                        if (folder != null && !isInSelectedFolder(path, folder)) continue
+
+                        val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()
+                        val title = rawTitle.cleanTag()?.removeAudioExtension()
+                            ?: displayName.substringBeforeLast('.').takeIf { it.isNotBlank() }
+                            ?: "Track $id"
+                        val artist = rawArtist.takeUnless { it.isNullOrBlank() || it == "<unknown>" } ?: "Unknown Artist"
+                        val albumName = rawAlbum.takeUnless { it.isNullOrBlank() || it == "<unknown>" }
+                        val artworkUrl = if (albumId > 0) ContentUris.withAppendedId(albumArtBaseUri, albumId).toString() else null
+                        val durationText = durationMs.takeIf { it > 0 }?.let(::formatDuration)
+
+                        markSeen(path, displayName, seenPaths, seenKeys)
+                        songs.add(
+                            Song(
+                                videoId = videoIdByUri[contentUri] ?: contentUri,
+                                title = title,
+                                artist = artist,
+                                thumbnailUrl = artworkUrl,
+                                durationText = durationText,
+                                albumName = albumName,
+                                localUri = contentUri,
+                                localPath = path,
+                                localDateAddedSeconds = cursor.getLong(dateAddedCol),
+                                localDateModifiedSeconds = cursor.getLong(dateModifiedCol),
+                            ),
+                        )
+                    }
+                }
+            }.onFailure { Log.w(TAG, "Failed scanning device local music: ${it.message}") }
         }
-        val selectionArgs = if (filterNonMusic) {
-            arrayOf(MIN_LOCAL_MUSIC_DURATION_MS.toString())
-        } else {
-            null
+
+        if (folderUri.isNotBlank()) {
+            val safSucceeded = scanSelectedTree(
+                context = context,
+                treeUriString = folderUri,
+                folder = folder,
+                filterNonMusic = filterNonMusic,
+                videoIdByUri = videoIdByUri,
+                seenPaths = seenPaths,
+                seenKeys = seenKeys,
+                outSongs = songs,
+            )
+            if (!safSucceeded && folder != null) {
+                scanDirectoryFiles(
+                    context = context,
+                    rootDir = File(folder.absolutePath),
+                    filterNonMusic = filterNonMusic,
+                    videoIdByUri = videoIdByUri,
+                    seenPaths = seenPaths,
+                    seenKeys = seenKeys,
+                    outSongs = songs,
+                )
+            }
+        } else if (hasPermission) {
+            scanMediaStoreWebmFiles(
+                context = context,
+                filterNonMusic = filterNonMusic,
+                videoIdByUri = videoIdByUri,
+                seenPaths = seenPaths,
+                seenKeys = seenKeys,
+                outSongs = songs,
+            )
         }
-        val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
+
+        songs.sortedBy { it.title.lowercase(Locale.ROOT) }
+    }
+
+    private fun scanSelectedTree(
+        context: Context,
+        treeUriString: String,
+        folder: SelectedFolder?,
+        filterNonMusic: Boolean,
+        videoIdByUri: Map<String, String>,
+        seenPaths: MutableSet<String>,
+        seenKeys: MutableSet<String>,
+        outSongs: MutableList<Song>,
+    ): Boolean {
+        val treeUri = runCatching { Uri.parse(treeUriString) }.getOrNull() ?: return false
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return false
+        val visitedDirs = HashSet<String>()
+        var rootCursorOpened = false
+
+        fun walk(docId: String, parentDirName: String, relativeDir: String) {
+            if (!visitedDirs.add(docId)) return
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            )
+            runCatching {
+                context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    if (docId == rootDocId) rootCursorOpened = true
+                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val modifiedCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    while (cursor.moveToNext()) {
+                        val childId = if (idCol >= 0) cursor.getString(idCol) else null
+                        val displayName = if (nameCol >= 0) cursor.getString(nameCol) else null
+                        if (childId.isNullOrBlank() || displayName.isNullOrBlank()) continue
+                        val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            val nextRel = if (relativeDir.isEmpty()) displayName else "$relativeDir/$displayName"
+                            walk(childId, displayName, nextRel)
+                            continue
+                        }
+                        if (!isSupportedTreeAudioName(displayName, filterNonMusic)) continue
+
+                        val approxPath = folder?.let {
+                            val rel = if (relativeDir.isEmpty()) displayName else "$relativeDir/$displayName"
+                            "${it.absolutePath}/$rel"
+                        }
+                        if (isAlreadySeen(approxPath, parentDirName, displayName, seenPaths, seenKeys)) continue
+
+                        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId).toString()
+                        val modifiedSec = if (modifiedCol >= 0) {
+                            cursor.getLong(modifiedCol).takeIf { it > 0 }?.div(1_000)
+                        } else {
+                            null
+                        }
+                        val extracted = extractSongWithDuration(
+                            context = context,
+                            uriStr = docUri,
+                            fileName = displayName,
+                            scanned = ScannedTags(null, null, modifiedSec, modifiedSec),
+                            localPath = approxPath,
+                        )
+                        if (filterNonMusic && !isEligibleLocalMusic(extracted.durationMs, displayName, approxPath)) {
+                            continue
+                        }
+                        markSeen(approxPath, displayName, seenPaths, seenKeys, parentDirName)
+                        val resolvedVideoId = videoIdByUri[docUri] ?: extracted.song.videoId
+                        outSongs.add(
+                            if (resolvedVideoId != extracted.song.videoId) {
+                                extracted.song.copy(videoId = resolvedVideoId)
+                            } else {
+                                extracted.song
+                            },
+                        )
+                    }
+                }
+            }.onFailure {
+                Log.w(TAG, "Failed scanning selected SAF folder ($docId): ${it.message}")
+            }
+        }
+
+        val rootParentName = folder?.label?.substringAfterLast('/')?.ifBlank { "" }.orEmpty()
+        walk(rootDocId, rootParentName, "")
+        return rootCursorOpened
+    }
+
+    private fun scanDirectoryFiles(
+        context: Context,
+        rootDir: File,
+        filterNonMusic: Boolean,
+        videoIdByUri: Map<String, String>,
+        seenPaths: MutableSet<String>,
+        seenKeys: MutableSet<String>,
+        outSongs: MutableList<Song>,
+    ) {
+        if (!rootDir.exists() || !rootDir.isDirectory) return
+        runCatching {
+            rootDir.walkTopDown().forEach { file ->
+                if (!file.isFile) return@forEach
+                if (!isSupportedTreeAudioName(file.name, filterNonMusic)) return@forEach
+                val absPath = file.absolutePath
+                val parentName = file.parentFile?.name.orEmpty()
+                if (isAlreadySeen(absPath, parentName, file.name, seenPaths, seenKeys)) return@forEach
+
+                val fileUri = Uri.fromFile(file).toString()
+                val modifiedSec = file.lastModified().takeIf { it > 0 }?.div(1_000)
+                val extracted = extractSongWithDuration(
+                    context = context,
+                    uriStr = fileUri,
+                    fileName = file.name,
+                    scanned = ScannedTags(null, null, modifiedSec, modifiedSec),
+                    localPath = absPath,
+                )
+                if (filterNonMusic && !isEligibleLocalMusic(extracted.durationMs, file.name, absPath)) {
+                    return@forEach
+                }
+                markSeen(absPath, file.name, seenPaths, seenKeys, parentName)
+                val resolvedVideoId = videoIdByUri[fileUri] ?: extracted.song.videoId
+                outSongs.add(
+                    if (resolvedVideoId != extracted.song.videoId) {
+                        extracted.song.copy(videoId = resolvedVideoId)
+                    } else {
+                        extracted.song
+                    },
+                )
+            }
+        }.onFailure { Log.w(TAG, "Failed scanning fallback folder ${rootDir.path}: ${it.message}") }
+    }
+
+    private fun scanMediaStoreWebmFiles(
+        context: Context,
+        filterNonMusic: Boolean,
+        videoIdByUri: Map<String, String>,
+        seenPaths: MutableSet<String>,
+        seenKeys: MutableSet<String>,
+        outSongs: MutableList<Song>,
+    ) {
+        val filesUri = MediaStore.Files.getContentUri("external")
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            MediaStore.Files.FileColumns.DATA,
+            MediaStore.Files.FileColumns.DATE_ADDED,
+            MediaStore.Files.FileColumns.DATE_MODIFIED,
+        )
+        val selection = "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"
+        val selectionArgs = arrayOf("%.webm")
 
         runCatching {
-            context.contentResolver.query(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                selection,
-                selectionArgs,
-                sortOrder,
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                val displayNameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-                val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-                val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
-                val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-                val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
-                val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
-                val dateModifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
-
-                val albumArtBaseUri = Uri.parse("content://media/external/audio/albumart")
+            context.contentResolver.query(filesUri, projection, selection, selectionArgs, null)?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA)
+                val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)
+                val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED)
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
-                    val displayName = cursor.getString(displayNameCol).orEmpty()
-                    val rawTitle = cursor.getString(titleCol)
-                    val rawArtist = cursor.getString(artistCol)
-                    val rawAlbum = cursor.getString(albumCol)
-                    val albumId = cursor.getLong(albumIdCol)
-                    val durationMs = cursor.getLong(durationCol)
+                    val displayName = cursor.getString(nameCol).orEmpty()
+                    if (!displayName.endsWith(".webm", ignoreCase = true)) continue
                     val path = cursor.getString(dataCol)
+                    if (isAlreadySeen(path, null, displayName, seenPaths, seenKeys)) continue
 
-                    if (filterNonMusic && !isEligibleLocalMusic(durationMs, displayName, path)) continue
-                    if (folder != null && !isInSelectedFolder(path, folder)) continue
-
-                    val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()
-                    val title = rawTitle.cleanTag()?.removeAudioExtension()
-                        ?: displayName.substringBeforeLast('.').takeIf { it.isNotBlank() }
-                        ?: "Track $id"
-                    val artist = rawArtist.takeUnless { it.isNullOrBlank() || it == "<unknown>" } ?: "Unknown Artist"
-                    val albumName = rawAlbum.takeUnless { it.isNullOrBlank() || it == "<unknown>" }
-                    val artworkUrl = if (albumId > 0) ContentUris.withAppendedId(albumArtBaseUri, albumId).toString() else null
-                    val durationText = durationMs.takeIf { it > 0 }?.let(::formatDuration)
-
-                    songs.add(
-                        Song(
-                            videoId = videoIdByUri[contentUri] ?: contentUri,
-                            title = title,
-                            artist = artist,
-                            thumbnailUrl = artworkUrl,
-                            durationText = durationText,
-                            albumName = albumName,
-                            localUri = contentUri,
-                            localPath = path,
-                            localDateAddedSeconds = cursor.getLong(dateAddedCol),
-                            localDateModifiedSeconds = cursor.getLong(dateModifiedCol),
-                        )
+                    val contentUri = ContentUris.withAppendedId(filesUri, id).toString()
+                    val scanned = ScannedTags(
+                        albumName = null,
+                        artworkUrl = null,
+                        dateAddedSeconds = cursor.getLong(addedCol),
+                        dateModifiedSeconds = cursor.getLong(modifiedCol),
+                    )
+                    val extracted = extractSongWithDuration(
+                        context = context,
+                        uriStr = contentUri,
+                        fileName = displayName,
+                        scanned = scanned,
+                        localPath = path,
+                    )
+                    if (filterNonMusic && !isEligibleLocalMusic(extracted.durationMs, displayName, path)) {
+                        continue
+                    }
+                    markSeen(path, displayName, seenPaths, seenKeys)
+                    val resolvedVideoId = videoIdByUri[contentUri] ?: extracted.song.videoId
+                    outSongs.add(
+                        if (resolvedVideoId != extracted.song.videoId) {
+                            extracted.song.copy(videoId = resolvedVideoId)
+                        } else {
+                            extracted.song
+                        },
                     )
                 }
             }
-        }.onFailure { Log.w(TAG, "Failed scanning device local music: ${it.message}") }
+        }.onFailure { Log.w(TAG, "Failed scanning MediaStore.Files for webm audio: ${it.message}") }
+    }
 
-        songs
+    internal fun isSupportedTreeAudioName(name: String, filterNonMusic: Boolean): Boolean {
+        val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return ext in localMusicExtensions || (!filterNonMusic && ext == "wav")
+    }
+
+    internal fun dedupKey(parentDirName: String?, displayName: String): String {
+        val cleanName = displayName.lowercase(Locale.ROOT)
+        val cleanParent = parentDirName?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        return if (cleanParent.isNotEmpty()) "$cleanParent/$cleanName" else cleanName
+    }
+
+    private fun parentDirFromPath(path: String?): String? {
+        val norm = path?.replace('\\', '/')?.trimEnd('/') ?: return null
+        val parent = norm.substringBeforeLast('/', "")
+        return parent.substringAfterLast('/', "").takeIf { it.isNotEmpty() }
+    }
+
+    internal fun isAlreadySeen(
+        path: String?,
+        parentDirName: String?,
+        displayName: String,
+        seenPaths: Set<String>,
+        seenKeys: Set<String>,
+    ): Boolean {
+        val normPath = path?.normalizedPath()
+        if (normPath != null && normPath in seenPaths) return true
+        val parent = parentDirName?.takeIf { it.isNotBlank() } ?: parentDirFromPath(path)
+        if (dedupKey(parent, displayName) in seenKeys) return true
+        if (parent == null && dedupKey(null, displayName) in seenKeys) return true
+        return false
+    }
+
+    internal fun markSeen(
+        path: String?,
+        displayName: String,
+        seenPaths: MutableSet<String>,
+        seenKeys: MutableSet<String>,
+        parentDirName: String? = null,
+    ) {
+        path?.normalizedPath()?.let { seenPaths.add(it) }
+        val parent = parentDirName?.takeIf { it.isNotBlank() } ?: parentDirFromPath(path)
+        seenKeys.add(dedupKey(parent, displayName))
     }
 
     /** Human-readable path for the folder setting without exposing provider internals. */
@@ -390,6 +676,57 @@ object LocalMediaRepository {
             lower.endsWith(".3gp")
     }
 
+    private class ExtractedSong(val song: Song, val durationMs: Long)
+
+    private fun extractSongWithDuration(
+        context: Context,
+        uriStr: String,
+        fileName: String,
+        scanned: ScannedTags? = null,
+        localPath: String? = null,
+    ): ExtractedSong {
+        var title = fileName.substringBeforeLast(".")
+        var artist = "Unknown Artist"
+        var albumName: String? = null
+        var durationText: String? = null
+        var durationMs = 0L
+
+        runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, Uri.parse(uriStr))
+                val metaTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                val metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                val metaAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                val metaDur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+
+                if (!metaTitle.isNullOrBlank()) title = metaTitle
+                if (!metaArtist.isNullOrBlank()) artist = metaArtist
+                albumName = metaAlbum.cleanTag()
+                if (metaDur != null && metaDur > 0) {
+                    durationMs = metaDur
+                    durationText = formatDuration(metaDur)
+                }
+            } finally {
+                retriever.release()
+            }
+        }
+
+        val song = Song(
+            videoId = uriStr,
+            title = title,
+            artist = artist,
+            thumbnailUrl = scanned?.artworkUrl,
+            durationText = durationText,
+            albumName = albumName ?: scanned?.albumName,
+            localUri = uriStr,
+            localPath = localPath,
+            localDateAddedSeconds = scanned?.dateAddedSeconds,
+            localDateModifiedSeconds = scanned?.dateModifiedSeconds,
+        )
+        return ExtractedSong(song, durationMs)
+    }
+
     /**
      * A song built from a file in the downloads folder the app has no record of
      * — one copied in by hand, or left behind by an install whose record is
@@ -402,39 +739,7 @@ object LocalMediaRepository {
         uriStr: String,
         fileName: String,
         scanned: ScannedTags? = null,
-    ): Song {
-        var title = fileName.substringBeforeLast(".")
-        var artist = "Unknown Artist"
-        var albumName: String? = null
-        var durationText: String? = null
-
-        runCatching {
-            val retriever = MediaMetadataRetriever()
-            retriever.setDataSource(context, Uri.parse(uriStr))
-            val metaTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-            val metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-            val metaAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-            val metaDur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-
-            if (!metaTitle.isNullOrBlank()) title = metaTitle
-            if (!metaArtist.isNullOrBlank()) artist = metaArtist
-            albumName = metaAlbum.cleanTag()
-            if (metaDur != null && metaDur > 0) durationText = formatDuration(metaDur)
-            retriever.release()
-        }
-
-        return Song(
-            videoId = uriStr,
-            title = title,
-            artist = artist,
-            thumbnailUrl = scanned?.artworkUrl,
-            durationText = durationText,
-            albumName = albumName ?: scanned?.albumName,
-            localUri = uriStr,
-            localDateAddedSeconds = scanned?.dateAddedSeconds,
-            localDateModifiedSeconds = scanned?.dateModifiedSeconds,
-        )
-    }
+    ): Song = extractSongWithDuration(context, uriStr, fileName, scanned).song
 
     private fun formatDuration(ms: Long): String {
         val totalSecs = ms / 1000

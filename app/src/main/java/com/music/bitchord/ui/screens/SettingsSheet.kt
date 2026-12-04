@@ -11,6 +11,8 @@
  */
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.ChordPlaySlider
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -66,6 +68,7 @@ import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
@@ -224,6 +227,7 @@ fun SettingsScreen(
     onShowUpdate: () -> Unit = {},
     contentPadding: PaddingValues,
     homeShelfTitles: List<String> = emptyList(),
+    podcastShelfTitles: List<String> = emptyList(),
     currentSection: SettingsSection? = null,
     onSectionChange: ((SettingsSection?) -> Unit)? = null,
     driveAlerts: DriveBackupAlerts = remember { DriveBackupAlerts() },
@@ -344,6 +348,7 @@ fun SettingsScreen(
                 onBack = { updateSection(null) },
                 contentPadding = contentPadding,
                 homeShelfTitles = homeShelfTitles,
+                podcastShelfTitles = podcastShelfTitles,
                 initialSearchQuery = query,
             )
             SettingsSection.PLAYER -> PlayerSection(
@@ -488,7 +493,7 @@ private fun SettingsHub(
             val q = searchQuery.trim().lowercase()
             SettingsSection.entries.filter { section ->
                 val keywords = when (section) {
-                    SettingsSection.APPEARANCE -> "appearance theme dark light oled black liquid glass dock style dock bar customisation customization navigation bar tabs reorder miniplayer cover player style"
+                    SettingsSection.APPEARANCE -> "appearance theme dark light oled black liquid glass dock style dock bar customisation customization navigation bar tabs reorder miniplayer cover player style keep screen on awake timeout sleep display indefinitely"
                     SettingsSection.COVER -> "cover artwork animation fade 3d canvas spotify fullscreen"
                     SettingsSection.MINIPLAYER -> "miniplayer timeline animation og circle aurora wave silk pill progress"
                     SettingsSection.PLAYER_STYLE -> "player style wave progress scrubber og wave aurora silk audio graph"
@@ -502,7 +507,7 @@ private fun SettingsHub(
                     SettingsSection.YOUR_DATA -> "your data replay insights stats listening history backup restore export import cache clear google drive sync identity"
                     SettingsSection.DRIVE_BACKUP -> "google drive backup cloud sync identity restore devices"
                     SettingsSection.DRIVE_DEVICES -> "google drive devices restore device"
-                    SettingsSection.ADVANCED_PERFORMANCE -> "advance advanced experimental performance 120hz refresh rate display smoothness reduce blur reduce animations live previews preview keep screen on awake timeout sleep indefinitely automix cpu nerd stats diagnostics enable logging log crash bug report"
+                    SettingsSection.ADVANCED_PERFORMANCE -> "advance advanced experimental performance 120hz refresh rate display smoothness reduce blur reduce animations live previews preview automix cpu nerd stats diagnostics enable logging log crash bug report"
                     SettingsSection.SUPPORT -> "support community reddit r/chordplay subreddit feedback github code4nigel repository developer profile shivanshu yadav extra chordplay message welcome setup onboarding pass"
                     SettingsSection.LANGUAGE -> "language location country region app language locale translate english"
                     SettingsSection.INTEGRATIONS -> "account sign in out google youtube music scrobble last.fm lastfm listenbrainz listen together discord rpc spotify"
@@ -559,6 +564,23 @@ private fun SettingsHub(
         )
 
         Spacer(Modifier.height(18.dp))
+
+        // Offline Mode Card when searching directly in Settings Hub
+        if (searchQuery.isNotBlank() && matchesSearch(
+                searchQuery,
+                stringResource(R.string.offline_mode),
+                stringResource(R.string.offline_mode_desc),
+                "offline",
+                "network",
+                "airplane",
+                "downloads",
+            )
+        ) {
+            Column(modifier = cardModifier) {
+                OfflineModeQuickRow()
+            }
+            Spacer(Modifier.height(20.dp))
+        }
 
         // CHECKOUT Section (Hub Highlights)
         if (searchQuery.isBlank()) {
@@ -675,6 +697,15 @@ private fun SettingsHub(
 
                 // 4. Liquid Glass & Intensity Slider
                 LiquidGlassQuickSection()
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                    thickness = 0.5.dp,
+                    modifier = Modifier.padding(start = 68.dp),
+                )
+
+                // 5. Offline Mode
+                OfflineModeQuickRow()
             }
 
             Spacer(Modifier.height(20.dp))
@@ -958,6 +989,54 @@ private fun SpotifyQuickCardSection(
 }
 
 @Composable
+private fun OfflineModeQuickRow() {
+    val offlineMode by AppSettings.offlineMode.collectAsStateWithLifecycle()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { AppSettings.setOfflineMode(!offlineMode) }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CloudOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.offline_mode),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            Text(
+                text = stringResource(R.string.offline_mode_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IosSwitch(
+            checked = offlineMode,
+            onCheckedChange = AppSettings::setOfflineMode,
+        )
+    }
+}
+
+@Composable
 private fun LiquidGlassQuickSection() {
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
     val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
@@ -1035,15 +1114,10 @@ private fun LiquidGlassQuickSection() {
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                Slider(
+                ChordPlaySlider(
                     value = liquidGlassIntensity,
                     onValueChange = AppSettings::setLiquidGlassIntensity,
                     valueRange = 0.1f..1f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                    ),
                 )
             }
         }
@@ -1206,7 +1280,7 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
         GlobalSettingItem(
             title = stringResource(R.string.keep_screen_on),
             subtitle = stringResource(R.string.keep_screen_on_subtitle),
-            section = SettingsSection.ADVANCED_PERFORMANCE,
+            section = SettingsSection.APPEARANCE,
             icon = Icons.Rounded.WbSunny,
             queryTarget = stringResource(R.string.keep_screen_on),
             keywords = listOf("keep screen on", "screen", "awake", "timeout", "display", "sleep", "indefinitely"),

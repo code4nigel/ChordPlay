@@ -10,6 +10,8 @@
  */
 package com.music.bitchord.ui.screens.settings.sections
 
+import com.music.bitchord.ui.components.ChordPlaySlider
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
@@ -358,18 +360,13 @@ fun LyricsSection(
                             }
 
                             val scaleIndex = LyricsSizeScale.entries.indexOf(customStyle.sizeScale).coerceAtLeast(0)
-                            Slider(
+                            ChordPlaySlider(
                                 value = scaleIndex.toFloat(),
                                 onValueChange = {
                                     LyricsStyleManager.updateScale(LyricsSizeScale.entries[it.roundToInt()])
                                 },
                                 valueRange = 0f..(LyricsSizeScale.entries.size - 1).toFloat(),
                                 steps = LyricsSizeScale.entries.size - 2,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = MaterialTheme.colorScheme.primary,
-                                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = MaterialTheme.colorScheme.outline,
-                                ),
                             )
                         }
                     }

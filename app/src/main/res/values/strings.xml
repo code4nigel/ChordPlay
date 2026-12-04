@@ -1769,6 +1769,8 @@
     <string name="player_elastic_physics">Elastic button physics</string>
     <string name="player_elastic_master_title">Elastic neighbor animations</string>
     <string name="player_elastic_master_subtitle">Buttons push, pull, and ripple organically across surrounding controls.</string>
+    <string name="player_elastic_podcast_title">Podcast player animations</string>
+    <string name="player_elastic_podcast_subtitle">Enable elastic bounces, neighbor ripples, and slow orbital rings for podcast &amp; audiobook buttons separately.</string>
     <string name="player_elastic_cross_title">Play &amp; quality pill interaction</string>
     <string name="player_elastic_cross_subtitle">Play/Pause, Previous, and Next elastically shift and glow the bottom quality pill and dock — and taps below ripple upward.</string>
     <string name="player_elastic_buttons_header">Individual button animations</string>
@@ -1877,4 +1879,25 @@
     <string name="extra_low_volume_subtitle">Cuts output volume by 85% (-16.5 dB) for ultra-quiet listening</string>
     <string name="smooth_pause">Smooth pause</string>
     <string name="smooth_pause_subtitle">Fades playback smoothly in on play and out on pause</string>
+    <string name="offline_mode">Offline mode</string>
+    <string name="offline_mode_desc">Play only downloaded and local music</string>
+    <string name="offline_mode_active_error">Offline mode is active</string>
+    <string name="podcasts">Podcasts</string>
+    <string name="audiobooks">Audiobooks</string>
+    <string name="podcasts_search_hint">Search shows or episodes</string>
+    <string name="audiobooks_search_hint">Search audiobooks or authors</string>
+    <string name="audiobooks_continue_listening">Continue listening</string>
+    <string name="audiobooks_popular">Popular on LibriVox</string>
+    <string name="audiobooks_chapters_count">%1$d chapters</string>
+    <string name="audiobooks_play_book">Play audiobook</string>
+    <string name="audiobooks_resume_book">Resume chapter</string>
+    <string name="podcasts_recommended_shows">Recommended shows</string>
+    <string name="podcasts_no_results">Nothing found yet</string>
+    <string name="podcasts_new_episodes_shelf">New episodes</string>
+    <string name="podcasts_for_you_shelf">Recommended shows</string>
+    <string name="arrange_podcast_shelves">Podcast Shelves</string>
+    <string name="podcast_shelves_subtitle">Toggle sections shown on the Podcasts tab</string>
+    <string name="customize_home_shelves">Customize Home</string>
+    <string name="customize_podcast_shelves">Customize Podcasts</string>
+    <string name="customize">Customize</string>
 </resources>

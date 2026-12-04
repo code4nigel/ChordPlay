@@ -121,7 +121,7 @@ object PlaybackTracker {
         // spending three retries on: nothing here is urgent enough to wait
         // for connectivity to return, and the play was still counted by
         // whichever surface reads local listening history.
-        if (AppSettings.meteredConnection.value == null) return
+        if (AppSettings.meteredConnection.value == null || !com.music.bitchord.data.NetworkMonitor.online.value) return
         if (session?.videoId == videoId || opening == videoId) return
         opening = videoId
         scope.launch(TrackLog.about(videoId)) {

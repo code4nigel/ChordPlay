@@ -478,6 +478,7 @@ fun AppearanceLivePreview(
                             NavPage.HOME -> BitChordIcons.Home
                             NavPage.RADIO -> BitChordIcons.TabRadio
                             NavPage.LIBRARY -> BitChordIcons.TabLibrary
+                            NavPage.PODCASTS -> BitChordIcons.Podcasts
                             NavPage.SEARCH -> BitChordIcons.TabSearch
                         }
                         val tabLabel = stringResource(
@@ -485,6 +486,7 @@ fun AppearanceLivePreview(
                                 NavPage.HOME -> R.string.home
                                 NavPage.RADIO -> R.string.radio
                                 NavPage.LIBRARY -> R.string.library
+                                NavPage.PODCASTS -> R.string.podcasts
                                 NavPage.SEARCH -> R.string.search
                             },
                         )

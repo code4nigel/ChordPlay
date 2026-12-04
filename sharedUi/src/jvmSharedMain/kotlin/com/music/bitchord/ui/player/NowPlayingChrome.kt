@@ -27,8 +27,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,8 +40,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -198,7 +202,7 @@ internal fun NowPlayingTopBar(
         modifier = modifier
             .zIndex(1f)
             .fillMaxWidth()
-            .height(topStrip)
+            .height(maxOf(topStrip, 44.dp))
             .drawBehind {
                 val above = statusBarTop.toPx()
                 translate(top = -above) {
@@ -243,21 +247,29 @@ internal fun NowPlayingTopBar(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val backInteraction = remember { MutableInteractionSource() }
+                    val backPressed by backInteraction.collectIsPressedAsState()
+                    val topAccents = rememberLiftedArtworkAccents(palette)
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .requiredSize(38.dp)
+                            .playerTopBarGlassButton(
+                                isTopBright = isTopBright,
+                                accentColor = topAccents.primary,
+                                pressed = backPressed,
+                            )
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = backInteraction,
                                 indication = null,
                                 onClick = onOpenPlaybackSource,
                             ),
-                        contentAlignment = Alignment.CenterStart,
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = null,
                             tint = topBarGlyphTint,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                     if (!hideSongStatus) {
@@ -278,6 +290,7 @@ internal fun NowPlayingTopBar(
                         topBarGlyphTint = topBarGlyphTint,
                         palette = palette,
                         reduceAnimation = reduceAnimation,
+                        contentAlignment = Alignment.Center,
                         onToggle = onToggleAnimatedCanvas,
                     )
                 }
@@ -298,6 +311,56 @@ internal fun NowPlayingTopBar(
     }
 }
 
+@Composable
+internal fun Modifier.playerTopBarGlassButton(
+    isTopBright: Boolean,
+    accentColor: Color? = null,
+    pressed: Boolean = false,
+): Modifier {
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 850f),
+        label = "topBarGlassButtonScale",
+    )
+    val liquidGlassMod = PlayerPlatform.host.playerControlGlassModifier(
+        shape = CircleShape,
+        accentColor = accentColor,
+        showBorder = true,
+    )
+    val surfaceMod = liquidGlassMod ?: run {
+        val baseFill = if (isTopBright) {
+            Color.Black.copy(alpha = 0.08f)
+        } else {
+            Color.White.copy(alpha = 0.12f)
+        }
+        val sheen = remember(isTopBright) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (isTopBright) 0.24f else 0.18f),
+                    Color.White.copy(alpha = 0.04f),
+                    Color.Transparent,
+                ),
+            )
+        }
+        val rimColor = if (isTopBright) {
+            Color.Black.copy(alpha = 0.12f)
+        } else {
+            Color.White.copy(alpha = 0.18f)
+        }
+        Modifier
+            .clip(CircleShape)
+            .background(baseFill, CircleShape)
+            .background(sheen, CircleShape)
+            .border(0.5.dp, rimColor, CircleShape)
+    }
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .then(surfaceMod)
+}
+
 /**
  * Animated ChordPlay canvas toggle badge shared across portrait and landscape player chrome.
  * Syncs its active color with the player's lifted artwork accent (matching the Play orb) and
@@ -311,9 +374,10 @@ internal fun ChordPlayCanvasToggleButton(
     palette: MeshPalette,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    iconSize: Dp = 22.dp,
-    contentAlignment: Alignment = Alignment.CenterEnd,
-    inactiveTint: Color = topBarGlyphTint.copy(alpha = 0.38f),
+    iconSize: Dp = 20.dp,
+    contentAlignment: Alignment = Alignment.Center,
+    showGlassSurface: Boolean = true,
+    inactiveTint: Color = topBarGlyphTint.copy(alpha = 0.42f),
     reduceAnimation: Boolean = PlayerSettings.reduceAnimation.collectAsStateWithLifecycle().value,
 ) {
     val accents = rememberLiftedArtworkAccents(palette)
@@ -406,11 +470,24 @@ internal fun ChordPlayCanvasToggleButton(
     }
 
     val stageSize = iconSize + 6.dp
+    val toggleInteraction = remember { MutableInteractionSource() }
+    val togglePressed by toggleInteraction.collectIsPressedAsState()
+    val buttonSurfaceModifier = if (showGlassSurface) {
+        Modifier
+            .requiredSize(38.dp)
+            .playerTopBarGlassButton(
+                isTopBright = isTopBright,
+                accentColor = if (animatedCanvas) activeTintTarget else null,
+                pressed = togglePressed,
+            )
+    } else {
+        Modifier.size(36.dp)
+    }
     Box(
         modifier = modifier
-            .size(36.dp)
+            .then(buttonSurfaceModifier)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = toggleInteraction,
                 indication = null,
                 onClick = onToggle,
             ),

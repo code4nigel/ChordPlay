@@ -13,7 +13,9 @@ package com.music.bitchord.playback
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.music.bitchord.data.model.EpisodeInfo
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.podcasts.KnownEpisodes
 import java.util.concurrent.Executors
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -213,6 +215,13 @@ object LastPlayed {
         val sourceType: String? = null,
         val sourceId: String? = null,
         val setVideoId: String? = null,
+        val isEpisode: Boolean = false,
+        val episodeDescription: String? = null,
+        val episodeReleased: String? = null,
+        val episodePlayedPercent: Int = 0,
+        val episodeShowId: String? = null,
+        val episodeViews: String? = null,
+        val isAudiobook: Boolean = false,
     ) {
         fun toSong(): Song {
             val resolvedTier = when (tier) {
@@ -220,6 +229,17 @@ object LastPlayed {
                 "CONTEXT" -> com.music.bitchord.data.model.QueueTier.CONTEXT
                 "AUTOPLAY" -> com.music.bitchord.data.model.QueueTier.AUTOPLAY
                 else -> if (auto) com.music.bitchord.data.model.QueueTier.AUTOPLAY else com.music.bitchord.data.model.QueueTier.CONTEXT
+            }
+            val restoredEpisode = if (isEpisode || KnownEpisodes.contains(id)) {
+                EpisodeInfo(
+                    description = episodeDescription,
+                    released = episodeReleased,
+                    playedPercent = episodePlayedPercent,
+                    showId = episodeShowId,
+                    views = episodeViews,
+                )
+            } else {
+                null
             }
             return Song(
                 videoId = id,
@@ -241,6 +261,8 @@ object LastPlayed {
                 setVideoId = setVideoId,
                 localUri = local,
                 localPath = path,
+                episode = restoredEpisode,
+                isAudiobook = isAudiobook || id.startsWith("librivox:"),
             )
         }
 
@@ -264,6 +286,13 @@ object LastPlayed {
                 sourceType = song.playbackSourceType?.name,
                 sourceId = song.playbackSourceId,
                 setVideoId = song.setVideoId,
+                isEpisode = song.episode != null || KnownEpisodes.contains(song.videoId),
+                episodeDescription = song.episode?.description,
+                episodeReleased = song.episode?.released,
+                episodePlayedPercent = song.episode?.playedPercent ?: 0,
+                episodeShowId = song.episode?.showId,
+                episodeViews = song.episode?.views,
+                isAudiobook = song.isAudiobook,
             )
         }
     }

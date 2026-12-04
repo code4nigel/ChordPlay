@@ -51,6 +51,8 @@ import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isEpisode
+import com.music.bitchord.data.model.isSpokenWord
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.lyrics_not_available
@@ -58,6 +60,7 @@ import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.Haptics
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
@@ -97,6 +100,7 @@ internal fun LandscapeAndVideoNowPlaying(
     volume: PlayerVolume,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
+    onSeekBy: (Long) -> Unit,
     onVolumeChange: (Float) -> Unit,
     onVolumeChangeFinished: () -> Unit,
     onExitFullscreen: () -> Unit,
@@ -186,6 +190,12 @@ internal fun LandscapeAndVideoNowPlaying(
     }
 
     if (landscape && videoMode) {
+        val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+        val elasticConfig by PlayerSettings.playerElasticConfig.collectAsStateWithLifecycle()
+        val playbackSpeed by PlayerPlatform.host.playbackSpeed.collectAsStateWithLifecycle()
+        val podcastMotionEnabled = !reduceAnimation && elasticConfig.podcastEnabled
+        val accents = rememberLiftedArtworkAccents(synesthesiaPalette)
+
         CompositionLocalProvider(
             LocalLikeBurstState provides likeBurstState,
             LocalPlayerHazeState provides playerHaze,
@@ -201,6 +211,14 @@ internal fun LandscapeAndVideoNowPlaying(
                     onExitFullscreen = onExitFullscreen,
                     onOpenQuality = onOpenVideoQuality,
                     isLive = isLive,
+                    isSeekable = isSeekable && !controlsLocked,
+                    onSeekBy = onSeekBy,
+                    playbackSpeed = playbackSpeed,
+                    onSelectSpeed = { PlayerPlatform.host.setPlaybackSpeed(it) },
+                    accentColor = accents.primary,
+                    highlightAccent = accents.highlight,
+                    motionEnabled = podcastMotionEnabled,
+                    hazeState = playerHaze,
                     scrubber = {
                         when {
                             isLive -> LiveStationBar(
@@ -217,6 +235,20 @@ internal fun LandscapeAndVideoNowPlaying(
                                 trackKey = song.videoId,
                                 palette = synesthesiaPalette,
                             )
+                            song.isSpokenWord -> {
+                                PodcastScrubber(
+                                    shown = shown,
+                                    durationMs = durationMs,
+                                    isAudiobook = song.isAudiobook,
+                                    isPlaying = isPlaying && position.advancing,
+                                    accentColor = accents.primary,
+                                    secondaryAccent = accents.secondary,
+                                    highlightAccent = accents.highlight,
+                                    motionEnabled = podcastMotionEnabled,
+                                    onScrub = onScrub,
+                                    onScrubFinished = onScrubFinished,
+                                )
+                            }
                             isWavePlay -> SynesthesiaWaveformScrubber(
                                 shown = shown,
                                 durationMs = durationMs,
@@ -239,8 +271,26 @@ internal fun LandscapeAndVideoNowPlaying(
                     },
                     transport = {
                         val previousEnabled = !controlsLocked && if (isLive) hasPrevious else (hasPrevious || pastRestartPoint)
-                        if (isWavePlay) {
-                            ChordPlayTransportDeck(
+                        when {
+                            song.isSpokenWord && !isLive -> {
+                                PodcastTransportDeck(
+                                    isPlaying = isPlaying,
+                                    isLoading = isLoading || audioVersionSwitching,
+                                    controlsLocked = controlsLocked,
+                                    previousEnabled = previousEnabled,
+                                    nextEnabled = !controlsLocked && hasNext,
+                                    motionEnabled = podcastMotionEnabled,
+                                    onSeekBack = { if (!controlsLocked) onSeekBy(-10_000L) },
+                                    onSeekForward = { if (!controlsLocked) onSeekBy(30_000L) },
+                                    onPrevious = onPrevious,
+                                    onPlayPause = onPlayPause,
+                                    onNext = onNext,
+                                    palette = synesthesiaPalette,
+                                    accents = accents,
+                                    hazeState = playerHaze,
+                                )
+                            }
+                            isWavePlay -> ChordPlayTransportDeck(
                                 isPlaying = isPlaying,
                                 isLoading = isLoading || audioVersionSwitching,
                                 previousEnabled = previousEnabled,
@@ -257,8 +307,7 @@ internal fun LandscapeAndVideoNowPlaying(
                                 queueOpen = panels.queueOpen,
                                 isLive = isLive,
                             )
-                        } else {
-                            TransportRow(
+                            else -> TransportRow(
                                 isPlaying = isPlaying,
                                 isLoading = isLoading,
                                 previousEnabled = previousEnabled,
@@ -434,15 +483,26 @@ internal fun LandscapeAndVideoNowPlaying(
                     }
                 },
                 artworkActions = {
+                    val isPodcastEpisode = song.isEpisode && !song.isAudiobook
+                    val podcastVideoEnabled by PlayerPlatform.host.podcastVideoEnabled.collectAsStateWithLifecycle()
+                    val noPictureIds by PlayerPlatform.host.musicVideoNoPictureIds.collectAsStateWithLifecycle()
                     LandscapeArtworkActions(
                         song = song,
                         signedIn = signedIn,
                         likeStatus = likeStatus,
                         showRevertCue = showRevertCue,
-                        animatedCanvas = animatedCanvas,
+                        animatedCanvas = if (isPodcastEpisode) (podcastVideoEnabled && song.videoId !in noPictureIds) else animatedCanvas,
                         onToggleAnimatedCanvas = {
                             haptics.play(Haptic.Select)
-                            PlayerSettings.setAnimatedCanvas(!animatedCanvas)
+                            if (isPodcastEpisode) {
+                                if (song.videoId in noPictureIds) {
+                                    PlayerPlatform.host.showMessage("No video available for this episode")
+                                } else {
+                                    PlayerPlatform.host.setPodcastVideoEnabled(!podcastVideoEnabled)
+                                }
+                            } else {
+                                PlayerSettings.setAnimatedCanvas(!animatedCanvas)
+                            }
                         },
                         onToggleLike = onToggleLike,
                         onAddToPlaylist = onAddToPlaylist,
@@ -535,6 +595,17 @@ internal fun LandscapeAndVideoNowPlaying(
                                     onJumpToLive = onJumpToLive,
                                     trackKey = song.videoId,
                                     palette = synesthesiaPalette,
+                                )
+                            } else if (song.isSpokenWord) {
+                                val accents = rememberLiftedArtworkAccents(synesthesiaPalette)
+                                PodcastScrubber(
+                                    shown = shown,
+                                    durationMs = durationMs,
+                                    isAudiobook = song.isAudiobook,
+                                    accentColor = accents.primary,
+                                    highlightAccent = accents.highlight,
+                                    onScrub = onScrub,
+                                    onScrubFinished = onScrubFinished,
                                 )
                             } else if (isWavePlay) {
                                 SynesthesiaWaveformScrubber(

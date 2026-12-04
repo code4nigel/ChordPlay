@@ -211,7 +211,42 @@ interface PlayerHost {
         accentColor: Color?,
         freezeGeometry: () -> Boolean = { false },
     ): Modifier? = null
+
+    /**
+     * Returns a lightweight Liquid Glass modifier for always-visible player controls
+     * (top bar buttons, bottom quality pill, action pill) when Liquid Glass is enabled,
+     * or `null` when disabled or unsupported.
+     */
+    @Composable
+    fun playerControlGlassModifier(
+        shape: CornerBasedShape,
+        accentColor: Color? = null,
+        showBorder: Boolean = true,
+    ): Modifier? = null
+
+    /** Spoken-word (podcast & audiobook) playback speed multiplier. */
+    val playbackSpeed: StateFlow<Float> get() = DefaultPlaybackSpeed
+
+    /** Updates spoken-word playback speed multiplier. */
+    fun setPlaybackSpeed(speed: Float) = Unit
+
+    /** Whether video stream mode is enabled for podcast episodes (vs calm artwork). */
+    val podcastVideoEnabled: StateFlow<Boolean> get() = DefaultPodcastVideoDisabled
+
+    /** Updates podcast episode video toggle state. */
+    fun setPodcastVideoEnabled(enabled: Boolean) = Unit
+
+    /** On-device episode played percentage per videoId (0..100). */
+    val episodePlayedPercent: StateFlow<Map<String, Int>> get() = DefaultEmptyEpisodePlayed
+
+    /** On-device episode saved playback position in ms per videoId. */
+    val episodePositionMs: StateFlow<Map<String, Long>> get() = DefaultEmptyEpisodePositions
 }
+
+private val DefaultPlaybackSpeed = MutableStateFlow(1.0f)
+private val DefaultPodcastVideoDisabled = MutableStateFlow(false)
+private val DefaultEmptyEpisodePlayed = MutableStateFlow<Map<String, Int>>(emptyMap())
+private val DefaultEmptyEpisodePositions = MutableStateFlow<Map<String, Long>>(emptyMap())
 
 private val NoCast = MutableStateFlow(CastUi())
 private val NotInPictureInPicture = MutableStateFlow(false)

@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -118,11 +119,13 @@ import com.music.bitchord.sharedui.resources.shuffle_on
 import com.music.bitchord.sharedui.resources.widget_next
 import com.music.bitchord.sharedui.resources.widget_previous
 import com.music.bitchord.ui.components.OdometerText
+import com.music.bitchord.ui.components.optimizedHazeEffect
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.rememberIsForeground
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1148,7 +1151,7 @@ internal val LocalDeckPhysicsCoupling = staticCompositionLocalOf<DeckPhysicsCoup
  * (elastic push/pull displacement, sympathetic squash/stretch, tilt, and center orb spotlight drift),
  * turning the transport row into a single cohesive organic environment.
  */
-private class TransportFieldState(
+internal class TransportFieldState(
     private val scope: kotlinx.coroutines.CoroutineScope,
     private val reduceAnimation: () -> Boolean,
 ) {
@@ -2083,7 +2086,9 @@ fun ChordPlayPipelineBottomPill(
     onOpenPipeline: () -> Unit,
     onOpenOutput: () -> Unit,
     palette: MeshPalette = remember { MeshPalette(emptyList()) },
+    isVideoPlayback: Boolean = song.isVideo,
     modifier: Modifier = Modifier,
+    pillWidth: Dp = PIPELINE_PILL_WIDTH,
     leftInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     rightInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     focalBias: Float = 0f,
@@ -2094,6 +2099,8 @@ fun ChordPlayPipelineBottomPill(
     val mvQuality by PlayerPlatform.host.musicVideoQuality.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val hazeState = LocalPlayerHazeState.current
     val nerdStats by NerdStats.current.collectAsStateWithLifecycle()
     val racingLossless by NerdStats.racingLossless.collectAsStateWithLifecycle()
     val stillRacing = song.videoId in racingLossless
@@ -2109,7 +2116,7 @@ fun ChordPlayPipelineBottomPill(
 
     val primaryLabel = when {
         song.isLive -> "LIVE • $qualityBadge"
-        song.isVideo -> "VIDEO • $qualityBadge"
+        isVideoPlayback -> "VIDEO • $qualityBadge"
         isLoading || stillRacing || !hasMeasuredAudio -> "PROCESSING..."
         stats?.isHiRes == true -> "HD LOSSLESS"
         stats?.isLossless == true -> "LOSSLESS ${NerdStats.codecLabel(stats.mimeType) ?: "FLAC"}"
@@ -2124,7 +2131,7 @@ fun ChordPlayPipelineBottomPill(
     val sampleRate = stats?.sampleRateHz
     val secondaryLabel = when {
         song.isLive -> "24/7 LIVE STATION"
-        song.isVideo -> "VIDEO STREAM"
+        isVideoPlayback -> "VIDEO STREAM"
         isLoading || stillRacing || !hasMeasuredAudio -> "AUDIO PIPELINE"
         stats?.isLossless == true -> {
             val depth = stats.bitDepth ?: if (stats.isHiRes) 24 else 16
@@ -2142,30 +2149,55 @@ fun ChordPlayPipelineBottomPill(
         else -> "AUDIO PIPELINE"
     }
 
-    val rimStartAlpha = (0.48f + if (focalBias < 0f) -focalBias * 0.28f else 0f + highlightBoost * 0.2f).coerceIn(0f, 0.85f)
-    val rimEndAlpha = (0.18f + if (focalBias > 0f) focalBias * 0.36f else 0f + highlightBoost * 0.2f).coerceIn(0f, 0.85f)
+    val pillSheen = remember(highlightAccent, highlightBoost) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (0.16f + 0.06f * highlightBoost).coerceAtMost(0.26f)),
+                Color.White.copy(alpha = 0.04f),
+                Color.Transparent,
+            ),
+        )
+    }
+    val liquidGlassSurface = PlayerPlatform.host.playerControlGlassModifier(
+        shape = CircleShape,
+        accentColor = accentColor,
+        showBorder = false,
+    )
+    val hazeMod = if (!reduceDynamicBlur && hazeState != null) {
+        Modifier.optimizedHazeEffect(
+            state = hazeState,
+            style = HazeMaterials.ultraThin(),
+        )
+    } else {
+        Modifier
+    }
+    val surfaceModifier = if (liquidGlassSurface != null) {
+        Modifier
+            .clip(CircleShape)
+            .then(hazeMod)
+            .then(liquidGlassSurface)
+            .background(accentColor.copy(alpha = (0.06f + 0.06f * highlightBoost).coerceAtMost(0.16f)))
+    } else {
+        Modifier
+            .clip(CircleShape)
+            .then(
+                if (!reduceDynamicBlur && hazeState != null) {
+                    hazeMod
+                } else {
+                    Modifier.background(Color.Black.copy(alpha = 0.30f))
+                },
+            )
+            .background(accentColor.copy(alpha = (0.12f + 0.08f * highlightBoost).coerceAtMost(0.22f)))
+            .background(pillSheen)
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier
-            .width(PIPELINE_PILL_WIDTH)
+            .width(pillWidth)
             .height(44.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.28f))
-            .background(accentColor.copy(alpha = (0.12f + 0.08f * highlightBoost).coerceAtMost(0.24f)))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(
-                width = 0.85.dp,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        highlightAccent.copy(alpha = rimStartAlpha),
-                        Color.White.copy(alpha = (0.20f + 0.14f * highlightBoost).coerceAtMost(0.42f)),
-                        highlightAccent.copy(alpha = rimEndAlpha),
-                    ),
-                ),
-                shape = CircleShape,
-            )
+            .then(surfaceModifier)
             .padding(start = 13.dp, end = 4.dp),
     ) {
         Row(
@@ -2183,7 +2215,7 @@ fun ChordPlayPipelineBottomPill(
                 .padding(end = 8.dp),
         ) {
             Icon(
-                imageVector = if (song.isVideo) Icons.Rounded.HighQuality else Icons.Rounded.GraphicEq,
+                imageVector = if (isVideoPlayback) Icons.Rounded.HighQuality else Icons.Rounded.GraphicEq,
                 contentDescription = null,
                 tint = highlightAccent,
                 modifier = Modifier.size(16.dp),
@@ -2233,7 +2265,7 @@ fun ChordPlayPipelineBottomPill(
             modifier = Modifier
                 .width(1.dp)
                 .height(22.dp)
-                .background(Color.White.copy(alpha = 0.18f)),
+                .background(Color.White.copy(alpha = 0.14f)),
         )
 
         Box(

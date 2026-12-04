@@ -10,6 +10,8 @@
  */
 package com.music.bitchord.ui.screens.settings.sections
 
+import com.music.bitchord.ui.components.ChordPlaySlider
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -84,6 +86,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.PlayerElasticConfig
 import com.music.bitchord.data.settings.PlayerWaveStyle
 import com.music.bitchord.data.settings.TrackAudioWaveform
+import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.player.ChordPlayInteractiveDeckPreview
 import com.music.bitchord.ui.player.MeshPalette
 import com.music.bitchord.ui.player.RepeatModes
@@ -218,9 +221,11 @@ internal fun PlayerWaveStyleSection(
         stringResource(R.string.player_elastic_physics),
         stringResource(R.string.player_elastic_master_title),
         stringResource(R.string.player_elastic_master_subtitle),
+        stringResource(R.string.player_elastic_podcast_title),
+        stringResource(R.string.player_elastic_podcast_subtitle),
         stringResource(R.string.player_elastic_cross_title),
         stringResource(R.string.player_elastic_cross_subtitle),
-        "elastic", "physics", "play", "quality pill", "pill", "interaction", "animation",
+        "elastic", "physics", "podcast", "play", "quality pill", "pill", "interaction", "animation",
     )
     val visibleButtonToggles = ELASTIC_BUTTON_TOGGLES.filter { item ->
         matchesSearch(
@@ -296,6 +301,21 @@ internal fun PlayerWaveStyleSection(
                                 checked = elastic.enabled,
                                 onCheckedChange = { checked ->
                                     AppSettings.updatePlayerElasticConfig { it.copy(enabled = checked) }
+                                },
+                            )
+                        },
+                    )
+                    RowDivider()
+                    SettingsRow(
+                        icon = BitChordIcons.Podcasts,
+                        title = stringResource(R.string.player_elastic_podcast_title),
+                        subtitle = stringResource(R.string.player_elastic_podcast_subtitle),
+                        onClick = { AppSettings.updatePlayerElasticConfig { it.copy(podcastEnabled = !it.podcastEnabled) } },
+                        trailing = {
+                            IosSwitch(
+                                checked = elastic.podcastEnabled,
+                                onCheckedChange = { checked ->
+                                    AppSettings.updatePlayerElasticConfig { it.copy(podcastEnabled = checked) }
                                 },
                             )
                         },
@@ -513,18 +533,15 @@ private fun PlayerWavePreviewCard(
 
         Spacer(Modifier.height(10.dp))
 
-        Slider(
+        ChordPlaySlider(
             value = progress,
             onValueChange = {
                 isScrubbing = true
                 progress = it
             },
             onValueChangeFinished = { isScrubbing = false },
-            colors = SliderDefaults.colors(
-                thumbColor = pPrimary,
-                activeTrackColor = pPrimary,
-                inactiveTrackColor = pPrimary.copy(alpha = 0.22f),
-            ),
+            activeColor = pPrimary,
+            inactiveTrackColor = pPrimary.copy(alpha = 0.22f),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp),

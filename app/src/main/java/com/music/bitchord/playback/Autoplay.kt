@@ -6,6 +6,10 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isEpisode
+import com.music.bitchord.data.model.isSpokenWord
+import com.music.bitchord.data.podcasts.EpisodeAutoplay
+import com.music.bitchord.data.podcasts.KnownEpisodes
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
@@ -101,8 +105,23 @@ suspend fun loadAutoplayTracks(
     seedSong: Song,
     limit: Int = MAX_QUEUED_AUTOPLAY,
 ): Result<List<Song>> {
+    // Audiobooks play chapters strictly in order without suggestions.
+    if (seedSong.isAudiobook) return Result.success(emptyList())
+    // Podcast episodes only autoplay other podcast episodes (never music tracks).
+    if (seedSong.isEpisode || KnownEpisodes.contains(seedSong.videoId)) {
+        val nextEpisodes = EpisodeAutoplay.tracks(existing, seedSong, limit)
+        KnownEpisodes.add(nextEpisodes.map { it.videoId })
+        return Result.success(nextEpisodes.map {
+            it.copy(
+                playbackSource = seedSong.playbackSource ?: it.artist,
+                playbackSourceType = seedSong.playbackSourceType,
+                playbackSourceId = seedSong.playbackSourceId ?: it.episode?.showId,
+            ).asQueueEntry(QueueTier.AUTOPLAY)
+        })
+    }
     val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
     val related = YtMusicRepository.radio(seed).getOrElse { return Result.failure(it) }
+        .filterNot { it.isSpokenWord || KnownEpisodes.contains(it.videoId) }
     val extra = QueueBuilder.extend(existing, related, limit)
     if (extra.isEmpty()) return Result.success(emptyList())
 

@@ -18,10 +18,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -38,8 +40,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Forward5
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Replay5
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,14 +54,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.request.ImageRequest
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isSpokenWord
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
@@ -73,9 +83,139 @@ import com.music.bitchord.ui.components.optimizedHazeEffect
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /** How long the controls stay over a playing video untouched. */
 private const val VIDEO_CONTROLS_IDLE_MS = 3_500L
+
+/**
+ * Shared 20% / 60% / 20% horizontal tap overlay for both Portrait and Fullscreen players:
+ * - Double-tapping the outer left 20% skips -5s.
+ * - Double-tapping the outer right 20% skips +5s.
+ * - Single-tapping (including the untouched center 60%) preserves [onSingleTap].
+ */
+@Composable
+internal fun HorizontalSeekZonesOverlay(
+    canSeekBy: Boolean,
+    onSeekBy: ((Long) -> Unit)?,
+    onSingleTap: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    consumeSingleTap: Boolean = true,
+    accentColor: Color = Color.White,
+    content: @Composable BoxScope.() -> Unit = {},
+) {
+    val haptics = rememberHaptics()
+    var feedbackDir by remember { mutableIntStateOf(0) }
+    var feedbackSeq by remember { mutableIntStateOf(0) }
+    LaunchedEffect(feedbackSeq) {
+        if (feedbackSeq > 0) {
+            delay(650L)
+            feedbackDir = 0
+        }
+    }
+    val currentCanSeek by rememberUpdatedState(canSeekBy && onSeekBy != null)
+    val currentOnSeekBy by rememberUpdatedState(onSeekBy)
+    val currentOnSingleTap by rememberUpdatedState(onSingleTap)
+
+    Box(
+        modifier = modifier.pointerInput(canSeekBy, onSeekBy != null, onSingleTap != null, consumeSingleTap) {
+            detectTapGestures(
+                onDoubleTap = if (currentCanSeek) { offset ->
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    val ratio = offset.x / width
+                    when {
+                        ratio <= 0.20f -> {
+                            haptics.play(Haptic.Tick)
+                            currentOnSeekBy?.invoke(-5_000L)
+                            feedbackDir = -1
+                            feedbackSeq++
+                        }
+                        ratio >= 0.80f -> {
+                            haptics.play(Haptic.Tick)
+                            currentOnSeekBy?.invoke(5_000L)
+                            feedbackDir = 1
+                            feedbackSeq++
+                        }
+                        consumeSingleTap -> {
+                            currentOnSingleTap?.invoke()
+                        }
+                    }
+                } else {
+                    null
+                },
+                onTap = if (consumeSingleTap && currentOnSingleTap != null) {
+                    { currentOnSingleTap?.invoke() }
+                } else {
+                    null
+                },
+            )
+        },
+    ) {
+        content()
+        AnimatedVisibility(
+            visible = feedbackDir == -1,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(260)),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .background(accentColor.copy(alpha = 0.20f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Replay5,
+                    contentDescription = "Skip back 5 seconds",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "-5s",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = feedbackDir == 1,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(260)),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .background(accentColor.copy(alpha = 0.20f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "+5s",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Icon(
+                    imageVector = Icons.Rounded.Forward5,
+                    contentDescription = "Skip forward 5 seconds",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
 
 /**
  * A music video on a phone held sideways: the picture is the whole screen,
@@ -97,26 +237,50 @@ internal fun FullscreenVideoPlayer(
     transport: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     isLive: Boolean = song.isLive,
+    isSeekable: Boolean = true,
+    onSeekBy: ((Long) -> Unit)? = null,
+    playbackSpeed: Float = 1f,
+    onSelectSpeed: ((Float) -> Unit)? = null,
+    accentColor: Color = Color.White,
+    highlightAccent: Color = Color.White,
+    motionEnabled: Boolean = true,
+    hazeState: HazeState? = null,
 ) {
     HideSystemBars(true)
     var controlsShown by remember { mutableStateOf(true) }
+    var speedPickerOpen by remember { mutableStateOf(false) }
+    var speedStripCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var speedButtonCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Bumped by every touch on the controls, so the idle timer starts over.
     var touches by remember { mutableIntStateOf(0) }
-    LaunchedEffect(controlsShown, isPlaying, touches) {
-        if (controlsShown && isPlaying) {
+    LaunchedEffect(controlsShown, isPlaying, touches, speedPickerOpen) {
+        if (!controlsShown) {
+            speedPickerOpen = false
+        } else if (isPlaying && !speedPickerOpen) {
             delay(VIDEO_CONTROLS_IDLE_MS)
             controlsShown = false
         }
     }
+    LaunchedEffect(song.videoId) {
+        speedPickerOpen = false
+    }
 
-    Box(
+    HorizontalSeekZonesOverlay(
+        canSeekBy = isSeekable && !isLive && onSeekBy != null,
+        onSeekBy = onSeekBy,
+        onSingleTap = {
+            if (speedPickerOpen) {
+                speedPickerOpen = false
+                touches++
+            } else {
+                controlsShown = !controlsShown
+            }
+        },
+        accentColor = accentColor,
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) { controlsShown = !controlsShown },
+            .background(Color.Black),
     ) {
         // Black with a spinner until the picture's first frame lands.
         if (!rendered) VideoLoadingBackdrop(Modifier.fillMaxSize())
@@ -144,14 +308,32 @@ internal fun FullscreenVideoPlayer(
                             1f to Color.Black.copy(alpha = 0.78f),
                         ),
                     )
-                    // Any touch on the controls starts the idle timer over.
-                    // Watched, not taken: a tap on bare picture still reaches
-                    // the box below and puts them away.
-                    .pointerInput(Unit) {
+                    .onGloballyPositioned { rootCoords = it }
+                    // Any touch on the controls starts the idle timer over and dismisses the speed strip on outside tap.
+                    .pointerInput(speedPickerOpen) {
                         awaitPointerEventScope {
                             while (true) {
-                                awaitPointerEvent(PointerEventPass.Initial)
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
                                 touches++
+                                if (speedPickerOpen) {
+                                    val down = event.changes.firstOrNull { it.pressed && !it.previousPressed }
+                                    if (down != null) {
+                                        val root = rootCoords
+                                        val inStrip = speedStripCoords?.takeIf { it.isAttached }?.let { c ->
+                                            val box = root?.takeIf { it.isAttached }?.localBoundingBoxOf(c, false)
+                                                ?: Rect(c.positionInRoot(), androidx.compose.ui.geometry.Size(c.size.width.toFloat(), c.size.height.toFloat()))
+                                            box.contains(down.position)
+                                        } ?: false
+                                        val inToggle = speedButtonCoords?.takeIf { it.isAttached }?.let { c ->
+                                            val box = root?.takeIf { it.isAttached }?.localBoundingBoxOf(c, false)
+                                                ?: Rect(c.positionInRoot(), androidx.compose.ui.geometry.Size(c.size.width.toFloat(), c.size.height.toFloat()))
+                                            box.contains(down.position)
+                                        } ?: false
+                                        if (!inStrip && !inToggle) {
+                                            speedPickerOpen = false
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -192,8 +374,48 @@ internal fun FullscreenVideoPlayer(
                         onEnterPip = { PlayerPlatform.host.enterPip() },
                         pipSupported = PlayerPlatform.host.pipSupported,
                         showFullBleedToggle = false,
+                        showSpeedButton = song.isSpokenWord && onSelectSpeed != null,
+                        playbackSpeed = playbackSpeed,
+                        speedPickerOpen = speedPickerOpen,
+                        onToggleSpeedPicker = { speedPickerOpen = !speedPickerOpen },
+                        highlightAccent = highlightAccent,
+                        onSpeedButtonPositioned = { speedButtonCoords = it },
+                        hazeState = hazeState,
                     )
                 }
+
+                // Expandable frosted horizontal speed strip under the top-right capsule (podcasts & audiobooks)
+                AnimatedVisibility(
+                    visible = speedPickerOpen && song.isSpokenWord && onSelectSpeed != null,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(150)),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 42.dp)
+                        .widthIn(max = 320.dp),
+                ) {
+                    val pillSurface = Modifier.videoDockGlassPill(hazeState = hazeState, accentColor = accentColor)
+                    PodcastSpeedStrip(
+                        playbackSpeed = playbackSpeed,
+                        motionEnabled = motionEnabled,
+                        accentColor = accentColor,
+                        highlightAccent = highlightAccent,
+                        pillSurface = pillSurface,
+                        onSelectSpeed = { preset ->
+                            onSelectSpeed?.invoke(preset)
+                            speedPickerOpen = false
+                            touches++
+                        },
+                        onDragDismiss = {
+                            speedPickerOpen = false
+                            touches++
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { speedStripCoords = it },
+                    )
+                }
+
                 Box(
                     Modifier
                         .align(Alignment.Center)
@@ -242,8 +464,29 @@ internal fun VideoLoadingBackdrop(modifier: Modifier = Modifier) {
 @Composable
 internal fun Modifier.videoDockGlassPill(
     hazeState: HazeState? = null,
+    accentColor: Color? = null,
 ): Modifier {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val liquidGlassMod = PlayerPlatform.host.playerControlGlassModifier(
+        shape = CircleShape,
+        accentColor = accentColor,
+        showBorder = true,
+    )
+    if (liquidGlassMod != null) {
+        return this
+            .clip(CircleShape)
+            .then(
+                if (!reduceDynamicBlur && hazeState != null) {
+                    Modifier.optimizedHazeEffect(
+                        state = hazeState,
+                        style = HazeMaterials.ultraThin(),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .then(liquidGlassMod)
+    }
     val dockGradient = remember {
         Brush.horizontalGradient(
             0.0f to Color.White.copy(alpha = 0.12f),
@@ -302,6 +545,12 @@ internal fun VideoControlsDock(
     onEnterPip: (() -> Unit)? = null,
     pipSupported: Boolean = false,
     showFullBleedToggle: Boolean = true,
+    showSpeedButton: Boolean = false,
+    playbackSpeed: Float = 1f,
+    speedPickerOpen: Boolean = false,
+    onToggleSpeedPicker: (() -> Unit)? = null,
+    highlightAccent: Color = Color.White,
+    onSpeedButtonPositioned: ((LayoutCoordinates) -> Unit)? = null,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -312,6 +561,50 @@ internal fun VideoControlsDock(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 0. Speed Pill (podcasts / audiobooks in fullscreen)
+        if (showSpeedButton && onToggleSpeedPicker != null) {
+            val haptics = rememberHaptics()
+            val speedActive = speedPickerOpen || abs(playbackSpeed - 1.0f) > 0.05f
+            Box(
+                modifier = Modifier
+                    .height(28.dp)
+                    .widthIn(min = 38.dp)
+                    .then(
+                        if (onSpeedButtonPositioned != null) {
+                            Modifier.onGloballyPositioned(onSpeedButtonPositioned)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(CircleShape)
+                    .background(if (speedPickerOpen) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                    .clickable {
+                        haptics.play(Haptic.Tap)
+                        onToggleSpeedPicker()
+                    }
+                    .padding(horizontal = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = formatSpeedLabel(playbackSpeed),
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = if (speedActive) highlightAccent else Color.White.copy(alpha = 0.92f),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(0.8.dp)
+                    .height(14.dp)
+                    .background(Color.White.copy(alpha = 0.22f)),
+            )
+        }
+
         // 1. Quality Pill
         VideoQualityBox(onClick = onOpenQuality)
 
@@ -405,6 +698,12 @@ internal fun VideoCornerControls(
     onEnterPip: (() -> Unit)? = null,
     pipSupported: Boolean = false,
     showFullBleedToggle: Boolean = true,
+    showSpeedButton: Boolean = false,
+    playbackSpeed: Float = 1f,
+    speedPickerOpen: Boolean = false,
+    onToggleSpeedPicker: (() -> Unit)? = null,
+    highlightAccent: Color = Color.White,
+    onSpeedButtonPositioned: ((LayoutCoordinates) -> Unit)? = null,
     hazeState: HazeState? = null,
 ) = VideoControlsDock(
     videoFill = videoFill,
@@ -417,6 +716,12 @@ internal fun VideoCornerControls(
     onEnterPip = onEnterPip,
     pipSupported = pipSupported,
     showFullBleedToggle = showFullBleedToggle,
+    showSpeedButton = showSpeedButton,
+    playbackSpeed = playbackSpeed,
+    speedPickerOpen = speedPickerOpen,
+    onToggleSpeedPicker = onToggleSpeedPicker,
+    highlightAccent = highlightAccent,
+    onSpeedButtonPositioned = onSpeedButtonPositioned,
     hazeState = hazeState,
     modifier = modifier,
 )

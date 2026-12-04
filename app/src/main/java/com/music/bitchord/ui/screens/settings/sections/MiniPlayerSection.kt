@@ -10,6 +10,8 @@
  */
 package com.music.bitchord.ui.screens.settings.sections
 
+import com.music.bitchord.ui.components.ChordPlaySlider
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
@@ -355,18 +357,15 @@ private fun MiniPlayerPreview(
 
         Spacer(Modifier.height(10.dp))
 
-        Slider(
+        ChordPlaySlider(
             value = progress,
             onValueChange = {
                 isScrubbing = true
                 progress = it
             },
             onValueChangeFinished = { isScrubbing = false },
-            colors = SliderDefaults.colors(
-                thumbColor = pPrimary,
-                activeTrackColor = pPrimary,
-                inactiveTrackColor = pPrimary.copy(alpha = 0.20f),
-            ),
+            activeColor = pPrimary,
+            inactiveTrackColor = pPrimary.copy(alpha = 0.20f),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp),

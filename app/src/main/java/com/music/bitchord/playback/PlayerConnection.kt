@@ -41,12 +41,17 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.music.bitchord.data.innertube.StreamResolver
+import com.music.bitchord.data.audiobooks.LibriVox
+import com.music.bitchord.data.podcasts.EpisodeProgress
+import com.music.bitchord.data.podcasts.KnownEpisodes
 import com.music.bitchord.data.model.ArtistRef
+import com.music.bitchord.data.model.EpisodeInfo
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.isEpisode
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.download.Downloads
@@ -722,6 +727,23 @@ fun MediaItem.toSong() = Song(
     isLive = mediaMetadata.extras?.getBoolean(EXTRA_IS_LIVE) == true ||
         localConfiguration?.uri?.getQueryParameter("live") == "1",
     liveViewersText = mediaMetadata.extras?.getString(EXTRA_LIVE_VIEWERS),
+    episode = if (mediaMetadata.extras?.getBoolean(EXTRA_IS_EPISODE) == true ||
+        mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE ||
+        KnownEpisodes.contains(mediaId)
+    ) {
+        EpisodeInfo(
+            description = mediaMetadata.extras?.getString(EXTRA_EPISODE_DESCRIPTION),
+            released = mediaMetadata.extras?.getString(EXTRA_EPISODE_RELEASED),
+            playedPercent = mediaMetadata.extras?.getInt(EXTRA_EPISODE_PLAYED_PERCENT) ?: 0,
+            showId = mediaMetadata.extras?.getString(EXTRA_EPISODE_SHOW_ID),
+            views = mediaMetadata.extras?.getString(EXTRA_EPISODE_VIEWS),
+        )
+    } else {
+        null
+    },
+    isAudiobook = mediaMetadata.extras?.getBoolean(EXTRA_IS_AUDIOBOOK) == true ||
+        mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_AUDIO_BOOK ||
+        LibriVox.isChapterId(mediaId),
 )
 
 /** @see Song.fromAutoplay */
@@ -802,6 +824,13 @@ private const val EXTRA_IS_VIDEO = "bitchord.isVideo"
 private const val EXTRA_VIDEO_ORIGIN = "bitchord.isVideoOrigin"
 internal const val EXTRA_IS_LIVE = "bitchord.isLive"
 internal const val EXTRA_LIVE_VIEWERS = "bitchord.liveViewers"
+private const val EXTRA_IS_EPISODE = "bitchord.isEpisode"
+private const val EXTRA_EPISODE_SHOW_ID = "bitchord.episodeShowId"
+private const val EXTRA_EPISODE_PLAYED_PERCENT = "bitchord.episodePlayedPercent"
+private const val EXTRA_EPISODE_DESCRIPTION = "bitchord.episodeDescription"
+private const val EXTRA_EPISODE_RELEASED = "bitchord.episodeReleased"
+private const val EXTRA_EPISODE_VIEWS = "bitchord.episodeViews"
+private const val EXTRA_IS_AUDIOBOOK = "bitchord.isAudiobook"
 
 /** Set only on the replacement item produced by [QualityUpgrade]. */
 const val EXTRA_QUALITY_UPGRADED = "bitchord.qualityUpgraded"
@@ -883,6 +912,7 @@ internal fun Song.playbackUriString(offlineUri: String? = null): String {
     val sourceTrack = SourceRegistry.parseTrackKey(videoId)
     return when {
         videoId.startsWith("content://") || videoId.startsWith("file://") -> videoId
+        LibriVox.isChapterId(videoId) -> "bitchord://watch?v=${encodeQueryValue(videoId)}"
         isLive -> "bitchord://watch?v=$videoId${matchQuery()}"
         sourceTrack != null -> SourceRegistry.trackUri(sourceTrack.first, sourceTrack.second)
             .let { "$it${matchQuery()}" }
@@ -897,6 +927,8 @@ internal fun Song.playbackMimeType(offlineUri: String? = null): String? {
 }
 
 fun Song.toMediaItem(): MediaItem {
+    val isKnownEpisode = episode != null || KnownEpisodes.contains(videoId)
+    if (episode != null) KnownEpisodes.add(videoId)
     val offlineUri = if (isLive) {
         null
     } else {
@@ -934,7 +966,13 @@ fun Song.toMediaItem(): MediaItem {
             // System media surfaces (One UI's Now Bar, Android Auto, Assistant)
             // classify a session by its media type; untyped sessions get treated
             // as generic audio and lose the music-specific card.
-            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setMediaType(
+                when {
+                    isAudiobook -> MediaMetadata.MEDIA_TYPE_AUDIO_BOOK
+                    isKnownEpisode -> MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE
+                    else -> MediaMetadata.MEDIA_TYPE_MUSIC
+                },
+            )
             .setIsPlayable(true)
             .setIsBrowsable(false)
             // What a queue entry has to carry about itself: which section of
@@ -958,6 +996,7 @@ fun Song.toMediaItem(): MediaItem {
                     artistId != null || albumId != null || setVideoId != null ||
                     isExplicit != null || isVideo || isVideoOrigin || isLive ||
                     liveViewersText != null || radioName != null ||
+                    isKnownEpisode || isAudiobook ||
                     playbackSource != null || playbackSourceType != null || playbackSourceId != null
                 ) {
                     setExtras(
@@ -980,6 +1019,13 @@ fun Song.toMediaItem(): MediaItem {
                             EXTRA_VIDEO_ORIGIN to isVideoOrigin,
                             EXTRA_IS_LIVE to isLive,
                             EXTRA_LIVE_VIEWERS to liveViewersText,
+                            EXTRA_IS_EPISODE to isKnownEpisode,
+                            EXTRA_EPISODE_SHOW_ID to episode?.showId,
+                            EXTRA_EPISODE_PLAYED_PERCENT to (episode?.playedPercent ?: 0),
+                            EXTRA_EPISODE_DESCRIPTION to episode?.description,
+                            EXTRA_EPISODE_RELEASED to episode?.released,
+                            EXTRA_EPISODE_VIEWS to episode?.views,
+                            EXTRA_IS_AUDIOBOOK to isAudiobook,
                         ),
                     )
                 }
@@ -1089,7 +1135,17 @@ suspend fun MediaController.playSongs(songs: List<Song>, startIndex: Int) {
         }
         queue.map { it.toMediaItem() }
     }
-    val startPos = if (songs.getOrNull(startIndex)?.isLive == true) C.TIME_UNSET else 0L
+    val targetSong = songs.getOrNull(startIndex)
+    val startPos = when {
+        targetSong == null -> 0L
+        targetSong.isLive -> C.TIME_UNSET
+        targetSong.isEpisode || KnownEpisodes.contains(targetSong.videoId) -> {
+            EpisodeProgress.know(listOf(targetSong.videoId))
+            KnownEpisodes.add(targetSong.videoId)
+            EpisodeProgress.fallbackResumeMs(targetSong)
+        }
+        else -> 0L
+    }
     setMediaItems(items, queueStartIndex(startIndex, items.size, shuffled), startPos)
     prepare()
     play()
