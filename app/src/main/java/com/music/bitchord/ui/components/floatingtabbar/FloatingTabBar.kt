@@ -59,6 +59,8 @@ import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +85,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,15 +98,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -122,6 +129,7 @@ import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 /** Hoisted so the default is one stable lambda rather than a new one per call. */
@@ -201,6 +209,21 @@ fun FloatingTabBar(
  * @param contentKey optional key that when changed retriggers the content lambda
  * @param content the content defining the tabs
  */
+private class InlineHoldScrubState {
+    var active by mutableStateOf(false)
+    var scrubFractionIndex by mutableFloatStateOf(-1f)
+    var hoveredStandalone by mutableStateOf(false)
+    var rootCoords: LayoutCoordinates? = null
+    var inlineTabBounds: Rect = Rect.Zero
+    var expandedRowBounds: Rect = Rect.Zero
+    var standaloneBounds: Rect = Rect.Zero
+}
+
+private fun rectInRootCoords(root: LayoutCoordinates?, child: LayoutCoordinates): Rect {
+    val r = root?.takeIf { it.isAttached } ?: return Rect.Zero
+    return if (child.isAttached) r.localBoundingBoxOf(child, clipBounds = false) else Rect.Zero
+}
+
 @Composable
 fun FloatingTabBar(
     selectedTabKey: Any?,
@@ -217,42 +240,146 @@ fun FloatingTabBar(
     content: FloatingTabBarScope.() -> Unit
 ) {
     val scope = remember(contentKey) { FloatingTabBarScopeImpl().apply { content() } }
+    val inlineScrub = remember { InlineHoldScrubState() }
+    val haptics = rememberHaptics()
+    val layoutDirection = LocalLayoutDirection.current
+    val isRtl = layoutDirection == LayoutDirection.Rtl
+    val currentSelectedKey by rememberUpdatedState(selectedTabKey)
+    val viewConfiguration = androidx.compose.ui.platform.LocalViewConfiguration.current
 
     val isAccessoryShared = inlineAccessory != null && expandedAccessory != null
 
-    SharedTransitionLayout(modifier = modifier) {
-        AnimatedContent(
-            targetState = scrollConnection.isInline,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            contentAlignment = Alignment.BottomCenter
-        ) { isInline ->
-            if (isInline) {
-                InlineBar(
-                    scope = scope,
-                    selectedTabKey = selectedTabKey,
-                    accessory = inlineAccessory,
-                    isAccessoryShared = isAccessoryShared,
-                    onInlineTabClick = { scrollConnection.expand() },
-                    colors = colors,
-                    shapes = shapes,
-                    sizes = sizes,
-                    elevations = elevations,
-                    tabBarContentModifier = tabBarContentModifier,
-                    animatedVisibilityScope = this@AnimatedContent
-                )
-            } else {
-                ExpandedBar(
-                    scope = scope,
-                    selectedTabKey = selectedTabKey,
-                    accessory = expandedAccessory,
-                    isAccessoryShared = isAccessoryShared,
-                    colors = colors,
-                    shapes = shapes,
-                    sizes = sizes,
-                    elevations = elevations,
-                    tabBarContentModifier = tabBarContentModifier,
-                    animatedVisibilityScope = this@AnimatedContent
-                )
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { inlineScrub.rootCoords = it }
+            .pointerInput(scrollConnection, scope, isRtl) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (!scrollConnection.isInline) return@awaitEachGesture
+                    val startBounds = inlineScrub.inlineTabBounds
+                    if (startBounds == Rect.Zero || !startBounds.contains(down.position)) {
+                        return@awaitEachGesture
+                    }
+
+                    // Short taps / vertical list drags release/move early and preserve normal behavior.
+                    // Holding in place past 210ms switches into press-and-hold tab scrubbing.
+                    val holdTimedOut = withTimeoutOrNull(210L) {
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
+                            if (!ch.pressed) return@withTimeoutOrNull false
+                            val dy = kotlin.math.abs(ch.position.y - down.position.y)
+                            val dx = kotlin.math.abs(ch.position.x - down.position.x)
+                            if (dy > viewConfiguration.touchSlop && dy > dx) {
+                                return@withTimeoutOrNull false
+                            }
+                        }
+                        @Suppress("UNREACHABLE_CODE")
+                        false
+                    }
+                    if (holdTimedOut != null) return@awaitEachGesture
+
+                    haptics.play(Haptic.Expand)
+                    scrollConnection.expand()
+                    inlineScrub.active = true
+
+                    val initialIndex = scope.tabs.indexOfFirst { it.key == currentSelectedKey }.coerceAtLeast(0)
+                    var lastTickKey = -2
+                    var chosenTabIndex = initialIndex
+                    var chosenStandalone = false
+
+                    fun updateHover(pos: Offset) {
+                        val sBounds = inlineScrub.standaloneBounds
+                        if (scope.standaloneTab != null && sBounds != Rect.Zero && pos.x >= sBounds.left - 12f) {
+                            chosenStandalone = true
+                            inlineScrub.hoveredStandalone = true
+                            if (lastTickKey != -1) {
+                                haptics.play(Haptic.Tick)
+                                lastTickKey = -1
+                            }
+                            return
+                        }
+                        chosenStandalone = false
+                        inlineScrub.hoveredStandalone = false
+                        val tabCount = scope.tabs.size
+                        if (tabCount <= 0) return
+                        val rowRect = inlineScrub.expandedRowBounds.takeIf { it.width > 0f }
+                            ?: Rect(
+                                left = 0f,
+                                top = 0f,
+                                right = (size.width * 0.78f).coerceAtLeast(1f),
+                                bottom = size.height.toFloat(),
+                            )
+                        val relX = if (isRtl) rowRect.right - pos.x else pos.x - rowRect.left
+                        val frac = ((relX / rowRect.width.coerceAtLeast(1f)) * tabCount - 0.5f)
+                            .coerceIn(0f, (tabCount - 1).toFloat())
+                        val snapped = ((relX / rowRect.width.coerceAtLeast(1f)) * tabCount)
+                            .toInt()
+                            .coerceIn(0, tabCount - 1)
+                        inlineScrub.scrubFractionIndex = frac
+                        chosenTabIndex = snapped
+                        if (snapped != lastTickKey) {
+                            haptics.play(Haptic.Tick)
+                            lastTickKey = snapped
+                        }
+                    }
+
+                    updateHover(down.position)
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        updateHover(change.position)
+                        if (!change.pressed) break
+                    }
+
+                    if (chosenStandalone && scope.standaloneTab != null) {
+                        scope.standaloneTab?.onClick?.invoke()
+                    } else if (scope.tabs.isNotEmpty()) {
+                        scope.tabs[chosenTabIndex.coerceIn(0, scope.tabs.lastIndex)].onClick()
+                    }
+                    inlineScrub.active = false
+                    inlineScrub.hoveredStandalone = false
+                    inlineScrub.scrubFractionIndex = -1f
+                }
+            },
+    ) {
+        SharedTransitionLayout(modifier = Modifier.fillMaxWidth()) {
+            AnimatedContent(
+                targetState = scrollConnection.isInline,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                contentAlignment = Alignment.BottomCenter
+            ) { isInline ->
+                if (isInline) {
+                    InlineBar(
+                        scope = scope,
+                        selectedTabKey = selectedTabKey,
+                        accessory = inlineAccessory,
+                        isAccessoryShared = isAccessoryShared,
+                        onInlineTabClick = { scrollConnection.expand() },
+                        inlineScrub = inlineScrub,
+                        colors = colors,
+                        shapes = shapes,
+                        sizes = sizes,
+                        elevations = elevations,
+                        tabBarContentModifier = tabBarContentModifier,
+                        animatedVisibilityScope = this@AnimatedContent
+                    )
+                } else {
+                    ExpandedBar(
+                        scope = scope,
+                        selectedTabKey = selectedTabKey,
+                        accessory = expandedAccessory,
+                        isAccessoryShared = isAccessoryShared,
+                        inlineScrub = inlineScrub,
+                        colors = colors,
+                        shapes = shapes,
+                        sizes = sizes,
+                        elevations = elevations,
+                        tabBarContentModifier = tabBarContentModifier,
+                        animatedVisibilityScope = this@AnimatedContent
+                    )
+                }
             }
         }
     }
@@ -415,6 +542,7 @@ private fun SharedTransitionScope.InlineBar(
     accessory: (@Composable SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)?,
     isAccessoryShared: Boolean,
     onInlineTabClick: () -> Unit,
+    inlineScrub: InlineHoldScrubState,
     colors: FloatingTabBarColors,
     shapes: FloatingTabBarShapes,
     sizes: FloatingTabBarSizes,
@@ -446,7 +574,9 @@ private fun SharedTransitionScope.InlineBar(
                 elevations = elevations,
                 animatedVisibilityScope = animatedVisibilityScope,
                 tabBarContentModifier = tabBarContentModifier,
-                modifier = Modifier
+                modifier = Modifier.onGloballyPositioned {
+                    inlineScrub.inlineTabBounds = rectInRootCoords(inlineScrub.rootCoords, it)
+                },
             )
         }
 
@@ -624,6 +754,7 @@ private fun SharedTransitionScope.ExpandedBar(
     selectedTabKey: Any?,
     accessory: (@Composable SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)?,
     isAccessoryShared: Boolean,
+    inlineScrub: InlineHoldScrubState,
     colors: FloatingTabBarColors,
     shapes: FloatingTabBarShapes,
     sizes: FloatingTabBarSizes,
@@ -669,6 +800,7 @@ private fun SharedTransitionScope.ExpandedBar(
                 ExpandedTabs(
                     scope = scope,
                     selectedTabKey = selectedTabKey,
+                    inlineScrub = inlineScrub,
                     shapes = shapes,
                     sizes = sizes,
                     colors = colors,
@@ -683,6 +815,7 @@ private fun SharedTransitionScope.ExpandedBar(
                 ExpandedStandaloneTab(
                     standaloneTab = standaloneTab,
                     selected = standaloneTab.key == selectedTabKey,
+                    hovered = inlineScrub.active && inlineScrub.hoveredStandalone,
                     shapes = shapes,
                     colors = colors,
                     elevations = elevations,
@@ -691,6 +824,9 @@ private fun SharedTransitionScope.ExpandedBar(
                     modifier = Modifier
                         .fillMaxHeight()
                         .aspectRatio(1f)
+                        .onGloballyPositioned {
+                            inlineScrub.standaloneBounds = rectInRootCoords(inlineScrub.rootCoords, it)
+                        },
                 )
             }
         }
@@ -739,6 +875,7 @@ private fun SharedTransitionScope.ExpandedAccessory(
 private fun SharedTransitionScope.ExpandedTabs(
     scope: FloatingTabBarScopeImpl,
     selectedTabKey: Any?,
+    inlineScrub: InlineHoldScrubState,
     shapes: FloatingTabBarShapes,
     sizes: FloatingTabBarSizes,
     colors: FloatingTabBarColors,
@@ -826,6 +963,22 @@ private fun SharedTransitionScope.ExpandedTabs(
         lastHapticTab = selectedTabIndex
     }
 
+    var wasInlineScrubbing by remember { mutableStateOf(false) }
+    LaunchedEffect(inlineScrub.active) {
+        if (inlineScrub.active) {
+            wasInlineScrubbing = true
+            pill.startDrag()
+        } else if (wasInlineScrubbing) {
+            wasInlineScrubbing = false
+            pill.release(currentSelectedTabIndex.coerceAtLeast(0))
+        }
+    }
+    LaunchedEffect(inlineScrub.active, inlineScrub.scrubFractionIndex) {
+        if (inlineScrub.active && inlineScrub.scrubFractionIndex >= 0f && !inlineScrub.hoveredStandalone) {
+            pill.dragTo(inlineScrub.scrubFractionIndex)
+        }
+    }
+
     // Unclipped: the lifted pill stands past the bar's edges, so it is drawn
     // here, over the bar, rather than inside the bar's clip.
     Box(
@@ -870,6 +1023,9 @@ private fun SharedTransitionScope.ExpandedTabs(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onSizeChanged { rowSize = it }
+                        .onGloballyPositioned {
+                            inlineScrub.expandedRowBounds = rectInRootCoords(inlineScrub.rootCoords, it)
+                        }
                         .layerBackdrop(tabRow)
                         .pointerInput(tabCount, tabStepPx, currentSelectedTabIndex, isRtl) {
                             if (currentSelectedTabIndex < 0 || tabStepPx <= 0f) return@pointerInput
@@ -1000,6 +1156,7 @@ private fun SharedTransitionScope.ExpandedTabs(
 private fun SharedTransitionScope.ExpandedStandaloneTab(
     standaloneTab: FloatingTabBarTab,
     selected: Boolean,
+    hovered: Boolean = false,
     shapes: FloatingTabBarShapes,
     colors: FloatingTabBarColors,
     elevations: FloatingTabBarElevations,
@@ -1007,12 +1164,21 @@ private fun SharedTransitionScope.ExpandedStandaloneTab(
     modifier: Modifier,
     tabBarContentModifier: @Composable () -> Modifier
 ) {
+    val hoverScale by animateFloatAsState(
+        targetValue = if (hovered) 1.09f else 1f,
+        animationSpec = GlassSpring,
+        label = "standaloneHoverScale",
+    )
     Tab(
         icon = standaloneTab.icon,
         title = standaloneTab.title,
         isInline = false,
         isStandalone = true,
         modifier = modifier
+            .graphicsLayer {
+                scaleX = hoverScale
+                scaleY = hoverScale
+            }
             .sharedElement(
                 sharedContentState = rememberSharedContentState("standaloneTab"),
                 animatedVisibilityScope = animatedVisibilityScope,

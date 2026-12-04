@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -11,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.isSpokenWord
+import com.music.bitchord.data.podcasts.KnownEpisodes
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.MixBlend
 import com.music.bitchord.data.settings.SmartAnalysis
@@ -209,7 +211,7 @@ class CrossfadeController(
         if (nextIndex == C.INDEX_UNSET) return null
         val next = player.getMediaItemAt(nextIndex)
         if (current.isVideoOrigin || next.isVideoOrigin || current.isLiveItem || next.isLiveItem ||
-            current.toSong().isSpokenWord || next.toSong().isSpokenWord
+            current.isSpokenWordOrKnownPodcast() || next.isSpokenWordOrKnownPodcast()
         ) return null
         val timeline = player.currentTimeline
         val window = androidx.media3.common.Timeline.Window()
@@ -951,7 +953,7 @@ class CrossfadeController(
         // analysis and cueing are deliberately never applied to either side
         // of a transition involving a video row.
         if (currentItem.isVideoOrigin || nextItem.isVideoOrigin || currentItem.isLiveItem || nextItem.isLiveItem ||
-            currentItem.toSong().isSpokenWord || nextItem.toSong().isSpokenWord
+            currentItem.isSpokenWordOrKnownPodcast() || nextItem.isSpokenWordOrKnownPodcast()
         ) {
             AppSettings.smartTransitionWindow.value = null
             AppSettings.smartMixInProgress.value = false
@@ -1120,7 +1122,7 @@ class CrossfadeController(
         if (nextIndex == C.INDEX_UNSET) return
         val nextItem = player.getMediaItemAt(nextIndex)
         if (currentItem.isVideoOrigin || nextItem.isVideoOrigin || currentItem.isLiveItem || nextItem.isLiveItem ||
-            currentItem.toSong().isSpokenWord || nextItem.toSong().isSpokenWord
+            currentItem.isSpokenWordOrKnownPodcast() || nextItem.isSpokenWordOrKnownPodcast()
         ) return
         requestAnalysis(currentItem, duration)
         requestAnalysis(nextItem, nextItemDurationMs(nextIndex, nextItem))
@@ -2352,6 +2354,12 @@ class CrossfadeController(
             outgoingPlaybackRate != 1.0
         )
 
+    private fun MediaItem.isSpokenWordOrKnownPodcast(): Boolean =
+        toSong().isSpokenWord ||
+            KnownEpisodes.contains(mediaId) ||
+            mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE ||
+            mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_AUDIO_BOOK
+
     /** Equal-power pair: [riseGain]² + [fallGain]² = 1, so the blend never dips. */
     private fun riseGain(progress: Float): Float =
         sin(progress.coerceIn(0f, 1f) * PI.toFloat() / 2f)
@@ -2371,6 +2379,7 @@ class CrossfadeController(
      * [headroomFor] keeps two faders at full from summing past full scale.
      */
     private fun mixRise(progress: Float): Float {
+        if (!smartFadeActive) return AppSettings.crossfadeCurve.value.incomingGain(progress)
         if (!render.advanced) return riseGain(progress)
         val styled = when (render.style) {
             TransitionStyle.DJ_BLEND ->
@@ -2392,6 +2401,7 @@ class CrossfadeController(
      * the closing low-pass is already taking it away.
      */
     private fun mixFall(progress: Float): Float {
+        if (!smartFadeActive) return AppSettings.crossfadeCurve.value.outgoingGain(progress)
         if (!render.advanced) return fallGain(progress)
         // The fader carries the repeats too, so an echo out leaves it up and
         // fades the dry signal in the chain instead — see [rideEchoOut].

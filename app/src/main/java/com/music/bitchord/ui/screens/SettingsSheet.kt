@@ -493,7 +493,7 @@ private fun SettingsHub(
             val q = searchQuery.trim().lowercase()
             SettingsSection.entries.filter { section ->
                 val keywords = when (section) {
-                    SettingsSection.APPEARANCE -> "appearance theme dark light oled black liquid glass dock style dock bar customisation customization navigation bar tabs reorder miniplayer cover player style"
+                    SettingsSection.APPEARANCE -> "appearance theme dark light oled black liquid glass dock style dock bar customisation customization navigation bar tabs reorder miniplayer cover player style keep screen on awake timeout sleep display indefinitely"
                     SettingsSection.COVER -> "cover artwork animation fade 3d canvas spotify fullscreen"
                     SettingsSection.MINIPLAYER -> "miniplayer timeline animation og circle aurora wave silk pill progress"
                     SettingsSection.PLAYER_STYLE -> "player style wave progress scrubber og wave aurora silk audio graph"
@@ -507,7 +507,7 @@ private fun SettingsHub(
                     SettingsSection.YOUR_DATA -> "your data replay insights stats listening history backup restore export import cache clear google drive sync identity"
                     SettingsSection.DRIVE_BACKUP -> "google drive backup cloud sync identity restore devices"
                     SettingsSection.DRIVE_DEVICES -> "google drive devices restore device"
-                    SettingsSection.ADVANCED_PERFORMANCE -> "advance advanced experimental performance 120hz refresh rate display smoothness reduce blur reduce animations live previews preview keep screen on awake timeout sleep indefinitely automix cpu nerd stats diagnostics enable logging log crash bug report"
+                    SettingsSection.ADVANCED_PERFORMANCE -> "advance advanced experimental performance 120hz refresh rate display smoothness reduce blur reduce animations live previews preview automix cpu nerd stats diagnostics enable logging log crash bug report"
                     SettingsSection.SUPPORT -> "support community reddit r/chordplay subreddit feedback github code4nigel repository developer profile shivanshu yadav extra chordplay message welcome setup onboarding pass"
                     SettingsSection.LANGUAGE -> "language location country region app language locale translate english"
                     SettingsSection.INTEGRATIONS -> "account sign in out google youtube music scrobble last.fm lastfm listenbrainz listen together discord rpc spotify"
@@ -565,8 +565,8 @@ private fun SettingsHub(
 
         Spacer(Modifier.height(18.dp))
 
-        // Offline Mode Card (Melo-style top-level offline switch)
-        if (searchQuery.isBlank() || matchesSearch(
+        // Offline Mode Card when searching directly in Settings Hub
+        if (searchQuery.isNotBlank() && matchesSearch(
                 searchQuery,
                 stringResource(R.string.offline_mode),
                 stringResource(R.string.offline_mode_desc),
@@ -697,6 +697,15 @@ private fun SettingsHub(
 
                 // 4. Liquid Glass & Intensity Slider
                 LiquidGlassQuickSection()
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                    thickness = 0.5.dp,
+                    modifier = Modifier.padding(start = 68.dp),
+                )
+
+                // 5. Offline Mode
+                OfflineModeQuickRow()
             }
 
             Spacer(Modifier.height(20.dp))
@@ -1271,7 +1280,7 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
         GlobalSettingItem(
             title = stringResource(R.string.keep_screen_on),
             subtitle = stringResource(R.string.keep_screen_on_subtitle),
-            section = SettingsSection.ADVANCED_PERFORMANCE,
+            section = SettingsSection.APPEARANCE,
             icon = Icons.Rounded.WbSunny,
             queryTarget = stringResource(R.string.keep_screen_on),
             keywords = listOf("keep screen on", "screen", "awake", "timeout", "display", "sleep", "indefinitely"),

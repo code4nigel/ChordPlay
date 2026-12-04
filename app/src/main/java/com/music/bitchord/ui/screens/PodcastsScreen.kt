@@ -158,6 +158,7 @@ fun PodcastsScreen(
     var sectionIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = Podcasts, 1 = Audiobooks
     val podcastsLabel = stringResource(R.string.podcasts)
     val audiobooksLabel = stringResource(R.string.audiobooks)
+    val podcastShelfOrder by AppSettings.podcastShelfOrder.collectAsStateWithLifecycle()
     val hiddenPodcastShelves by AppSettings.hiddenPodcastShelves.collectAsStateWithLifecycle()
 
     var podcastQuery by rememberSaveable { mutableStateOf("") }
@@ -437,52 +438,82 @@ fun PodcastsScreen(
                         is UiState.Success -> {
                             val feed = feedState.data
                             val freshShows = PodcastsDial.freshShows(feed.fresh, episodePlayed)
-                            if (freshShows.isNotEmpty() && PodcastShelfSlot.FRESH_SHOWS !in hiddenPodcastShelves) {
-                                item(key = "fresh_shows") {
-                                    PodcastShowCarousel(
-                                        title = stringResource(R.string.podcasts_new_episodes_shelf),
-                                        items = freshShows,
-                                        onShowClick = onShowClick,
-                                        onLongPress = onItemLongPress,
-                                    )
-                                }
-                            }
-                            if (PodcastShelfSlot.FOR_YOU !in hiddenPodcastShelves) {
-                                feed.forYou?.let { forYou ->
-                                    item(key = "for_you_shows") {
-                                        PodcastShowCarousel(
-                                            title = forYou.title,
-                                            items = forYou.items,
-                                            onShowClick = onShowClick,
-                                            onLongPress = onItemLongPress,
-                                        )
-                                    }
-                                }
-                            }
-                            val shelves = PodcastsDial.shelvesUnder(feed)
+                            val dynamicShelves = PodcastsDial.shelvesUnder(feed)
                                 .filterNot { it.title in hiddenPodcastShelves }
-                            itemsIndexed(
-                                items = shelves,
-                                key = { idx, shelf -> "pod_shelf_${idx}_${shelf.title}" },
-                            ) { _, shelf ->
-                                val isShowShelf = shelf.items.all { it.isPodcastShow }
-                                if (isShowShelf) {
-                                    PodcastShowCarousel(
-                                        title = shelf.title,
-                                        items = shelf.items,
-                                        onShowClick = onShowClick,
-                                        onLongPress = onItemLongPress,
-                                    )
-                                } else {
-                                    PodcastEpisodeShelf(
-                                        shelf = shelf,
-                                        episodePlayed = episodePlayed,
-                                        currentVideoId = currentSong?.videoId,
-                                        isPlaying = isPlaying,
-                                        onShowClick = onShowClick,
-                                        onPlayEpisode = { item -> onPlayEpisode(item, shelf.title) },
-                                        onLongPress = onItemLongPress,
-                                    )
+                            val dynamicByTitle = dynamicShelves.associateBy { it.title }
+                            val available = buildList {
+                                if (freshShows.isNotEmpty() && PodcastShelfSlot.FRESH_SHOWS !in hiddenPodcastShelves) {
+                                    add(PodcastShelfSlot.FRESH_SHOWS)
+                                }
+                                if (feed.forYou != null && PodcastShelfSlot.FOR_YOU !in hiddenPodcastShelves) {
+                                    add(PodcastShelfSlot.FOR_YOU)
+                                }
+                                dynamicShelves.forEach { add(it.title) }
+                            }
+                            val orderedTokens = if (podcastShelfOrder.isEmpty()) {
+                                available
+                            } else {
+                                val availableSet = available.toSet()
+                                val seen = HashSet<String>()
+                                val result = ArrayList<String>(available.size)
+                                podcastShelfOrder.forEach { token ->
+                                    if (token in availableSet && seen.add(token)) result.add(token)
+                                }
+                                available.forEach { token ->
+                                    if (seen.add(token)) result.add(token)
+                                }
+                                result
+                            }
+                            orderedTokens.forEachIndexed { idx, token ->
+                                when (token) {
+                                    PodcastShelfSlot.FRESH_SHOWS -> {
+                                        item(key = "fresh_shows") {
+                                            PodcastShowCarousel(
+                                                title = stringResource(R.string.podcasts_new_episodes_shelf),
+                                                items = freshShows,
+                                                onShowClick = onShowClick,
+                                                onLongPress = onItemLongPress,
+                                            )
+                                        }
+                                    }
+                                    PodcastShelfSlot.FOR_YOU -> {
+                                        feed.forYou?.let { forYou ->
+                                            item(key = "for_you_shows") {
+                                                PodcastShowCarousel(
+                                                    title = forYou.title,
+                                                    items = forYou.items,
+                                                    onShowClick = onShowClick,
+                                                    onLongPress = onItemLongPress,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    else -> {
+                                        val shelf = dynamicByTitle[token]
+                                        if (shelf != null) {
+                                            item(key = "pod_shelf_${idx}_${shelf.title}") {
+                                                val isShowShelf = shelf.items.all { it.isPodcastShow }
+                                                if (isShowShelf) {
+                                                    PodcastShowCarousel(
+                                                        title = shelf.title,
+                                                        items = shelf.items,
+                                                        onShowClick = onShowClick,
+                                                        onLongPress = onItemLongPress,
+                                                    )
+                                                } else {
+                                                    PodcastEpisodeShelf(
+                                                        shelf = shelf,
+                                                        episodePlayed = episodePlayed,
+                                                        currentVideoId = currentSong?.videoId,
+                                                        isPlaying = isPlaying,
+                                                        onShowClick = onShowClick,
+                                                        onPlayEpisode = { item -> onPlayEpisode(item, shelf.title) },
+                                                        onLongPress = onItemLongPress,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             if (loadingMore) {

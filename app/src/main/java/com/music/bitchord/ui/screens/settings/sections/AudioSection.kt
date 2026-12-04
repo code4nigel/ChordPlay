@@ -11,11 +11,22 @@
 package com.music.bitchord.ui.screens.settings.sections
 
 import android.media.AudioFormat
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
@@ -36,22 +47,34 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.CrossfadeCurve
 import com.music.bitchord.data.settings.OutputPcmMode
 import com.music.bitchord.data.sources.DeviceCodecs
 import com.music.bitchord.playback.AudioOutputStatus
@@ -76,6 +99,7 @@ fun AudioSection(
     val cellularQuality by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
     val crossfade by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
+    val crossfadeCurve by AppSettings.crossfadeCurve.collectAsStateWithLifecycle()
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val automixModelState by AutomixModelManager.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -152,11 +176,11 @@ fun AudioSection(
             stringResource(R.string.hide_ai_music_subtitle),
             "ai", "ai music", "artificial", "slop", "filter",
         )
-        val showCrossfade = (!smartFade) && matchesSearch(
+        val showCrossfade = matchesSearch(
             searchQuery,
             stringResource(R.string.crossfade),
             stringResource(R.string.crossfade_subtitle),
-            "fade", "transition", "overlap",
+            "fade", "transition", "overlap", "curve", "smooth", "subtle", "hold", "gentle", "ease",
         )
         val showAutomix = matchesSearch(
             searchQuery,
@@ -325,6 +349,23 @@ fun AudioSection(
                             valueRange = 0f..12f,
                             steps = 11,
                         )
+                        AnimatedVisibility(visible = crossfade > 0) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = ROW_INSET, end = 16.dp, bottom = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CrossfadeCurve.entries.forEach { curve ->
+                                    CrossfadeCurveCard(
+                                        curve = curve,
+                                        selected = curve == crossfadeCurve,
+                                        onClick = { AppSettings.setCrossfadeCurve(curve) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (showAutomix) {
@@ -573,5 +614,89 @@ fun AudioSection(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun CrossfadeCurveCard(
+    curve: CrossfadeCurve,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val primary = MaterialTheme.colorScheme.primary
+    val outgoingColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    val bgColor = if (selected) {
+        primary.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+    }
+    val borderColor = if (selected) {
+        primary.copy(alpha = 0.72f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)
+    }
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(bgColor)
+            .border(width = if (selected) 1.25.dp else 0.75.dp, color = borderColor, shape = shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val outPath = remember { Path() }
+        val inPath = remember { Path() }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .padding(horizontal = 4.dp),
+        ) {
+            val w = size.width
+            val h = size.height
+            val padY = 4.dp.toPx()
+            val usableH = (h - padY * 2f).coerceAtLeast(1f)
+            val steps = 24
+            outPath.reset()
+            inPath.reset()
+            for (i in 0..steps) {
+                val p = i / steps.toFloat()
+                val x = w * p
+                val yOut = padY + (1f - curve.outgoingGain(p).coerceIn(0f, 1f)) * usableH
+                val yIn = padY + (1f - curve.incomingGain(p).coerceIn(0f, 1f)) * usableH
+                if (i == 0) {
+                    outPath.moveTo(x, yOut)
+                    inPath.moveTo(x, yIn)
+                } else {
+                    outPath.lineTo(x, yOut)
+                    inPath.lineTo(x, yIn)
+                }
+            }
+            drawPath(
+                path = outPath,
+                color = outgoingColor,
+                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            drawPath(
+                path = inPath,
+                color = if (selected) primary else primary.copy(alpha = 0.78f),
+                style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+        Text(
+            text = curve.title,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            ),
+            color = if (selected) primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
 }

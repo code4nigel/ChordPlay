@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -98,6 +99,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.ChordPlayPalette
 import com.music.bitchord.data.settings.CustomPalette
 import com.music.bitchord.data.settings.DockStyle
+import com.music.bitchord.data.settings.KeepScreenOnDuration
 import com.music.bitchord.data.settings.MiniPlayerTimelineStyle
 import com.music.bitchord.data.settings.NavPage
 import com.music.bitchord.data.settings.PlayerWaveStyle
@@ -150,6 +152,8 @@ fun AppearanceSection(
     val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
     val navTabs by AppSettings.navTabs.collectAsStateWithLifecycle()
+    val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
+    val keepScreenOnDuration by AppSettings.keepScreenOnDuration.collectAsStateWithLifecycle()
     var showNavTabsDialog by remember { mutableStateOf(false) }
 
     var searchQuery by remember(initialSearchQuery) { mutableStateOf(initialSearchQuery) }
@@ -219,7 +223,17 @@ fun AppearanceSection(
             "dock bar customisation", "dock bar customization", "navigation bar tabs",
             "navigation", "bar", "tabs", "bottom bar", "reorder", "hide", "podcasts", "audiobooks",
         )
-        val showDockSection = showDockStyle || showNavTabs
+        val showKeepScreenOn = matchesSearch(
+            searchQuery,
+            stringResource(R.string.keep_screen_on),
+            stringResource(R.string.keep_screen_on_subtitle),
+            stringResource(R.string.keep_screen_on_1_min),
+            stringResource(R.string.keep_screen_on_5_min),
+            stringResource(R.string.keep_screen_on_15_min),
+            stringResource(R.string.keep_screen_on_indefinitely),
+            "screen", "awake", "timeout", "display", "sleep", "indefinitely", "minutes",
+        )
+        val showDockSection = showDockStyle || showNavTabs || showKeepScreenOn
 
         val coverTitle = stringResource(R.string.settings_cover)
         val showCover = matchesSearch(searchQuery, coverTitle, "artwork", "animation", "canvas", "full screen")
@@ -715,6 +729,37 @@ fun AppearanceSection(
                         subtitle = stringResource(R.string.nav_bar_tabs_subtitle),
                         onClick = { showNavTabsDialog = true },
                     )
+                }
+
+                if (showKeepScreenOn) {
+                    if (showDockStyle || showNavTabs) RowDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.WbSunny,
+                        title = stringResource(R.string.keep_screen_on),
+                        subtitle = stringResource(R.string.keep_screen_on_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = keepScreenOn,
+                                onCheckedChange = AppSettings::setKeepScreenOn,
+                            )
+                        },
+                        onClick = { AppSettings.setKeepScreenOn(!keepScreenOn) },
+                    )
+                    if (keepScreenOn) {
+                        val durationLabels = listOf(
+                            stringResource(R.string.keep_screen_on_1_min),
+                            stringResource(R.string.keep_screen_on_5_min),
+                            stringResource(R.string.keep_screen_on_15_min),
+                            stringResource(R.string.keep_screen_on_indefinitely),
+                        )
+                        val durations = KeepScreenOnDuration.entries
+                        SegmentedControl(
+                            options = durationLabels,
+                            selectedIndex = durations.indexOf(keepScreenOnDuration).coerceAtLeast(0),
+                            onSelect = { index -> AppSettings.setKeepScreenOnDuration(durations[index]) },
+                            modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                        )
+                    }
                 }
             }
         }

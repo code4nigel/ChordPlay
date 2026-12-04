@@ -92,8 +92,6 @@ fun AdvancedPerformanceSection(
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
     val showLivePreviews by AppSettings.showSettingsLivePreviews.collectAsStateWithLifecycle()
-    val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
-    val keepScreenOnDuration by AppSettings.keepScreenOnDuration.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val displayDensityScale by AppSettings.displayDensityScale.collectAsStateWithLifecycle()
 
@@ -166,16 +164,6 @@ fun AdvancedPerformanceSection(
             stringResource(R.string.settings_live_previews_desc),
             "live", "preview", "previews", "cover", "miniplayer", "player style",
         )
-        val showKeepScreenOn = matchesSearch(
-            searchQuery,
-            stringResource(R.string.keep_screen_on),
-            stringResource(R.string.keep_screen_on_subtitle),
-            stringResource(R.string.keep_screen_on_1_min),
-            stringResource(R.string.keep_screen_on_5_min),
-            stringResource(R.string.keep_screen_on_15_min),
-            stringResource(R.string.keep_screen_on_indefinitely),
-            "screen", "awake", "timeout", "display", "sleep", "indefinitely", "minutes",
-        )
         val showDisplayDensity = matchesSearch(
             searchQuery,
             stringResource(R.string.display_density),
@@ -210,7 +198,7 @@ fun AdvancedPerformanceSection(
         )
 
         val hasDisplayPerf = showPerformanceProfile || showLinkAutomixCanvas || showReduceBlur ||
-            showReduceAnimation || showLivePreviewsSetting || showKeepScreenOn || showDisplayDensity
+            showReduceAnimation || showLivePreviewsSetting || showDisplayDensity
         val hasAutomix = showAutomixPerf || showStopOnClose
         val hasDiagnostics = showNerdStats || showEnableLogging
         val anyAdvancedMatch = hasDisplayPerf || hasAutomix || hasDiagnostics
@@ -355,38 +343,6 @@ fun AdvancedPerformanceSection(
                         },
                         onClick = { AppSettings.setShowSettingsLivePreviews(!showLivePreviews) },
                     )
-                    perfPreceding = true
-                }
-
-                if (showKeepScreenOn) {
-                    if (perfPreceding) RowDivider()
-                    SettingsRow(
-                        icon = Icons.Rounded.WbSunny,
-                        title = stringResource(R.string.keep_screen_on),
-                        subtitle = stringResource(R.string.keep_screen_on_subtitle),
-                        trailing = {
-                            IosSwitch(
-                                checked = keepScreenOn,
-                                onCheckedChange = AppSettings::setKeepScreenOn,
-                            )
-                        },
-                        onClick = { AppSettings.setKeepScreenOn(!keepScreenOn) },
-                    )
-                    if (keepScreenOn) {
-                        val durationLabels = listOf(
-                            stringResource(R.string.keep_screen_on_1_min),
-                            stringResource(R.string.keep_screen_on_5_min),
-                            stringResource(R.string.keep_screen_on_15_min),
-                            stringResource(R.string.keep_screen_on_indefinitely),
-                        )
-                        val durations = KeepScreenOnDuration.entries
-                        SegmentedControl(
-                            options = durationLabels,
-                            selectedIndex = durations.indexOf(keepScreenOnDuration).coerceAtLeast(0),
-                            onSelect = { index -> AppSettings.setKeepScreenOnDuration(durations[index]) },
-                            modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
-                        )
-                    }
                     perfPreceding = true
                 }
 

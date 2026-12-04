@@ -102,6 +102,39 @@ enum class OutputPcmMode(val label: String) {
 }
 
 /**
+ * Volume contour used when manual Crossfade blends outgoing and incoming tracks.
+ */
+enum class CrossfadeCurve(val title: String) {
+    /** Smooth equal-power S-curve (default). */
+    SMOOTH_S("Smooth S-Curve"),
+    /** Holds the outgoing track louder longer before fading out. */
+    SUBTLE_HOLD("Subtle Hold"),
+    /** Eases the outgoing track out faster while bringing the incoming track in gently. */
+    GENTLE_EASE("Gentle Ease"),
+    ;
+
+    fun incomingGain(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        val halfPi = (kotlin.math.PI / 2.0)
+        return when (this) {
+            SMOOTH_S -> kotlin.math.sin(p * halfPi).toFloat()
+            SUBTLE_HOLD -> kotlin.math.sin(Math.pow(p.toDouble(), 1.15) * halfPi).toFloat()
+            GENTLE_EASE -> kotlin.math.sin(Math.pow(p.toDouble(), 1.65) * halfPi).toFloat()
+        }
+    }
+
+    fun outgoingGain(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        val halfPi = (kotlin.math.PI / 2.0)
+        return when (this) {
+            SMOOTH_S -> kotlin.math.cos(p * halfPi).toFloat()
+            SUBTLE_HOLD -> kotlin.math.cos(Math.pow(p.toDouble(), 1.75) * halfPi).toFloat()
+            GENTLE_EASE -> kotlin.math.cos(Math.pow(p.toDouble(), 0.58) * halfPi).toFloat()
+        }
+    }
+}
+
+/**
  * What to keep when a track is saved to the device.
  *
  * Deliberately not [AudioQuality]. That enum budgets a *stream*, and is priced
@@ -406,6 +439,7 @@ object AppSettings {
     // which now reads [effectiveAudioQuality] and nothing else.
 
     val crossfadeSeconds = MutableStateFlow(0)
+    val crossfadeCurve = MutableStateFlow(CrossfadeCurve.SMOOTH_S)
 
     /**
      * Lets Automix's analyzer decide the transition's timing and length
@@ -894,6 +928,8 @@ object AppSettings {
     val homeShelfOrder = MutableStateFlow<List<String>>(emptyList())
     /** Home sections hidden by title or [HomeShelfSlot] token; Quick picks stays hidden by default until enabled. */
     val hiddenHomeShelves = MutableStateFlow(setOf(DEFAULT_QUICK_PICKS_SHELF_TITLE))
+    /** Podcast sections order by title or [PodcastShelfSlot] token; empty means feed default. */
+    val podcastShelfOrder = MutableStateFlow<List<String>>(emptyList())
     /** Podcast sections hidden by title or [PodcastShelfSlot] token. */
     val hiddenPodcastShelves = MutableStateFlow<Set<String>>(emptySet())
     /** Whether the ChordPlay Melody entry card is shown on Home. */
@@ -1218,7 +1254,18 @@ object AppSettings {
         downloadLyricsOffline.value = prefs.getBoolean(KEY_DOWNLOAD_LYRICS_OFFLINE, false)
         neverAskDownloadLyricsOffline.value = prefs.getBoolean(KEY_NEVER_ASK_DOWNLOAD_LYRICS_OFFLINE, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
-        smartFadeEnabled.value = prefs.getBoolean(KEY_SMART_FADE, false)
+        crossfadeCurve.value = runCatching {
+            CrossfadeCurve.valueOf(
+                prefs.getString(KEY_CROSSFADE_CURVE, CrossfadeCurve.SMOOTH_S.name)
+                    ?: CrossfadeCurve.SMOOTH_S.name,
+            )
+        }.getOrDefault(CrossfadeCurve.SMOOTH_S)
+        val rawSmartFade = prefs.getBoolean(KEY_SMART_FADE, false)
+        if (rawSmartFade && crossfadeSeconds.value > 0) {
+            crossfadeSeconds.value = 0
+            prefs.edit().putInt(KEY_CROSSFADE, 0).apply()
+        }
+        smartFadeEnabled.value = rawSmartFade
         automixTempoMatching.value = prefs.getBoolean(KEY_AUTOMIX_TEMPO_MATCHING, smartFadeEnabled.value)
         prefs.edit().putBoolean(KEY_AUTOMIX_TEMPO_MATCHING, automixTempoMatching.value).apply()
         refreshActiveAutomix()
@@ -1534,6 +1581,12 @@ object AppSettings {
             }
         }
         hiddenHomeShelves.value = resolvedHidden
+        val savedPodcastOrder = prefs.getString(KEY_PODCAST_SHELF_ORDER, null)
+        podcastShelfOrder.value = if (savedPodcastOrder.isNullOrEmpty()) {
+            emptyList()
+        } else {
+            savedPodcastOrder.split("\u001F").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        }
         hiddenPodcastShelves.value = prefs.getStringSet(KEY_HIDDEN_PODCAST_SHELVES, null)?.toSet().orEmpty()
         homeMelodyVisible.value = prefs.getBoolean(KEY_HOME_MELODY_VISIBLE, true) &&
             HomeShelfSlot.MELODY !in resolvedHidden
@@ -1822,13 +1875,28 @@ object AppSettings {
     }
 
     fun setCrossfadeSeconds(value: Int) {
-        crossfadeSeconds.value = value
-        prefs.edit().putInt(KEY_CROSSFADE, value).apply()
+        val clamped = value.coerceIn(0, 12)
+        crossfadeSeconds.value = clamped
+        prefs.edit().putInt(KEY_CROSSFADE, clamped).apply()
+        if (clamped > 0 && smartFadeEnabled.value) {
+            setSmartFadeEnabled(false)
+        }
+    }
+
+    fun setCrossfadeCurve(curve: CrossfadeCurve) {
+        crossfadeCurve.value = curve
+        if (this::prefs.isInitialized) {
+            prefs.edit().putString(KEY_CROSSFADE_CURVE, curve.name).apply()
+        }
     }
 
     fun setSmartFadeEnabled(value: Boolean) {
         smartFadeEnabled.value = value
         prefs.edit().putBoolean(KEY_SMART_FADE, value).apply()
+        if (value && crossfadeSeconds.value > 0) {
+            crossfadeSeconds.value = 0
+            prefs.edit().putInt(KEY_CROSSFADE, 0).apply()
+        }
         refreshActiveAutomix()
     }
 
@@ -3120,6 +3188,14 @@ object AppSettings {
             .apply()
     }
 
+    fun setPodcastShelfOrder(ids: List<String>) {
+        val clean = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        podcastShelfOrder.value = clean
+        if (this::prefs.isInitialized) {
+            prefs.edit().putString(KEY_PODCAST_SHELF_ORDER, clean.joinToString("\u001F")).apply()
+        }
+    }
+
     fun setPodcastShelfHidden(id: String, hidden: Boolean) {
         val current = hiddenPodcastShelves.value.toMutableSet()
         if (hidden) current.add(id) else current.remove(id)
@@ -3137,9 +3213,13 @@ object AppSettings {
     }
 
     fun resetPodcastShelves() {
+        podcastShelfOrder.value = emptyList()
         hiddenPodcastShelves.value = emptySet()
         if (this::prefs.isInitialized) {
-            prefs.edit().remove(KEY_HIDDEN_PODCAST_SHELVES).apply()
+            prefs.edit()
+                .remove(KEY_PODCAST_SHELF_ORDER)
+                .remove(KEY_HIDDEN_PODCAST_SHELVES)
+                .apply()
         }
     }
 
@@ -3711,6 +3791,7 @@ object AppSettings {
     private const val DEFAULT_QUICK_PICKS_SHELF_TITLE = "Quick picks"
     private const val KEY_LOSSLESS = "lossless_audio"
     private const val KEY_CROSSFADE = "crossfade_seconds"
+    private const val KEY_CROSSFADE_CURVE = "crossfade_curve"
     private const val KEY_SMART_FADE = "smart_fade_enabled"
     private const val KEY_AUTOMIX_TEMPO_MATCHING = "automix_tempo_matching"
     private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
@@ -3855,6 +3936,7 @@ object AppSettings {
     private const val KEY_HIDDEN_SPEED_DIAL_IDS = "hidden_speed_dial_ids"
     private const val KEY_HOME_SHELF_ORDER = "home_shelf_title_order"
     private const val KEY_HIDDEN_HOME_SHELVES = "hidden_home_shelf_titles"
+    private const val KEY_PODCAST_SHELF_ORDER = "podcast_shelf_title_order"
     private const val KEY_HIDDEN_PODCAST_SHELVES = "hidden_podcast_shelves"
     private const val KEY_HOME_MELODY_VISIBLE = "home_melody_visible"
     private const val KEY_HOME_REPLAY_VISIBLE = "home_replay_visible"
