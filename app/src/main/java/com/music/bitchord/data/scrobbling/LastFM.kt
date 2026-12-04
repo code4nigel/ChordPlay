@@ -15,6 +15,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.net.URI
+import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -125,10 +126,13 @@ object LastFM {
 
     fun getAuthUrl(token: String): String {
         val config = runtimeConfig
+        if (config.apiKey.isBlank() || token.isBlank()) return ""
+        val encodedKey = URLEncoder.encode(config.apiKey, "UTF-8")
+        val encodedToken = URLEncoder.encode(token, "UTF-8")
         return if (config.endpoint == LIBREFM_API_ENDPOINT) {
-            "https://libre.fm/api/auth?api_key=${config.apiKey}&token=$token"
+            "https://libre.fm/api/auth?api_key=$encodedKey&token=$encodedToken"
         } else {
-            "https://www.last.fm/api/auth/?api_key=${config.apiKey}&token=$token"
+            "https://www.last.fm/api/auth/?api_key=$encodedKey&token=$encodedToken"
         }
     }
 
@@ -195,13 +199,15 @@ object LastFM {
         apiKey: String,
         secret: String,
     ) {
-        require(apiKey.isNotBlank() && secret.isNotBlank()) {
+        val trimmedKey = apiKey.trim()
+        val trimmedSecret = secret.trim()
+        require(trimmedKey.isNotEmpty() && trimmedSecret.isNotEmpty()) {
             "Last.fm API credentials are not configured for this build"
         }
         configure(
             endpoint = runtimeConfig.endpoint,
-            apiKey = apiKey,
-            secret = secret,
+            apiKey = trimmedKey,
+            secret = trimmedSecret,
             sessionKey = runtimeConfig.sessionKey,
         )
     }
@@ -215,15 +221,15 @@ object LastFM {
         runtimeConfig =
             RuntimeConfig(
                 endpoint = normalizeEndpoint(endpoint),
-                apiKey = apiKey,
-                secret = secret,
-                sessionKey = sessionKey,
+                apiKey = apiKey.trim(),
+                secret = secret.trim(),
+                sessionKey = sessionKey?.trim()?.takeIf { it.isNotEmpty() },
             )
     }
 
     fun currentConfig(): RuntimeConfig = runtimeConfig
 
-    fun isInitialized(): Boolean = runtimeConfig.apiKey.isNotEmpty() && runtimeConfig.secret.isNotEmpty()
+    fun isInitialized(): Boolean = runtimeConfig.apiKey.isNotBlank() && runtimeConfig.secret.isNotBlank()
 
     fun normalizeEndpoint(endpoint: String): String {
         val uri = URI(endpoint.trim())
@@ -270,6 +276,9 @@ object LastFM {
         extra: Map<String, String> = emptyMap(),
     ): String {
         val config = runtimeConfig
+        if (config.apiKey.isBlank() || config.secret.isBlank()) {
+            throw LastFmException(10, "Last.fm API credentials are not configured")
+        }
         val response =
             client.post(config.endpoint) {
                 lastfmParams(

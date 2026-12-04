@@ -1,8 +1,13 @@
+/*
+ * Ported from Convx (https://github.com/cosmictaserdev-creator/Convx, GPL-3.0).
+ * Copyright (C) 2026 Kushagra Singh and BitChord contributors <https://github.com/kushagrasinghx/BitChord>
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.data.sources.module
 
 import android.util.Log
 import com.music.bitchord.data.TrackLog
-import com.music.bitchord.data.Http
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +17,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import okhttp3.Request
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * A module/index URL with its host hidden, for logging.
@@ -55,11 +67,21 @@ class ModuleManager {
      * resizing under two of those at once corrupts quietly rather than loudly.
      */
     private val loadedModules = java.util.concurrent.ConcurrentHashMap<String, LoadedModule>()
+    private val pinnedMetadata = java.util.concurrent.ConcurrentHashMap<String, PinnedModuleMetadata>()
+
+    private data class PinnedModuleMetadata(
+        val codeSha256: String,
+        val wireSha256: String,
+        val version: String,
+        val code: Int,
+        val downloadUrl: String,
+    )
 
     data class LoadedModule(
         val module: SpineModule,
         val jsCode: String,
         val baseUrl: String,
+        val pinnedSha256: String = ModuleIndex.sha256Hex(jsCode),
     )
 
     // ── Sharing one answer between every caller that wants it ──────────────
@@ -120,6 +142,12 @@ class ModuleManager {
      */
     suspend fun fetchIndex(sourceUrl: String): Result<List<SpineModule>> =
         withContext(Dispatchers.IO) {
+            runCatching { ModuleHttp.validateSafeHttpsUrl(sourceUrl) }
+                .onFailure {
+                    TrackLog.e(TAG, "  ✗ fetchIndex REJECTED unsafe URL ${redactModuleUrl(sourceUrl)}: ${it.message}")
+                }
+                .getOrElse { return@withContext Result.failure(it) }
+
             indexLock.withLock {
                 val cached = indexCache[sourceUrl]
                 if (cached != null &&
@@ -131,17 +159,16 @@ class ModuleManager {
 
                 TrackLog.d(TAG, "▶ fetchIndex(${redactModuleUrl(sourceUrl)})")
                 runCatching {
-                    val request = Request.Builder().url(sourceUrl).build()
-                    Http.client.newCall(request).execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            throw Exception("HTTP ${resp.code} from ${redactModuleUrl(sourceUrl)}")
-                        }
-                        val body = resp.body?.string()
-                            ?: throw Exception("Empty body from ${redactModuleUrl(sourceUrl)}")
-                        val modules = ModuleIndex.parseModules(json, body)
-                        TrackLog.d(TAG, "  Parsed ${modules.size} modules")
-                        modules
+                    val body = ModuleHttp.executeGetText(
+                        url = sourceUrl,
+                        maxBytes = ModuleHttp.MAX_INDEX_BYTES,
+                    )
+                    if (body.isBlank()) {
+                        throw Exception("Empty body from ${redactModuleUrl(sourceUrl)}")
                     }
+                    val modules = ModuleIndex.parseModules(json, body)
+                    TrackLog.d(TAG, "  Parsed ${modules.size} modules")
+                    modules
                 }.onSuccess {
                     indexCache[sourceUrl] = CachedIndex(it, System.currentTimeMillis())
                 }.onFailure {
@@ -194,45 +221,150 @@ class ModuleManager {
     ): Result<LoadedModule> = withContext(Dispatchers.IO) {
         val cached = loadedModules[module.id]
         if (cached != null) {
-            if (QuickJsExecutor.isLoaded(module.id)) {
-                TrackLog.d(TAG, "▶ loadModule(${module.id}) — CACHE HIT")
-                return@withContext Result.success(cached)
+            if (isModuleUpdated(cached.module, module)) {
+                TrackLog.d(TAG, "▶ loadModule(${module.id}) — descriptor updated, reloading")
+                unloadModule(module.id)
+            } else {
+                val integrityError = verifyStoredIntegrity(cached, module)
+                if (integrityError != null) {
+                    TrackLog.e(TAG, "  ✗ Integrity check FAILED for cached module ${module.id}: ${integrityError.message}")
+                    unloadModule(module.id)
+                    return@withContext Result.failure(integrityError)
+                }
+                if (QuickJsExecutor.isLoaded(module.id)) {
+                    if (!QuickJsExecutor.verifyLoadedSha256(module.id, cached.pinnedSha256)) {
+                        TrackLog.e(TAG, "  ✗ QuickJS engine SHA-256 mismatch for ${module.id}")
+                        unloadModule(module.id)
+                        return@withContext Result.failure(
+                            SecurityException("Module ${module.id} engine failed SHA-256 verification"),
+                        )
+                    }
+                    TrackLog.d(TAG, "▶ loadModule(${module.id}) — CACHE HIT")
+                    return@withContext Result.success(cached)
+                }
+                val revived = QuickJsExecutor
+                    .loadModule(
+                        moduleId = module.id,
+                        jsCode = cached.jsCode,
+                        fetchBase = cached.baseUrl,
+                        expectedSha256 = cached.pinnedSha256,
+                    )
+                    .map { cached }
+                if (revived.isSuccess) return@withContext revived
+                unloadModule(module.id)
+                return@withContext revived
             }
-            val revived = QuickJsExecutor
-                .loadModule(module.id, cached.jsCode, cached.baseUrl)
-                .map { cached }
-            if (revived.isSuccess) return@withContext revived
-            loadedModules.remove(module.id)
         }
 
         TrackLog.d(TAG, "▶ loadModule(${module.id}) download=${module.download}")
         runCatching {
-            val downloadUrl = if (module.download.startsWith("http")) {
-                module.download
+            val expectedSha256 = if (!module.sha256.isNullOrBlank()) {
+                ModuleIndex.normalizeSha256(module.sha256)
+                    ?: throw SecurityException("Invalid sha256 checksum format for module ${module.id}")
             } else {
-                val base = resolveBaseUrl(module.download)
-                "$base/${module.download}"
+                null
             }
+
+            val downloadUrl = resolveModuleDownloadUrl(module, resolveBaseUrl)
+            ModuleHttp.validateSafeHttpsUrl(downloadUrl)
 
             TrackLog.d(TAG, "  Resolved download URL: ${redactModuleUrl(downloadUrl)}")
-            val request = Request.Builder().url(downloadUrl).build()
-            val jsCode = Http.client.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    throw Exception("HTTP ${resp.code} downloading module ${module.id}")
-                }
-                resp.body?.string() ?: throw Exception("Empty body for module ${module.id}")
+            val fetched = ModuleHttp.executeGetBytes(
+                url = downloadUrl,
+                maxBytes = ModuleHttp.MAX_MODULE_JS_BYTES,
+            )
+            if (fetched.bytes.isEmpty()) {
+                throw Exception("Empty body for module ${module.id}")
             }
+
+            val wireSha256 = ModuleIndex.sha256Hex(fetched.bytes)
+            if (expectedSha256 != null && !ModuleIndex.constantTimeEquals(wireSha256, expectedSha256)) {
+                throw SecurityException(
+                    "SHA-256 mismatch for module ${module.id}: expected=$expectedSha256 actual=$wireSha256",
+                )
+            }
+
+            val jsCode = fetched.bytes.toString(fetched.charset)
+            val codeSha256 = ModuleIndex.sha256Hex(jsCode)
             val baseUrl = downloadUrl.substringBeforeLast("/")
 
-            QuickJsExecutor.loadModule(module.id, jsCode, baseUrl).getOrThrow()
+            QuickJsExecutor.loadModule(
+                moduleId = module.id,
+                jsCode = jsCode,
+                fetchBase = baseUrl,
+                expectedSha256 = codeSha256,
+            ).getOrThrow()
 
-            val loaded = LoadedModule(module = module, jsCode = jsCode, baseUrl = baseUrl)
+            val loaded = LoadedModule(
+                module = module,
+                jsCode = jsCode,
+                baseUrl = baseUrl,
+                pinnedSha256 = codeSha256,
+            )
+            pinnedMetadata[module.id] = PinnedModuleMetadata(
+                codeSha256 = codeSha256,
+                wireSha256 = wireSha256,
+                version = module.version,
+                code = module.code,
+                downloadUrl = downloadUrl,
+            )
             loadedModules[module.id] = loaded
-            TrackLog.d(TAG, "  ✓ Loaded module ${module.id}: ${jsCode.length} chars, baseUrl=${redactModuleUrl(baseUrl)}")
+            TrackLog.d(TAG, "  ✓ Loaded module ${module.id}: ${jsCode.length} chars, sha256=${codeSha256.take(12)}…, baseUrl=${redactModuleUrl(baseUrl)}")
             loaded
         }.onFailure {
             TrackLog.e(TAG, "  ✗ loadModule FAILED for ${module.id}: ${it.message}", it)
         }
+    }
+
+    private suspend fun resolveModuleDownloadUrl(
+        module: SpineModule,
+        resolveBaseUrl: suspend (String) -> String,
+    ): String {
+        val rawDownload = module.download.trim()
+        if (rawDownload.isEmpty()) {
+            throw IllegalArgumentException("Empty download URL for module ${module.id}")
+        }
+        if (rawDownload.startsWith("//")) {
+            throw SecurityException("Protocol-relative download URL is not allowed for module ${module.id}")
+        }
+        val colonIdx = rawDownload.indexOf(':')
+        val firstDelim = rawDownload.indexOfAny(charArrayOf('/', '?', '#'))
+        val hasExplicitScheme = colonIdx > 0 && (firstDelim == -1 || colonIdx < firstDelim)
+        if (hasExplicitScheme) {
+            return ModuleHttp.validateSafeHttpsUrl(rawDownload).toString()
+        }
+        val base = resolveBaseUrl(rawDownload).trim()
+        val baseUrl = ModuleHttp.validateSafeHttpsUrl(base)
+        val baseWithSlash = (baseUrl.toString().trimEnd('/') + "/").toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("Invalid base URL for module ${module.id}")
+        return baseWithSlash.resolve(rawDownload)?.toString()
+            ?: throw IllegalArgumentException("Could not resolve download path for module ${module.id}")
+    }
+
+    private fun isModuleUpdated(previous: SpineModule, current: SpineModule): Boolean =
+        previous.version != current.version ||
+            previous.code != current.code ||
+            previous.download != current.download ||
+            previous.sha256 != current.sha256
+
+    private fun verifyStoredIntegrity(loaded: LoadedModule, current: SpineModule): SecurityException? {
+        val actualCodeSha256 = ModuleIndex.sha256Hex(loaded.jsCode)
+        if (!ModuleIndex.constantTimeEquals(actualCodeSha256, loaded.pinnedSha256)) {
+            return SecurityException("Stored module ${loaded.module.id} JS failed pinned SHA-256 verification")
+        }
+        val pinned = pinnedMetadata[loaded.module.id]
+            ?: return SecurityException("Missing pinned metadata for module ${loaded.module.id}")
+        if (!ModuleIndex.constantTimeEquals(actualCodeSha256, pinned.codeSha256)) {
+            return SecurityException("Stored module ${loaded.module.id} JS diverged from pinned metadata SHA-256")
+        }
+        if (!current.sha256.isNullOrBlank()) {
+            val expected = ModuleIndex.normalizeSha256(current.sha256)
+                ?: return SecurityException("Invalid sha256 checksum format for module ${current.id}")
+            if (!ModuleIndex.constantTimeEquals(pinned.wireSha256, expected)) {
+                return SecurityException("Pinned module ${current.id} SHA-256 does not match index sha256")
+            }
+        }
+        return null
     }
 
     // ── Search ────────────────────────────────────────────────────────────
@@ -259,13 +391,22 @@ class ModuleManager {
         limit: Int,
         settings: Map<String, String>,
     ): Result<ModuleSearchResponse> = withContext(Dispatchers.IO) {
-        val contextArg = contextArg(settings)
+        val contextObj = contextJson(settings)
         TrackLog.d(TAG, "▶ searchTracks() module=${loaded.module.id} query=\"$query\" limit=$limit")
         runCatching {
+            verifyStoredIntegrity(loaded, loaded.module)?.let { err ->
+                unloadModule(loaded.module.id)
+                throw err
+            }
+            val args = buildJsonArray {
+                add(query)
+                add(limit)
+                add(contextObj)
+            }
             val result = QuickJsExecutor.callExport(
                 moduleId = loaded.module.id,
                 functionName = "searchTracks",
-                args = listOf("\"$query\"", limit.toString(), contextArg),
+                args = args,
             ).getOrThrow()
             json.decodeFromString<ModuleSearchResponse>(result).also {
                 TrackLog.d(TAG, "  ✓ Parsed ${it.tracks.size} tracks (total=${it.total})")
@@ -305,13 +446,22 @@ class ModuleManager {
         quality: String,
         settings: Map<String, String>,
     ): Result<ModuleStreamResponse> = withContext(Dispatchers.IO) {
-        val contextArg = contextArg(settings)
+        val contextObj = contextJson(settings)
         TrackLog.d(TAG, "▶ getStreamUrl() module=${loaded.module.id} trackId=$trackId quality=$quality")
         runCatching {
+            verifyStoredIntegrity(loaded, loaded.module)?.let { err ->
+                unloadModule(loaded.module.id)
+                throw err
+            }
+            val args = buildJsonArray {
+                add(trackId)
+                add(quality)
+                add(contextObj)
+            }
             val result = QuickJsExecutor.callExport(
                 moduleId = loaded.module.id,
                 functionName = "getTrackStreamUrl",
-                args = listOf("\"$trackId\"", "\"$quality\"", contextArg),
+                args = args,
             ).getOrThrow()
             json.decodeFromString<ModuleStreamResponse>(result).also {
                 TrackLog.d(TAG, "  ✓ streamUrl=${it.streamUrl?.take(100) ?: "<none>"} quality=${it.track?.audioQuality}")
@@ -353,17 +503,23 @@ class ModuleManager {
      * out of it: every lookup landed on undefined and fell through to the
      * module's own default. Silent, and worth exactly one misplaced brace.
      */
-    private fun contextArg(settings: Map<String, String>): String =
-        settings.entries.joinToString(
-            separator = ",",
-            prefix = "{settings:{",
-            postfix = "}}",
-        ) { (key, value) -> "\"$key\":{\"value\":\"$value\"}" }
+    private fun contextJson(settings: Map<String, String>): JsonObject = buildJsonObject {
+        putJsonObject("settings") {
+            for ((key, value) in settings) {
+                putJsonObject(key) {
+                    put("value", value)
+                }
+            }
+        }
+    }
+
+    private fun contextArg(settings: Map<String, String>): String = contextJson(settings).toString()
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
     fun unloadModule(moduleId: String) {
         loadedModules.remove(moduleId)
+        pinnedMetadata.remove(moduleId)
         QuickJsExecutor.unload(moduleId)
     }
 
@@ -378,6 +534,7 @@ class ModuleManager {
      */
     fun unloadAll() {
         loadedModules.clear()
+        pinnedMetadata.clear()
         loads.clear()
         searches.clear()
         streams.clear()

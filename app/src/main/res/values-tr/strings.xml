@@ -1247,7 +1247,7 @@
     <string name="spotify_library_subtitle">Spotify çalma listeleriniz</string>
     <string name="spotify_sign_in">Spotify ile oturum aç</string>
     <string name="spotify_track_unavailable">O şarkı YouTube Music’de bulunamadı</string>
-<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic BitChord</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">Ana Sayfa Bölümleri</string>
+<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic style</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">Ana Sayfa Bölümleri</string>
     <string name="search_source_youtube">YouTube</string>
     <string name="search_source_addons">Eklentiler</string>
     <string name="search_addons_none">Etkin eklenti yok. Ayarlar → Kaynaklar bölümünden ekleyin.</string>
@@ -1340,7 +1340,7 @@ Bu seçeneği etkinleştirerek bu koşulları kabul etmiş olursunuz.</string>
     <string name="shelf_other_desc">Müzik türleri, ruh halleri ve diğer keşifler</string>
     <string name="design_style_chordplay">ChordPlay Modern</string>
     <string name="design_style_chordplay_desc">Büyüleyici parlayan cam, canlı renkler ve dokunsal kontroller</string>
-    <string name="design_style_classic">Klasik BitChord</string>
+    <string name="design_style_classic">Klasik</string>
     <string name="design_style_classic_desc">Apple Music\'ten ilham alan sade koyu arayüz ve standart oynatıcı</string>
     <string name="player_experience">Oynatıcı Deneyimi</string>
     <string name="player_interface">Oynatıcı Arayüzü</string>
@@ -1401,8 +1401,8 @@ Bu seçeneği etkinleştirerek bu koşulları kabul etmiş olursunuz.</string>
     <string name="latest_releases">Son Sürümler</string>
     <string name="latest_releases_subtitle">Güncellemeleri ve sürüm notlarını kontrol edin</string>
     <string name="developer_profile">Geliştirici Profili</string>
-    <string name="bitchord_upstream_repo">BitChord Ana Kaynak Deposu</string>
-    <string name="bitchord_upstream_subtitle">github.com/kushagrasinghx/BitChord • Ana proje teşekkürleri</string>
+    <string name="open_source_licenses">Açık Kaynak Lisansları ve Emeği Geçenler</string>
+    <string name="open_source_licenses_subtitle">Üçüncü taraf yazılımlar, modeller, yazı tipleri ve ana kaynak bildirimleri</string>
     <string name="advanced_and_performance">Gelişmiş &amp; Performans</string>
     <string name="support_community">Destek &amp; Topluluk</string>
     <string name="reddit_community">Reddit Topluluğu</string>
@@ -1886,4 +1886,39 @@ Bu seçeneği etkinleştirerek bu koşulları kabul etmiş olursunuz.</string>
     <string name="chordplay_repo_tile_title">ChordPlay</string>
     <string name="chordplay_repo_tile_subtitle">GitHub Deposu</string>
     <string name="dev_profile_tile_title">Geliştirici</string>
+    <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
+    <string name="discord_tos_confirm_action">I understand, continue</string>
+    <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
+    <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s yeni bir imzalama anahtarı kullanıyor; bu nedenle Android tek seferlik temiz yeniden kurulum gerektiriyor.</string>
+    <string name="update_signature_mismatch_steps">Önce Ayarlar → Yedekle ve Geri Yükle bölümünden yedek alın, kaldırırken silinmemesi için APK\'yı İndirilenler\'e kaydedin, mevcut uygulamayı kaldırın ve kaydedilen APK\'yı yükleyin.</string>
+    <string name="save_apk_to_downloads">APK\'yı İndirilenler\'e Kaydet</string>
+    <string name="apk_saved_to_downloads">%1$s İndirilenler\'e kaydedildi</string>
+    <string name="apk_save_failed">APK kaydedilemedi: %1$s</string>
+    <string name="uninstall_current_app">Mevcut Uygulamayı Kaldır</string>
+    <string name="save_apk_again">APK\'yı Tekrar Kaydet</string>
+    <string name="reinstall_required">Yeniden Kurulum Gerekli</string>
+    <string name="hours_minutes_grouped_short">%1$ssa %2$ddk</string>
+    <string name="days_hours_minutes_grouped_short">%1$sg %2$dsa %3$ddk</string>
+    <string name="time_listened">Dinleme süresi</string>
+    <string name="replay_time_format">Replay süre biçimi</string>
+    <string name="replay_time_format_minutes">Dakika</string>
+    <string name="replay_time_format_hours_minutes">Gün, sa ve dk</string>
+    <string name="replay_time_format_minutes_subtitle">Dinleme toplamlarını dakika olarak göster</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Dinleme toplamlarını gün, saat ve dakika olarak göster</string>
+    <string name="video_version">Video sürümü</string>
+    <string name="switching_version">Değiştiriliyor…</string>
+    <string name="download_format">İndirme biçimi</string>
+    <string name="download_format_subtitle">İndirilen şarkılar için ses biçimi</string>
+    <string name="download_format_auto">Otomatik (Varsayılan)</string>
+    <string name="download_format_auto_detail">Özelde WebM Opus, dışa aktarmada M4A, kaynaklardan kayıpsız</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">MP4 kapsayıcısında yerel AAC ses (yeniden kodlamasız)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Kapak resmi ve ID3 etiketli evrensel MP3 ses</string>
+    <string name="extra_low_volume">Ekstra düşük ses</string>
+    <string name="extra_low_volume_subtitle">Çok kısık dinleme için çıkış sesini %85 (-16,5 dB) azaltır</string>
+    <string name="smooth_pause">Yumuşak duraklatma</string>
+    <string name="smooth_pause_subtitle">Oynatırken sesi yumuşakça yükseltir, duraklatırken yumuşakça kısar</string>
 </resources>

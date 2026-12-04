@@ -1,3 +1,9 @@
+/*
+ * Adapted from Convx (https://github.com/cosmictaserdev-creator/Convx, GPL-3.0).
+ * Copyright (C) 2026 Kushagra Singh and BitChord contributors <https://github.com/kushagrasinghx/BitChord>
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.data.sources.module
 
 import kotlinx.serialization.SerialName
@@ -33,6 +39,7 @@ data class SpineModule(
     @SerialName("logo") val logo: String? = null,
     @SerialName("icon") val icon: String? = null,
     @SerialName("lastUpdated") val lastUpdated: String = "",
+    @SerialName("sha256") val sha256: String? = null,
     @SerialName("trusted") val trusted: Boolean = false,
     @SerialName("featured") val featured: Boolean = false,
     @SerialName("nsfw") val nsfw: Boolean = false,

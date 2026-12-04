@@ -184,6 +184,9 @@ object AppUi {
 
     val host: AppUiHost
         get() = checkNotNull(installed) { "AppUi.install was not called" }
+
+    val hostOrNull: AppUiHost?
+        get() = installed
 }
 
 /**

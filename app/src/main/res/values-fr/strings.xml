@@ -1291,7 +1291,7 @@
     <string name="spotify_library_subtitle">Vos playlists Spotify</string>
     <string name="spotify_sign_in">Se connecter avec Spotify</string>
     <string name="spotify_track_unavailable">Impossible de trouver ce titre sur YouTube Music</string>
-<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic BitChord</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">Sections de l\'accueil</string>
+<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic style</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">Sections de l\'accueil</string>
     <string name="search_source_youtube">YouTube</string>
     <string name="search_source_addons">Extensions</string>
     <string name="search_addons_none">Aucune extension activée. Ajoutez-en une dans Paramètres → Sources.</string>
@@ -1384,7 +1384,7 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="shelf_other_desc">Genres, ambiances et autres découvertes</string>
     <string name="design_style_chordplay">ChordPlay Moderne</string>
     <string name="design_style_chordplay_desc">Verre lumineux atmosphérique, palettes vives et contrôles tactiles fluides</string>
-    <string name="design_style_classic">BitChord Classique</string>
+    <string name="design_style_classic">Classique</string>
     <string name="design_style_classic_desc">Interface sombre épurée inspirée d\'Apple Music avec lecteur standard</string>
     <string name="player_experience">Expérience de lecture</string>
     <string name="player_interface">Interface du lecteur</string>
@@ -1445,8 +1445,8 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="latest_releases">Dernières versions</string>
     <string name="latest_releases_subtitle">Consulter les mises à jour et notes de version</string>
     <string name="developer_profile">Profil développeur</string>
-    <string name="bitchord_upstream_repo">Dépôt amont BitChord</string>
-    <string name="bitchord_upstream_subtitle">github.com/kushagrasinghx/BitChord • Crédit du projet d\'origine</string>
+    <string name="open_source_licenses">Licences open source et crédits</string>
+    <string name="open_source_licenses_subtitle">Logiciels tiers, modèles, polices et mentions du projet d’origine</string>
     <string name="advanced_and_performance">Avancé &amp; Performance</string>
     <string name="support_community">Support &amp; Communauté</string>
     <string name="reddit_community">Communauté Reddit</string>
@@ -1930,4 +1930,39 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="chordplay_repo_tile_title">ChordPlay</string>
     <string name="chordplay_repo_tile_subtitle">Dépôt GitHub</string>
     <string name="dev_profile_tile_title">Profil dev</string>
+    <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
+    <string name="discord_tos_confirm_action">I understand, continue</string>
+    <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
+    <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s utilise une nouvelle clé de signature : Android exige une réinstallation complète unique.</string>
+    <string name="update_signature_mismatch_steps">Sauvegardez d\'abord vos données dans Paramètres → Sauvegarde et restauration, enregistrez l\'APK dans Téléchargements, désinstallez cette version puis installez l\'APK enregistré.</string>
+    <string name="save_apk_to_downloads">Enregistrer l\'APK dans Téléchargements</string>
+    <string name="apk_saved_to_downloads">%1$s enregistré dans Téléchargements</string>
+    <string name="apk_save_failed">Impossible d\'enregistrer l\'APK : %1$s</string>
+    <string name="uninstall_current_app">Désinstaller l\'application actuelle</string>
+    <string name="save_apk_again">Enregistrer l\'APK à nouveau</string>
+    <string name="reinstall_required">Réinstallation requise</string>
+    <string name="hours_minutes_grouped_short">%1$sh %2$dmin</string>
+    <string name="days_hours_minutes_grouped_short">%1$sj %2$dh %3$dmin</string>
+    <string name="time_listened">Temps d\'écoute</string>
+    <string name="replay_time_format">Format de durée Replay</string>
+    <string name="replay_time_format_minutes">Minutes</string>
+    <string name="replay_time_format_hours_minutes">Jours, h &amp; min</string>
+    <string name="replay_time_format_minutes_subtitle">Afficher les totaux d\'écoute en minutes</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Afficher les totaux d\'écoute en jours, heures et minutes</string>
+    <string name="video_version">Version vidéo</string>
+    <string name="switching_version">Changement…</string>
+    <string name="download_format">Format de téléchargement</string>
+    <string name="download_format_subtitle">Conteneur audio des titres téléchargés</string>
+    <string name="download_format_auto">Auto (par défaut)</string>
+    <string name="download_format_auto_detail">WebM Opus en privé, M4A à l\'export, sans perte selon la source</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Audio AAC natif en conteneur MP4 (sans réencodage)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Audio MP3 universel avec pochette &amp; tags ID3</string>
+    <string name="extra_low_volume">Volume très bas</string>
+    <string name="extra_low_volume_subtitle">Réduit le volume de sortie de 85 % (-16,5 dB) pour une écoute très discrète</string>
+    <string name="smooth_pause">Pause en douceur</string>
+    <string name="smooth_pause_subtitle">Fait monter le son en douceur à la lecture et l\'estompe à la pause</string>
 </resources>

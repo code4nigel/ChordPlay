@@ -1,6 +1,7 @@
 package main
 
 import (
+	"container/list"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,7 +31,9 @@ import (
 var (
 	store    = party.NewPartyStore()
 	hubInst  = hub.NewHub()
-	createLimiter = newIPRateLimiter(time.Minute, config.CreateRatePerMinute, config.RateLimitMaxEntries)
+	createLimiter  = newIPRateLimiter(time.Minute, config.CreateRatePerMinute, config.RateLimitMaxEntries)
+	joinLimiter    = newIPRateLimiter(time.Minute, config.JoinRatePerMinute, config.RateLimitMaxEntries)
+	previewLimiter = newIPRateLimiter(time.Minute, config.PreviewRatePerMinute, config.RateLimitMaxEntries)
 	presenceTracker = presence.NewTracker(
 		time.Duration(config.PresenceIntervalSec+config.PresenceGraceSec)*time.Second,
 		config.PresenceMaxEntries,
@@ -114,63 +117,141 @@ type ipRateLimiter struct {
 	window  time.Duration
 	limit   int
 	maxKeys int
-	entries map[string]ipRateEntry
+	entries map[string]*list.Element
+	order   *list.List // front = most recently seen, back = oldest seen
 	swept   time.Time
+	now     func() time.Time
 }
 
 type ipRateEntry struct {
+	ip      string
 	started time.Time
 	count   int
 }
 
 func newIPRateLimiter(window time.Duration, limit, maxKeys int) *ipRateLimiter {
-	return &ipRateLimiter{window: window, limit: limit, maxKeys: maxKeys, entries: make(map[string]ipRateEntry)}
+	return &ipRateLimiter{
+		window:  window,
+		limit:   limit,
+		maxKeys: maxKeys,
+		entries: make(map[string]*list.Element),
+		order:   list.New(),
+		now:     time.Now,
+	}
+}
+
+func (l *ipRateLimiter) sweepExpiredLocked(now time.Time) {
+	// Walk from oldest-seen to newest so expired buckets are removed cleanly.
+	for elem := l.order.Back(); elem != nil; {
+		prev := elem.Prev()
+		entry := elem.Value.(*ipRateEntry)
+		if now.Sub(entry.started) >= l.window {
+			l.order.Remove(elem)
+			delete(l.entries, entry.ip)
+		}
+		elem = prev
+	}
+	l.swept = now
 }
 
 func (l *ipRateLimiter) Allow(ip string) bool {
 	if l.limit <= 0 {
 		return true
 	}
-	now := time.Now()
+	now := l.now()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	// Expired entries are also reset on lookup below, so a full sweep only needs
-	// to run about once a second, or when the table is full and needs the room.
-	if now.Sub(l.swept) >= time.Second || (l.maxKeys > 0 && len(l.entries) >= l.maxKeys) {
-		for key, entry := range l.entries {
-			if now.Sub(entry.started) >= l.window {
-				delete(l.entries, key)
-			}
-		}
-		l.swept = now
+
+	if l.swept.IsZero() || now.Sub(l.swept) >= time.Second {
+		l.sweepExpiredLocked(now)
 	}
-	entry := l.entries[ip]
-	if entry.started.IsZero() || now.Sub(entry.started) >= l.window {
-		if entry.started.IsZero() && l.maxKeys > 0 && len(l.entries) >= l.maxKeys {
+
+	if elem, ok := l.entries[ip]; ok {
+		entry := elem.Value.(*ipRateEntry)
+		l.order.MoveToFront(elem)
+		if now.Sub(entry.started) >= l.window {
+			entry.started = now
+			entry.count = 1
+			return true
+		}
+		if entry.count >= l.limit {
 			return false
 		}
-		l.entries[ip] = ipRateEntry{started: now, count: 1}
+		entry.count++
 		return true
 	}
-	if entry.count >= l.limit {
-		return false
+
+	if l.maxKeys > 0 && len(l.entries) >= l.maxKeys {
+		// Reclaim expired buckets first if any expired since the last periodic sweep.
+		l.sweepExpiredLocked(now)
+		for len(l.entries) >= l.maxKeys {
+			oldest := l.order.Back()
+			if oldest == nil {
+				break
+			}
+			evicted := oldest.Value.(*ipRateEntry)
+			l.order.Remove(oldest)
+			delete(l.entries, evicted.ip)
+		}
 	}
-	entry.count++
-	l.entries[ip] = entry
+
+	entry := &ipRateEntry{ip: ip, started: now, count: 1}
+	elem := l.order.PushFront(entry)
+	l.entries[ip] = elem
 	return true
+}
+
+func parseIPToken(raw string) string {
+	tok := strings.TrimSpace(raw)
+	if tok == "" {
+		return ""
+	}
+	if ip := net.ParseIP(tok); ip != nil {
+		return ip.String()
+	}
+	if host, _, err := net.SplitHostPort(tok); err == nil {
+		if ip := net.ParseIP(host); ip != nil {
+			return ip.String()
+		}
+	}
+	return ""
+}
+
+func remoteIP(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		if ip := net.ParseIP(host); ip != nil {
+			return ip.String()
+		}
+		return host
+	}
+	if ip := net.ParseIP(strings.TrimSpace(r.RemoteAddr)); ip != nil {
+		return ip.String()
+	}
+	return r.RemoteAddr
 }
 
 func clientIP(r *http.Request) string {
 	if config.TrustProxy {
-		if forwarded := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); forwarded != "" {
-			return forwarded
+		var parts []string
+		for _, headerVal := range r.Header.Values("X-Forwarded-For") {
+			for _, segment := range strings.Split(headerVal, ",") {
+				if trimmed := strings.TrimSpace(segment); trimmed != "" {
+					parts = append(parts, trimmed)
+				}
+			}
+		}
+		hops := config.TrustProxyHops
+		if hops < 1 {
+			hops = 1
+		}
+		// Reverse proxies append the peer IP on the right; attackers spoof leftmost entries.
+		if len(parts) >= hops {
+			if ip := parseIPToken(parts[len(parts)-hops]); ip != "" {
+				return ip
+			}
 		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
-		return host
-	}
-	return r.RemoteAddr
+	return remoteIP(r)
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst interface{}) bool {
@@ -371,7 +452,24 @@ func handleCreateParty(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func extractJoinToken(r *http.Request, req protocol.JoinRequest) string {
+	if tok := parseBearerToken(r); tok != "" {
+		return tok
+	}
+	if tok := strings.TrimSpace(req.SessionToken); tok != "" {
+		return tok
+	}
+	if tok := strings.TrimSpace(req.Token); tok != "" {
+		return tok
+	}
+	return ""
+}
+
 func handleJoinParty(w http.ResponseWriter, r *http.Request) {
+	if !joinLimiter.Allow(clientIP(r)) {
+		jsonError(w, http.StatusTooManyRequests, "join_rate_limited", "Too many join attempts. Please try again shortly.")
+		return
+	}
 	code := r.PathValue("code")
 	var req protocol.JoinRequest
 	if !decodeJSONBody(w, r, &req) {
@@ -392,8 +490,9 @@ func handleJoinParty(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	existingToken := extractJoinToken(r, req)
 	p.Lock()
-	m, err := p.Join(req.UserId, req.DeviceId, req.DisplayName, req.AvatarUrl)
+	m, err := p.JoinWithToken(req.UserId, req.DeviceId, req.DisplayName, req.AvatarUrl, existingToken)
 	if err != nil {
 		p.Unlock()
 		if pe, ok := err.(*party.PartyError); ok {
@@ -427,9 +526,12 @@ func handleJoinParty(w http.ResponseWriter, r *http.Request) {
 // can join. What it does not disclose is what the party is playing, its queue,
 // member or user ids, or anything that would let a caller act on the party.
 //
-// Not rate-limited beyond the service-wide limits: it takes no locks it does
-// not release, allocates a short slice, and creates nothing.
+// Rate-limited per IP to prevent brute-force code enumeration.
 func handlePreviewParty(w http.ResponseWriter, r *http.Request) {
+	if !previewLimiter.Allow(clientIP(r)) {
+		jsonError(w, http.StatusTooManyRequests, "preview_rate_limited", "Too many party lookups. Please try again shortly.")
+		return
+	}
 	code := r.PathValue("code")
 	p, err := store.Get(code)
 	if err != nil {
@@ -548,7 +650,7 @@ func handleLeaveParty(w http.ResponseWriter, r *http.Request) {
 	p.Unlock()
 
 	// Notify room and drop leaving member socket
-	hubInst.Send(p.Code, memberId, map[string]interface{}{
+	hubInst.SendAndClose(p.Code, memberId, map[string]interface{}{
 		"type":   protocol.FrameBye,
 		"reason": "left",
 	})
@@ -765,7 +867,11 @@ func requestOrigin(r *http.Request) string {
 	}
 	if config.TrustProxy {
 		if forwardedProto := r.Header.Get("X-Forwarded-Proto"); forwardedProto != "" {
-			proto = strings.TrimSpace(strings.Split(forwardedProto, ",")[0])
+			protoParts := strings.Split(forwardedProto, ",")
+			cand := strings.ToLower(strings.TrimSpace(protoParts[len(protoParts)-1]))
+			if cand == "http" || cand == "https" {
+				proto = cand
+			}
 		}
 	}
 	host := r.Host
@@ -908,9 +1014,16 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 		return
 	}
 
+	var (
+		directPayload interface{}
+		kickTargetID  string
+		kickPayload   interface{}
+		broadcasts    []interface{}
+	)
+
 	p.Lock()
-	defer p.Unlock()
 	if !p.SpendFrameBudget(member) {
+		p.Unlock()
 		_ = sc.WriteJSON(map[string]interface{}{
 			"type": protocol.FrameError, "error": "rate_limited", "message": "Too many messages at once.",
 		})
@@ -921,17 +1034,17 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 
 	switch kind {
 	case protocol.FramePing:
-		_ = sc.WriteJSON(map[string]interface{}{
+		directPayload = map[string]interface{}{
 			"type":     protocol.FramePong,
 			"clientMs": frame["clientMs"],
 			"serverMs": clock.NowMs(),
-		})
+		}
 
 	case protocol.FrameSync:
-		_ = sc.WriteJSON(stateFrame(p))
+		directPayload = stateFrame(p)
 
 	case protocol.FrameSyncQueue:
-		_ = sc.WriteJSON(queueFrame(p))
+		directPayload = queueFrame(p)
 
 	case protocol.FrameReport:
 		// Playhead position report from client for monitoring
@@ -944,6 +1057,7 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 
 	case protocol.FrameControl:
 		if !p.SpendControlBudget(member) {
+			p.Unlock()
 			_ = sc.WriteJSON(map[string]interface{}{
 				"type":    protocol.FrameError,
 				"error":   "rate_limited",
@@ -957,24 +1071,43 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 		success, errCode, errMsg := applyControl(p, member, action, frame)
 		if success {
 			p.Touch()
+			if action == protocol.ActionKick {
+				kickTargetID, _ = frame["memberId"].(string)
+				kickPayload = map[string]interface{}{
+					"type":    protocol.FrameBye,
+					"reason":  "kicked",
+					"message": "The host removed you from this party.",
+				}
+			}
 			// If queue changed, broadcast queue first
 			if p.Playback.QueueSeq != queueBefore {
-				hubInst.Broadcast(p.Code, queueFrame(p), "")
+				broadcasts = append(broadcasts, queueFrame(p))
 			}
-			hubInst.Broadcast(p.Code, stateFrame(p), "")
+			broadcasts = append(broadcasts, stateFrame(p))
 			if action == protocol.ActionKick ||
 				action == protocol.ActionSetMaxMembers ||
 				action == protocol.ActionSetHostOnlyControl {
-				hubInst.Broadcast(p.Code, membersFrame(p), "")
+				broadcasts = append(broadcasts, membersFrame(p))
 			}
-			hubInst.Broadcast(p.Code, activityFrame(member, action, frame), "")
+			broadcasts = append(broadcasts, activityFrame(member, action, frame))
 		} else if errCode != "" {
-			_ = sc.WriteJSON(map[string]interface{}{
+			directPayload = map[string]interface{}{
 				"type":    protocol.FrameError,
 				"error":   errCode,
 				"message": errMsg,
-			})
+			}
 		}
+	}
+	p.Unlock()
+
+	if kickTargetID != "" {
+		hubInst.SendAndClose(p.Code, kickTargetID, kickPayload)
+	}
+	if directPayload != nil {
+		_ = sc.WriteJSON(directPayload)
+	}
+	for _, msg := range broadcasts {
+		hubInst.Broadcast(p.Code, msg, "")
 	}
 }
 
@@ -1157,12 +1290,6 @@ func applyControl(p *party.Party, member *party.Member, action string, frame map
 		if !member.IsHost { return false, "host_only", "Only the host can remove listeners." }
 		if targetID == "" || targetID == member.MemberId { return false, "invalid_member", "Choose another listener to remove." }
 		if p.Remove(targetID) == nil { return false, "not_found", "That listener is no longer in this party." }
-		hubInst.Send(p.Code, targetID, map[string]interface{}{
-			"type":    protocol.FrameBye,
-			"reason":  "kicked",
-			"message": "The host removed you from this party.",
-		})
-		hubInst.CloseMember(p.Code, targetID)
 		return true, "", ""
 
 	default:

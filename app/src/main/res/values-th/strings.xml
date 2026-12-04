@@ -1273,7 +1273,7 @@
     <string name="spotify_library_subtitle">เพลย์ลิสต์ Spotify ของคุณ</string>
     <string name="spotify_sign_in">ลงชื่อเข้าใช้ด้วย Spotify</string>
     <string name="spotify_track_unavailable">หาเพลงนั้นบน YouTube Music ไม่พบ</string>
-<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic BitChord</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">ส่วนของหน้าแรก</string>
+<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic style</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">ส่วนของหน้าแรก</string>
     <string name="search_source_youtube">YouTube</string>
     <string name="search_source_addons">ส่วนเสริม</string>
     <string name="search_addons_none">ไม่ได้เปิดใช้งานส่วนเสริมใดๆ เพิ่มได้ที่ การตั้งค่า → แหล่งที่มา</string>
@@ -1366,7 +1366,7 @@
     <string name="shelf_other_desc">แนวเพลง อารมณ์เพลง และการค้นพบใหม่ๆ</string>
     <string name="design_style_chordplay">ChordPlay โมเดิร์น</string>
     <string name="design_style_chordplay_desc">กระจกเรืองแสงสวยงาม ชุดสีสันสดใส และการควบคุมที่ตอบสนองดีเยี่ยม</string>
-    <string name="design_style_classic">BitChord คลาสสิก</string>
+    <string name="design_style_classic">คลาสสิก</string>
     <string name="design_style_classic_desc">UI โทนสีเข้มเรียบง่ายที่ได้แรงบันดาลใจจาก Apple Music พร้อมโปรแกรมเล่นมาตรฐาน</string>
     <string name="player_experience">ประสบการณ์เครื่องเล่น</string>
     <string name="player_interface">อินเทอร์เฟซโปรแกรมเล่น</string>
@@ -1427,8 +1427,8 @@
     <string name="latest_releases">เวอร์ชันล่าสุด</string>
     <string name="latest_releases_subtitle">ตรวจสอบการอัปเดตและบันทึกประจำรุ่น</string>
     <string name="developer_profile">โปรไฟล์นักพัฒนา</string>
-    <string name="bitchord_upstream_repo">ที่เก็บโค้ดต้นน้ำ BitChord</string>
-    <string name="bitchord_upstream_subtitle">github.com/kushagrasinghx/BitChord • ให้เครดิตโปรเจกต์ต้นน้ำ</string>
+    <string name="open_source_licenses">สัญญาอนุญาตโอเพนซอร์สและเครดิต</string>
+    <string name="open_source_licenses_subtitle">ซอฟต์แวร์บุคคลที่สาม โมเดล ฟอนต์ และประกาศต้นน้ำ</string>
     <string name="advanced_and_performance">ขั้นสูงและประสิทธิภาพ</string>
     <string name="support_community">การสนับสนุนและชุมชน</string>
     <string name="reddit_community">ชุมชน Reddit</string>
@@ -1912,4 +1912,39 @@
     <string name="chordplay_repo_tile_title">ChordPlay</string>
     <string name="chordplay_repo_tile_subtitle">ที่เก็บ GitHub</string>
     <string name="dev_profile_tile_title">ผู้พัฒนา</string>
+    <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
+    <string name="discord_tos_confirm_action">I understand, continue</string>
+    <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
+    <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s ใช้คีย์ลงนามใหม่ ดังนั้น Android จึงต้องถอนการติดตั้งและติดตั้งใหม่แบบสะอาดหนึ่งครั้ง</string>
+    <string name="update_signature_mismatch_steps">สำรองข้อมูลก่อนที่ การตั้งค่า → การสำรองและกู้คืน บันทึก APK ลงในดาวน์โหลดเพื่อไม่ให้ถูกลบเมื่อถอนการติดตั้ง จากนั้นถอนการติดตั้งแอปเดิมแล้วติดตั้ง APK ที่บันทึกไว้</string>
+    <string name="save_apk_to_downloads">บันทึก APK ไปยังดาวน์โหลด</string>
+    <string name="apk_saved_to_downloads">บันทึก %1$s ลงในดาวน์โหลดแล้ว</string>
+    <string name="apk_save_failed">ไม่สามารถบันทึก APK: %1$s</string>
+    <string name="uninstall_current_app">ถอนการติดตั้งแอปปัจจุบัน</string>
+    <string name="save_apk_again">บันทึก APK อีกครั้ง</string>
+    <string name="reinstall_required">ต้องติดตั้งใหม่</string>
+    <string name="hours_minutes_grouped_short">%1$sชม. %2$dนาที</string>
+    <string name="days_hours_minutes_grouped_short">%1$sวัน %2$dชม. %3$dนาที</string>
+    <string name="time_listened">เวลาที่ฟัง</string>
+    <string name="replay_time_format">รูปแบบเวลาของ Replay</string>
+    <string name="replay_time_format_minutes">นาที</string>
+    <string name="replay_time_format_hours_minutes">วัน ชม. และนาที</string>
+    <string name="replay_time_format_minutes_subtitle">แสดงยอดเวลาฟังเป็นนาที</string>
+    <string name="replay_time_format_hours_minutes_subtitle">แสดงยอดเวลาฟังเป็นวัน ชั่วโมง และนาที</string>
+    <string name="video_version">เวอร์ชันวิดีโอ</string>
+    <string name="switching_version">กำลังสลับ…</string>
+    <string name="download_format">รูปแบบการดาวน์โหลด</string>
+    <string name="download_format_subtitle">คอนเทนเนอร์เสียงสำหรับเพลงที่ดาวน์โหลด</string>
+    <string name="download_format_auto">อัตโนมัติ (ค่าเริ่มต้น)</string>
+    <string name="download_format_auto_detail">WebM Opus แบบส่วนตัว, M4A เมื่อส่งออก, ไม่สูญเสียจากแหล่ง</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">เสียง AAC ต้นฉบับในคอนเทนเนอร์ MP4 (ไม่เข้ารหัสใหม่)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">เสียง MP3 สากลพร้อมภาพปกและแท็ก ID3</string>
+    <string name="extra_low_volume">ลดเสียงลงพิเศษ</string>
+    <string name="extra_low_volume_subtitle">ลดความดังเสียงลง 85% (-16.5 dB) เพื่อการฟังที่เบามากเป็นพิเศษ</string>
+    <string name="smooth_pause">หยุดชั่วคราวแบบนุ่มนวล</string>
+    <string name="smooth_pause_subtitle">ค่อยๆ เฟดเสียงขึ้นเมื่อเล่นและเฟดเสียงลงอย่างนุ่มนวลเมื่อหยุด</string>
 </resources>

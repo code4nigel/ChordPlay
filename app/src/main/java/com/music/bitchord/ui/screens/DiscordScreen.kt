@@ -27,11 +27,13 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.SmartButton
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -185,6 +187,30 @@ fun DiscordScreen(
 
     val connected = token.isNotEmpty()
     val discordIcon = ImageVector.vectorResource(R.drawable.ic_discord)
+    var pendingRiskAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    pendingRiskAction?.let { proceed ->
+        AlertDialog(
+            onDismissRequest = { pendingRiskAction = null },
+            title = { Text(stringResource(R.string.discord_tos_confirm_title)) },
+            text = { Text(stringResource(R.string.discord_token_warning)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRiskAction = null
+                        proceed()
+                    },
+                ) {
+                    Text(stringResource(R.string.discord_tos_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRiskAction = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 
     // Refreshes the cached profile whenever the connected account changes. A
     // failure is left to stand rather than clearing the cache: the usual reason
@@ -226,7 +252,7 @@ fun DiscordScreen(
             avatar = avatar,
             status = statusOf(status),
             icon = discordIcon,
-            onConnect = onOpenLogin,
+            onConnect = { pendingRiskAction = onOpenLogin },
         )
 
         if (!connected) {
@@ -237,7 +263,7 @@ fun DiscordScreen(
                     icon = Icons.Rounded.Key,
                     title = stringResource(R.string.enter_token_instead),
                     subtitle = stringResource(R.string.enter_token_instead_subtitle),
-                    onClick = { onOpenDialog(DiscordDialog.TOKEN) },
+                    onClick = { pendingRiskAction = { onOpenDialog(DiscordDialog.TOKEN) } },
                 )
             }
         }
@@ -395,7 +421,10 @@ fun DiscordScreen(
             SettingsGroup {
                 DestructiveRow(
                     label = stringResource(R.string.disconnect),
-                    onClick = { AppSettings.clearDiscordAccount() },
+                    onClick = {
+                        com.music.bitchord.auth.clearDiscordWebSession()
+                        AppSettings.clearDiscordAccount()
+                    },
                 )
             }
         }

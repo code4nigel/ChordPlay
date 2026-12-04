@@ -1267,7 +1267,7 @@
     <string name="spotify_library_subtitle">Playlist Spotify Anda</string>
     <string name="spotify_sign_in">Masuk dengan Spotify</string>
     <string name="spotify_track_unavailable">Lagu itu tidak ditemukan di YouTube Music</string>
-<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic BitChord</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">Bagian Beranda</string>
+<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic style</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">Bagian Beranda</string>
     <string name="search_source_youtube">YouTube</string>
     <string name="search_source_addons">Add-on</string>
     <string name="search_addons_none">Tidak ada add-on aktif. Tambahkan di Pengaturan → Sumber.</string>
@@ -1360,7 +1360,7 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="shelf_other_desc">Sorotan genre, suasana hati &amp; penemuan lainnya</string>
     <string name="design_style_chordplay">ChordPlay Modern</string>
     <string name="design_style_chordplay_desc">Kaca bercahaya atmosferik, palet cerah, dan kontrol taktil yang responsif</string>
-    <string name="design_style_classic">BitChord Klasik</string>
+    <string name="design_style_classic">Klasik</string>
     <string name="design_style_classic_desc">UI gelap monokrom yang terinspirasi Apple Music dengan pemutar standar</string>
     <string name="player_experience">Pengalaman Pemutar</string>
     <string name="player_interface">Antarmuka Pemutar</string>
@@ -1421,8 +1421,8 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="latest_releases">Rilis Terbaru</string>
     <string name="latest_releases_subtitle">Periksa pembaruan dan catatan rilis</string>
     <string name="developer_profile">Profil Pengembang</string>
-    <string name="bitchord_upstream_repo">Repositori Asal BitChord</string>
-    <string name="bitchord_upstream_subtitle">github.com/kushagrasinghx/BitChord • Kredit proyek asal</string>
+    <string name="open_source_licenses">Lisensi Sumber Terbuka &amp; Kredit</string>
+    <string name="open_source_licenses_subtitle">Perangkat lunak pihak ketiga, model, font, dan pemberitahuan upstream</string>
     <string name="advanced_and_performance">Tingkat Lanjut &amp; Kinerja</string>
     <string name="support_community">Dukungan &amp; Komunitas</string>
     <string name="reddit_community">Komunitas Reddit</string>
@@ -1906,4 +1906,39 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="chordplay_repo_tile_title">ChordPlay</string>
     <string name="chordplay_repo_tile_subtitle">Repo GitHub</string>
     <string name="dev_profile_tile_title">Profil Dev</string>
+    <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
+    <string name="discord_tos_confirm_action">I understand, continue</string>
+    <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
+    <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s menggunakan kunci penandatanganan baru, sehingga Android memerlukan instal ulang bersih satu kali.</string>
+    <string name="update_signature_mismatch_steps">Cadangkan dulu di Setelan → Cadangan &amp; Pulihkan, simpan APK ke Download agar tidak terhapus saat mencopot aplikasi, lalu copot aplikasi ini dan instal APK yang disimpan.</string>
+    <string name="save_apk_to_downloads">Simpan APK ke Download</string>
+    <string name="apk_saved_to_downloads">%1$s disimpan ke Download</string>
+    <string name="apk_save_failed">Gagal menyimpan APK: %1$s</string>
+    <string name="uninstall_current_app">Copot Aplikasi Saat Ini</string>
+    <string name="save_apk_again">Simpan APK Lagi</string>
+    <string name="reinstall_required">Perlu Instal Ulang</string>
+    <string name="hours_minutes_grouped_short">%1$sj %2$dm</string>
+    <string name="days_hours_minutes_grouped_short">%1$sh %2$dj %3$dm</string>
+    <string name="time_listened">Waktu didengarkan</string>
+    <string name="replay_time_format">Format waktu Replay</string>
+    <string name="replay_time_format_minutes">Menit</string>
+    <string name="replay_time_format_hours_minutes">Hari, j &amp; m</string>
+    <string name="replay_time_format_minutes_subtitle">Tampilkan total mendengarkan dalam menit</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Tampilkan total mendengarkan dalam hari, jam, dan menit</string>
+    <string name="video_version">Versi video</string>
+    <string name="switching_version">Mengalihkan…</string>
+    <string name="download_format">Format unduhan</string>
+    <string name="download_format_subtitle">Wadah audio untuk lagu yang diunduh</string>
+    <string name="download_format_auto">Otomatis (Default)</string>
+    <string name="download_format_auto_detail">WebM Opus secara privat, M4A saat diekspor, lossless dari sumber</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Audio AAC asli dalam wadah MP4 (tanpa enkode ulang)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Audio MP3 universal dengan sampul album &amp; tag ID3</string>
+    <string name="extra_low_volume">Volume ekstra rendah</string>
+    <string name="extra_low_volume_subtitle">Memotong volume keluaran hingga 85% (-16,5 dB) untuk mendengar sangat pelan</string>
+    <string name="smooth_pause">Jeda halus</string>
+    <string name="smooth_pause_subtitle">Memudarkan suara perlahan saat memutar dan saat menjeda</string>
 </resources>

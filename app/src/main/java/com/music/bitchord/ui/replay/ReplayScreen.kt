@@ -48,11 +48,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.ReplayDurationFormat
 import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.stats.ReplayPeriod
 import com.music.bitchord.data.stats.ReplaySummary
@@ -108,6 +111,7 @@ fun ReplayScreen(
     landingPage: ReplayStoryPage = ReplayStoryPage.INTRO,
 ) {
     val context = LocalContext.current
+    val durationFormat by AppSettings.replayDurationFormat.collectAsStateWithLifecycle()
     val summary = state.summary
     val leadArtwork = summary?.songs?.firstOrNull()?.song?.thumbnailUrl
     val palette = rememberArtworkColors(leadArtwork)
@@ -173,7 +177,7 @@ fun ReplayScreen(
                 else -> {
                     item("cards") {
                         ReplayCardRow(
-                            cards = summary.cards(context),
+                            cards = summary.cards(context, durationFormat),
                             holder = holder,
                             memberSince = state.memberSince,
                             onCardClick = onOpenStory,
@@ -190,6 +194,7 @@ fun ReplayScreen(
                         title = topSongs,
                         rows = summary.songRows(CHART_LENGTH),
                         dark = dark,
+                        durationFormat = durationFormat,
                         onClick = { index ->
                             summary.songs.getOrNull(index)?.let { onPlaySong(it.song) }
                         },
@@ -199,6 +204,7 @@ fun ReplayScreen(
                         title = topArtists,
                         rows = summary.artistRows(CHART_LENGTH),
                         dark = dark,
+                        durationFormat = durationFormat,
                         circular = true,
                         onClick = { index ->
                             val artist = summary.artists.getOrNull(index) ?: return@chart
@@ -210,6 +216,7 @@ fun ReplayScreen(
                         title = topAlbums,
                         rows = summary.albumRows(CHART_LENGTH),
                         dark = dark,
+                        durationFormat = durationFormat,
                         onClick = { index ->
                             val album = summary.albums.getOrNull(index) ?: return@chart
                             onOpenAlbum(album.browseId, album.title, album.subtitle, album.artworkUrl)
@@ -221,6 +228,7 @@ fun ReplayScreen(
                             title = topGenres,
                             rows = summary.genreRows(CHART_LENGTH),
                             dark = dark,
+                            durationFormat = durationFormat,
                             onClick = {},
                         )
                     } else if (ArtistFacts.genresAvailable) {
@@ -233,7 +241,7 @@ fun ReplayScreen(
                         }
                     }
 
-                    item("habits") { Habits(summary, dark) }
+                    item("habits") { Habits(summary, dark, durationFormat) }
                     item("share") {
                         ReplayActionRow(
                             Icons.Rounded.IosShare,
@@ -420,13 +428,14 @@ private fun LazyListScope.chart(
     title: String,
     rows: List<ReplayRow>,
     dark: Boolean,
+    durationFormat: ReplayDurationFormat,
     onClick: (Int) -> Unit,
     circular: Boolean = false,
 ) {
     if (rows.isEmpty()) return
     item("$key-title") { SectionTitle(title, dark) }
     items(rows, key = { "$key-${it.key}" }) { row ->
-        ReplayChartRow(row, circular, dark) { onClick(row.rank - 1) }
+        ReplayChartRow(row, circular, dark, durationFormat) { onClick(row.rank - 1) }
     }
     item("$key-gap") { Spacer(Modifier.height(20.dp)) }
 }
@@ -449,7 +458,13 @@ private fun SectionTitle(text: String, dark: Boolean) {
 }
 
 @Composable
-private fun ReplayChartRow(row: ReplayRow, circular: Boolean, dark: Boolean, onClick: () -> Unit) {
+private fun ReplayChartRow(
+    row: ReplayRow,
+    circular: Boolean,
+    dark: Boolean,
+    durationFormat: ReplayDurationFormat,
+    onClick: () -> Unit,
+) {
     val textColor = if (dark) Color.White else Color.Black
     val textVariant = if (dark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
     val shape = if (circular) CircleShape else RoundedCornerShape(6.dp)
@@ -482,7 +497,7 @@ private fun ReplayChartRow(row: ReplayRow, circular: Boolean, dark: Boolean, onC
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = listOfNotNull(row.subtitle, formatListening(LocalContext.current, row.ms))
+                text = listOfNotNull(row.subtitle, formatListening(LocalContext.current, row.ms, durationFormat))
                     .joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = textVariant,
@@ -503,7 +518,7 @@ private fun ReplayChartRow(row: ReplayRow, circular: Boolean, dark: Boolean, onC
 // ── Tail ────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun Habits(summary: ReplaySummary, dark: Boolean) {
+private fun Habits(summary: ReplaySummary, dark: Boolean, durationFormat: ReplayDurationFormat) {
     val context = LocalContext.current
     Column(Modifier.padding(horizontal = PAGE_GUTTER + 4.dp)) {
         SectionTitleInline(stringResource(R.string.listening_shape), dark)
@@ -523,7 +538,7 @@ private fun Habits(summary: ReplaySummary, dark: Boolean) {
                 stringResource(
                     R.string.biggest_day_note,
                     formatDay(context, it),
-                    formatListening(context, summary.busiestDayMs),
+                    formatListening(context, summary.busiestDayMs, durationFormat),
                 ),
                 dark,
             )

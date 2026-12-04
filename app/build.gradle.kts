@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -24,14 +25,14 @@ val localProps = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 val lastfmApiKey: String = (
-    localProps.getProperty("LASTFM_API_KEY")
-        ?: System.getenv("LASTFM_API_KEY")
-        ?: "81ba3d57a612f71b6658d7b2e6fa0255"
+    localProps.getProperty("LASTFM_API_KEY")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("LASTFM_API_KEY")?.takeIf { it.isNotBlank() }
+        ?: ""
     ).trim()
 val lastfmSecret: String = (
-    localProps.getProperty("LASTFM_SECRET")
-        ?: System.getenv("LASTFM_SECRET")
-        ?: "bfb0f6cf31b62302e4fb142d8bfcc061"
+    localProps.getProperty("LASTFM_SECRET")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("LASTFM_SECRET")?.takeIf { it.isNotBlank() }
+        ?: ""
     ).trim()
 
 /*
@@ -80,8 +81,8 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = 128
-        versionName = "2.2.10"
+        versionCode = 148
+        versionName = "2.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -127,46 +128,44 @@ android {
         }
     }
 
-    val defaultKeystore = rootProject.file("app/keystore/chordplay.keystore")
     signingConfigs {
-        // Both halves have to be there, not just the properties file: it *names*
-        // the keystore rather than containing it, and both are gitignored
-        // separately, so a checkout can easily end up with the one and not the
-        // other. A signing config pointing at a keystore that is not on disk
-        // fails the release build outright at validateSigningRelease — which is
-        // exactly the failure the unsigned fallback above exists to avoid, so
-        // the keystore has to be looked for rather than assumed.
-        val store = signing.getProperty("storeFile")?.let { rootProject.file(it) }
-        if (store != null && store.exists()) {
+        // Read release signing configuration from `keystore.properties` or environment
+        // variables (`ANDROID_KEYSTORE_PATH` / `KEYSTORE_FILE`, `ANDROID_STORE_PASSWORD`,
+        // `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). No fallback key is shipped in git.
+        val storeFilePath = signing.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+            ?: System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+            ?: System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+        val releaseStorePassword = signing.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+            ?: System.getenv("ANDROID_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+        val releaseKeyAlias = signing.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+            ?: System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+        val releaseKeyPassword = signing.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+            ?: System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+        val store = storeFilePath?.let { path ->
+            File(path).let { if (it.isAbsolute) it else rootProject.file(path) }
+        }
+        if (store != null &&
+            store.exists() &&
+            releaseStorePassword != null &&
+            releaseKeyAlias != null &&
+            releaseKeyPassword != null
+        ) {
             create("release") {
                 storeFile = store
-                storePassword = signing.getProperty("storePassword")
-                keyAlias = signing.getProperty("keyAlias")
-                keyPassword = signing.getProperty("keyPassword")
-            }
-        }
-
-        // Permanent repository keystore ensuring identical cryptographic signatures
-        // across all developer machines, CI builds, and seamless in-app updates.
-        if (defaultKeystore.exists()) {
-            create("chordplayDefault") {
-                storeFile = defaultKeystore
-                storePassword = "chordplay_release_key"
-                keyAlias = "chordplay"
-                keyPassword = "chordplay_release_key"
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
 
-    val fallbackConfig = signingConfigs.findByName("chordplayDefault")
-    val activeSigningConfig = signingConfigs.findByName("release")
-        ?: fallbackConfig
-        ?: signingConfigs.getByName("debug")
+    val releaseSigningConfig = signingConfigs.findByName("release")
+    val debugSigningConfig = signingConfigs.getByName("debug")
 
     buildTypes {
         debug {
             if (betaSuffix.isNotEmpty()) versionNameSuffix = "-$betaSuffix"
-            signingConfig = activeSigningConfig
+            signingConfig = debugSigningConfig
         }
         release {
             // Carried here too — see [betaSuffix]. A sideloaded beta is a
@@ -191,7 +190,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = activeSigningConfig
+            signingConfig = releaseSigningConfig
         }
         /*
          * The release build, installable next to the dev and prod apps: same R8,
@@ -203,7 +202,7 @@ android {
          */
         create("benchmark") {
             initWith(getByName("release"))
-            signingConfig = activeSigningConfig
+            signingConfig = debugSigningConfig
             applicationIdSuffix = ".benchmark"
             matchingFallbacks += listOf("release")
         }
@@ -469,3 +468,19 @@ val verifyDevInstall = tasks.register("verifyDevInstall") {
     }
 }
 tasks.matching { it.name == "installDevDebug" }.configureEach { finalizedBy(verifyDevInstall) }
+
+gradle.taskGraph.whenReady {
+    val wantsReleasePackaging = allTasks.any { task ->
+        task.project == project &&
+            (task.name.startsWith("assemble") ||
+                task.name.startsWith("bundle") ||
+                task.name.startsWith("package")) &&
+            task.name.endsWith("Release")
+    }
+    if (wantsReleasePackaging && android.signingConfigs.findByName("release") == null) {
+        throw GradleException(
+            "Missing release signing configuration. Configure keystore.properties or " +
+                "ANDROID_KEYSTORE_PATH / ANDROID_STORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD."
+        )
+    }
+}

@@ -65,6 +65,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.ui.rememberIsForeground
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -256,6 +257,7 @@ internal fun AndroidCanvasArtworkPlayer(
     val currentTargetUrl by rememberUpdatedState(targetUrl)
     var loadedTargetUrl by remember { mutableStateOf(targetUrl) }
     var url by remember { mutableStateOf(targetUrl) }
+    var bypassCache by remember { mutableStateOf(false) }
     var rendered by remember { mutableStateOf(false) }
     var awaitingFirstFrame by remember { mutableStateOf(true) }
     var awaitingSurfaceRepaint by remember { mutableStateOf(false) }
@@ -318,21 +320,45 @@ internal fun AndroidCanvasArtworkPlayer(
     LaunchedEffect(targetUrl) {
         if (loadedTargetUrl != targetUrl) {
             loadedTargetUrl = targetUrl
+            bypassCache = false
             url = targetUrl
         }
     }
 
+    val foreground = rememberIsForeground()
+    val shouldPlay = shouldPlayCanvas(
+        foreground = foreground,
+        pausedForTransition = pausedForTransition,
+        isPlaying = isPlaying,
+    )
+    val currentShouldPlay by rememberUpdatedState(shouldPlay)
+
+    val cachedSourceFactory = remember {
+        DefaultMediaSourceFactory(CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client)))
+    }
+    val directSourceFactory = remember {
+        DefaultMediaSourceFactory(OkHttpDataSource.Factory(Http.client))
+    }
+
     val player = remember {
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 2_000,
+                /* maxBufferMs = */ 8_000,
+                /* bufferForPlaybackMs = */ 250,
+                /* bufferForPlaybackAfterRebufferMs = */ 500,
+            )
+            .setBackBuffer(/* backBufferDurationMs = */ 10_000, /* retainBackBufferFromKeyframe = */ true)
+            .build()
         ExoPlayer.Builder(context)
+            .setLoadControl(loadControl)
             .setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
             // Shares the app's one OkHttp client, as everything that fetches
             // over the network here does — and wrapped in CanvasCache so a
             // loop past the first is read off disk rather than re-fetched;
             // see that object's doc for why this matters far more here than
             // it would for a clip played once.
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client))),
-            )
+            .setMediaSourceFactory(cachedSourceFactory)
             .build()
             .apply {
                 volume = 0f
@@ -341,6 +367,24 @@ internal fun AndroidCanvasArtworkPlayer(
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
                     .build()
             }
+    }
+
+    fun syncPlayback(play: Boolean) {
+        player.repeatMode = Player.REPEAT_MODE_ONE
+        if (play) {
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            } else if (player.playbackState == Player.STATE_ENDED) {
+                player.seekTo(0L)
+            }
+            player.playWhenReady = true
+            if (player.playbackState == Player.STATE_READY && !player.isPlaying) {
+                player.play()
+            }
+        } else {
+            player.playWhenReady = false
+            player.pause()
+        }
     }
 
     DisposableEffect(player) {
@@ -363,14 +407,31 @@ internal fun AndroidCanvasArtworkPlayer(
                 tryMarkRendered()
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED && currentShouldPlay) {
+                    player.seekTo(0L)
+                    player.playWhenReady = true
+                    player.play()
+                } else if (playbackState == Player.STATE_READY) {
+                    syncPlayback(currentShouldPlay)
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
+                if (!bypassCache) {
+                    Log.w(TAG, "cached canvas playback failed (${error.errorCodeName}), retrying uncached")
+                    bypassCache = true
+                    return
+                }
                 // One retry, at the other rendition. If that is the one that
                 // just failed there is nowhere left to go: leave the still
                 // art up rather than looping through a broken URL.
                 val alternate = currentCanvas.fallbackUrl
                 if (alternate != null && alternate != url) {
+                    bypassCache = false
                     url = alternate
                 } else {
+                    Log.w(TAG, "canvas playback failed (${error.errorCodeName}): ${error.message}")
                     rendered = false
                 }
             }
@@ -396,7 +457,7 @@ internal fun AndroidCanvasArtworkPlayer(
         }
     }
 
-    LaunchedEffect(url) {
+    LaunchedEffect(url, bypassCache) {
         rendered = false
         awaitingFirstFrame = true
         clipAspect = 0f
@@ -405,15 +466,16 @@ internal fun AndroidCanvasArtworkPlayer(
         reportCover(0f)
         reportAspect(0f)
         revealAlpha.snapTo(0f)
-        val item = MediaItem.Builder().setUri(url)
-        mimeTypeOf(url)?.let { item.setMimeType(it) }
-        player.setMediaItem(item.build())
+        val itemBuilder = MediaItem.Builder().setUri(url)
+        mimeTypeOf(url)?.let { itemBuilder.setMimeType(it) }
+        val factory = if (bypassCache) directSourceFactory else cachedSourceFactory
+        player.setMediaSource(factory.createMediaSource(itemBuilder.build()))
         player.prepare()
+        syncPlayback(currentShouldPlay)
     }
 
-    val foreground = rememberIsForeground()
-    LaunchedEffect(foreground, pausedForTransition, isPlaying) {
-        player.playWhenReady = foreground && !pausedForTransition && isPlaying
+    LaunchedEffect(shouldPlay) {
+        syncPlayback(shouldPlay)
     }
 
     // Repaint onto a surface that has just been handed back. A TextureView's
@@ -426,7 +488,7 @@ internal fun AndroidCanvasArtworkPlayer(
         if (surfaceGeneration == 0) return@LaunchedEffect
         rendered = false
         val before = frameTick
-        if (player.playbackState != Player.STATE_IDLE) {
+        if (!currentShouldPlay && player.playbackState != Player.STATE_IDLE) {
             player.seekTo(player.currentPosition)
         }
         delay(REPAINT_TIMEOUT_MS)
@@ -585,9 +647,10 @@ internal fun AndroidCanvasArtworkPlayer(
                         height: Int,
                     ) {
                         delegate?.onSurfaceTextureAvailable(surface, width, height)
-                        // The player has moved onto the new surface, so the one
-                        // it was left holding can go.
-                        teardown.releaseOrphan()
+                        // Release any orphaned surface once the new surface has
+                        // drawn or after the repaint window closes, avoiding
+                        // racing MediaCodec while swapping surfaces.
+                        mainHandler.postDelayed({ teardown.releaseOrphan() }, REPAINT_TIMEOUT_MS)
                         // The first surface needs nothing: prepare() paints it.
                         if (!replacing) return
                         replacing = false
@@ -630,6 +693,7 @@ internal fun AndroidCanvasArtworkPlayer(
 
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
                         delegate?.onSurfaceTextureUpdated(surface)
+                        teardown.releaseOrphan()
                         // This callback is the proof that the current
                         // TextureView, rather than some previously destroyed
                         // surface, contains a drawable video buffer.

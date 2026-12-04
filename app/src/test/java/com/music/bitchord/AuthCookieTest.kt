@@ -1,6 +1,9 @@
 package com.music.bitchord
 
 import com.music.bitchord.auth.AuthStore
+import com.music.bitchord.auth.BrowserSession
+import com.music.bitchord.auth.hasGoogleSessionCookies
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,5 +65,27 @@ class AuthCookieTest {
         assertFalse(AuthStore.hasApiSid("APISID=secret"))
         assertFalse(AuthStore.hasApiSid("NOT-SAPISID=secret"))
         assertFalse(AuthStore.hasApiSid("PREF=tz=SAPISID"))
+    }
+
+    @Test
+    fun `expireCookieStrings includes Secure on https and drops Domain for __Host- cookies`() {
+        val secureForms = BrowserSession.expireCookieStrings("https://accounts.google.com", "__Secure-1PSID")
+        assertEquals(3, secureForms.size)
+        assertTrue(secureForms.all { it.contains("; Secure") && it.contains("Max-Age=0") })
+        assertTrue(secureForms.any { it.contains("Domain=.accounts.google.com") })
+
+        val hostForms = BrowserSession.expireCookieStrings("https://accounts.google.com", "__Host-1PSID")
+        assertEquals(listOf("__Host-1PSID=; Max-Age=0; Path=/; Secure"), hostForms)
+        assertFalse(hostForms.single().contains("Domain="))
+    }
+
+    @Test
+    fun `hasGoogleSessionCookies detects authenticated cookies without false positives`() {
+        assertTrue(hasGoogleSessionCookies("GAPS=1; __Secure-1PSID=token; NID=abc"))
+        assertTrue(hasGoogleSessionCookies("SID=xyz; HSID=123"))
+        assertFalse(hasGoogleSessionCookies(null))
+        assertFalse(hasGoogleSessionCookies(""))
+        assertFalse(hasGoogleSessionCookies("GAPS=1; NID=abc; __Host-GAPS=prelogin"))
+        assertFalse(hasGoogleSessionCookies("SID=; __Secure-3PSID=  "))
     }
 }

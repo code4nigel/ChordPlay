@@ -13,6 +13,7 @@ package com.music.bitchord.ui.components.floatingtabbar
 
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -26,8 +27,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
@@ -495,14 +498,53 @@ internal fun Modifier.pillPlacement(center: () -> Offset, size: () -> Size): Mod
         }
     }
 
-/** The flat pill: a fill and nothing else. */
+/** The flat pill: bright frost highlight in Liquid Glass, subtle dark scrim in Adaptive mode. */
 @Composable
 internal fun FlatSelectionPill(
     color: Color,
     modifier: Modifier,
 ) {
     val shape = remember { RoundedCornerShape(percent = 50) }
-    Box(modifier.background(color, shape))
+    val isBrightPill = color.luminance() >= 0.5f
+    val fillBrush = remember(color, isBrightPill) {
+        if (isBrightPill) {
+            Brush.verticalGradient(
+                listOf(
+                    color.copy(alpha = (color.alpha * 1.18f).coerceAtMost(0.85f)),
+                    color.copy(alpha = (color.alpha * 0.78f).coerceIn(0f, 0.75f)),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    color,
+                    color.copy(alpha = (color.alpha * 0.86f).coerceIn(0f, 0.85f)),
+                ),
+            )
+        }
+    }
+    val rimBrush = remember(color, isBrightPill) {
+        if (isBrightPill) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = (color.alpha * 1.15f).coerceIn(0.18f, 0.50f)),
+                    Color.White.copy(alpha = (color.alpha * 0.25f).coerceIn(0.04f, 0.16f)),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.10f),
+                    Color.White.copy(alpha = 0.03f),
+                ),
+            )
+        }
+    }
+    Box(
+        modifier
+            .background(fillBrush, shape)
+            .border(0.5.dp, rimBrush, shape),
+    )
 }
 
 /**

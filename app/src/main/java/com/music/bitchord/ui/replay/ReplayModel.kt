@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.music.bitchord.data.settings.ReplayDurationFormat
 import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.stats.ListeningStats
 import com.music.bitchord.data.stats.ReplayPeriod
@@ -117,7 +118,11 @@ private fun runs(vararg parts: Pair<String, Boolean>): List<HeadlineRun> =
     parts.map { HeadlineRun(it.first, it.second) }
 
 /** The sentence at the top of [page]. */
-fun ReplaySummary.storyHeadline(context: Context, page: ReplayStoryPage): List<HeadlineRun> = when (page) {
+fun ReplaySummary.storyHeadline(
+    context: Context,
+    page: ReplayStoryPage,
+    durationFormat: ReplayDurationFormat = ReplayDurationFormat.MINUTES,
+): List<HeadlineRun> = when (page) {
     ReplayStoryPage.INTRO -> runs(
         context.getString(R.string.replay_intro_start) to false,
         " " to false,
@@ -125,17 +130,24 @@ fun ReplaySummary.storyHeadline(context: Context, page: ReplayStoryPage): List<H
         " " to false,
         context.getString(R.string.replay_intro_end) to false,
     )
-    ReplayStoryPage.MINUTES -> runs(
-        context.getString(R.string.replay_minutes_start) to false,
-        " " to false,
-        context.resources.getQuantityString(
-            R.plurals.replay_minutes_unit,
-            formatMinutes(totalMs).replace(",", "").toIntOrNull() ?: 0,
-            formatMinutes(totalMs),
-        ) to true,
-        " " to false,
-        context.getString(R.string.replay_minutes_end) to false,
-    )
+    ReplayStoryPage.MINUTES -> {
+        val highlighted = if (durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES) {
+            formatHeadlineDuration(context, totalMs, durationFormat)
+        } else {
+            context.resources.getQuantityString(
+                R.plurals.replay_minutes_unit,
+                formatMinutes(totalMs).replace(",", "").toIntOrNull() ?: 0,
+                formatMinutes(totalMs),
+            )
+        }
+        runs(
+            context.getString(R.string.replay_minutes_start) to false,
+            " " to false,
+            highlighted to true,
+            " " to false,
+            context.getString(R.string.replay_minutes_end) to false,
+        )
+    }
     ReplayStoryPage.SONGS -> runs(
         context.getString(R.string.replay_songs_start) to false,
         " " to false,
@@ -263,14 +275,77 @@ enum class ReplayStoryPage {
  * read as a number, and "21 hours" is one they read as an amount. Past a
  * thousand hours neither works and it becomes days.
  */
-fun formatListening(context: Context, ms: Long): String {
+internal sealed interface ListeningDurationOutput {
+    data class MinutesShort(val minutes: Long) : ListeningDurationOutput
+    data class HoursMinutesShort(val hours: Long, val minutes: Long) : ListeningDurationOutput
+    data class HoursMinutesGrouped(val hoursGrouped: String, val minutes: Long) : ListeningDurationOutput
+    data class DaysHoursMinutesGrouped(
+        val daysGrouped: String,
+        val hours: Long,
+        val minutes: Long,
+    ) : ListeningDurationOutput
+    data class MinutesGroupedShort(val minutesGrouped: String) : ListeningDurationOutput
+    data class HeadlineMinutes(val minutesGrouped: String) : ListeningDurationOutput
+}
+
+private fun resolveHoursOrDaysOutput(minutes: Long): ListeningDurationOutput = when {
+    minutes >= 1_440 -> ListeningDurationOutput.DaysHoursMinutesGrouped(
+        daysGrouped = grouped(minutes / 1_440),
+        hours = (minutes % 1_440) / 60,
+        minutes = minutes % 60,
+    )
+    minutes >= 60 -> ListeningDurationOutput.HoursMinutesGrouped(grouped(minutes / 60), minutes % 60)
+    else -> ListeningDurationOutput.MinutesShort(minutes)
+}
+
+internal fun resolveListeningDuration(
+    ms: Long,
+    durationFormat: ReplayDurationFormat,
+): ListeningDurationOutput {
     val minutes = ms / 60_000
     return when {
-        minutes < 60 -> context.getString(R.string.minutes_short, minutes)
-        minutes < 1_440 -> context.getString(R.string.hours_minutes_short, minutes / 60, minutes % 60)
-        else -> context.getString(R.string.minutes_grouped_short, grouped(minutes))
+        minutes < 60 -> ListeningDurationOutput.MinutesShort(minutes)
+        durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES -> resolveHoursOrDaysOutput(minutes)
+        minutes < 1_440 -> ListeningDurationOutput.HoursMinutesShort(minutes / 60, minutes % 60)
+        else -> ListeningDurationOutput.MinutesGroupedShort(grouped(minutes))
     }
 }
+
+internal fun resolveHeadlineDuration(
+    ms: Long,
+    durationFormat: ReplayDurationFormat,
+): ListeningDurationOutput {
+    val minutes = ms / 60_000
+    return if (durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES) {
+        resolveHoursOrDaysOutput(minutes)
+    } else {
+        ListeningDurationOutput.HeadlineMinutes(formatMinutes(ms))
+    }
+}
+
+private fun ListeningDurationOutput.render(context: Context): String = when (this) {
+    is ListeningDurationOutput.MinutesShort -> context.getString(R.string.minutes_short, minutes)
+    is ListeningDurationOutput.HoursMinutesShort -> context.getString(R.string.hours_minutes_short, hours, minutes)
+    is ListeningDurationOutput.HoursMinutesGrouped ->
+        context.getString(R.string.hours_minutes_grouped_short, hoursGrouped, minutes)
+    is ListeningDurationOutput.DaysHoursMinutesGrouped ->
+        context.getString(R.string.days_hours_minutes_grouped_short, daysGrouped, hours, minutes)
+    is ListeningDurationOutput.MinutesGroupedShort -> context.getString(R.string.minutes_grouped_short, minutesGrouped)
+    is ListeningDurationOutput.HeadlineMinutes -> minutesGrouped
+}
+
+fun formatListening(
+    context: Context,
+    ms: Long,
+    durationFormat: ReplayDurationFormat = ReplayDurationFormat.MINUTES,
+): String = resolveListeningDuration(ms, durationFormat).render(context)
+
+/** Headline figure on the primary Replay card: grouped minutes or `Xh Ym`. */
+fun formatHeadlineDuration(
+    context: Context,
+    ms: Long,
+    durationFormat: ReplayDurationFormat = ReplayDurationFormat.MINUTES,
+): String = resolveHeadlineDuration(ms, durationFormat).render(context)
 
 /** The headline figure on the minutes card: always minutes, always grouped. */
 fun formatMinutes(ms: Long): String = grouped(ms / 60_000)
@@ -394,11 +469,20 @@ data class ReplayHeroCard(
  * a Replay of loose singles has no album chart, and a card reading "—" is worse
  * than three cards.
  */
-fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
+fun ReplaySummary.cards(
+    context: Context,
+    durationFormat: ReplayDurationFormat = ReplayDurationFormat.MINUTES,
+): List<ReplayHeroCard> = buildList {
     add(
         ReplayHeroCard(
-            label = context.getString(R.string.minutes_listened),
-            value = formatMinutes(totalMs),
+            label = context.getString(
+                if (durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES) {
+                    R.string.time_listened
+                } else {
+                    R.string.minutes_listened
+                },
+            ),
+            value = formatHeadlineDuration(context, totalMs, durationFormat),
             detail = "${context.replayCount(totalPlays, R.plurals.replay_play_count)} · " +
                 localizedLabel(context),
             artworkUrl = songs.firstOrNull()?.song?.thumbnailUrl,
@@ -421,7 +505,7 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
             ReplayHeroCard(
                 label = context.getString(R.string.top_artist),
                 value = it.title,
-                detail = "${formatListening(context, it.ms)} · " +
+                detail = "${formatListening(context, it.ms, durationFormat)} · " +
                     context.replayCount(it.plays, R.plurals.replay_play_count),
                 artworkUrl = it.artworkUrl,
                 page = ReplayStoryPage.ARTISTS,
@@ -433,7 +517,7 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
             ReplayHeroCard(
                 label = context.getString(R.string.top_album),
                 value = it.title,
-                detail = listOfNotNull(it.subtitle, formatListening(context, it.ms)).joinToString(" · "),
+                detail = listOfNotNull(it.subtitle, formatListening(context, it.ms, durationFormat)).joinToString(" · "),
                 artworkUrl = it.artworkUrl,
                 page = ReplayStoryPage.ALBUMS,
             ),

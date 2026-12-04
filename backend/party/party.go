@@ -214,8 +214,18 @@ func (p *PlaybackState) SetTrack(
 		p.QueueIndex = *queueIndex
 	}
 
-	p.StartedBy = memberId
-	p.StartedByName = memberName
+	if memberId != nil {
+		idCopy := *memberId
+		p.StartedBy = &idCopy
+	} else {
+		p.StartedBy = nil
+	}
+	if memberName != nil {
+		nameCopy := *memberName
+		p.StartedByName = &nameCopy
+	} else {
+		p.StartedByName = nil
+	}
 	p.touch(memberId)
 }
 
@@ -481,10 +491,12 @@ func (p *PlaybackState) SetAutoplay(memberId *string, enabled bool) {
 }
 
 func (p *PlaybackState) QueueToWire() map[string]interface{} {
+	items := make([]*Track, len(p.Queue))
+	copy(items, p.Queue)
 	return map[string]interface{}{
 		"seq":   p.QueueSeq,
 		"index": p.QueueIndex,
-		"items": p.Queue,
+		"items": items,
 	}
 }
 
@@ -576,15 +588,26 @@ func (p *Party) Host() *Member {
 }
 
 func (p *Party) Join(userId, deviceId, displayName string, avatarUrl *string) (*Member, error) {
+	return p.JoinWithToken(userId, deviceId, displayName, avatarUrl, "")
+}
+
+// JoinWithToken joins as a new device or, when deviceId is already present in
+// the party, reclaims that member slot only when sessionToken matches the
+// member's active token.
+func (p *Party) JoinWithToken(userId, deviceId, displayName string, avatarUrl *string, sessionToken string) (*Member, error) {
 	now := clock.NowMs()
 	// Rejoining device check
 	for _, m := range p.Members {
 		if m.DeviceId == deviceId {
+			if sessionToken == "" || subtle.ConstantTimeCompare([]byte(m.Token), []byte(sessionToken)) != 1 {
+				return nil, NewPartyError(401, "rejoin_auth_required", "This device is already in the party. A valid session token is required to rejoin.")
+			}
 			m.DisplayName = displayName
 			m.AvatarUrl = avatarUrl
 			m.UserId = userId
 			m.LastSeenMs = now
-			m.Token = randomToken(24)
+			// Keep m.Token idempotent across legitimate rejoins: rotating here
+			// would lock the device out if a response is dropped and retried.
 			p.Touch()
 			return m, nil
 		}

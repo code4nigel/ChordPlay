@@ -42,7 +42,7 @@ object ListenBrainzManager {
                         .addHeader("Authorization", "Token $token")
                         .build()
 
-                Http.client.newCall(request).execute().use { resp ->
+                Http.transportClient.newCall(request).execute().use { resp ->
                     if (resp.isSuccessful) {
                         Log.d(TAG, "playing_now submitted for ${song.title}")
                         true
@@ -92,7 +92,7 @@ object ListenBrainzManager {
                         .addHeader("Authorization", "Token $token")
                         .build()
 
-                Http.client.newCall(request).execute().use { resp ->
+                Http.transportClient.newCall(request).execute().use { resp ->
                     if (resp.isSuccessful) {
                         Log.d(TAG, "finished listen submitted for ${song.title}")
                         true
@@ -118,5 +118,19 @@ object ListenBrainzManager {
         return (minutes * 60 + seconds) * 1000
     }
 
-    private fun escapeJson(s: String): String = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+    internal fun escapeJson(s: String): String =
+        buildString {
+            for (c in s) {
+                when (c) {
+                    '\\' -> append("\\\\")
+                    '"' -> append("\\\"")
+                    '\n' -> append("\\n")
+                    '\r' -> append("\\r")
+                    '\t' -> append("\\t")
+                    '\b' -> append("\\b")
+                    '\u000C' -> append("\\f")
+                    else -> if (c < ' ') append("\\u%04x".format(c.code)) else append(c)
+                }
+            }
+        }
 }

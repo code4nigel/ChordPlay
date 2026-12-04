@@ -55,6 +55,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.stats.ReplaySummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -85,13 +87,16 @@ fun ReplayShareSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val durationFormat by AppSettings.replayDurationFormat.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var poster by remember { mutableStateOf<Bitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
 
-    LaunchedEffect(summary, page) {
-        poster = runCatching { renderReplayPoster(context, summary, holder, memberSince, page) }
+    LaunchedEffect(summary, page, durationFormat) {
+        poster = runCatching {
+            renderReplayPoster(context, summary, holder, memberSince, page, durationFormat)
+        }
             .onFailure { failed = true }
             .getOrNull()
     }

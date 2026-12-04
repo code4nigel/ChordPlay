@@ -1,7 +1,11 @@
 package com.music.bitchord.auth
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +26,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 
 private const val MUSIC_ORIGIN = "https://music.youtube.com"
+private const val ACCOUNTS_ORIGIN = "https://accounts.google.com"
+private const val GOOGLE_ORIGIN = "https://google.com"
 
 private const val LOGIN_URL =
     "https://accounts.google.com/ServiceLogin" +
@@ -29,6 +35,55 @@ private const val LOGIN_URL =
     "&continue=https%3A%2F%2Fmusic.youtube.com%2F"
 
 private const val TAG = "BitChord"
+
+private val GOOGLE_SESSION_COOKIE_NAMES = setOf(
+    "SID",
+    "__Secure-1PSID",
+    "__Secure-3PSID",
+    "HSID",
+    "SSID",
+)
+
+private val ALLOWED_YT_LOGIN_HOSTS = listOf(
+    "accounts.google.com",
+    "google.com",
+    "music.youtube.com",
+    "youtube.com",
+    "accounts.youtube.com",
+    "gstatic.com",
+)
+
+private fun isAllowedYtLoginUrl(uri: Uri?): Boolean {
+    if (uri == null || !uri.scheme.equals("https", ignoreCase = true)) return false
+    val host = uri.host?.lowercase() ?: return false
+    return ALLOWED_YT_LOGIN_HOSTS.any { host == it || host.endsWith(".$it") }
+}
+
+private fun isMusicOrigin(url: String?): Boolean {
+    val uri = url?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return false
+    return uri.scheme.equals("https", ignoreCase = true) &&
+        uri.host?.lowercase() == "music.youtube.com"
+}
+
+/**
+ * Whether [cookieHeader] contains at least one authenticated Google session cookie
+ * with a non-empty value. Used to detect post-login interstitials (such as selfie
+ * or verification cancellation screens) where Google left auth cookies in the jar
+ * without redirecting back to YouTube Music.
+ */
+internal fun hasGoogleSessionCookies(cookieHeader: String?): Boolean {
+    if (cookieHeader.isNullOrBlank()) return false
+    return cookieHeader.split(';').any { entry ->
+        val name = entry.substringBefore('=').trim()
+        val value = entry.substringAfter('=', "").trim()
+        name in GOOGLE_SESSION_COOKIE_NAMES && value.isNotEmpty()
+    }
+}
+
+private fun nextMusicNavigationUrl(): String {
+    val musicCookies = runCatching { CookieManager.getInstance().getCookie(MUSIC_ORIGIN) }.getOrNull().orEmpty()
+    return if (AuthStore.hasApiSid(musicCookies)) "$MUSIC_ORIGIN/" else LOGIN_URL
+}
 
 /**
  * In-app Google sign-in for YouTube Music, and the way to change which channel
@@ -66,21 +121,69 @@ fun YtMusicLoginScreen(
      * initial value, so arriving on the screen doesn't capture anything.
      */
     captureRequest: Int = 0,
+    /**
+     * Raise to navigate to YouTube Music using any Google session already
+     * present in the WebView cookie jar (for example after dismissing a
+     * post-login Google verification screen).
+     */
+    continueRequest: Int = 0,
     /** Told when a capture was asked for and there was no session to take. */
     onCaptureUnavailable: () -> Unit = {},
     /** True once a signed-in YouTube Music page is available for confirmation. */
     onPageReady: (Boolean) -> Unit = {},
+    /** True while still on a Google page after authenticated session cookies exist. */
+    onSessionCookiesDetected: (Boolean) -> Unit = {},
+    /** Normalized WebView load progress in `[0f, 1f]`. */
+    onLoadingProgress: (Float) -> Unit = {},
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var autoNavigatedToMusic by remember(mode) { mutableStateOf(false) }
     val currentOnCaptured by rememberUpdatedState(onCaptured)
     val currentOnUnavailable by rememberUpdatedState(onCaptureUnavailable)
     val currentOnPageReady by rememberUpdatedState(onPageReady)
+    val currentOnSessionCookiesDetected by rememberUpdatedState(onSessionCookiesDetected)
+    val currentOnLoadingProgress by rememberUpdatedState(onLoadingProgress)
 
     LaunchedEffect(captureRequest) {
         if (captureRequest == 0) return@LaunchedEffect
         val view = webView
         if (view == null) currentOnUnavailable()
         else captureFrom(view, currentOnCaptured, currentOnUnavailable)
+    }
+
+    LaunchedEffect(continueRequest) {
+        if (continueRequest == 0) return@LaunchedEffect
+        val view = webView ?: return@LaunchedEffect
+        runCatching { CookieManager.getInstance().flush() }
+        view.loadUrl(nextMusicNavigationUrl())
+    }
+
+    fun syncPageState(view: WebView?, url: String?) {
+        if (isMusicOrigin(url)) {
+            currentOnSessionCookiesDetected(false)
+            currentOnPageReady(true)
+            return
+        }
+        currentOnPageReady(false)
+        if (mode != WebSessionMode.SIGN_IN) {
+            currentOnSessionCookiesDetected(false)
+            return
+        }
+        val manager = runCatching { CookieManager.getInstance() }.getOrNull() ?: return
+        val musicCookies = manager.getCookie(MUSIC_ORIGIN).orEmpty()
+        if (AuthStore.hasApiSid(musicCookies)) {
+            if (!autoNavigatedToMusic && view != null) {
+                autoNavigatedToMusic = true
+                manager.flush()
+                view.loadUrl("$MUSIC_ORIGIN/")
+                return
+            }
+            currentOnSessionCookiesDetected(true)
+            return
+        }
+        val accountCookies = manager.getCookie(ACCOUNTS_ORIGIN)
+            ?: manager.getCookie(GOOGLE_ORIGIN)
+        currentOnSessionCookiesDetected(hasGoogleSessionCookies(accountCookies))
     }
 
     AndroidView(
@@ -95,15 +198,58 @@ fun YtMusicLoginScreen(
             WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.setGeolocationEnabled(false)
+
+                webChromeClient = object : WebChromeClient() {
+                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                        currentOnLoadingProgress((newProgress / 100f).coerceIn(0f, 1f))
+                    }
+
+                    override fun onCloseWindow(window: WebView?) {
+                        if (!isMusicOrigin(url)) {
+                            loadUrl(nextMusicNavigationUrl())
+                        }
+                    }
+                }
 
                 webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
+                        if (!isAllowedYtLoginUrl(request.url)) {
+                            Log.w(TAG, "Blocked non-allowlisted YT Music login navigation")
+                            return true
+                        }
+                        return false
+                    }
+
+                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                        currentOnLoadingProgress(0.05f)
+                        if (isMusicOrigin(url)) {
+                            currentOnSessionCookiesDetected(false)
+                        }
+                    }
+
+                    override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                        syncPageState(view, url)
+                    }
+
                     override fun onPageFinished(view: WebView?, url: String?) {
                         // Reaching the Music origin only enables confirmation.
                         // A multi-channel login can still be waiting for the
                         // listener to choose an identity on this very page.
                         // Capturing automatically here is the race that used to
                         // create a fake "Personal" profile and close too soon.
-                        currentOnPageReady(url?.startsWith(MUSIC_ORIGIN) == true)
+                        currentOnLoadingProgress(1f)
+                        syncPageState(view, url)
                     }
                 }
 

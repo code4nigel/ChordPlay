@@ -90,7 +90,7 @@ class PrecisionAudioSink(
     }
 
     private fun applyVolume() {
-        val volume = deckVolume * LocalPlaybackVolume.gain
+        val volume = (deckVolume * LocalPlaybackVolume.effectiveGain()).coerceIn(0f, 1f)
         if (volume == delegateVolume) return
         delegate.setVolume(volume)
         delegateVolume = volume

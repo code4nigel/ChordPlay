@@ -1,10 +1,14 @@
 package com.music.bitchord.auth
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -55,6 +59,44 @@ private const val TOKEN_SNIPPET = """
 private const val MAX_TOKEN_ATTEMPTS = 12
 private const val TOKEN_RETRY_MS = 500L
 
+private val DISCORD_SESSION_ORIGINS = listOf(
+    "https://discord.com",
+    "https://discordapp.com",
+)
+
+/**
+ * Clears Discord WebView cookies and origin storage when disconnecting without
+ * disturbing Google or Spotify cookies in the shared WebView jar.
+ */
+fun clearDiscordWebSession() {
+    val cookies = runCatching { CookieManager.getInstance() }.getOrNull()
+    if (cookies != null) {
+        DISCORD_SESSION_ORIGINS.forEach { origin ->
+            val names = cookies.getCookie(origin)?.split(";")
+                ?.map { it.substringBefore("=").trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+            for (name in names) {
+                val expired = "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/"
+                cookies.setCookie(origin, expired)
+                cookies.setCookie(origin, "$expired; Domain=.discord.com")
+                cookies.setCookie(origin, "$expired; Domain=.discordapp.com")
+            }
+        }
+        runCatching { cookies.flush() }
+    }
+    runCatching {
+        val storage = WebStorage.getInstance()
+        DISCORD_SESSION_ORIGINS.forEach { storage.deleteOrigin(it) }
+    }
+}
+
+/** Basic structural check keeping arbitrary non-token alert strings out of storage. */
+internal fun isDiscordTokenShape(token: String): Boolean =
+    token.length >= 50 &&
+        token.none { it.isWhitespace() } &&
+        token.count { it == '.' } == 2
+
 private val WEBVIEW_VERSION_TOKEN = Regex("""Version/\d+(\.\d+)*\s*""")
 
 /**
@@ -89,6 +131,22 @@ internal fun browserUserAgent(platformUserAgent: String?): String {
     return stripped?.takeIf { it.contains("Chrome/") } ?: FALLBACK_USER_AGENT
 }
 
+private val ALLOWED_LOGIN_HOSTS = listOf(
+    "discord.com",
+    "hcaptcha.com",
+    "google.com",
+    "gstatic.com",
+)
+
+private fun isHostOrSubdomain(host: String, domain: String): Boolean =
+    host == domain || host.endsWith(".$domain")
+
+private fun isAllowedDiscordLoginUrl(uri: Uri?): Boolean {
+    if (uri == null || !uri.scheme.equals("https", ignoreCase = true)) return false
+    val host = uri.host?.lowercase() ?: return false
+    return ALLOWED_LOGIN_HOSTS.any { isHostOrSubdomain(host, it) }
+}
+
 /**
  * True once the page has left the sign-in flow, which is the point the token is
  * in `localStorage` and worth reading. Deliberately not a match on one path:
@@ -96,11 +154,14 @@ internal fun browserUserAgent(platformUserAgent: String?): String {
  * session was established, and matching the wrong one means a sign-in that
  * appears to succeed and then does nothing.
  */
-private fun isSignedIn(url: String?): Boolean =
-    url != null &&
-        url.startsWith("https://discord.com/") &&
-        !url.contains("/login") &&
-        !url.contains("/register")
+private fun isSignedIn(url: String?): Boolean {
+    val uri = url?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return false
+    if (!uri.scheme.equals("https", ignoreCase = true)) return false
+    val host = uri.host?.lowercase() ?: return false
+    if (!isHostOrSubdomain(host, "discord.com")) return false
+    val path = uri.path.orEmpty()
+    return !path.startsWith("/login") && !path.startsWith("/register")
+}
 
 /**
  * In-app Discord sign-in for Rich Presence.
@@ -143,6 +204,14 @@ fun DiscordLoginScreen(
 
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.setGeolocationEnabled(false)
                 settings.userAgentString = browserUserAgent(settings.userAgentString)
 
                 var captured = false
@@ -163,9 +232,16 @@ fun DiscordLoginScreen(
                 }
 
                 webViewClient = object : WebViewClient() {
-                    @Deprecated("Deprecated in Java")
-                    override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                        if (isSignedIn(url)) harvestToken()
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
+                        val target = request.url
+                        if (!isAllowedDiscordLoginUrl(target)) {
+                            TrackLog.w("Discord", "blocked non-allowlisted login navigation", about = null)
+                            return true
+                        }
+                        if (isSignedIn(target.toString())) harvestToken()
                         return false
                     }
 
@@ -199,13 +275,13 @@ fun DiscordLoginScreen(
                         result: JsResult,
                     ): Boolean {
                         result.confirm()
-                        if (captured) return true
+                        if (captured || !isSignedIn(url)) return true
 
                         val token = message.takeUnless {
                             it.isBlank() || it == "null" || it == "undefined"
                         }
-                        if (token == null) {
-                            // Client still booting — the key isn't written yet.
+                        if (token == null || !isDiscordTokenShape(token)) {
+                            // Client still booting or non-token alert text.
                             view.postDelayed({ harvestToken() }, TOKEN_RETRY_MS)
                             return true
                         }

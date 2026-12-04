@@ -18,6 +18,7 @@ import java.io.InputStream
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
+import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -53,6 +54,10 @@ object WebDavClient {
             runCatching {
                 val target = WebDavConfig.normalizeUrl(url)
                 require(WebDavConfig.isConfigured(target)) { "Enter a http(s) server URL" }
+                WebDavConfig.cleartextRefusal(
+                    target,
+                    cleartextAllowed = com.music.bitchord.data.sources.cleartextPermitted(target),
+                )?.let { error(it) }
                 val request = propfindRequest(target, depth = "0", username, password)
                 Http.client.newCall(request).execute().use { response ->
                     if (response.code !in 200..299 && response.code != 207) {
@@ -80,6 +85,10 @@ object WebDavClient {
         runCatching {
             val root = WebDavConfig.normalizeUrl(baseUrl)
             require(WebDavConfig.isConfigured(root)) { "WebDAV is not configured" }
+            WebDavConfig.cleartextRefusal(
+                root,
+                cleartextAllowed = com.music.bitchord.data.sources.cleartextPermitted(root),
+            )?.let { error(it) }
             val foundAudio = LinkedHashMap<String, Entry>()
             val foundImages = LinkedHashMap<String, Entry>()
             val dirs = ArrayDeque<String>()
@@ -235,8 +244,7 @@ object WebDavClient {
     fun parseMultistatus(xml: String, dirUrl: String): List<Entry> {
         if (xml.isBlank()) return emptyList()
         val doc = runCatching {
-            val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
-            factory.newDocumentBuilder().parse(xml.byteInputStream(Charsets.UTF_8))
+            xmlFactory().newDocumentBuilder().parse(xml.byteInputStream(Charsets.UTF_8))
         }.getOrNull() ?: return emptyList()
         val responses = doc.getElementsByTagNameNS("*", "response")
         val out = ArrayList<Entry>(responses.length)
@@ -245,6 +253,7 @@ object WebDavClient {
             val href = node.getElementsByTagNameNS("*", "href").item(0)?.textContent?.trim().orEmpty()
             if (href.isEmpty()) continue
             val url = resolveHref(dirUrl, href)
+            if (!isSameOrigin(dirUrl, url)) continue
             if (isSameUrl(url, dirUrl)) continue
             val displayName = node.getElementsByTagNameNS("*", "displayname")
                 .item(0)?.textContent?.trim().orEmpty()
@@ -257,6 +266,26 @@ object WebDavClient {
             out.add(Entry(url = url, displayName = displayName, isCollection = isCollection, contentType = contentType))
         }
         return out
+    }
+
+    /**
+     * Hardened DOM parser factory for untrusted WebDAV PROPFIND XML responses:
+     * rejects DOCTYPE declarations and external entities/XIncludes to prevent XXE
+     * file disclosure and entity expansion DoS.
+     */
+    private fun xmlFactory(): DocumentBuilderFactory = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+        harden(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        harden("http://apache.org/xml/features/disallow-doctype-decl", true)
+        harden("http://xml.org/sax/features/external-general-entities", false)
+        harden("http://xml.org/sax/features/external-parameter-entities", false)
+        harden("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+    }
+
+    private fun DocumentBuilderFactory.harden(feature: String, value: Boolean) {
+        runCatching { setFeature(feature, value) }
     }
 
     fun resolveHref(baseUrl: String, href: String): String {
@@ -281,6 +310,23 @@ object WebDavClient {
         fun norm(u: String) = u.trim().trimEnd('/').lowercase()
         return norm(a) == norm(b)
     }
+
+    internal fun isSameOrigin(baseUrl: String, targetUrl: String): Boolean {
+        val base = WebDavConfig.normalizeUrl(baseUrl)
+        val baseUri = runCatching { java.net.URI(base) }.getOrNull() ?: return false
+        val targetUri = runCatching { java.net.URI(targetUrl.trim()) }.getOrNull() ?: return false
+        val baseScheme = baseUri.scheme?.lowercase(Locale.ROOT) ?: return false
+        val targetScheme = targetUri.scheme?.lowercase(Locale.ROOT) ?: return false
+        if (baseScheme != "http" && baseScheme != "https") return false
+        if (baseScheme != targetScheme) return false
+        val baseHost = baseUri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return false
+        val targetHost = targetUri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return false
+        if (baseHost != targetHost) return false
+        return effectivePort(baseScheme, baseUri.port) == effectivePort(targetScheme, targetUri.port)
+    }
+
+    private fun effectivePort(scheme: String, port: Int): Int =
+        if (port > 0) port else if (scheme == "https") 443 else 80
 
     private fun decodedName(url: String): String = runCatching {
         URLDecoder.decode(url.trimEnd('/').substringAfterLast('/'), "UTF-8")

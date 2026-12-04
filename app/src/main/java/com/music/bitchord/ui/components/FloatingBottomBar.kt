@@ -254,7 +254,10 @@ fun FloatingBottomBar(
                         scaleY = 1f - lag * STRETCH * SQUASH
                     }
                     .clip(pillShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    .background(
+                        if (useGlass && !reduceDynamicBlur) glassIndicatorColor()
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    ),
             )
         }
 

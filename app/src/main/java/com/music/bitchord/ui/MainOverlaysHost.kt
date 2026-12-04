@@ -14,7 +14,10 @@ package com.music.bitchord.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -171,8 +175,11 @@ internal fun MainDialogsHost(
     webSession?.let { mode ->
         BackHandler { onWebSessionChange(null) }
         var captureRequest by remember(mode) { mutableIntStateOf(0) }
+        var continueRequest by remember(mode) { mutableIntStateOf(0) }
         var captureFailed by remember(mode) { mutableStateOf(false) }
         var pageReady by remember(mode) { mutableStateOf(false) }
+        var canContinueToMusic by remember(mode) { mutableStateOf(false) }
+        var loadingProgress by remember(mode) { mutableStateOf(0f) }
         var confirmingProfile by remember(mode) { mutableStateOf(false) }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
@@ -223,7 +230,17 @@ internal fun MainDialogsHost(
                                 else stringResource(R.string.use_this_profile),
                             )
                         }
+                    } else if (canContinueToMusic) {
+                        TextButton(onClick = { continueRequest++ }) {
+                            Text(stringResource(R.string.onboarding_continue))
+                        }
                     }
+                }
+                if (loadingProgress > 0f && loadingProgress < 1f) {
+                    LinearProgressIndicator(
+                        progress = { loadingProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 YtMusicLoginScreen(
                     mode = mode,
@@ -231,7 +248,10 @@ internal fun MainDialogsHost(
                         googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie
                     } else null,
                     captureRequest = captureRequest,
+                    continueRequest = continueRequest,
                     onPageReady = { pageReady = it },
+                    onSessionCookiesDetected = { canContinueToMusic = it },
+                    onLoadingProgress = { loadingProgress = it },
                     onCaptureUnavailable = {
                         confirmingProfile = false
                         captureFailed = true
@@ -266,6 +286,40 @@ internal fun MainDialogsHost(
 
     if (showUpdateDialog) {
         updateNotice?.let { update ->
+            var pendingApkExport by remember { mutableStateOf<Pair<java.io.File, String>?>(null) }
+            val exportApkLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/vnd.android.package-archive"),
+            ) { destUri ->
+                val pending = pendingApkExport ?: return@rememberLauncherForActivityResult
+                pendingApkExport = null
+                if (destUri == null) return@rememberLauncherForActivityResult
+                scope.launch {
+                    when (
+                        val result = AppUpdateChecker.writeApkToUri(
+                            context = context,
+                            file = pending.first,
+                            destUri = destUri,
+                            suggestedName = pending.second,
+                        )
+                    ) {
+                        is AppUpdateChecker.SaveApkResult.Saved -> {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.apk_saved_to_downloads, result.fileName),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        is AppUpdateChecker.SaveApkResult.Error -> {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.apk_save_failed, result.message),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        is AppUpdateChecker.SaveApkResult.NeedsDocumentPicker -> Unit
+                    }
+                }
+            }
             UpdateAvailableDialog(
                 version = update.version,
                 notes = update.notes,
@@ -289,6 +343,31 @@ internal fun MainDialogsHost(
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
                     onDismissUpdateDialog()
                 },
+                onSaveApkToDownloads = { apkFile ->
+                    scope.launch {
+                        when (val result = AppUpdateChecker.saveApkToDownloads(context, apkFile)) {
+                            is AppUpdateChecker.SaveApkResult.Saved -> {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.apk_saved_to_downloads, result.fileName),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                            is AppUpdateChecker.SaveApkResult.NeedsDocumentPicker -> {
+                                pendingApkExport = apkFile to result.suggestedName
+                                exportApkLauncher.launch(result.suggestedName)
+                            }
+                            is AppUpdateChecker.SaveApkResult.Error -> {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.apk_save_failed, result.message),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                    }
+                },
+                onUninstallApp = { AppUpdateChecker.launchUninstallCurrentApp(context) },
             )
         }
     }

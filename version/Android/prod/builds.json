@@ -1,5 +1,145 @@
 [
   {
+    "timestamp": "2026-11-30 04:05:07",
+    "versionCode": 148,
+    "versionName": "2.3.0",
+    "variant": "prodRelease",
+    "files": [
+      {
+        "FileName": "ChordPlay-v2.3.0-vc148-prodRelease-arm64-v8a.apk",
+        "SizeMB": 36.29
+      },
+      {
+        "FileName": "ChordPlay-v2.3.0-vc148-prodRelease-armeabi-v7a.apk",
+        "SizeMB": 35.22
+      },
+      {
+        "FileName": "ChordPlay-v2.3.0-vc148-prodRelease-universal.apk",
+        "SizeMB": 60.89
+      },
+      {
+        "FileName": "ChordPlay-v2.3.0-vc148-prodRelease-x86_64.apk",
+        "SizeMB": 38.14
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-11-30 03:42:44",
+    "versionCode": 147,
+    "versionName": "2.3.0",
+    "variant": "prodRelease",
+    "files": [
+      {
+        "FileName": "ChordPlay-v2.3.0-vc147-prodRelease-arm64-v8a.apk",
+        "SizeMB": 36.29
+      },
+      {
+        "FileName": "ChordPlay-v2.3.0-vc147-prodRelease-armeabi-v7a.apk",
+        "SizeMB": 35.21
+      },
+      {
+        "FileName": "ChordPlay-v2.3.0-vc147-prodRelease-universal.apk",
+        "SizeMB": 60.89
+      },
+      {
+        "FileName": "ChordPlay-v2.3.0-vc147-prodRelease-x86_64.apk",
+        "SizeMB": 38.14
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-11-30 02:31:29",
+    "versionCode": 146,
+    "versionName": "2.3.0",
+    "variant": "prodRelease",
+    "files": [
+      {
+        "FileName": "ChordPlay-v2.3.0-vc146-prodRelease-arm64-v8a.apk",
+        "SizeMB": 36.28
+      },
+      {
+        "FileName": "ChordPlay-v2.3.0-vc146-prodRelease-armeabi-v7a.apk",
+        "SizeMB": 35.21
+      },
+      {
+        "FileName": "ChordPlay-v2.3.0-vc146-prodRelease-universal.apk",
+        "SizeMB": 60.88
+      },
+      {
+        "FileName": "ChordPlay-v2.3.0-vc146-prodRelease-x86_64.apk",
+        "SizeMB": 38.13
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-11-29 14:36:04",
+    "versionCode": 138,
+    "versionName": "2.2.20",
+    "variant": "prodRelease",
+    "files": {
+      "FileName": "ChordPlay-v2.2.20-vc138-prodRelease-arm64-v8a.apk",
+      "SizeMB": 36.05
+    }
+  },
+  {
+    "timestamp": "2026-11-29 12:33:13",
+    "versionCode": 137,
+    "versionName": "2.2.12",
+    "variant": "prodRelease",
+    "files": [
+      {
+        "FileName": "ChordPlay-v2.2.12-vc137-prodRelease-arm64-v8a.apk",
+        "SizeMB": 36.05
+      },
+      {
+        "FileName": "ChordPlay-v2.2.12-vc137-prodRelease-armeabi-v7a.apk",
+        "SizeMB": 35.0
+      },
+      {
+        "FileName": "ChordPlay-v2.2.12-vc137-prodRelease-universal.apk",
+        "SizeMB": 60.31
+      },
+      {
+        "FileName": "ChordPlay-v2.2.12-vc137-prodRelease-x86_64.apk",
+        "SizeMB": 37.9
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-11-29 10:03:29",
+    "versionCode": 133,
+    "versionName": "2.2.11",
+    "variant": "prodRelease",
+    "files": {
+      "FileName": "ChordPlay-v2.2.11-vc133-prodRelease-arm64-v8a.apk",
+      "SizeMB": 36.02
+    }
+  },
+  {
+    "timestamp": "2026-11-28 03:41:29",
+    "versionCode": 128,
+    "versionName": "2.2.10",
+    "variant": "prodRelease",
+    "files": [
+      {
+        "FileName": "ChordPlay-v2.2.10-vc128-prodRelease-arm64-v8a.apk",
+        "SizeMB": 35.97
+      },
+      {
+        "FileName": "ChordPlay-v2.2.10-vc128-prodRelease-armeabi-v7a.apk",
+        "SizeMB": 34.93
+      },
+      {
+        "FileName": "ChordPlay-v2.2.10-vc128-prodRelease-universal.apk",
+        "SizeMB": 60.24
+      },
+      {
+        "FileName": "ChordPlay-v2.2.10-vc128-prodRelease-x86_64.apk",
+        "SizeMB": 37.82
+      }
+    ]
+  },
+  {
     "timestamp": "2026-11-28 03:21:28",
     "versionCode": 127,
     "versionName": "2.2.10",

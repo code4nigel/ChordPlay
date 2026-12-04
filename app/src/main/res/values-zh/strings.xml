@@ -1269,7 +1269,7 @@
     <string name="spotify_library_subtitle">你的 Spotify 播放列表</string>
     <string name="spotify_sign_in">使用 Spotify 登录</string>
     <string name="spotify_track_unavailable">在 YouTube Music 上找不到该歌曲</string>
-<string name="search_playlists">Search playlists</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic BitChord</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">首页栏目</string>
+<string name="search_playlists">Search playlists</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic style</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">首页栏目</string>
     <string name="search_source_youtube">YouTube</string>
     <string name="search_source_addons">插件</string>
     <string name="search_addons_none">未启用任何插件。请在“设置 → 来源”中添加。</string>
@@ -1362,7 +1362,7 @@
     <string name="shelf_other_desc">流派专区、心情精选与多样探索</string>
     <string name="design_style_chordplay">ChordPlay 现代风格</string>
     <string name="design_style_chordplay_desc">流光溢彩毛玻璃、鲜亮配色与丝滑触控交互</string>
-    <string name="design_style_classic">经典 BitChord</string>
+    <string name="design_style_classic">经典</string>
     <string name="design_style_classic_desc">受 Apple Music 启发的极简单色深色设计，配备标准播放器</string>
     <string name="player_experience">播放体验</string>
     <string name="player_interface">播放界面</string>
@@ -1423,8 +1423,8 @@
     <string name="latest_releases">最新发布版本</string>
     <string name="latest_releases_subtitle">检查版本更新与更新日志</string>
     <string name="developer_profile">开发者主页</string>
-    <string name="bitchord_upstream_repo">BitChord 上游仓库</string>
-    <string name="bitchord_upstream_subtitle">github.com/kushagrasinghx/BitChord • 上游项目致谢</string>
+    <string name="open_source_licenses">开源许可与致谢</string>
+    <string name="open_source_licenses_subtitle">第三方软件、模型、字体与上游项目声明</string>
     <string name="advanced_and_performance">高级与性能选项</string>
     <string name="support_community">支持与社区</string>
     <string name="reddit_community">Reddit 社区</string>
@@ -1908,4 +1908,39 @@
     <string name="chordplay_repo_tile_title">ChordPlay</string>
     <string name="chordplay_repo_tile_subtitle">GitHub 仓库</string>
     <string name="dev_profile_tile_title">开发者主页</string>
+    <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
+    <string name="discord_tos_confirm_action">I understand, continue</string>
+    <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
+    <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s 使用了新的签名密钥，Android 需要进行一次全新卸载并重装。</string>
+    <string name="update_signature_mismatch_steps">请先在设置 → 备份与恢复中备份数据，将 APK 保存到“下载”文件夹以防卸载时被清除，然后卸载旧版本并安装已保存的 APK。</string>
+    <string name="save_apk_to_downloads">保存 APK 到下载</string>
+    <string name="apk_saved_to_downloads">已将 %1$s 保存到下载</string>
+    <string name="apk_save_failed">无法保存 APK：%1$s</string>
+    <string name="uninstall_current_app">卸载当前应用</string>
+    <string name="save_apk_again">再次保存 APK</string>
+    <string name="reinstall_required">需要重新安装</string>
+    <string name="hours_minutes_grouped_short">%1$s时%2$d分</string>
+    <string name="days_hours_minutes_grouped_short">%1$s天%2$d时%3$d分</string>
+    <string name="time_listened">收听时长</string>
+    <string name="replay_time_format">Replay 时长格式</string>
+    <string name="replay_time_format_minutes">分钟</string>
+    <string name="replay_time_format_hours_minutes">天、时和分</string>
+    <string name="replay_time_format_minutes_subtitle">以分钟显示收听总时长</string>
+    <string name="replay_time_format_hours_minutes_subtitle">以天、小时和分钟显示收听总时长</string>
+    <string name="video_version">视频版本</string>
+    <string name="switching_version">正在切换…</string>
+    <string name="download_format">下载格式</string>
+    <string name="download_format_subtitle">已下载歌曲的音频容器格式</string>
+    <string name="download_format_auto">自动（默认）</string>
+    <string name="download_format_auto_detail">私密保存为 WebM Opus，导出为 M4A，源支持时保留无损</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">MP4 容器中的原生 AAC 音频（不重新编码）</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">带封面与 ID3 标签的通用 MP3 音频</string>
+    <string name="extra_low_volume">超低音量</string>
+    <string name="extra_low_volume_subtitle">将输出音量大幅降低 85%（-16.5 dB），适合极安静聆听</string>
+    <string name="smooth_pause">平滑暂停</string>
+    <string name="smooth_pause_subtitle">播放时平滑淡入，暂停时平滑淡出</string>
 </resources>

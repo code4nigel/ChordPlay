@@ -1,3 +1,13 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.data.settings
 
 import org.junit.Assert.assertEquals
@@ -7,8 +17,8 @@ import org.junit.Test
 
 class AppSettingsDefaultsTest {
     @Test
-    fun defaultsKeepAuroraSilkMiniPlayerQuickPicksOffAndLivePreviewsOn() {
-        assertEquals(MiniPlayerTimelineStyle.AURORA_SILK, AppSettings.miniPlayerTimelineStyle.value)
+    fun defaultsKeepAuroraWaveMiniPlayerQuickPicksOffAndLivePreviewsOn() {
+        assertEquals(MiniPlayerTimelineStyle.AURORA_WAVE, AppSettings.miniPlayerTimelineStyle.value)
         assertTrue("Expected Quick picks hidden by default", "Quick picks" in AppSettings.hiddenHomeShelves.value)
         assertTrue("Expected Settings live previews enabled by default", AppSettings.showSettingsLivePreviews.value)
         assertFalse("Expected offline lyrics disabled by default", AppSettings.downloadLyricsOffline.value)
@@ -20,6 +30,36 @@ class AppSettingsDefaultsTest {
         assertEquals(0.7f, AppSettings.DEFAULT_MINIPLAYER_ANIMATION_SPEED, 0.0001f)
         assertEquals(AppSettings.DEFAULT_PLAYER_ANIMATION_SPEED, AppSettings.playerAnimationSpeed.value, 0.0001f)
         assertEquals(AppSettings.DEFAULT_MINIPLAYER_ANIMATION_SPEED, AppSettings.miniplayerAnimationSpeed.value, 0.0001f)
+        assertEquals(ReplayDurationFormat.MINUTES, AppSettings.replayDurationFormat.value)
+        assertEquals(DownloadFormat.AUTO, AppSettings.downloadFormat.value)
+    }
+
+    @Test
+    fun downloadFormatUpdatesInMemoryWithoutPrefs() {
+        val original = AppSettings.downloadFormat.value
+        try {
+            AppSettings.setDownloadFormat(DownloadFormat.M4A)
+            assertEquals(DownloadFormat.M4A, AppSettings.downloadFormat.value)
+            AppSettings.setDownloadFormat(DownloadFormat.MP3)
+            assertEquals(DownloadFormat.MP3, AppSettings.downloadFormat.value)
+            AppSettings.setDownloadFormat(DownloadFormat.AUTO)
+            assertEquals(DownloadFormat.AUTO, AppSettings.downloadFormat.value)
+        } finally {
+            AppSettings.setDownloadFormat(original)
+        }
+    }
+
+    @Test
+    fun replayDurationFormatUpdatesInMemoryWithoutPrefs() {
+        val original = AppSettings.replayDurationFormat.value
+        try {
+            AppSettings.setReplayDurationFormat(ReplayDurationFormat.HOURS_AND_MINUTES)
+            assertEquals(ReplayDurationFormat.HOURS_AND_MINUTES, AppSettings.replayDurationFormat.value)
+            AppSettings.setReplayDurationFormat(ReplayDurationFormat.MINUTES)
+            assertEquals(ReplayDurationFormat.MINUTES, AppSettings.replayDurationFormat.value)
+        } finally {
+            AppSettings.setReplayDurationFormat(original)
+        }
     }
 
     @Test

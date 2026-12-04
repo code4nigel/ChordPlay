@@ -12,6 +12,12 @@ package com.music.bitchord.data.settings
 
 import com.music.bitchord.data.model.ShelfItem
 
+/** How listening durations in Library & Replay are formatted. */
+enum class ReplayDurationFormat {
+    MINUTES,
+    HOURS_AND_MINUTES,
+}
+
 /** Visual border / surface treatment for Your Space artwork tiles. */
 enum class SpeedDialTileStyle(val label: String) {
     MINIMAL("Minimal"),

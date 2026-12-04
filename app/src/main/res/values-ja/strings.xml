@@ -1268,7 +1268,7 @@
     <string name="spotify_library_subtitle">あなたの Spotify プレイリスト</string>
     <string name="spotify_sign_in">Spotify でサインイン</string>
     <string name="spotify_track_unavailable">その曲は YouTube Music で見つかりません</string>
-<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic BitChord</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">ホームセクション</string>
+<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic style</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">ホームセクション</string>
     <string name="search_source_youtube">YouTube</string>
     <string name="search_source_addons">アドオン</string>
     <string name="search_addons_none">アドオンが有効になっていません。設定 → ソースから追加してください。</string>
@@ -1361,7 +1361,7 @@
     <string name="shelf_other_desc">ジャンル特集、気分に合わせた曲など</string>
     <string name="design_style_chordplay">ChordPlay モダン</string>
     <string name="design_style_chordplay_desc">幻想的な光沢ガラス、鮮やかなパレット、触感の良い操作性</string>
-    <string name="design_style_classic">クラシック BitChord</string>
+    <string name="design_style_classic">クラシック</string>
     <string name="design_style_classic_desc">Apple Music にインスパイアされたモノクロダーク UI と標準プレーヤー</string>
     <string name="player_experience">再生体験</string>
     <string name="player_interface">プレーヤーインターフェース</string>
@@ -1422,8 +1422,8 @@
     <string name="latest_releases">最新リリース</string>
     <string name="latest_releases_subtitle">更新情報とリリースノートを確認</string>
     <string name="developer_profile">開発者プロフィール</string>
-    <string name="bitchord_upstream_repo">BitChord アップストリームリポジトリ</string>
-    <string name="bitchord_upstream_subtitle">github.com/kushagrasinghx/BitChord • アップストリームプロジェクト</string>
+    <string name="open_source_licenses">オープンソースライセンスとクレジット</string>
+    <string name="open_source_licenses_subtitle">サードパーティ製ソフトウェア、モデル、フォント、アップストリーム表記</string>
     <string name="advanced_and_performance">詳細設定 &amp; パフォーマンス</string>
     <string name="support_community">サポート &amp; コミュニティ</string>
     <string name="reddit_community">Reddit コミュニティ</string>
@@ -1907,4 +1907,39 @@
     <string name="chordplay_repo_tile_title">ChordPlay</string>
     <string name="chordplay_repo_tile_subtitle">GitHub リポジトリ</string>
     <string name="dev_profile_tile_title">開発者</string>
+    <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
+    <string name="discord_tos_confirm_action">I understand, continue</string>
+    <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
+    <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s は新しい署名鍵を使用しているため、Android では一度だけクリーン再インストールが必要です。</string>
+    <string name="update_signature_mismatch_steps">先に「設定 → バックアップと復元」でバックアップし、アンインストール時に消えないよう APK をダウンロードへ保存してから、現在のアプリをアンインストールして保存した APK をインストールしてください。</string>
+    <string name="save_apk_to_downloads">APK をダウンロードに保存</string>
+    <string name="apk_saved_to_downloads">%1$s をダウンロードに保存しました</string>
+    <string name="apk_save_failed">APK を保存できませんでした: %1$s</string>
+    <string name="uninstall_current_app">現在のアプリをアンインストール</string>
+    <string name="save_apk_again">APK をもう一度保存</string>
+    <string name="reinstall_required">再インストールが必要</string>
+    <string name="hours_minutes_grouped_short">%1$s時間%2$d分</string>
+    <string name="days_hours_minutes_grouped_short">%1$s日 %2$d時間%3$d分</string>
+    <string name="time_listened">再生時間</string>
+    <string name="replay_time_format">Replayの時間表示</string>
+    <string name="replay_time_format_minutes">分</string>
+    <string name="replay_time_format_hours_minutes">日・時間・分</string>
+    <string name="replay_time_format_minutes_subtitle">合計再生時間を分で表示</string>
+    <string name="replay_time_format_hours_minutes_subtitle">合計再生時間を日・時間・分で表示</string>
+    <string name="video_version">ビデオバージョン</string>
+    <string name="switching_version">切り替え中…</string>
+    <string name="download_format">ダウンロード形式</string>
+    <string name="download_format_subtitle">ダウンロードした曲のオーディオコンテナ</string>
+    <string name="download_format_auto">自動（デフォルト）</string>
+    <string name="download_format_auto_detail">アプリ内では WebM Opus、書き出し時は M4A、対応ソースはロスレス</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">MP4 コンテナのネイティブ AAC（再エンコードなし）</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">カバーアートと ID3 タグ付きの汎用 MP3 オーディオ</string>
+    <string name="extra_low_volume">極小音量モード</string>
+    <string name="extra_low_volume_subtitle">出力音量を85%（-16.5 dB）抑え、ごく小さな音でも調整しやすくします</string>
+    <string name="smooth_pause">スムーズ一時停止</string>
+    <string name="smooth_pause_subtitle">再生時は滑らかにフェードインし、一時停止時は滑らかにフェードアウトします</string>
 </resources>

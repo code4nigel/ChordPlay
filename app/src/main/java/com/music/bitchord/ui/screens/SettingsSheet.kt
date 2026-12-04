@@ -52,6 +52,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -494,7 +495,7 @@ private fun SettingsHub(
                     SettingsSection.SHELVES -> "preferences your preferences content shelves home your space speed dial quick picks top picks remixes videos arrangement customize melody replay hide show library square prefer music swipe"
                     SettingsSection.PLAYER -> "playback player queue lyrics miniplayer animation speed expand minimize fast smooth artwork sleeve full bleed canvas spotify mesh gradient volume bar song status seek nerd stats"
                     SettingsSection.LYRICS -> "lyrics typography font style scale size alignment center left sync syllable source translation"
-                    SettingsSection.AUDIO -> "audio quality streaming wifi cellular crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence hide ai music artificial slop filter"
+                    SettingsSection.AUDIO -> "audio quality streaming wifi cellular crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence smooth pause play resume fade extra low volume quiet 85% hide ai music artificial slop filter"
                     SettingsSection.DOWNLOADS -> "downloads save custom location offline lyrics folder quality wifi"
                     SettingsSection.LOCAL_MUSIC -> "local music folder device audio filter recording wav"
                     SettingsSection.STORAGE -> "storage cache clear limit download offline backup restore export import"
@@ -502,10 +503,10 @@ private fun SettingsHub(
                     SettingsSection.DRIVE_BACKUP -> "google drive backup cloud sync identity restore devices"
                     SettingsSection.DRIVE_DEVICES -> "google drive devices restore device"
                     SettingsSection.ADVANCED_PERFORMANCE -> "advance advanced experimental performance 120hz refresh rate display smoothness reduce blur reduce animations live previews preview keep screen on awake timeout sleep indefinitely automix cpu nerd stats diagnostics enable logging log crash bug report"
-                    SettingsSection.SUPPORT -> "support community reddit r/chordplay subreddit feedback github code4nigel repository developer profile shivanshu yadav extra chordplay message bitchord upstream welcome setup onboarding pass"
+                    SettingsSection.SUPPORT -> "support community reddit r/chordplay subreddit feedback github code4nigel repository developer profile shivanshu yadav extra chordplay message welcome setup onboarding pass"
                     SettingsSection.LANGUAGE -> "language location country region app language locale translate english"
                     SettingsSection.INTEGRATIONS -> "account sign in out google youtube music scrobble last.fm lastfm listenbrainz listen together discord rpc spotify"
-                    SettingsSection.ABOUT -> "miscellaneous about chordplay version updates release notes github developer licenses bitchord upstream replay welcome setup onboarding"
+                    SettingsSection.ABOUT -> "miscellaneous about chordplay version updates release notes github developer licenses open source credits notices third party bitchord upstream replay welcome setup onboarding"
                 }
                 keywords.contains(q) || section.name.lowercase().contains(q)
             }
@@ -1629,6 +1630,22 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             queryTarget = stringResource(R.string.loudness_normalization),
             keywords = listOf("loudness", "volume", "normalization", "replaygain"),
         ),
+        GlobalSettingItem(
+            title = stringResource(R.string.extra_low_volume),
+            subtitle = stringResource(R.string.extra_low_volume_subtitle),
+            section = SettingsSection.AUDIO,
+            icon = Icons.AutoMirrored.Rounded.VolumeDown,
+            queryTarget = stringResource(R.string.extra_low_volume),
+            keywords = listOf("extra low volume", "low volume", "more low", "85%", "quiet", "trim", "volume"),
+        ),
+        GlobalSettingItem(
+            title = stringResource(R.string.smooth_pause),
+            subtitle = stringResource(R.string.smooth_pause_subtitle),
+            section = SettingsSection.AUDIO,
+            icon = Icons.Rounded.GraphicEq,
+            queryTarget = stringResource(R.string.smooth_pause),
+            keywords = listOf("smooth pause", "smooth play", "pause", "play", "resume", "fade", "soft"),
+        ),
 
         // Downloads
         GlobalSettingItem(
@@ -1638,6 +1655,14 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             icon = Icons.Rounded.Download,
             queryTarget = stringResource(R.string.download_quality),
             keywords = listOf("download", "quality", "bitrate", "lossless"),
+        ),
+        GlobalSettingItem(
+            title = stringResource(R.string.download_format),
+            subtitle = stringResource(R.string.download_format_subtitle),
+            section = SettingsSection.DOWNLOADS,
+            icon = Icons.Rounded.MusicNote,
+            queryTarget = stringResource(R.string.download_format),
+            keywords = listOf("download format", "m4a", "mp3", "webm", "aac", "opus", "codec"),
         ),
         GlobalSettingItem(
             title = stringResource(R.string.download_wifi_only),
@@ -1830,12 +1855,12 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             keywords = listOf("welcome", "setup", "onboarding", "chordplay pass", "wizard", "extra"),
         ),
         GlobalSettingItem(
-            title = stringResource(R.string.bitchord_upstream_repo),
-            subtitle = stringResource(R.string.bitchord_upstream_subtitle),
-            section = SettingsSection.SUPPORT,
-            icon = Icons.Rounded.OpenInNew,
-            queryTarget = stringResource(R.string.bitchord_upstream_repo),
-            keywords = listOf("bitchord", "upstream", "repo", "credit", "extra"),
+            title = stringResource(R.string.open_source_licenses),
+            subtitle = stringResource(R.string.open_source_licenses_subtitle),
+            section = SettingsSection.ABOUT,
+            icon = Icons.Rounded.Info,
+            queryTarget = stringResource(R.string.open_source_licenses),
+            keywords = listOf("licenses", "open source", "credits", "notices", "third-party", "gpl", "upstream", "bitchord", "about"),
         ),
 
         // Integrations
@@ -1960,9 +1985,9 @@ private fun CleanCategoryRow(
 }
 
 /**
- * Dial-inspired Settings colophon tailored for ChordPlay: Reddit & GitHub badges on
- * the left alongside ChordPlay branding, version, author & BitChord credit, followed
- * underneath by the frosted update-check pill and ChordPlay's animated wave emblem.
+ * ChordPlay Settings colophon: Reddit & GitHub badges on the left alongside
+ * ChordPlay branding, version, and maintainer credit, followed underneath by
+ * the frosted update-check pill and ChordPlay's animated wave emblem.
  */
 @Composable
 private fun SettingsColophon(
@@ -2079,14 +2104,6 @@ private fun SettingsColophon(
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Text(
-                    text = "Based on BitChord",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

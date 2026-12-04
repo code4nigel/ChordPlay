@@ -71,6 +71,7 @@ import com.music.bitchord.ui.components.SmoothCornerShape
 import com.music.bitchord.ui.components.press3D
 import com.music.bitchord.ui.components.SpeedDialSectionHeader
 import com.music.bitchord.ui.components.MoodFilterChips
+import com.music.bitchord.ui.components.YourSpacePinBadge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -906,28 +907,13 @@ fun CompactTrackRow(
             )
             if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
             if (isPinned) {
-                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                Box(
+                YourSpacePinBadge(
+                    iconSize = 12.dp,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .offset(x = 2.dp, y = 2.dp)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(if (isDark) Color(0xFF121921) else MaterialTheme.colorScheme.surface)
-                        .border(
-                            1.dp,
-                            if (isDark) Color(0xFF2B3A4A) else Color.Black.copy(alpha = 0.12f),
-                            CircleShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = BitChordIcons.LocationPin,
-                        contentDescription = "Pinned to Your Space",
-                        tint = Color(0xFFD6B27D),
-                        modifier = Modifier.size(10.5.dp),
-                    )
-                }
+                        .padding(3.dp)
+                        .size(16.dp),
+                )
             }
         }
         Spacer(Modifier.width(12.dp))

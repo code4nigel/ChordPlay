@@ -22,6 +22,7 @@ import coil3.toBitmap
 import com.music.bitchord.R
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.settings.ReplayDurationFormat
 import com.music.bitchord.data.stats.ReplaySummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -68,6 +69,7 @@ suspend fun renderReplayPoster(
      * lives.
      */
     page: ReplayStoryPage? = null,
+    durationFormat: ReplayDurationFormat = ReplayDurationFormat.MINUTES,
 ): Bitmap = coroutineScope {
     // The artwork this needs is a dozen small fetches that are all in Coil's
     // disk cache already — the page they came from has been on screen. Started
@@ -94,13 +96,13 @@ suspend fun renderReplayPoster(
         drawBackdrop(canvas, covers[lit], page?.let(::storyHue) ?: 0f)
         var y = drawHeader(canvas, context, type, summary, holder, memberSince)
         if (page == null) {
-            y = drawTotals(canvas, context, type, summary, y)
-            y = drawColumns(canvas, context, type, songs, artists, covers, y)
-            y = drawAlbums(canvas, context, type, albums, covers, y)
+            y = drawTotals(canvas, context, type, summary, y, durationFormat)
+            y = drawColumns(canvas, context, type, songs, artists, covers, y, durationFormat)
+            y = drawAlbums(canvas, context, type, albums, covers, y, durationFormat)
             drawGenres(canvas, context, type, summary, y)
         } else {
-            y = drawRuns(canvas, type, summary.storyHeadline(context, page), MARGIN, y, CONTENT_W)
-            drawCard(canvas, context, type, summary, page, covers, y + 56f)
+            y = drawRuns(canvas, type, summary.storyHeadline(context, page, durationFormat), MARGIN, y, CONTENT_W)
+            drawCard(canvas, context, type, summary, page, covers, y + 56f, durationFormat)
         }
         drawFooter(canvas, context, type)
         bitmap
@@ -126,19 +128,20 @@ private fun drawCard(
     page: ReplayStoryPage,
     covers: Map<String, Bitmap?>,
     top: Float,
+    durationFormat: ReplayDurationFormat,
 ) {
     when (page) {
         ReplayStoryPage.INTRO, ReplayStoryPage.MINUTES ->
             drawCollage(canvas, summary, covers, top)
         ReplayStoryPage.SONGS ->
-            drawLeaderboard(canvas, context, type, summary.songRows(CARD_ROWS), covers, top, false)
+            drawLeaderboard(canvas, context, type, summary.songRows(CARD_ROWS), covers, top, false, durationFormat)
         ReplayStoryPage.ARTISTS ->
-            drawLeaderboard(canvas, context, type, summary.artistRows(CARD_ROWS), covers, top, true)
+            drawLeaderboard(canvas, context, type, summary.artistRows(CARD_ROWS), covers, top, true, durationFormat)
         ReplayStoryPage.ALBUMS ->
-            drawLeaderboard(canvas, context, type, summary.albumRows(CARD_ROWS), covers, top, false)
-        ReplayStoryPage.GENRES -> drawBigList(canvas, context, type, summary.genreRows(CARD_ROWS), top)
-        ReplayStoryPage.HABITS -> drawHabits(canvas, context, type, summary, top)
-        ReplayStoryPage.SUMMARY -> drawRecap(canvas, context, type, summary, top)
+            drawLeaderboard(canvas, context, type, summary.albumRows(CARD_ROWS), covers, top, false, durationFormat)
+        ReplayStoryPage.GENRES -> drawBigList(canvas, context, type, summary.genreRows(CARD_ROWS), top, durationFormat)
+        ReplayStoryPage.HABITS -> drawHabits(canvas, context, type, summary, top, durationFormat)
+        ReplayStoryPage.SUMMARY -> drawRecap(canvas, context, type, summary, top, durationFormat)
     }
 }
 
@@ -151,6 +154,7 @@ private fun drawLeaderboard(
     covers: Map<String, Bitmap?>,
     top: Float,
     circular: Boolean,
+    durationFormat: ReplayDurationFormat,
 ) {
     val lead = rows.firstOrNull() ?: return
     val hero = 348f
@@ -168,7 +172,7 @@ private fun drawLeaderboard(
     }
     val stats = type.body(44f, 0x8CFFFFFF.toInt())
     canvas.drawText(
-        "${formatListening(context, lead.ms)} · ${context.replayCount(lead.plays, R.plurals.replay_play_count)}",
+        "${formatListening(context, lead.ms, durationFormat)} · ${context.replayCount(lead.plays, R.plurals.replay_play_count)}",
         textX,
         y + 62f,
         stats,
@@ -187,7 +191,7 @@ private fun drawLeaderboard(
         val name = type.body(48f, Color.WHITE, bold = true)
         val nameX = artX + 108f + 28f
         val stat = type.body(38f, 0x80FFFFFF.toInt())
-        val statWidth = stat.measureText(formatListening(context, row.ms))
+        val statWidth = stat.measureText(formatListening(context, row.ms, durationFormat))
         canvas.drawText(
             ellipsised(row.title, name, POSTER_W - MARGIN - nameX - statWidth - 32f),
             nameX,
@@ -195,17 +199,24 @@ private fun drawLeaderboard(
             name,
         )
         stat.textAlign = Paint.Align.RIGHT
-        canvas.drawText(formatListening(context, row.ms), POSTER_W - MARGIN, rowY + 72f, stat)
+        canvas.drawText(formatListening(context, row.ms, durationFormat), POSTER_W - MARGIN, rowY + 72f, stat)
         rowY += 148f
     }
 }
 
 /** The genre card: one word, big, then the rest as a ranked list. */
-private fun drawBigList(canvas: Canvas, context: Context, type: Fonts, rows: List<ReplayRow>, top: Float) {
+private fun drawBigList(
+    canvas: Canvas,
+    context: Context,
+    type: Fonts,
+    rows: List<ReplayRow>,
+    top: Float,
+    durationFormat: ReplayDurationFormat,
+) {
     val lead = rows.firstOrNull() ?: return
     val word = type.heading(150f, Color.WHITE)
     canvas.drawText(ellipsised(lead.title, word, CONTENT_W), MARGIN, top + 120f, word)
-    canvas.drawText(formatListening(context, lead.ms), MARGIN, top + 186f, type.body(46f, 0x99FFFFFF.toInt()))
+    canvas.drawText(formatListening(context, lead.ms, durationFormat), MARGIN, top + 186f, type.body(46f, 0x99FFFFFF.toInt()))
 
     var y = top + 300f
     rows.drop(1).forEach { row ->
@@ -213,12 +224,19 @@ private fun drawBigList(canvas: Canvas, context: Context, type: Fonts, rows: Lis
         val name = type.body(52f, Color.WHITE, bold = true)
         canvas.drawText(row.title, MARGIN + 80f, y, name)
         val stat = type.body(38f, 0x80FFFFFF.toInt()).apply { textAlign = Paint.Align.RIGHT }
-        canvas.drawText(formatListening(context, row.ms), POSTER_W - MARGIN, y, stat)
+        canvas.drawText(formatListening(context, row.ms, durationFormat), POSTER_W - MARGIN, y, stat)
         y += 106f
     }
 }
 
-private fun drawHabits(canvas: Canvas, context: Context, type: Fonts, summary: ReplaySummary, top: Float) {
+private fun drawHabits(
+    canvas: Canvas,
+    context: Context,
+    type: Fonts,
+    summary: ReplaySummary,
+    top: Float,
+    durationFormat: ReplayDurationFormat,
+) {
     var y = top + 40f
     fun stat(value: String, label: String) {
         canvas.drawText(value, MARGIN, y, type.heading(84f, Color.WHITE))
@@ -231,7 +249,7 @@ private fun drawHabits(canvas: Canvas, context: Context, type: Fonts, summary: R
     summary.busiestDay?.let {
         stat(
             formatDay(context, it),
-            context.getString(R.string.your_biggest_day, formatListening(context, summary.busiestDayMs)),
+            context.getString(R.string.your_biggest_day, formatListening(context, summary.busiestDayMs, durationFormat)),
         )
     }
     summary.peakHour?.let {
@@ -239,7 +257,14 @@ private fun drawHabits(canvas: Canvas, context: Context, type: Fonts, summary: R
     }
 }
 
-private fun drawRecap(canvas: Canvas, context: Context, type: Fonts, summary: ReplaySummary, top: Float) {
+private fun drawRecap(
+    canvas: Canvas,
+    context: Context,
+    type: Fonts,
+    summary: ReplaySummary,
+    top: Float,
+    durationFormat: ReplayDurationFormat,
+) {
     var y = top + 40f
     fun line(label: String, value: String) {
         canvas.drawText(label, MARGIN, y, type.body(42f, 0x80FFFFFF.toInt()))
@@ -247,7 +272,16 @@ private fun drawRecap(canvas: Canvas, context: Context, type: Fonts, summary: Re
         canvas.drawText(ellipsised(value, v, CONTENT_W - 320f), MARGIN + 320f, y, v)
         y += 96f
     }
-    line(context.getString(R.string.minutes), formatMinutes(summary.totalMs))
+    line(
+        context.getString(
+            if (durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES) {
+                R.string.time_listened
+            } else {
+                R.string.minutes
+            },
+        ),
+        formatHeadlineDuration(context, summary.totalMs, durationFormat),
+    )
     summary.songs.firstOrNull()?.let { line(context.getString(R.string.top_song), it.song.title) }
     summary.artists.firstOrNull()?.let { line(context.getString(R.string.top_artist), it.title) }
     summary.albums.firstOrNull()?.let { line(context.getString(R.string.top_album), it.title) }
@@ -427,15 +461,30 @@ private fun drawTotals(
     type: Fonts,
     summary: ReplaySummary,
     top: Float,
+    durationFormat: ReplayDurationFormat,
 ): Float {
+    val totalText = formatHeadlineDuration(context, summary.totalMs, durationFormat)
+    val headingPaint = type.heading(148f, Color.WHITE).apply {
+        val measured = measureText(totalText)
+        if (measured > CONTENT_W && measured > 0f) {
+            textSize = (148f * (CONTENT_W / measured)).coerceAtLeast(64f)
+        }
+    }
     canvas.drawText(
-        formatMinutes(summary.totalMs),
+        totalText,
         MARGIN,
         top + 120f,
-        type.heading(148f, Color.WHITE),
+        headingPaint,
+    )
+    val totalLabel = context.getString(
+        if (durationFormat == ReplayDurationFormat.HOURS_AND_MINUTES) {
+            R.string.time_listened
+        } else {
+            R.string.minutes_listened
+        },
     )
     canvas.drawText(
-        context.getString(R.string.minutes_listened).uppercase(context.resources.configuration.locales[0]),
+        totalLabel.uppercase(context.resources.configuration.locales[0]),
         MARGIN,
         top + 176f,
         type.label(30f, 0xB3FFFFFF.toInt(), tracking = 0.14f),
@@ -466,6 +515,7 @@ private fun drawColumns(
     artists: List<ReplayRow>,
     covers: Map<String, Bitmap?>,
     top: Float,
+    durationFormat: ReplayDurationFormat,
 ): Float {
     val columnWidth = (POSTER_W - MARGIN * 2 - COLUMN_GAP) / 2f
     val right = MARGIN + columnWidth + COLUMN_GAP
@@ -488,10 +538,10 @@ private fun drawColumns(
     var y = top + 54f
     repeat(rows) { index ->
         songs.getOrNull(index)?.let {
-            drawRow(canvas, context, type, it, covers, MARGIN, y, columnWidth, false)
+            drawRow(canvas, context, type, it, covers, MARGIN, y, columnWidth, false, durationFormat)
         }
         artists.getOrNull(index)?.let {
-            drawRow(canvas, context, type, it, covers, right, y, columnWidth, true)
+            drawRow(canvas, context, type, it, covers, right, y, columnWidth, true, durationFormat)
         }
         y += ROW_HEIGHT
     }
@@ -508,6 +558,7 @@ private fun drawRow(
     y: Float,
     width: Float,
     circular: Boolean,
+    durationFormat: ReplayDurationFormat,
 ) {
     canvas.drawText(
         row.rank.toString(),
@@ -524,7 +575,7 @@ private fun drawRow(
     val title = type.body(30f, Color.WHITE, bold = true)
     canvas.drawText(ellipsised(row.title, title, textWidth), textX, y + 36f, title)
     val sub = type.body(25f, 0x99FFFFFF.toInt())
-    val detail = listOfNotNull(row.subtitle, formatListening(context, row.ms)).joinToString(" · ")
+    val detail = listOfNotNull(row.subtitle, formatListening(context, row.ms, durationFormat)).joinToString(" · ")
     canvas.drawText(ellipsised(detail, sub, textWidth), textX, y + 72f, sub)
 }
 
@@ -535,6 +586,7 @@ private fun drawAlbums(
     albums: List<ReplayRow>,
     covers: Map<String, Bitmap?>,
     top: Float,
+    durationFormat: ReplayDurationFormat,
 ): Float {
     if (albums.isEmpty()) return top
     canvas.drawText(
@@ -553,7 +605,7 @@ private fun drawAlbums(
         canvas.drawText(ellipsised(album.title, name, size), x, y + size + 38f, name)
         val sub = type.body(22f, 0x8CFFFFFF.toInt())
         canvas.drawText(
-            ellipsised(album.subtitle ?: formatListening(context, album.ms), sub, size),
+            ellipsised(album.subtitle ?: formatListening(context, album.ms, durationFormat), sub, size),
             x,
             y + size + 70f,
             sub,

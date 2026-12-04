@@ -41,20 +41,72 @@ func TestPartyCreationAndJoin(t *testing.T) {
 		t.Errorf("First member should be host")
 	}
 
-	// Re-join with same deviceId should return existing member with fresh token
+	// Re-join with same deviceId without token must be rejected
 	oldToken := m1.Token
-	m1Again, err := p.Join("user1", "device1", "Alice New", &avatar)
+	if _, err := p.Join("attacker", "device1", "Spoofed", &avatar); err == nil {
+		t.Fatalf("Re-join without session token must be rejected")
+	} else if pe, ok := err.(*PartyError); !ok || pe.Status != 401 || pe.Code != "rejoin_auth_required" {
+		t.Fatalf("Expected 401 rejoin_auth_required, got %v", err)
+	}
+	if m1.Token != oldToken || m1.DisplayName != "Alice" || m1.UserId != "user1" {
+		t.Fatalf("Rejected re-join must not mutate member state or rotate token")
+	}
+
+	// Re-join with wrong token must be rejected
+	if _, err := p.JoinWithToken("attacker", "device1", "Spoofed", &avatar, "wrong-token"); err == nil {
+		t.Fatalf("Re-join with wrong token must be rejected")
+	}
+	if m1.Token != oldToken {
+		t.Fatalf("Wrong token must not rotate member token")
+	}
+
+	// Re-join with same deviceId and valid token keeps the existing token idempotent
+	m1Again, err := p.JoinWithToken("user1", "device1", "Alice New", &avatar, oldToken)
 	if err != nil {
-		t.Fatalf("Re-join failed: %v", err)
+		t.Fatalf("Re-join with valid token failed: %v", err)
 	}
 	if m1Again.MemberId != m1.MemberId {
 		t.Errorf("Re-join should maintain same memberId")
 	}
-	if m1Again.Token == oldToken {
-		t.Errorf("Re-join should issue a fresh token")
+	if !m1Again.IsHost {
+		t.Errorf("Re-join should preserve host status")
+	}
+	if m1Again.Token != oldToken {
+		t.Errorf("Re-join must keep token idempotent; rotating would break retried requests")
 	}
 	if m1Again.DisplayName != "Alice New" {
 		t.Errorf("Re-join should update displayName")
+	}
+
+	// Retrying rejoin with the same token remains idempotent
+	m1Retry, err := p.JoinWithToken("user1", "device1", "Alice Retry", &avatar, oldToken)
+	if err != nil || m1Retry.Token != oldToken {
+		t.Fatalf("Repeated idempotent rejoin failed: err=%v tokenChanged=%v", err, m1Retry != nil && m1Retry.Token != oldToken)
+	}
+}
+
+func TestRejoinFullPartyWithValidToken(t *testing.T) {
+	p := NewPartyWithMaxMembers("FULL12", 2)
+	m1, err := p.Join("u1", "d1", "Host", nil)
+	if err != nil {
+		t.Fatalf("host join failed: %v", err)
+	}
+	if _, err := p.Join("u2", "d2", "Listener", nil); err != nil {
+		t.Fatalf("listener join failed: %v", err)
+	}
+
+	// Full party rejects unauthenticated join with existing deviceId
+	if _, err := p.Join("u1", "d1", "Spoof", nil); err == nil {
+		t.Fatalf("expected unauthenticated rejoin on full party to fail")
+	}
+
+	// Valid token reclaims existing slot even when party is at capacity
+	rejoined, err := p.JoinWithToken("u1", "d1", "Host Rejoined", nil, m1.Token)
+	if err != nil {
+		t.Fatalf("authenticated rejoin on full party failed: %v", err)
+	}
+	if rejoined.MemberId != m1.MemberId || rejoined.DisplayName != "Host Rejoined" {
+		t.Fatalf("expected existing slot to be reclaimed")
 	}
 }
 

@@ -13,10 +13,14 @@ package com.music.bitchord.ui.player
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -57,6 +61,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -66,9 +71,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.spotify_logo
+import com.music.bitchord.sharedui.resources.ic_logo
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.roundToInt
 
@@ -181,6 +189,8 @@ internal fun NowPlayingTopBar(
     openPlaybackOrigin: () -> Unit,
     animatedCanvas: Boolean,
     isTopBright: Boolean,
+    palette: MeshPalette,
+    reduceAnimation: Boolean = false,
     onToggleAnimatedCanvas: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -262,10 +272,12 @@ internal fun NowPlayingTopBar(
                     } else {
                         Spacer(modifier = Modifier.weight(1f))
                     }
-                    SpotifyCanvasToggleButton(
+                    ChordPlayCanvasToggleButton(
                         animatedCanvas = animatedCanvas,
                         isTopBright = isTopBright,
                         topBarGlyphTint = topBarGlyphTint,
+                        palette = palette,
+                        reduceAnimation = reduceAnimation,
                         onToggle = onToggleAnimatedCanvas,
                     )
                 }
@@ -286,14 +298,114 @@ internal fun NowPlayingTopBar(
     }
 }
 
+/**
+ * Animated ChordPlay canvas toggle badge shared across portrait and landscape player chrome.
+ * Syncs its active color with the player's lifted artwork accent (matching the Play orb) and
+ * transitions cleanly back to muted grey with an animated slash when turned off.
+ */
 @Composable
-internal fun SpotifyCanvasToggleButton(
+internal fun ChordPlayCanvasToggleButton(
     animatedCanvas: Boolean,
     isTopBright: Boolean,
     topBarGlyphTint: Color,
+    palette: MeshPalette,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    iconSize: Dp = 22.dp,
+    contentAlignment: Alignment = Alignment.CenterEnd,
+    inactiveTint: Color = topBarGlyphTint.copy(alpha = 0.38f),
+    reduceAnimation: Boolean = PlayerSettings.reduceAnimation.collectAsStateWithLifecycle().value,
 ) {
+    val accents = rememberLiftedArtworkAccents(palette)
+    val rawPrimary = palette.colors.getOrElse(0) { accents.primary }
+    val brightSurfaceAccent = remember(rawPrimary, accents.primary) {
+        liftArtworkAccentColor(
+            color = rawPrimary,
+            minLightness = 0.34f,
+            maxLightness = 0.52f,
+        )
+    }
+    val activeTintTarget = if (isTopBright) brightSurfaceAccent else accents.primary
+    val iconTint by animateColorAsState(
+        targetValue = if (animatedCanvas) activeTintTarget else inactiveTint,
+        animationSpec = if (reduceAnimation) snap() else tween(280, easing = DreamyEaseOutEasing),
+        label = "canvasToggleTint",
+    )
+    val activeAura by animateFloatAsState(
+        targetValue = if (animatedCanvas) 1f else 0f,
+        animationSpec = if (reduceAnimation) snap() else tween(320, easing = DreamyEaseOutEasing),
+        label = "canvasToggleAura",
+    )
+    val slashProgress by animateFloatAsState(
+        targetValue = if (animatedCanvas) 0f else 1f,
+        animationSpec = if (reduceAnimation) snap() else tween(240, easing = DreamyEaseOutEasing),
+        label = "canvasToggleSlash",
+    )
+
+    val pulseScale = remember { Animatable(1f) }
+    val pulseRotation = remember { Animatable(0f) }
+    val rippleWave = remember { Animatable(0f) }
+    var initialized by remember { mutableStateOf(false) }
+
+    LaunchedEffect(animatedCanvas, reduceAnimation) {
+        if (!initialized) {
+            initialized = true
+            return@LaunchedEffect
+        }
+        if (reduceAnimation) {
+            pulseScale.snapTo(1f)
+            pulseRotation.snapTo(0f)
+            rippleWave.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (animatedCanvas) {
+            coroutineScope {
+                launch {
+                    pulseScale.snapTo(0.82f)
+                    pulseScale.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.48f, stiffness = 480f),
+                    )
+                }
+                launch {
+                    pulseRotation.snapTo(-14f)
+                    pulseRotation.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+                    )
+                }
+                launch {
+                    rippleWave.snapTo(0f)
+                    rippleWave.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 420, easing = DreamyEaseOutEasing),
+                    )
+                    rippleWave.snapTo(0f)
+                }
+            }
+        } else {
+            coroutineScope {
+                launch {
+                    pulseScale.snapTo(1.06f)
+                    pulseScale.animateTo(0.86f, tween(durationMillis = 90, easing = FastOutSlowInEasing))
+                    pulseScale.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 540f),
+                    )
+                }
+                launch {
+                    pulseRotation.snapTo(7f)
+                    pulseRotation.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
+                    )
+                }
+                rippleWave.snapTo(0f)
+            }
+        }
+    }
+
+    val stageSize = iconSize + 6.dp
     Box(
         modifier = modifier
             .size(36.dp)
@@ -302,35 +414,74 @@ internal fun SpotifyCanvasToggleButton(
                 indication = null,
                 onClick = onToggle,
             ),
-        contentAlignment = Alignment.CenterEnd,
+        contentAlignment = contentAlignment,
     ) {
-        val activeTint = if (isTopBright) Color(0xFF15883E) else Color(0xFF1DB954)
-        val iconTint = if (animatedCanvas) activeTint else topBarGlyphTint.copy(alpha = 0.38f)
-        Icon(
-            painter = painterResource(Res.drawable.spotify_logo),
-            contentDescription = if (animatedCanvas) "Turn off Spotify Canvas" else "Turn on Spotify Canvas",
-            tint = iconTint,
+        Box(
             modifier = Modifier
-                .size(22.dp)
-                .then(
-                    if (!animatedCanvas) {
-                        Modifier.drawWithContent {
-                            drawContent()
+                .size(stageSize)
+                .drawBehind {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    if (activeAura > 0.01f) {
+                        val auraRadius = size.minDimension * 0.72f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    activeTintTarget.copy(alpha = 0.30f * activeAura),
+                                    Color.Transparent,
+                                ),
+                                center = center,
+                                radius = auraRadius,
+                            ),
+                            center = center,
+                            radius = auraRadius,
+                        )
+                    }
+                    val wave = rippleWave.value
+                    if (wave > 0.001f && wave < 0.999f) {
+                        val ringRadius = size.minDimension * (0.36f + 0.50f * wave)
+                        drawCircle(
+                            color = activeTintTarget.copy(alpha = (1f - wave) * 0.55f),
+                            radius = ringRadius,
+                            center = center,
+                            style = Stroke(width = (1.6f * (1f - wave * 0.45f)).dp.toPx()),
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_logo),
+                contentDescription = if (animatedCanvas) "Turn off Animated Canvas" else "Turn on Animated Canvas",
+                tint = iconTint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer {
+                        scaleX = pulseScale.value
+                        scaleY = pulseScale.value
+                        rotationZ = pulseRotation.value
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        if (slashProgress > 0.01f) {
                             val pad = 2.dp.toPx()
                             val strokeWidth = 2.dp.toPx()
+                            val start = Offset(size.width - pad, pad)
+                            val end = Offset(pad, size.height - pad)
+                            val currentEnd = Offset(
+                                x = start.x + (end.x - start.x) * slashProgress,
+                                y = start.y + (end.y - start.y) * slashProgress,
+                            )
                             drawLine(
                                 color = iconTint,
-                                start = Offset(size.width - pad, pad),
-                                end = Offset(pad, size.height - pad),
+                                start = start,
+                                end = currentEnd,
                                 strokeWidth = strokeWidth,
                                 cap = StrokeCap.Round,
                             )
                         }
-                    } else {
-                        Modifier
                     },
-                ),
-        )
+            )
+        }
     }
 }
 

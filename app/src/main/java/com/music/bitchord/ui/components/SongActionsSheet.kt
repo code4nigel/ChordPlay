@@ -279,15 +279,43 @@ fun SongActionsSheet(
             // Which recording, not which quality — a different question from
             // the row above, so it sits right under it rather than merged
             // into it, but still ahead of the divider both share.
-            onToggleAudioVersion?.let {
-                ActionRow(
-                    icon = if (isAudioVersion) Icons.Rounded.Videocam else BitChordIcons.MusicNote,
-                    label = stringResource(
-                        if (isAudioVersion) R.string.convert_to_video else R.string.convert_to_audio,
-                    ),
-                    accent = palette.accent,
-                    onClick = it,
-                )
+            onToggleAudioVersion?.let { toggleVersion ->
+                val isVideoActive = !isAudioVersion
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = toggleVersion)
+                        .padding(horizontal = 22.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (isVideoActive) Icons.Rounded.Videocam else BitChordIcons.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.video_version),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            text = stringResource(if (isAudioVersion) R.string.convert_to_video else R.string.convert_to_audio),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    val switchScheme = MaterialTheme.colorScheme.copy(primary = palette.accent)
+                    MaterialTheme(colorScheme = switchScheme) {
+                        IosSwitch(
+                            checked = isVideoActive,
+                            onCheckedChange = { toggleVersion() },
+                        )
+                    }
+                }
             }
             if (showVideoQualityAction) {
                 ActionRow(

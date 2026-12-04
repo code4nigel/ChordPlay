@@ -3,9 +3,12 @@
 # by name at runtime, where a missing class shows up as a crash on a device
 # rather than as a build error.
 
-# Nothing is renamed. Stack traces stay readable, and every lookup by name —
-# enum names in preferences, Media3 custom commands, library reflection — keeps
-# working without a rule of its own.
+# Nothing is renamed.
+# Trade-off: keeping -dontobfuscate leaves symbol names un-obfuscated in the APK
+# (R8 still performs dead-code shrinking, resource shrinking, and bytecode
+# optimization via proguard-android-optimize.txt). Removing -dontobfuscate is
+# unsafe without exhaustive keep rules across enum-name preferences, Media3
+# custom commands, Cast reflection, and embedded JS/native bridges.
 -dontobfuscate
 -keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,Exceptions,*Annotation*
 

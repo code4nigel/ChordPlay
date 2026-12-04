@@ -6,7 +6,12 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.my.kizzy.rpc.KizzyRPC
 import com.my.kizzy.rpc.RpcImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Publishes what's playing to Discord as a Rich Presence activity.
@@ -41,6 +46,9 @@ class DiscordRPC(
     userAgent = SuperProperties.userAgent,
     superPropertiesBase64 = SuperProperties.superPropertiesBase64,
 ) {
+    private val updateMutex = Mutex()
+    private val lastUpdateAttemptAtMs = AtomicLong(0L)
+
     /**
      * Pushes [song] to Discord as the current activity.
      *
@@ -67,7 +75,54 @@ class DiscordRPC(
         activityType: String = "listening",
         activityName: String = "",
         audioQuality: String? = null,
-    ) = runCatching {
+    ): Result<Unit> = try {
+        updateMutex.withLock {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val prev = lastUpdateAttemptAtMs.get()
+            val elapsed = if (prev == 0L) MIN_UPDATE_GAP_MS else (now - prev).coerceAtLeast(0L)
+            if (elapsed < MIN_UPDATE_GAP_MS) {
+                delay(MIN_UPDATE_GAP_MS - elapsed)
+            }
+            lastUpdateAttemptAtMs.set(android.os.SystemClock.elapsedRealtime())
+            Result.success(
+                performUpdateSong(
+                    song = song,
+                    currentPlaybackTimeMillis = currentPlaybackTimeMillis,
+                    durationMillis = durationMillis,
+                    playbackSpeed = playbackSpeed,
+                    useDetails = useDetails,
+                    status = status,
+                    button1Text = button1Text,
+                    button1Visible = button1Visible,
+                    button2Text = button2Text,
+                    button2Visible = button2Visible,
+                    activityType = activityType,
+                    activityName = activityName,
+                    audioQuality = audioQuality,
+                ),
+            )
+        }
+    } catch (c: CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        Result.failure(t)
+    }
+
+    private suspend fun performUpdateSong(
+        song: Song,
+        currentPlaybackTimeMillis: Long,
+        durationMillis: Long,
+        playbackSpeed: Float,
+        useDetails: Boolean,
+        status: String,
+        button1Text: String,
+        button1Visible: Boolean,
+        button2Text: String,
+        button2Visible: Boolean,
+        activityType: String,
+        activityName: String,
+        audioQuality: String?,
+    ) {
         val currentTime = System.currentTimeMillis()
 
         val adjustedPlaybackTime = (currentPlaybackTimeMillis / playbackSpeed).toLong()
@@ -165,6 +220,8 @@ class DiscordRPC(
          * paste its id here to have the artwork proxied and the buttons
          * attributed under your own app rather than the upstream project's.
          */
+        private const val MIN_UPDATE_GAP_MS = 1_500L
+
         private const val APPLICATION_ID = "1411019391843172514"
 
         const val PROJECT_URL = "https://github.com/code4nigel/ChordPlay"

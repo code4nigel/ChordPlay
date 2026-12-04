@@ -1206,7 +1206,7 @@
     <string name="spotify_library_subtitle">Danh sách phát Spotify của bạn</string>
     <string name="spotify_sign_in">Đăng nhập bằng Spotify</string>
     <string name="spotify_track_unavailable">Không tìm thấy bài hát đó trên YouTube Music</string>
-<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic BitChord</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">Mục trang chủ</string>
+<string name="search_playlists">Search playlists</string><string name="chinese_simplified">Chinese (Simplified)</string><string name="chinese_traditional">Chinese (Traditional)</string><string name="design_style">Design Style</string><string name="design_style_subtitle">Switch between modern ChordPlay and classic style</string><string name="color_palette">Color Palette</string><string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string><string name="palette_electric_violet">Electric Violet</string><string name="palette_sunset_amber">Sunset Amber</string><string name="palette_emerald_noir">Emerald Noir</string><string name="palette_dynamic_monet">Dynamic Monet</string><string name="song_removed_from_playlist">Removed from playlist</string><string name="cannot_remove_not_in_playlist">Only available within a playlist</string><string name="in_playlist">In playlist</string><string name="will_remove">Will remove</string><string name="will_add">Will add</string><string name="playlists_updated">Playlists updated</string>    <string name="home_shelves">Mục trang chủ</string>
     <string name="search_source_youtube">YouTube</string>
     <string name="search_source_addons">Tiện ích mở rộng</string>
     <string name="search_addons_none">Chưa bật tiện ích mở rộng nào. Thêm trong Cài đặt → Nguồn.</string>
@@ -1299,7 +1299,7 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="shelf_other_desc">Điểm nhấn thể loại, tâm trạng &amp; khám phá khác</string>
     <string name="design_style_chordplay">ChordPlay Hiện đại</string>
     <string name="design_style_chordplay_desc">Kính phát sáng khí quyển, bảng màu rực rỡ và điều khiển xúc giác linh hoạt</string>
-    <string name="design_style_classic">BitChord Cổ điển</string>
+    <string name="design_style_classic">Cổ điển</string>
     <string name="design_style_classic_desc">Giao diện tối đơn sắc lấy cảm hứng từ Apple Music với trình phát chuẩn</string>
     <string name="player_experience">Trải nghiệm trình phát</string>
     <string name="player_interface">Giao diện trình phát</string>
@@ -1360,8 +1360,8 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="latest_releases">Bản phát hành mới nhất</string>
     <string name="latest_releases_subtitle">Kiểm tra bản cập nhật và ghi chú phát hành</string>
     <string name="developer_profile">Hồ sơ nhà phát triển</string>
-    <string name="bitchord_upstream_repo">Kho lưu trữ gốc BitChord</string>
-    <string name="bitchord_upstream_subtitle">github.com/kushagrasinghx/BitChord • Ghi nhận dự án nguồn</string>
+    <string name="open_source_licenses">Giấy phép mã nguồn mở &amp; Ghi nhận</string>
+    <string name="open_source_licenses_subtitle">Phần mềm bên thứ ba, mô hình, phông chữ và thông báo dự án nguồn</string>
     <string name="advanced_and_performance">Nâng cao &amp; Hiệu suất</string>
     <string name="support_community">Hỗ trợ &amp; Cộng đồng</string>
     <string name="reddit_community">Cộng đồng Reddit</string>
@@ -1845,4 +1845,39 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="chordplay_repo_tile_title">ChordPlay</string>
     <string name="chordplay_repo_tile_subtitle">Kho GitHub</string>
     <string name="dev_profile_tile_title">Nhà phát triển</string>
+    <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
+    <string name="discord_tos_confirm_action">I understand, continue</string>
+    <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
+    <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s sử dụng khóa ký mới nên Android yêu cầu gỡ và cài đặt lại một lần duy nhất.</string>
+    <string name="update_signature_mismatch_steps">Hãy sao lưu trước trong Cài đặt → Sao lưu &amp; Khôi phục, lưu APK vào Tải xuống để không bị xóa khi gỡ cài đặt, sau đó gỡ bản hiện tại và cài APK đã lưu.</string>
+    <string name="save_apk_to_downloads">Lưu APK vào Tải xuống</string>
+    <string name="apk_saved_to_downloads">Đã lưu %1$s vào Tải xuống</string>
+    <string name="apk_save_failed">Không thể lưu APK: %1$s</string>
+    <string name="uninstall_current_app">Gỡ ứng dụng hiện tại</string>
+    <string name="save_apk_again">Lưu lại APK</string>
+    <string name="reinstall_required">Cần cài đặt lại</string>
+    <string name="hours_minutes_grouped_short">%1$s giờ %2$d phút</string>
+    <string name="days_hours_minutes_grouped_short">%1$s ngày %2$d giờ %3$d phút</string>
+    <string name="time_listened">Thời gian nghe</string>
+    <string name="replay_time_format">Định dạng thời gian Replay</string>
+    <string name="replay_time_format_minutes">Phút</string>
+    <string name="replay_time_format_hours_minutes">Ngày, giờ &amp; phút</string>
+    <string name="replay_time_format_minutes_subtitle">Hiển thị tổng thời gian nghe theo phút</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Hiển thị tổng thời gian nghe theo ngày, giờ và phút</string>
+    <string name="video_version">Phiên bản video</string>
+    <string name="switching_version">Đang chuyển…</string>
+    <string name="download_format">Định dạng tải xuống</string>
+    <string name="download_format_subtitle">Định dạng âm thanh cho bài hát tải về</string>
+    <string name="download_format_auto">Tự động (Mặc định)</string>
+    <string name="download_format_auto_detail">WebM Opus nội bộ, M4A khi xuất, lossless từ nguồn</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Âm thanh AAC gốc trong MP4 (không mã hóa lại)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Âm thanh MP3 phổ biến kèm ảnh bìa &amp; thẻ ID3</string>
+    <string name="extra_low_volume">Âm lượng cực thấp</string>
+    <string name="extra_low_volume_subtitle">Giảm 85% âm lượng đầu ra (-16,5 dB) để nghe cực nhỏ</string>
+    <string name="smooth_pause">Tạm dừng mượt mà</string>
+    <string name="smooth_pause_subtitle">Tăng âm lượng êm ái khi phát và giảm êm ái khi tạm dừng</string>
 </resources>

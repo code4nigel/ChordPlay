@@ -27,6 +27,8 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
 import com.music.bitchord.data.TrackLog
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -165,12 +167,13 @@ class PoTokenWebView private constructor(
 
         makeBotguardServiceRequest(
             "https://www.youtube.com/api/jnn/v1/Create",
-            "[ \"$REQUEST_KEY\" ]",
+            JSONArray().put(REQUEST_KEY).toString(),
         ) { responseBody ->
             val parsedChallengeData = parseChallengeData(responseBody)
+            val challengeDataLiteral = jsStringLiteral(parsedChallengeData)
             webView.evaluateJavascript(
                 """try {
-                    data = $parsedChallengeData
+                    data = JSON.parse($challengeDataLiteral)
                     runBotGuard(data).then(function (result) {
                         this.webPoSignalOutput = result.webPoSignalOutput
                         $JS_INTERFACE.onRunBotguardResult(result.botguardResponse)
@@ -206,11 +209,14 @@ class PoTokenWebView private constructor(
         TrackLog.d(TAG, "botguardResponse: $botguardResponse")
         makeBotguardServiceRequest(
             "https://www.youtube.com/api/jnn/v1/GenerateIT",
-            "[ \"$REQUEST_KEY\", \"$botguardResponse\" ]",
+            JSONArray().put(REQUEST_KEY).put(botguardResponse).toString(),
         ) { responseBody ->
             TrackLog.d(TAG, "GenerateIT response received")
             try {
                 val (integrityToken, expirationTimeInSeconds) = parseIntegrityTokenData(responseBody)
+                if (!INTEGRITY_TOKEN_U8_REGEX.matches(integrityToken)) {
+                    throw PoTokenException("Unexpected integrity token format")
+                }
                 TrackLog.d(TAG, "Parsed integrity token; expires in $expirationTimeInSeconds sec")
 
                 // leave 10 minutes of margin just to be sure
@@ -286,12 +292,13 @@ class PoTokenWebView private constructor(
             suspendCancellableCoroutine { cont ->
                 TrackLog.d(TAG, "PO-token generation requested")
                 addPoTokenEmitter(requestKey, cont)
+                val requestKeyLiteral = jsStringLiteral(requestKey)
                 // The IIFE keeps requestKey/u8Identifier lexically captured per call: bare globals
                 // here would let a concurrent call reassign them before this call's promise
                 // resolves, delivering this token to the other call's continuation.
                 webView.evaluateJavascript(
                     """(function() {
-                        var requestKey = "$requestKey"
+                        var requestKey = $requestKeyLiteral
                         try {
                             var u8Identifier = ${stringToU8(identifier)}
                             obtainPoToken(u8Identifier).then(function(poTokenU8) {
@@ -442,8 +449,14 @@ class PoTokenWebView private constructor(
         private const val GOOGLE_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
         private const val REQUEST_KEY = "O43z0dpjhgX20SCx4KAo"
         private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.3"
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
         private const val JS_INTERFACE = "PoTokenWebView"
+        private val INTEGRITY_TOKEN_U8_REGEX = Regex("""^new Uint8Array\(\[(?:\d+(?:,\d+)*)?\]\)$""")
+
+        private fun jsStringLiteral(value: String): String =
+            JSONObject.quote(value)
+                .replace("\u2028", "\\u2028")
+                .replace("\u2029", "\\u2029")
 
         // Init does network round-trips (botguard Create/GenerateIT) + JS execution; a WebView
         // that hasn't finished after this long has a dead/wedged renderer or dead network.

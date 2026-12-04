@@ -1,14 +1,19 @@
 package com.music.bitchord.data.lyrics
 
+import com.music.bitchord.data.Http
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Request
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 /**
  * Where the player gets its lyrics.
@@ -69,6 +74,62 @@ object LyricsRepository {
     /** Lyrics, and which source they turned out to come from. */
     data class Result(val source: LyricsSource, val lines: List<LyricLine>)
 
+    private const val TIER_SIZE = 3
+    private const val TIER_STAGGER_MIN_MS = 50L
+    private const val TIER_STAGGER_MAX_MS = 100L
+    private const val ERROR_COOLDOWN_BASE_MS = 30_000L
+    private const val ERROR_COOLDOWN_MAX_MS = 5 * 60_000L
+    private const val CONSECUTIVE_MISS_THRESHOLD = 5
+    private const val MISS_COOLDOWN_MS = 60_000L
+
+    private class ProviderHealth(
+        var consecutiveErrors: Int = 0,
+        var consecutiveMisses: Int = 0,
+        var lastMissedVideoId: String? = null,
+        var cooldownUntilMs: Long = 0L,
+    )
+
+    private val providerHealth = ConcurrentHashMap<LyricsSource, ProviderHealth>()
+
+    private fun isInCooldown(source: LyricsSource, now: Long = System.currentTimeMillis()): Boolean {
+        val state = providerHealth[source] ?: return false
+        return synchronized(state) { now < state.cooldownUntilMs }
+    }
+
+    private fun recordProviderSuccess(source: LyricsSource) {
+        val state = providerHealth.computeIfAbsent(source) { ProviderHealth() }
+        synchronized(state) {
+            state.consecutiveErrors = 0
+            state.consecutiveMisses = 0
+            state.lastMissedVideoId = null
+            state.cooldownUntilMs = 0L
+        }
+    }
+
+    private fun recordProviderError(source: LyricsSource, retryAfterMs: Long? = null) {
+        val state = providerHealth.computeIfAbsent(source) { ProviderHealth() }
+        synchronized(state) {
+            state.consecutiveErrors += 1
+            val exp = (ERROR_COOLDOWN_BASE_MS shl (state.consecutiveErrors - 1).coerceAtMost(4))
+                .coerceAtMost(ERROR_COOLDOWN_MAX_MS)
+            val wait = retryAfterMs?.coerceIn(ERROR_COOLDOWN_BASE_MS, ERROR_COOLDOWN_MAX_MS) ?: exp
+            state.cooldownUntilMs = maxOf(state.cooldownUntilMs, System.currentTimeMillis() + wait)
+        }
+    }
+
+    private fun recordProviderMiss(source: LyricsSource, videoId: String) {
+        val state = providerHealth.computeIfAbsent(source) { ProviderHealth() }
+        synchronized(state) {
+            if (videoId.isNotBlank() && state.lastMissedVideoId == videoId) return
+            state.lastMissedVideoId = videoId
+            state.consecutiveMisses += 1
+            if (state.consecutiveMisses >= CONSECUTIVE_MISS_THRESHOLD) {
+                state.consecutiveMisses = 0
+                state.cooldownUntilMs = maxOf(state.cooldownUntilMs, System.currentTimeMillis() + MISS_COOLDOWN_MS)
+            }
+        }
+    }
+
     /**
      * [sources] is the user's pick from Settings; anything not in it is not
      * contacted at all. An empty set means no lyrics, which is the same answer
@@ -107,6 +168,15 @@ object LyricsRepository {
         val sequence = (order + LyricsSource.offered)
             .distinct()
             .filter { it in sources && !it.hidden }
+        if (sequence.isEmpty()) return@coroutineScope null
+
+        val isManualSingleSource = sources.size == 1
+        val activeSequence = if (isManualSingleSource) {
+            sequence
+        } else {
+            sequence.filterNot { isInCooldown(it) }
+        }
+        if (activeSequence.isEmpty()) return@coroutineScope null
 
         // Every source but [SimpMusicLyrics] is asked for a name, and
         // YouTube's is not the name anyone catalogued. Cleaned once, here,
@@ -114,66 +184,108 @@ object LyricsRepository {
         val searchTitle = title.forLyricsSearch()
         val searchArtist = artist.artistForLyricsSearch()
 
-        // Settled before anyone is asked for words, so every source that can
-        // name the recording does. What the caller knows beats what we worked
-        // out last time, and both beat asking again.
+        // Settled lazily before the first tier that can use an ISRC, so users who
+        // prioritise non-ISRC sources (or when BiniLyrics is in cooldown) pay nothing.
         val known = isrc?.takeIf { it.isNotBlank() } ?: isrcs[videoId]
-        val hit = if (known == null) {
-            identify(videoId, searchTitle, searchArtist, durationMs, album, sequence)
-        } else {
-            null
-        }
-        val recording = known ?: hit?.isrc?.takeIf { it.isNotBlank() }
+        var identifyAttempted = known != null
+        var hit: BiniLyrics.Hit? = null
+        var recording: String? = known
         val documents = SharedDocuments(this)
 
-        // Genius is a plain text web scraper. To preserve bandwidth and avoid rate-limiting,
-        // it starts lazily and is only contacted if all higher-priority synced sources miss.
-        val racing: List<Pair<LyricsSource, Deferred<Result?>>> = sequence.map { source ->
-            val startMode = if (source == LyricsSource.GENIUS) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT
-            source to async(Dispatchers.IO, start = startMode) {
-                onSourceStarted?.invoke(source)
-                try {
-                    val found = fetch(
-                        source,
-                        videoId,
-                        searchTitle,
-                        searchArtist,
-                        durationMs,
-                        album,
-                        recording,
-                        hit,
-                        documents::get,
-                    )?.let { result(source, it) }
-                    onSourceResult?.invoke(source, found)
-                    found
-                } catch (cancelled: CancellationException) {
-                    onSourceCancelled?.invoke(source)
-                    throw cancelled
-                } catch (_: Exception) {
-                    onSourceResult?.invoke(source, null)
-                    null
-                }
-            }
+        // Partition into priority-ordered tiers of TIER_SIZE, keeping GENIUS in the
+        // final fallback tier unless the user explicitly placed it in the top tier.
+        val tiers: List<List<LyricsSource>> = if (isManualSingleSource) {
+            listOf(activeSequence)
+        } else {
+            val geniusIdx = activeSequence.indexOf(LyricsSource.GENIUS)
+            val deferGenius = geniusIdx >= TIER_SIZE
+            val mainSources = if (deferGenius) activeSequence.filter { it != LyricsSource.GENIUS } else activeSequence
+            val chunked = mainSources.chunked(TIER_SIZE).toMutableList()
+            if (deferGenius) chunked.add(listOf(LyricsSource.GENIUS))
+            chunked
         }
 
+        val inFlightTier = mutableListOf<Deferred<Result?>>()
         try {
             var lineSynced: Result? = null
-            for ((source, job) in racing) {
-                // If we already found a line-synced or better result, skip Genius completely
-                if (lineSynced != null && source == LyricsSource.GENIUS) continue
-
-                val found = runCatching { job.await() }.getOrNull() ?: continue
-                if (found.lines.any { it.isWordSynced }) return@coroutineScope found
-                if (!prioritizeSyllableSync && found.lines.any { it.timeMs > 0 }) {
-                    return@coroutineScope found
+            for ((tierIndex, rawTier) in tiers.withIndex()) {
+                // Once we have a line-synced answer (when prioritizeSyllableSync is on),
+                // skip lower-tier sources that only provide line-synced or plain lyrics.
+                val tier = if (lineSynced != null) {
+                    rawTier.filter { it.wordSynced }
+                } else {
+                    rawTier
                 }
-                if (lineSynced == null) lineSynced = found
+                if (tier.isEmpty()) continue
+
+                if (tierIndex > 0) {
+                    delay(Random.nextLong(TIER_STAGGER_MIN_MS, TIER_STAGGER_MAX_MS))
+                }
+
+                if (!identifyAttempted && tier.any { it == LyricsSource.LRC_RED || it == LyricsSource.BINI_LYRICS || it == LyricsSource.LYRICS_PLUS }) {
+                    identifyAttempted = true
+                    if (LyricsSource.BINI_LYRICS in activeSequence) {
+                        hit = identify(videoId, searchTitle, searchArtist, durationMs, album, activeSequence)
+                        recording = hit?.isrc?.takeIf { it.isNotBlank() }
+                    }
+                }
+
+                inFlightTier.clear()
+                val jobs = tier.map { source ->
+                    val deferred = async(Dispatchers.IO) {
+                        onSourceStarted?.invoke(source)
+                        try {
+                            val found = fetch(
+                                source,
+                                videoId,
+                                searchTitle,
+                                searchArtist,
+                                durationMs,
+                                album,
+                                recording,
+                                hit,
+                                documents::get,
+                            )?.let { result(source, it) }
+                            val httpFailure = documents.lastFailure(source)
+                            if (found != null) {
+                                recordProviderSuccess(source)
+                            } else if (httpFailure != null) {
+                                recordProviderError(source, httpFailure.retryAfterMs)
+                            } else if (!isManualSingleSource) {
+                                recordProviderMiss(source, videoId)
+                            }
+                            onSourceResult?.invoke(source, found)
+                            found
+                        } catch (cancelled: CancellationException) {
+                            onSourceCancelled?.invoke(source)
+                            throw cancelled
+                        } catch (_: Exception) {
+                            recordProviderError(source)
+                            onSourceResult?.invoke(source, null)
+                            null
+                        }
+                    }
+                    inFlightTier.add(deferred)
+                    source to deferred
+                }
+
+                for ((_, job) in jobs) {
+                    val found = runCatching { job.await() }.getOrNull() ?: continue
+                    if (found.lines.any { it.isWordSynced }) return@coroutineScope found
+                    if (!prioritizeSyllableSync && found.lines.any { it.timeMs > 0 }) {
+                        return@coroutineScope found
+                    }
+                    if (lineSynced == null) lineSynced = found
+                }
+                // Cancel any stragglers in this tier before moving on.
+                jobs.forEach { it.second.cancel() }
+                inFlightTier.clear()
             }
             lineSynced
         } finally {
             // Whoever lost the race is no longer worth waiting on, and
             // coroutineScope will not return while they are still running.
-            racing.forEach { it.second.cancel() }
+            inFlightTier.forEach { it.cancel() }
             documents.cancel()
         }
     }
@@ -189,16 +301,16 @@ object LyricsRepository {
         /** What [identify] already found, where it ran; saves a second search. */
         hit: BiniLyrics.Hit?,
         /** Fetches a document once per lookup, however many sources want it. */
-        get: suspend (String) -> String?,
+        get: suspend (LyricsSource, String) -> String?,
     ): List<LyricLine>? {
         val found = when (source) {
-            LyricsSource.LRC_RED -> LrcRed.lyrics(title, artist, durationMs, isrc, get)
+            LyricsSource.LRC_RED -> LrcRed.lyrics(title, artist, durationMs, isrc) { get(source, it) }
             LyricsSource.BETTER_LYRICS -> BetterLyrics.lyrics(title, artist, durationMs, album)
             LyricsSource.BETTER_LYRICS_PORTATO -> BetterLyrics.portato(title, artist, durationMs, album)
             LyricsSource.LYRICS_PLUS -> LyricsPlus.lyrics(title, artist, durationMs, album, isrc)
             LyricsSource.BINI_LYRICS ->
-                (hit?.let { BiniLyrics.lyricsFor(it, get) }
-                    ?: BiniLyrics.lyrics(title, artist, durationMs, album, isrc, get))
+                (hit?.let { BiniLyrics.lyricsFor(it) { url -> get(source, url) } }
+                    ?: BiniLyrics.lyrics(title, artist, durationMs, album, isrc) { url -> get(source, url) })
                     ?.also { remember(videoId, it.isrc) }
                     ?.lines
             LyricsSource.UNISON -> Unison.lyrics(title, artist, durationMs, album)
@@ -294,11 +406,50 @@ object LyricsRepository {
      * source's, so the source that started it losing the race doesn't take
      * the other one's copy down with it; [cancel] ends whatever is left.
      */
-    private class SharedDocuments(private val scope: CoroutineScope) {
-        private val inFlight = ConcurrentHashMap<String, Deferred<String?>>()
+    private data class DocumentFailure(val code: Int, val retryAfterMs: Long?)
+    private data class DocumentOutcome(val body: String?, val failure: DocumentFailure?)
 
-        suspend fun get(url: String): String? =
-            inFlight.computeIfAbsent(url) { scope.async(Dispatchers.IO) { lyricsGet(url) } }.await()
+    private val documentClient by lazy {
+        Http.client.newBuilder()
+            .callTimeout(6, TimeUnit.SECONDS)
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private fun fetchDocumentWithStatus(url: String): DocumentOutcome = runCatching {
+        val request = Request.Builder().url(url)
+            .header("User-Agent", LYRICS_AGENT)
+            .header("Accept", "application/json, text/plain, */*")
+            .build()
+        documentClient.newCall(request).execute().use { response ->
+            if (response.isSuccessful) {
+                DocumentOutcome(response.body?.string(), null)
+            } else {
+                val code = response.code
+                val failure = if (code == 403 || code == 429 || code >= 500) {
+                    val retrySec = response.header("Retry-After")?.trim()?.toLongOrNull()
+                    DocumentFailure(code, retrySec?.takeIf { it > 0L }?.let { it * 1_000L })
+                } else {
+                    null
+                }
+                DocumentOutcome(null, failure)
+            }
+        }
+    }.getOrDefault(DocumentOutcome(null, null))
+
+    private class SharedDocuments(private val scope: CoroutineScope) {
+        private val inFlight = ConcurrentHashMap<String, Deferred<DocumentOutcome>>()
+        private val sourceFailures = ConcurrentHashMap<LyricsSource, DocumentFailure>()
+
+        suspend fun get(source: LyricsSource, url: String): String? {
+            val outcome = inFlight.computeIfAbsent(url) {
+                scope.async(Dispatchers.IO) { fetchDocumentWithStatus(url) }
+            }.await()
+            outcome.failure?.let { sourceFailures[source] = it }
+            return outcome.body
+        }
+
+        fun lastFailure(source: LyricsSource): DocumentFailure? = sourceFailures[source]
 
         fun cancel() = inFlight.values.forEach { it.cancel() }
     }

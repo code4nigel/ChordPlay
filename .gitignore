@@ -31,11 +31,11 @@ captures/
 .DS_Store
 Thumbs.db
 
-# Release signing — never commit the key or its passwords
+# Release signing — never commit any key or passwords
 keystore.properties
 *.jks
+*.p12
 *.keystore
-!app/keystore/chordplay.keystore
 
 # Project scratch / debug artifacts
 brain/

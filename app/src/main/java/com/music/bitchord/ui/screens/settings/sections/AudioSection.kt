@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SurroundSound
@@ -80,6 +82,7 @@ fun AudioSection(
     LaunchedEffect(Unit) { AutomixModelManager.refreshState(context) }
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
+    val smoothPause by AppSettings.smoothPause.collectAsStateWithLifecycle()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
     val dolbyAtmosSupported = DeviceCodecs.playsDolbyAtmos
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
@@ -87,6 +90,7 @@ fun AudioSection(
     val preferUsbDac by AppSettings.preferUsbDac.collectAsStateWithLifecycle()
     val loudnessNormalization by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
     val loudnessOffOnSpeaker by AppSettings.loudnessOffOnSpeaker.collectAsStateWithLifecycle()
+    val extraLowVolume by AppSettings.extraLowVolume.collectAsStateWithLifecycle()
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
     val playingFormat by NerdStats.current.collectAsStateWithLifecycle()
@@ -174,6 +178,12 @@ fun AudioSection(
             stringResource(R.string.skip_silence_subtitle),
             "silence", "gapless", "skip",
         )
+        val showSmoothPause = matchesSearch(
+            searchQuery,
+            stringResource(R.string.smooth_pause),
+            stringResource(R.string.smooth_pause_subtitle),
+            "smooth pause", "smooth play", "pause", "play", "fade", "soft", "resume",
+        )
         val showSpatialAudio = matchesSearch(
             searchQuery,
             stringResource(R.string.spatial_audio),
@@ -198,10 +208,17 @@ fun AudioSection(
             stringResource(R.string.loudness_normalization_subtitle),
             "loudness", "normalization", "volume",
         )
+        val showExtraLowVolume = matchesSearch(
+            searchQuery,
+            stringResource(R.string.extra_low_volume),
+            stringResource(R.string.extra_low_volume_subtitle),
+            "extra low volume", "low volume", "more low", "85%", "-16.5", "quiet", "trim", "volume",
+        )
 
         val anyAudioMatch = showSources || showWifi || showCellular || showDolby ||
             showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf ||
-            showSkipSilence || showSpatialAudio || showEqualizer || showOutputPrecision || showLoudness
+            showSkipSilence || showSmoothPause || showSpatialAudio || showEqualizer ||
+            showOutputPrecision || showLoudness || showExtraLowVolume
 
         if (searchQuery.isNotBlank() && !anyAudioMatch) {
             SettingsSearchEmpty(query = searchQuery)
@@ -268,7 +285,7 @@ fun AudioSection(
                 }
 
                 // Playback Processing & Blending (Seamlessly integrated in the same block)
-                if (showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence || showSpatialAudio || showEqualizer) {
+                if (showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence || showSmoothPause || showSpatialAudio || showEqualizer) {
                     if (showSources || showWifi || showCellular || showDolby) {
                         SettingsSectionDivider(title = stringResource(R.string.playback))
                     }
@@ -386,8 +403,25 @@ fun AudioSection(
                         )
                     }
 
-                    if (showSpatialAudio) {
+                    if (showSmoothPause) {
                         if (showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence) RowDivider()
+
+                        SettingsRow(
+                            icon = Icons.Rounded.Pause,
+                            title = stringResource(R.string.smooth_pause),
+                            subtitle = stringResource(R.string.smooth_pause_subtitle),
+                            trailing = {
+                                IosSwitch(
+                                    checked = smoothPause,
+                                    onCheckedChange = AppSettings::setSmoothPause,
+                                )
+                            },
+                            onClick = { AppSettings.setSmoothPause(!smoothPause) },
+                        )
+                    }
+
+                    if (showSpatialAudio) {
+                        if (showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence || showSmoothPause) RowDivider()
 
                         val spatialAudioTitle = stringResource(R.string.spatial_audio)
                         SettingsRow(
@@ -409,7 +443,7 @@ fun AudioSection(
                     }
 
                     if (showEqualizer) {
-                        if (showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence || showSpatialAudio) RowDivider()
+                        if (showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence || showSmoothPause || showSpatialAudio) RowDivider()
 
                         val equalizerTitle = stringResource(R.string.equalizer)
                         SettingsRow(
@@ -422,8 +456,8 @@ fun AudioSection(
                 }
 
                 // Hardware Output & Normalization (Seamlessly integrated in the same block)
-                if (showOutputPrecision || showLoudness) {
-                    if (showSources || showWifi || showCellular || showDolby || showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence || showSpatialAudio || showEqualizer) {
+                if (showOutputPrecision || showLoudness || showExtraLowVolume) {
+                    if (showSources || showWifi || showCellular || showDolby || showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence || showSmoothPause || showSpatialAudio || showEqualizer) {
                         SettingsSectionDivider(title = stringResource(R.string.output_precision))
                     }
 
@@ -480,6 +514,23 @@ fun AudioSection(
                             title = loudnessSpeakerTitle,
                             checked = loudnessOffOnSpeaker,
                             onCheckedChange = AppSettings::setLoudnessOffOnSpeaker,
+                        )
+                    }
+
+                    if (showExtraLowVolume) {
+                        if (showOutputPrecision || showLoudness) RowDivider()
+
+                        SettingsRow(
+                            icon = Icons.AutoMirrored.Rounded.VolumeDown,
+                            title = stringResource(R.string.extra_low_volume),
+                            subtitle = stringResource(R.string.extra_low_volume_subtitle),
+                            trailing = {
+                                IosSwitch(
+                                    checked = extraLowVolume,
+                                    onCheckedChange = AppSettings::setExtraLowVolume,
+                                )
+                            },
+                            onClick = { AppSettings.setExtraLowVolume(!extraLowVolume) },
                         )
                     }
                 }

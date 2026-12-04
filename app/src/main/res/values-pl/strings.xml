@@ -1333,7 +1333,7 @@
     <string name="chinese_simplified">Chiński (uproszczony)</string>
     <string name="chinese_traditional">Chiński (tradycyjny)</string>
     <string name="design_style">Styl wyglądu</string>
-    <string name="design_style_subtitle">Przełączaj między nowoczesnym ChordPlay a klasycznym BitChord</string>
+    <string name="design_style_subtitle">Przełączaj między nowoczesnym ChordPlay a klasycznym stylem</string>
     <string name="color_palette">Paleta kolorów</string>
     <string name="color_palette_subtitle">Wyselekcjonowane nastrojowe motywy ze świecącymi akcentami</string>
     <string name="palette_electric_violet">Elektryczny fiolet</string>
@@ -1440,7 +1440,7 @@
     <!-- Settings: Appearance & Design Style -->
     <string name="design_style_chordplay">Nowoczesny ChordPlay</string>
     <string name="design_style_chordplay_desc">Nastrojowe świecące szkło, żywe palety, intuicyjne sterowanie i dynamiczne odkrywanie</string>
-    <string name="design_style_classic">Klasyczny BitChord</string>
+    <string name="design_style_classic">Klasyczny</string>
     <string name="design_style_classic_desc">Oryginalny monochromatyczny ciemny interfejs w stylu Apple Music, standardowy odtwarzacz i domyślne półki</string>
 
     <!-- Settings: Player Experience & Layout -->
@@ -1513,8 +1513,8 @@
     <string name="latest_releases">Najnowsze wydania</string>
     <string name="latest_releases_subtitle">Sprawdź aktualizacje i informacje o wydaniu</string>
     <string name="developer_profile">Profil programisty</string>
-    <string name="bitchord_upstream_repo">Repozytorium bazowe BitChord</string>
-    <string name="bitchord_upstream_subtitle">github.com/kushagrasinghx/BitChord • Uznanie dla projektu bazowego</string>
+    <string name="open_source_licenses">Licencje open source i podziękowania</string>
+    <string name="open_source_licenses_subtitle">Oprogramowanie firm trzecich, modele, czcionki i informacje o projekcie bazowym</string>
 
     <!-- Search Source Chips -->
     <string name="search_source_addons">Dodatki</string>
@@ -2012,4 +2012,39 @@
     <string name="chordplay_repo_tile_title">ChordPlay</string>
     <string name="chordplay_repo_tile_subtitle">Repo GitHub</string>
     <string name="dev_profile_tile_title">Profil dev</string>
+    <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
+    <string name="discord_tos_confirm_action">I understand, continue</string>
+    <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
+    <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s używa nowego klucza podpisu, więc Android wymaga jednorazowej czystej ponownej instalacji.</string>
+    <string name="update_signature_mismatch_steps">Najpierw utwórz kopię zapasową w Ustawienia → Kopia i przywracanie, zapisz plik APK w Pobranych, odinstaluj obecną wersję, a następnie zainstaluj zapisany APK.</string>
+    <string name="save_apk_to_downloads">Zapisz APK w Pobranych</string>
+    <string name="apk_saved_to_downloads">Zapisano %1$s w Pobranych</string>
+    <string name="apk_save_failed">Nie udało się zapisać APK: %1$s</string>
+    <string name="uninstall_current_app">Odinstaluj obecną aplikację</string>
+    <string name="save_apk_again">Zapisz APK ponownie</string>
+    <string name="reinstall_required">Wymagana ponowna instalacja</string>
+    <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="days_hours_minutes_grouped_short">%1$sd %2$dh %3$dm</string>
+    <string name="time_listened">Czas słuchania</string>
+    <string name="replay_time_format">Format czasu Replay</string>
+    <string name="replay_time_format_minutes">Minuty</string>
+    <string name="replay_time_format_hours_minutes">Dni, godz. i min</string>
+    <string name="replay_time_format_minutes_subtitle">Wyświetlaj sumy słuchania w minutach</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Wyświetlaj sumy słuchania w dniach, godzinach i minutach</string>
+    <string name="video_version">Wersja wideo</string>
+    <string name="switching_version">Przełączanie…</string>
+    <string name="download_format">Format pobierania</string>
+    <string name="download_format_subtitle">Kontener audio dla pobranych utworów</string>
+    <string name="download_format_auto">Automatyczny (domyślny)</string>
+    <string name="download_format_auto_detail">WebM Opus prywatnie, M4A przy eksporcie, bezstratny ze źródeł</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Natywne audio AAC w kontenerze MP4 (bez ponownego kodowania)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Uniwersalne MP3 z okładką i tagami ID3</string>
+    <string name="extra_low_volume">Bardzo niska głośność</string>
+    <string name="extra_low_volume_subtitle">Obniża głośność wyjściową o 85% (-16,5 dB) do bardzo cichego słuchania</string>
+    <string name="smooth_pause">Płynna pauza</string>
+    <string name="smooth_pause_subtitle">Łagodnie rozjaśnia dźwięk przy starcie i wycisza przy pauzie</string>
 </resources>

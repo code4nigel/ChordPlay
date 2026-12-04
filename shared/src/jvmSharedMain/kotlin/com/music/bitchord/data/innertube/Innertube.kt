@@ -7,6 +7,7 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
@@ -22,6 +23,7 @@ import io.ktor.serialization.kotlinx.json.json
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PlaylistMove
 import com.music.bitchord.data.model.PlaylistPrivacy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,6 +47,8 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 
 /**
  * Minimal Innertube (youtubei) client.
@@ -121,6 +125,7 @@ object Innertube {
                 // and a visitor id minted under the old session is not bound to
                 // the new one — see [SessionScope] and [visitorData].
                 scope = null
+                lastScopeRefreshAtMs = 0L
                 visitorData = null
                 visitorDataIsSessionBound = false
                 // The chosen channel belonged to the account that just left.
@@ -243,6 +248,11 @@ object Innertube {
 
     @Volatile
     private var scope: SessionScope? = null
+
+    @Volatile
+    private var lastScopeRefreshAtMs: Long = 0L
+
+    private const val SCOPE_REFRESH_COOLDOWN_MS = 15_000L
 
     private val scopeLock = Mutex()
 
@@ -378,41 +388,56 @@ object Innertube {
         val session = cookie ?: return
         if (scope != null) return
         scopeLock.withLock {
-            if (scope != null || cookie != session) return
-            runCatching { fetchSessionScope(session) }
-                .onFailure { Log.w(TAG, "could not read the session scope: ${it.message}") }
-                .getOrNull()
-                ?.let { fresh ->
-                    // A login/profile switch can happen while the shell is in
-                    // flight. Never install the old cookie's answer under the
-                    // new one: that is a guaranteed 401 and, worse, can credit
-                    // a play to the profile that just left.
-                    if (cookie != session) {
-                        Log.d(TAG, "discarding a session scope from an account that is no longer active")
-                        return@let
-                    }
-                    scope = fresh
-                    channelOverride?.let { selected ->
-                        if (selected.pageId != fresh.pageId || selected.dataSyncId != fresh.dataSyncId) {
-                            Log.w(TAG, "server shell identity differs from selected profile; retaining override")
-                        }
-                    }
-                    Log.d(
-                        TAG,
-                        "session scope: authUser=${fresh.authUser} " +
-                            "pageId=${fresh.pageId ?: "none"} " +
-                            "dataSyncId=${if (fresh.dataSyncId != null) "present" else "none"} " +
-                            "cver=${fresh.clientVersion ?: WEB_REMIX_VERSION}",
-                    )
-                }
+            ensureSessionScopeLocked(session, forceRefresh = false)
         }
     }
 
-    /** Re-read request context once after an authenticated rejection. */
+    /** Re-read request context once after an authenticated rejection, guarded by a cooldown. */
     suspend fun refreshSessionScope() {
-        if (cookie == null) return
-        scopeLock.withLock { scope = null }
-        ensureSessionScope()
+        val session = cookie ?: return
+        scopeLock.withLock {
+            val now = System.currentTimeMillis()
+            if (now - lastScopeRefreshAtMs < SCOPE_REFRESH_COOLDOWN_MS) {
+                return
+            }
+            scope = null
+            ensureSessionScopeLocked(session, forceRefresh = true)
+        }
+    }
+
+    private suspend fun ensureSessionScopeLocked(session: String, forceRefresh: Boolean) {
+        if ((!forceRefresh && scope != null) || cookie != session) return
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && lastScopeRefreshAtMs != 0L && now - lastScopeRefreshAtMs < SCOPE_REFRESH_COOLDOWN_MS) {
+            return
+        }
+        lastScopeRefreshAtMs = now
+        runCatching { fetchSessionScope(session) }
+            .onFailure { Log.w(TAG, "could not read the session scope: ${it.message}") }
+            .getOrNull()
+            ?.let { fresh ->
+                // A login/profile switch can happen while the shell is in
+                // flight. Never install the old cookie's answer under the
+                // new one: that is a guaranteed 401 and, worse, can credit
+                // a play to the profile that just left.
+                if (cookie != session) {
+                    Log.d(TAG, "discarding a session scope from an account that is no longer active")
+                    return@let
+                }
+                scope = fresh
+                channelOverride?.let { selected ->
+                    if (selected.pageId != fresh.pageId || selected.dataSyncId != fresh.dataSyncId) {
+                        Log.w(TAG, "server shell identity differs from selected profile; retaining override")
+                    }
+                }
+                Log.d(
+                    TAG,
+                    "session scope: authUser=${fresh.authUser} " +
+                        "pageId=${fresh.pageId ?: "none"} " +
+                        "dataSyncId=${if (fresh.dataSyncId != null) "present" else "none"} " +
+                        "cver=${fresh.clientVersion ?: WEB_REMIX_VERSION}",
+                )
+            }
     }
 
     /**
@@ -509,11 +534,49 @@ object Innertube {
      * user has typed past stops here instead of retrying on behalf of a query
      * nobody is waiting for.
      */
+    @Volatile
+    private var rateLimitedUntilMs: Long = 0L
+
+    private val consecutive429s = AtomicInteger(0)
+
+    /** True when [error] represents an HTTP 429 / rate-limit rejection. */
+    fun isRateLimitedError(error: Throwable): Boolean {
+        if (error is ResponseException && error.response.status.value == 429) return true
+        val msg = error.message.orEmpty()
+        return msg.contains("429") || msg.contains("Too Many Requests", ignoreCase = true)
+    }
+
+    /** Remaining rate-limit cooldown in milliseconds, or 0 if clear. */
+    fun rateLimitRemainingMs(now: Long = System.currentTimeMillis()): Long =
+        (rateLimitedUntilMs - now).coerceAtLeast(0L)
+
+    private fun parseRetryAfterMs(error: ResponseException): Long? {
+        val seconds = error.response.headers["Retry-After"]?.trim()?.toLongOrNull() ?: return null
+        if (seconds <= 0L) return null
+        return (seconds * 1_000L).coerceIn(2_000L, 120_000L)
+    }
+
+    private fun recordRateLimit(error: ResponseException) {
+        val streak = consecutive429s.incrementAndGet().coerceAtMost(4)
+        val exp = (5_000L shl (streak - 1)).coerceAtMost(120_000L)
+        val base = parseRetryAfterMs(error) ?: exp
+        val waitMs = (base + Random.nextLong(250L, 1_000L)).coerceAtMost(120_000L)
+        val target = System.currentTimeMillis() + waitMs
+        if (target > rateLimitedUntilMs) rateLimitedUntilMs = target
+        Log.w(TAG, "Innertube rate-limited (429); backing off ${waitMs}ms")
+    }
+
     private suspend fun <T> withRetry(attempts: Int = 3, block: suspend () -> T): T {
+        val remaining = rateLimitRemainingMs()
+        if (remaining in 1L..5_000L) {
+            delay(remaining)
+        }
         var backoff = 500L
         repeat(attempts - 1) {
             try {
-                return block()
+                return block().also { consecutive429s.set(0) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: HttpRequestTimeoutException) {
                 // Not weather, and not worth repeating. A timeout is this app's
                 // own decision that the request had long enough — so trying it
@@ -527,13 +590,28 @@ object Innertube {
                 // the caller move to the next one.
                 Log.d(TAG, "not retrying, request timed out: ${e.message}")
                 throw e
+            } catch (e: ResponseException) {
+                val status = e.response.status.value
+                if (status == 429) {
+                    recordRateLimit(e)
+                    throw e
+                }
+                if (status in 400..499) {
+                    throw e
+                }
+                Log.d(TAG, "retrying server error ($status): ${e.message}")
             } catch (e: IOException) {
                 Log.d(TAG, "retrying: ${e.message}")
             }
-            delay(backoff)
+            delay(backoff + Random.nextLong(50L, 250L))
             backoff *= 2
         }
-        return block()
+        return try {
+            block().also { consecutive429s.set(0) }
+        } catch (e: ResponseException) {
+            if (e.response.status.value == 429) recordRateLimit(e)
+            throw e
+        }
     }
 
     // ---- Public API ---------------------------------------------------------
@@ -720,6 +798,8 @@ object Innertube {
             header("Origin", YOUTUBE_ORIGIN)
             header("Referer", "$YOUTUBE_ORIGIN/")
             header("User-Agent", WEB_USER_AGENT)
+            header("X-YouTube-Client-Name", WEB_CLIENT_ID)
+            header("X-YouTube-Client-Version", WEB_CLIENT_VERSION)
             header("Accept-Language", acceptLanguageHeader)
             visitorData?.let { header("X-Goog-Visitor-Id", it) }
             setBody(
@@ -1233,6 +1313,7 @@ object Innertube {
                 header("X-Origin", MUSIC_ORIGIN)
                 header("Origin", MUSIC_ORIGIN)
                 header("Referer", "$MUSIC_ORIGIN/")
+                header("User-Agent", WEB_USER_AGENT)
                 // Stats pings are only honoured for a session Google recognises
                 // as a real client, so identify as one here too — the visitor
                 // id is minted on the first call and reused for the session.
@@ -1302,6 +1383,7 @@ object Innertube {
                 header("X-Origin", MUSIC_ORIGIN)
                 header("Origin", MUSIC_ORIGIN)
                 header("Referer", "$MUSIC_ORIGIN/")
+                header("User-Agent", WEB_USER_AGENT)
                 header("X-YouTube-Client-Name", WEB_REMIX_CLIENT_ID)
                 header("X-YouTube-Client-Version", clientVersion)
                 header("Accept-Language", acceptLanguageHeader)

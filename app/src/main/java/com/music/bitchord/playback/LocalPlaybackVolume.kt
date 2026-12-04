@@ -1,3 +1,13 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.playback
 
 import kotlin.math.pow
@@ -5,8 +15,25 @@ import kotlin.math.roundToInt
 
 /** Audio output attenuation shared by the local playback and Studio decks. */
 internal object LocalPlaybackVolume {
+    /** Extra -16.5 dB (85% linear attenuation) applied when [extraLowEnabled] is on. */
+    const val EXTRA_LOW_GAIN_MULTIPLIER: Float = 0.15f
+
+    /** Sub-step fine gain requested by the player's local volume slider (`0f..1f`). */
     @Volatile var gain: Float = 1f
+
+    /** Reduces local playback gain by 85% (-16.5 dB) across every volume step. */
+    @Volatile var extraLowEnabled: Boolean = false
+
+    /** Combined sink gain applied to local playback and Studio decks. */
+    fun effectiveGain(): Float =
+        resolveEffectiveVolumeGain(baseGain = gain, extraLowEnabled = extraLowEnabled)
 }
+
+internal fun resolveEffectiveVolumeGain(
+    baseGain: Float,
+    extraLowEnabled: Boolean,
+): Float = (baseGain.coerceIn(0f, 1f) * if (extraLowEnabled) LocalPlaybackVolume.EXTRA_LOW_GAIN_MULTIPLIER else 1f)
+    .coerceIn(0f, 1f)
 
 internal data class LocalVolumeTarget(val index: Int, val gain: Float, val displayed: Float)
 

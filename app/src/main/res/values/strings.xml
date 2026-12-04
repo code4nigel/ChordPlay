@@ -331,7 +331,7 @@
     <string name="show_nerd_stats">Show stats for nerds</string>
     <string name="show_nerd_stats_subtitle">Codec, bitrate and sample rate on the player</string>
     <string name="design_style">Design Style</string>
-    <string name="design_style_subtitle">Switch between modern ChordPlay and classic BitChord</string>
+    <string name="design_style_subtitle">Switch between modern ChordPlay and classic style</string>
     <string name="color_palette">Color Palette</string>
     <string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string>
     <string name="palette_electric_violet">Electric Violet</string>
@@ -1324,7 +1324,7 @@
     <!-- Settings: Appearance & Design Style -->
     <string name="design_style_chordplay">ChordPlay Modern</string>
     <string name="design_style_chordplay_desc">Atmospheric glowing glass, vibrant palettes, tactile controls, and dynamic discovery</string>
-    <string name="design_style_classic">Classic BitChord</string>
+    <string name="design_style_classic">Classic</string>
     <string name="design_style_classic_desc">Original Apple Music-inspired monochrome dark UI, standard player, and default shelves</string>
 
     <!-- Settings: Player Experience & Layout -->
@@ -1403,8 +1403,8 @@
     <string name="latest_releases">Latest Releases</string>
     <string name="latest_releases_subtitle">Check for updates and release notes</string>
     <string name="developer_profile">Developer Profile</string>
-    <string name="bitchord_upstream_repo">BitChord Upstream Repository</string>
-    <string name="bitchord_upstream_subtitle">github.com/kushagrasinghx/BitChord • Upstream project credit</string>
+    <string name="open_source_licenses">Open Source Licenses &amp; Credits</string>
+    <string name="open_source_licenses_subtitle">Third-party software, models, fonts, and upstream notices</string>
     <!-- Dock Style -->
     <string name="dock_style">Dock Style</string>
     <string name="dock_style_section">Navigation Dock &amp; Glass</string>
@@ -1842,4 +1842,39 @@
     <string name="performance_profile_high_confirm_body">Locks display refresh rate to %1$d Hz with full blur and 120 fps canvas loops. Uses more battery and may warm your device.</string>
     <string name="link_automix_canvas">Link Automix &amp; Canvas to profile</string>
     <string name="link_automix_canvas_subtitle">Let Performance profile adjust Automix CPU mode, Animated cover art, and Live blur</string>
+    <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
+    <string name="discord_tos_confirm_action">I understand, continue</string>
+    <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
+    <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s uses a new signing key, so Android requires a one-time clean reinstall.</string>
+    <string name="update_signature_mismatch_steps">Back up first in Settings → Backup &amp; Restore, save the APK to Downloads so uninstalling doesn\'t delete it, then uninstall and install the saved APK.</string>
+    <string name="save_apk_to_downloads">Save APK to Downloads</string>
+    <string name="apk_saved_to_downloads">Saved %1$s to Downloads</string>
+    <string name="apk_save_failed">Couldn\'t save APK: %1$s</string>
+    <string name="uninstall_current_app">Uninstall Current App</string>
+    <string name="save_apk_again">Save APK Again</string>
+    <string name="reinstall_required">Reinstall Required</string>
+    <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="days_hours_minutes_grouped_short">%1$sd %2$dh %3$dm</string>
+    <string name="time_listened">Time listened</string>
+    <string name="replay_time_format">Replay time format</string>
+    <string name="replay_time_format_minutes">Minutes</string>
+    <string name="replay_time_format_hours_minutes">Days, hrs &amp; min</string>
+    <string name="replay_time_format_minutes_subtitle">Show listening totals in minutes</string>
+    <string name="replay_time_format_hours_minutes_subtitle">Show listening totals in days, hours, and minutes</string>
+    <string name="video_version">Video version</string>
+    <string name="switching_version">Switching…</string>
+    <string name="download_format">Download format</string>
+    <string name="download_format_subtitle">Audio container for downloaded songs</string>
+    <string name="download_format_auto">Auto (Default)</string>
+    <string name="download_format_auto_detail">WebM Opus privately, M4A when exported, lossless from sources</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">Native AAC audio in MP4 container (no re-encoding)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">Universal MP3 audio with cover art &amp; ID3 tags</string>
+    <string name="extra_low_volume">Extra low volume</string>
+    <string name="extra_low_volume_subtitle">Cuts output volume by 85% (-16.5 dB) for ultra-quiet listening</string>
+    <string name="smooth_pause">Smooth pause</string>
+    <string name="smooth_pause_subtitle">Fades playback smoothly in on play and out on pause</string>
 </resources>

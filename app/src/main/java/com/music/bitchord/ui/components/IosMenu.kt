@@ -510,7 +510,10 @@ fun IosMenuRow(
                 maxLines = 1,
             )
         }
-        trailing?.invoke()
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        }
     }
 }
 

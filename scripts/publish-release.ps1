@@ -1,6 +1,7 @@
 param(
     [string]$tagName = "v1.8.8",
-    [string]$releaseTitle = "ChordPlay v1.8.8"
+    [string]$releaseTitle = "ChordPlay v1.8.8",
+    [string]$ExpectedCertSha256 = $env:ANDROID_CERT_SHA256
 )
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -54,11 +55,8 @@ if (-not $release) {
 Write-Host "Release HTML URL: $($release.html_url)"
 Write-Host "Upload URL: $($release.upload_url)"
 
-# 2. Verify APK signing certificates against permanent repository keystore
-# Note for existing test devices:
-# A one-time uninstall of the older test build on Tecno LC8 is required so it adopts the permanent keystore.
-# Every future release APK downloaded via GitHub will then update in-place with zero signature mismatches.
-Write-Host "Verifying APK signing certificates against permanent repository keystore..." -ForegroundColor Cyan
+# 2. Verify APK signing certificates (optional SHA-256 check via -ExpectedCertSha256 or $env:ANDROID_CERT_SHA256)
+Write-Host "Verifying APK signing certificates..." -ForegroundColor Cyan
 
 $apkFiles = @(
     (Join-Path $PSScriptRoot "..\app\version\chordplay-v1.8.8-build34-devDebug-universal.apk"),
@@ -66,35 +64,55 @@ $apkFiles = @(
     (Join-Path $PSScriptRoot "..\app\version\chordplay-v1.8.8-build34-devDebug.apk")
 )
 
-$localApp = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { "" }
-$apksignerCandidates = @(
-    (Join-Path $localApp "Android\Sdk\build-tools\36.0.0\apksigner.bat"),
-    (Join-Path $localApp "Android\Sdk\build-tools\35.0.0\apksigner.bat"),
-    (Join-Path $localApp "Android\Sdk\build-tools\34.0.0\apksigner.bat"),
-    "C:\Users\Pinea\AppData\Local\Android\Sdk\build-tools\36.0.0\apksigner.bat",
-    "C:\Users\Pinea\AppData\Local\Android\Sdk\build-tools\35.0.0\apksigner.bat",
-    "C:\Users\Pinea\AppData\Local\Android\Sdk\build-tools\34.0.0\apksigner.bat"
-)
-$apksigner = $apksignerCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+$sdkCandidates = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT) | Where-Object { $_ }
+if ($env:LOCALAPPDATA) {
+    $sdkCandidates += (Join-Path $env:LOCALAPPDATA "Android\Sdk")
+}
+$apksigner = $null
+foreach ($sdkRoot in $sdkCandidates) {
+    $buildToolsDir = Join-Path $sdkRoot "build-tools"
+    if (Test-Path $buildToolsDir) {
+        $found = Get-ChildItem -Path $buildToolsDir -Directory |
+            Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName "apksigner.bat" } |
+            Where-Object { Test-Path $_ } |
+            Select-Object -First 1
+        if ($found) {
+            $apksigner = $found
+            break
+        }
+    }
+}
+
+$normalizedExpectedSha256 = ($ExpectedCertSha256 -replace '[:\s-]', '').ToLowerInvariant()
+if (-not $normalizedExpectedSha256) {
+    Write-Host "No -ExpectedCertSha256 or ANDROID_CERT_SHA256 configured; verifying APK signatures without pinned fingerprint matching." -ForegroundColor Yellow
+}
 
 foreach ($apkPath in $apkFiles) {
     if (-not (Test-Path $apkPath)) {
         Write-Warning "File not found: $apkPath"
         continue
     }
+    $apkFileName = [System.IO.Path]::GetFileName($apkPath)
     if ($apksigner) {
         $sigOutput = & $apksigner verify --print-certs "$apkPath" 2>&1 | Out-String
-        if ($sigOutput -match "(?i)4e:?60:?01:?ab:?3c:?84:?25:?a8:?5c:?84:?a0:?13:?ec:?2a:?88:?3a:?f1:?f1:?9a:?7a:?fa:?54:?24:?6a:?80:?21:?eb:?fe:?75:?1e:?09:?83") {
-            Write-Host "Verified $([System.IO.Path]::GetFileName($apkPath)): Signed with permanent ChordPlay repository keystore." -ForegroundColor Green
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "APK $apkFileName failed apksigner signature verification."
+        } elseif ($normalizedExpectedSha256) {
+            $normalizedSig = ($sigOutput -replace '[:\s]', '').ToLowerInvariant()
+            if ($normalizedSig.Contains($normalizedExpectedSha256)) {
+                Write-Host "Verified ${apkFileName}: Signing certificate matches expected SHA-256." -ForegroundColor Green
+            } else {
+                Write-Warning "APK $apkFileName signing certificate does not match expected SHA-256 ($ExpectedCertSha256)."
+            }
         } else {
-            Write-Warning "APK $([System.IO.Path]::GetFileName($apkPath)) signing certificate does not match expected permanent keystore fingerprint."
+            Write-Host "Verified ${apkFileName}: Valid APK signature." -ForegroundColor Green
         }
     } else {
-        Write-Host "apksigner tool not located; skipping direct fingerprint verification for $([System.IO.Path]::GetFileName($apkPath))."
+        Write-Host "apksigner tool not located; skipping signature verification for $apkFileName."
     }
 }
-
-Write-Host "Note for existing test devices: A one-time uninstall of the older test build on Tecno LC8 is required so it adopts the permanent keystore. Every future release APK downloaded via GitHub will then update in-place with zero signature mismatches." -ForegroundColor Yellow
 
 # 3. Upload APK files from app/version
 

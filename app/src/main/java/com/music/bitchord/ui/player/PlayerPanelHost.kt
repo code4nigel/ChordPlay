@@ -8,18 +8,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.ui.components.IosMenuPopover
 import com.music.bitchord.ui.components.LocalAppBackdrop
 import com.music.bitchord.ui.components.backdrop.Backdrop
-import com.music.bitchord.ui.components.backdrop.backdrops.rememberSnapshotBackdrop
-import com.music.bitchord.ui.components.backdrop.backdrops.snapshotBackdropSource
+import com.music.bitchord.ui.components.backdrop.backdrops.rememberPacedPlayerBackdropBinding
 import com.music.bitchord.ui.components.rememberRemoteArtworkUrl
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.delay
 
 /** The dim behind the player while it is part-way open. */
 private const val PLAYER_SCRIM_ALPHA = 0.32f
@@ -87,23 +90,20 @@ internal fun PlayerPanelHost(
     BackHandler { if (reducePlayerMotion) onDismiss() else motion.close() }
 
     // What the glass menu below blurs: a still of the player, taken as the
-    // menu opens, rather than the player live — the page's backdrop layer is
-    // under the player and would show through it. Live, every tick of the
-    // progress bar, every frame of the canvas and the mesh's drift re-recorded
-    // the whole player and re-ran the menu's blur under it; nobody watches the
-    // player move behind an open menu. The still is a quarter-scale picture
-    // and the blur runs on it only when the menu itself moves. Ported from
-    // Zenith (rezapranata089-bit/Zenith, GPL-3.0).
-    val playerBackdrop = rememberSnapshotBackdrop()
-    val overlayNeedsStill = (menuSong != null || extraOverlaysActive) && !reduceDynamicBlur
-    LaunchedEffect(overlayNeedsStill) {
-        if (overlayNeedsStill) {
-            playerBackdrop.capture()
-        } else {
-            delay(MENU_STILL_RELEASE_MS)
-            playerBackdrop.release()
-        }
-    }
+    // menu opens, rather than the player live when static — or a performance-paced
+    // live capture when Canvas/Music Video is actively playing underneath.
+    var liveCanvasVisible by remember { mutableStateOf(false) }
+    val overlayOpen = menuSong != null || extraOverlaysActive
+    val backdropBinding = rememberPacedPlayerBackdropBinding(
+        overlayOpen = overlayOpen,
+        reduceDynamicBlur = reduceDynamicBlur,
+        liveCanvasVisible = liveCanvasVisible,
+        isPlaying = isPlaying,
+        trackKey = song.videoId,
+        releaseDelayMs = MENU_STILL_RELEASE_MS,
+    )
+    val activeOverlayBackdrop: Backdrop = backdropBinding.backdrop
+
     PlayerPanel(
         dock = activeDock,
         motion = motion.takeIf { !reducePlayerMotion },
@@ -127,22 +127,29 @@ internal fun PlayerPanelHost(
             motion.laidOut = true
         },
         overlay = {
-            CompositionLocalProvider(LocalAppBackdrop provides playerBackdrop) {
+            CompositionLocalProvider(LocalAppBackdrop provides activeOverlayBackdrop) {
                 IosMenuPopover(
                     item = menuSong,
                     anchor = menuAnchor,
                     onDismiss = onDismissMenu,
-                    backdrop = playerBackdrop,
+                    backdrop = activeOverlayBackdrop,
                     hazeState = null,
                 ) { target ->
                     songMenuBody(target)
                 }
             }
-            renderExtraOverlays(playerBackdrop, null)
+            renderExtraOverlays(activeOverlayBackdrop, null)
         },
     ) {
-        Box(Modifier.fillMaxSize().snapshotBackdropSource(playerBackdrop)) {
-            CompositionLocalProvider(LocalPlayerDock provides activeDock) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(backdropBinding.sourceModifier),
+        ) {
+            CompositionLocalProvider(
+                LocalPlayerDock provides activeDock,
+                LocalLiveCanvasBackdropReporter provides { liveCanvasVisible = it },
+            ) {
                 nowPlaying(song)
             }
         }

@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.DownloadFormat
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.sources.SourceResolver
 import com.music.bitchord.data.sources.SourceStream
@@ -49,6 +50,8 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.OutputStream
 import java.io.File
 import java.util.Locale
@@ -1108,6 +1111,7 @@ object Downloads {
         // would let a change made mid-download splice two renditions into
         // one file.
         val quality = AppSettings.downloadQuality.value
+        val format = AppSettings.downloadFormat.value
 
         // Asked before the lookup rather than after it, unlike the check on the
         // route's own filename below. A file already sitting in Music under a
@@ -1118,15 +1122,19 @@ object Downloads {
         // be lossless are worth guessing at: an `.m4a` may be this app's ALAC
         // or its AAC, and adopting the wrong one would quietly answer a request
         // for lossless with a transcode.
-        if (quality.keepsLossless) {
+        if (quality.keepsLossless && format == DownloadFormat.AUTO) {
             LOSSLESS_EXTENSIONS.firstNotNullOfOrNull { extension ->
                 DownloadStore.existing(context, DownloadStore.fileNameFor(track, extension))
             }?.let { uri ->
                 return@withContext Prepared(song.videoId, track, route = null, alreadyAt = uri)
             }
+        } else if (format == DownloadFormat.MP3) {
+            DownloadStore.existing(context, DownloadStore.fileNameFor(track, "mp3"))?.let { uri ->
+                return@withContext Prepared(song.videoId, track, route = null, alreadyAt = uri)
+            }
         }
 
-        val route = routeFor(context, track, quality)
+        val route = routeFor(context, track, quality, format)
         Log.d(TAG, "downloading ${song.videoId} as .${route.extension} (${route.describe}, ${quality.label})")
         Prepared(song.videoId, track, route = route, alreadyAt = null)
     }
@@ -1370,7 +1378,14 @@ object Downloads {
      *   than to the middle of this one. [Downloader.fetch] resolves again after
      *   a mid-download refusal and has to ask for the same rung it started on.
      */
-    private suspend fun routeFor(context: Context, track: Song, quality: DownloadQuality): Route {
+    private suspend fun routeFor(
+        context: Context,
+        track: Song,
+        quality: DownloadQuality,
+        format: DownloadFormat,
+    ): Route {
+        val targetMp3Kbps = Mp3Transcoder.targetBitrateKbps(quality)
+
         fromSources(track, quality)?.let { (stream, storable) ->
             // A manifest is an index, not audio. Whichever kind it is, fetching
             // it as a file writes the index into something named `.flac` —
@@ -1381,6 +1396,55 @@ object Downloads {
             val dash = OfflineDash.handles(stream.url)
             val hls = stream.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
             val packaged = hls || dash
+            val assembled = packaged && storable.extension in ManifestFile.EXTENSIONS
+
+            if (format == DownloadFormat.M4A && !storable.extension.equals("m4a", ignoreCase = true)) {
+                Log.d(TAG, "skipping .${storable.extension} source because format is pinned to M4A")
+                return@let
+            }
+
+            if (format == DownloadFormat.MP3) {
+                if (!packaged && storable.extension.equals("mp3", ignoreCase = true)) {
+                    val directBadge = stream.format.downloadBadge()
+                        ?: youtubeDownloadBadge("mp3", stream.format.kbps ?: targetMp3Kbps)
+                    return Route(
+                        extension = "mp3",
+                        mimeType = "audio/mpeg",
+                        describe = stream.format.summary,
+                        downloadFormat = directBadge,
+                        taggable = true,
+                        write = { sink, onProgress ->
+                            Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
+                        },
+                    )
+                }
+                if (packaged && !assembled) {
+                    Log.d(TAG, "can't transcode packaged .${storable.extension} manifest; taking YouTube for MP3")
+                    return@let
+                }
+                val describeSource = if (assembled) {
+                    "${stream.format.summary} (assembled from ${if (dash) "DASH" else "HLS"})"
+                } else {
+                    stream.format.summary
+                }
+                return transcodedMp3Route(
+                    context = context,
+                    videoId = track.videoId,
+                    targetKbps = targetMp3Kbps,
+                    sourceExt = storable.extension,
+                    describeSource = describeSource,
+                ) { sourceSink, onSourceProgress ->
+                    if (assembled) {
+                        ManifestFile.write(
+                            context.cacheDir, stream.url, stream.headers, dash,
+                            storable.extension, sourceSink, onSourceProgress,
+                        )
+                    } else {
+                        Downloader.fetchDirect(stream.url, stream.headers, sourceSink, onSourceProgress)
+                    }
+                }
+            }
+
             // A manifest's segments are joined back into one ordinary file —
             // see [ManifestFile] — exported or not, so a lossless download is
             // a `.flac` wherever it lands. Exports used to decline manifests
@@ -1388,7 +1452,7 @@ object Downloads {
             // as a manifest, so an exporting user heard FLAC and saved 131kbps
             // AAC. Only a codec the assembler can't file falls through to the
             // package (in-app) or YouTube (export) below.
-            if (packaged && storable.extension in ManifestFile.EXTENSIONS) {
+            if (assembled) {
                 return Route(
                     extension = storable.extension,
                     mimeType = storable.mimeType,
@@ -1422,10 +1486,21 @@ object Downloads {
             )
         }
         // MediaStore.Audio refuses audio/webm on affected Android versions.
-        // Keep Opus for app-private downloads, but pin exported downloads to
-        // AAC-in-MP4 for both the initial resolve and any mid-transfer retry.
-        val requireM4a = AppSettings.exportDownloads.value
+        // Keep Opus for app-private AUTO downloads, and pin M4A / MP3 / exported
+        // downloads to AAC-in-MP4 for both the initial resolve and retry.
+        val requireM4a = resolveYouTubeRequireM4a(AppSettings.exportDownloads.value, format)
         val stream = StreamResolver.resolveForDownload(track.videoId, quality.maxKbps, requireM4a)
+        if (format == DownloadFormat.MP3) {
+            return transcodedMp3Route(
+                context = context,
+                videoId = track.videoId,
+                targetKbps = targetMp3Kbps,
+                sourceExt = stream.downloadExtension,
+                describeSource = "${stream.kbps}kbps ${stream.mimeType}",
+            ) { sourceSink, onSourceProgress ->
+                Downloader.fetch(track.videoId, stream, quality.maxKbps, requireM4a, sourceSink, onSourceProgress)
+            }
+        }
         return Route(
             extension = stream.downloadExtension,
             mimeType = stream.downloadMimeType,
@@ -1436,6 +1511,73 @@ object Downloads {
             },
         )
     }
+
+    /**
+     * Downloads a resolved stream into a temporary file, transcodes it to CBR MP3
+     * with native LAME, and streams the finished file into [sink] with unified
+     * 0..70% (fetch) + 70..95% (encode) + 95..100% (copy) progress reporting.
+     */
+    private fun transcodedMp3Route(
+        context: Context,
+        videoId: String,
+        targetKbps: Int,
+        sourceExt: String,
+        describeSource: String,
+        fetchSource: suspend (OutputStream, (Long, Long) -> Unit) -> Unit,
+    ): Route = Route(
+        extension = "mp3",
+        mimeType = "audio/mpeg",
+        describe = "$describeSource -> ${targetKbps}kbps MP3",
+        downloadFormat = youtubeDownloadBadge("mp3", targetKbps),
+        taggable = true,
+        write = { sink, onProgress ->
+            val stamp = "${videoId.hashCode()}-${System.nanoTime()}"
+            val cleanExt = sourceExt.substringBefore('?').ifBlank { "m4a" }
+            val sourceTmp = File(context.cacheDir, "mp3-src-$stamp.$cleanExt")
+            val mp3Tmp = File(context.cacheDir, "mp3-out-$stamp.mp3")
+            try {
+                BufferedOutputStream(sourceTmp.outputStream()).use { tempSink ->
+                    fetchSource(tempSink) { written, total ->
+                        val step = if (total > 0L) {
+                            ((written.toDouble() / total).coerceIn(0.0, 1.0) * 700.0).toLong()
+                        } else {
+                            0L
+                        }
+                        onProgress(step, 1000L)
+                    }
+                    tempSink.flush()
+                }
+                Mp3Transcoder.transcodeToMp3(
+                    sourceFile = sourceTmp,
+                    outputFile = mp3Tmp,
+                    bitrateKbps = targetKbps,
+                ) { fraction ->
+                    val step = 700L + (fraction.coerceIn(0f, 1f) * 250f).toLong()
+                    onProgress(step, 1000L)
+                }
+                onProgress(950L, 1000L)
+                val outLength = mp3Tmp.length()
+                BufferedInputStream(mp3Tmp.inputStream()).use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        sink.write(buffer, 0, read)
+                        copied += read
+                        if (outLength > 0L) {
+                            val tail = (copied.toDouble() / outLength).coerceIn(0.0, 1.0) * 50.0
+                            onProgress(950L + tail.toLong(), 1000L)
+                        }
+                    }
+                }
+                onProgress(1000L, 1000L)
+            } finally {
+                sourceTmp.delete()
+                mp3Tmp.delete()
+            }
+        },
+    )
 
     /**
      * The stream to keep for [track] from a configured source, with how to file
@@ -1653,9 +1795,19 @@ private fun StreamFormat.downloadBadge(): String? = when {
  * the download. This is display metadata only: the bytes are still the exact
  * WebM/Opus or MP4/AAC rendition returned by YouTube.
  */
+internal fun resolveYouTubeRequireM4a(exportDownloads: Boolean, format: DownloadFormat): Boolean =
+    when (format) {
+        DownloadFormat.AUTO -> exportDownloads
+        DownloadFormat.M4A, DownloadFormat.MP3 -> true
+    }
+
 internal fun youtubeDownloadBadge(extension: String, kbps: Int): String? {
     if (kbps <= 0) return null
-    val codec = if (extension.equals("m4a", ignoreCase = true)) "AAC" else "OPUS"
+    val codec = when {
+        extension.equals("mp3", ignoreCase = true) -> "MP3"
+        extension.equals("m4a", ignoreCase = true) -> "AAC"
+        else -> "OPUS"
+    }
     return "$codec · $kbps kbps"
 }
 

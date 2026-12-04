@@ -1294,7 +1294,7 @@
     <string name="chinese_simplified">चीनी (सरलीकृत)</string>
     <string name="chinese_traditional">चीनी (पारंपरिक)</string>
     <string name="design_style">डिज़ाइन शैली</string>
-    <string name="design_style_subtitle">आधुनिक ChordPlay और क्लासिक BitChord के बीच स्विच करें</string>
+    <string name="design_style_subtitle">आधुनिक ChordPlay और क्लासिक के बीच स्विच करें</string>
     <string name="color_palette">रंग पैलेट</string>
     <string name="color_palette_subtitle">चमकदार लहजे के साथ चयनित वायुमंडलीय थीम</string>
     <string name="palette_electric_violet">इलेक्ट्रिक वायलेट</string>
@@ -1401,7 +1401,7 @@
     <!-- Settings: Appearance & Design Style -->
     <string name="design_style_chordplay">ChordPlay आधुनिक</string>
     <string name="design_style_chordplay_desc">वायुमंडलीय चमकदार ग्लास, जीवंत पैलेट, स्पर्श नियंत्रण और गतिशील खोज</string>
-    <string name="design_style_classic">क्लासिक BitChord</string>
+    <string name="design_style_classic">क्लासिक</string>
     <string name="design_style_classic_desc">Apple Music से प्रेरित मोनोक्रोम डार्क UI, मानक प्लेयर और डिफ़ॉल्ट शेल्फ़</string>
 
     <!-- Settings: Player Experience & Layout -->
@@ -1474,8 +1474,8 @@
     <string name="latest_releases">नवीनतम रिलीज़</string>
     <string name="latest_releases_subtitle">अपडेट और रिलीज़ नोट्स देखें</string>
     <string name="developer_profile">डेवलपर प्रोफ़ाइल</string>
-    <string name="bitchord_upstream_repo">बिटकॉर्ड अपस्ट्रीम रिपॉजिटरी</string>
-    <string name="bitchord_upstream_subtitle">github.com/kushagrasinghx/BitChord • अपस्ट्रीम प्रोजेक्ट श्रेय</string>
+    <string name="open_source_licenses">ओपन सोर्स लाइसेंस और श्रेय</string>
+    <string name="open_source_licenses_subtitle">तृतीय-पक्ष सॉफ़्टवेयर, मॉडल, फ़ॉन्ट और अपस्ट्रीम सूचनाएं</string>
 
     <!-- Search Source Chips -->
     <string name="search_source_youtube">यूट्यूब</string>
@@ -1973,4 +1973,39 @@
     <string name="chordplay_repo_tile_title">ChordPlay</string>
     <string name="chordplay_repo_tile_subtitle">GitHub रेपो</string>
     <string name="dev_profile_tile_title">डेव प्रोफ़ाइल</string>
+    <string name="discord_tos_confirm_title">Discord Terms of Service notice</string>
+    <string name="discord_tos_confirm_action">I understand, continue</string>
+    <string name="spotify_tos_warning_title">Spotify Terms of Service notice</string>
+    <string name="spotify_tos_warning">This feature uses your personal Spotify session cookie (sp_dc) because Spotify does not offer a public API for Canvas or private library access here. Your cookie stays encrypted on this device and is sent only to Spotify, but using unofficial session tokens may violate Spotify\'s Terms of Service.</string>
+    <string name="spotify_tos_continue">Continue to sign in</string>
+    <string name="update_signature_mismatch_body">ChordPlay %1$s नई साइनिंग कुंजी का उपयोग करता है, इसलिए Android को एक बार साफ़ रीइंस्टॉल की आवश्यकता है।</string>
+    <string name="update_signature_mismatch_steps">पहले सेटिंग्स → बैकअप और रीस्टोर में बैकअप लें, अनइंस्टॉल होने से पहले APK को Downloads में सेव करें, फिर इस ऐप को अनइंस्टॉल करके सेव किया गया APK इंस्टॉल करें।</string>
+    <string name="save_apk_to_downloads">APK को Downloads में सेव करें</string>
+    <string name="apk_saved_to_downloads">%1$s Downloads में सेव हो गया</string>
+    <string name="apk_save_failed">APK सेव नहीं हो सका: %1$s</string>
+    <string name="uninstall_current_app">मौजूदा ऐप अनइंस्टॉल करें</string>
+    <string name="save_apk_again">APK फिर से सेव करें</string>
+    <string name="reinstall_required">रीइंस्टॉल आवश्यक है</string>
+    <string name="hours_minutes_grouped_short">%1$sh %2$dm</string>
+    <string name="days_hours_minutes_grouped_short">%1$sd %2$dh %3$dm</string>
+    <string name="time_listened">सुना गया समय</string>
+    <string name="replay_time_format">रीप्ले समय प्रारूप</string>
+    <string name="replay_time_format_minutes">मिनट</string>
+    <string name="replay_time_format_hours_minutes">दिन, घं और मि</string>
+    <string name="replay_time_format_minutes_subtitle">सुनने का कुल समय मिनटों में दिखाएँ</string>
+    <string name="replay_time_format_hours_minutes_subtitle">सुनने का कुल समय दिनों, घंटों और मिनटों में दिखाएँ</string>
+    <string name="video_version">वीडियो वर्ज़न</string>
+    <string name="switching_version">बदला जा रहा है…</string>
+    <string name="download_format">डाउनलोड फ़ॉर्मेट</string>
+    <string name="download_format_subtitle">डाउनलोड किए गए गानों का ऑडियो फ़ॉर्मेट</string>
+    <string name="download_format_auto">ऑटो (डिफ़ॉल्ट)</string>
+    <string name="download_format_auto_detail">निजी में WebM Opus, एक्सपोर्ट में M4A, स्रोतों से लॉसलेस</string>
+    <string name="download_format_m4a">M4A (AAC)</string>
+    <string name="download_format_m4a_detail">MP4 कंटेनर में नेटिव AAC ऑडियो (बिना री-एन्कोडिंग)</string>
+    <string name="download_format_mp3">MP3</string>
+    <string name="download_format_mp3_detail">कवर आर्ट व ID3 टैग के साथ यूनिवर्सल MP3 ऑडियो</string>
+    <string name="extra_low_volume">अतिरिक्त कम वॉल्यूम</string>
+    <string name="extra_low_volume_subtitle">बेहद धीमी आवाज़ में सुनने के लिए आउटपुट वॉल्यूम को 85% (-16.5 dB) कम करता है</string>
+    <string name="smooth_pause">स्मूथ पॉज़</string>
+    <string name="smooth_pause_subtitle">चलाने पर आवाज़ धीरे-धीरे बढ़ती है और रोकने पर स्मूथ फ़ेड-आउट होती है</string>
 </resources>

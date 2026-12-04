@@ -153,6 +153,7 @@ fun SongActionsMenu(
     onToggleAudioVersion: (() -> Unit)? = null,
     isAudioVersion: Boolean = false,
     audioVersionMissing: Boolean = false,
+    versionSwitching: Boolean = false,
     onShare: (() -> Unit)? = null,
     onCopyLog: (() -> Unit)? = null,
     onLyricsOffset: (() -> Unit)? = null,
@@ -250,20 +251,33 @@ fun SongActionsMenu(
                     onClick = it,
                 )
             }
-            onToggleAudioVersion?.let {
+            onToggleAudioVersion?.let { toggleVersion ->
+                val isVideoActive = !isAudioVersion && !audioVersionMissing
+                val statusText = when {
+                    audioVersionMissing && isAudioVersion -> stringResource(R.string.no_video_version)
+                    audioVersionMissing -> stringResource(R.string.no_audio_version)
+                    versionSwitching -> stringResource(R.string.switching_version)
+                    isAudioVersion -> stringResource(R.string.convert_to_video)
+                    else -> stringResource(R.string.convert_to_audio)
+                }
+                val switchEnabled = !audioVersionMissing && !versionSwitching
                 ActionRow(
-                    icon = if (isAudioVersion) Icons.Rounded.Videocam else BitChordIcons.MusicNote,
-                    label = stringResource(
-                        when {
-                            audioVersionMissing && isAudioVersion -> R.string.no_video_version
-                            audioVersionMissing -> R.string.no_audio_version
-                            isAudioVersion -> R.string.convert_to_video
-                            else -> R.string.convert_to_audio
-                        },
-                    ),
+                    icon = if (isVideoActive) Icons.Rounded.Videocam else BitChordIcons.MusicNote,
+                    label = stringResource(R.string.video_version),
+                    description = statusText,
                     accent = palette.accent,
-                    enabled = !audioVersionMissing,
-                    onClick = it,
+                    enabled = switchEnabled,
+                    trailing = {
+                        val switchScheme = MaterialTheme.colorScheme.copy(primary = palette.accent)
+                        MaterialTheme(colorScheme = switchScheme) {
+                            IosSwitch(
+                                checked = isVideoActive,
+                                enabled = switchEnabled,
+                                onCheckedChange = { toggleVersion() },
+                            )
+                        }
+                    },
+                    onClick = toggleVersion,
                 )
             }
             if (showVideoQualityAction) {
@@ -719,6 +733,7 @@ internal fun ActionRow(
     accent: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true,
     description: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     if (LocalActionRowStyle.current == ActionRowStyle.Menu) {
@@ -731,6 +746,7 @@ internal fun ActionRow(
             iconTint = tint,
             valueColor = accent,
             enabled = enabled,
+            trailing = trailing,
         )
         return
     }
@@ -764,6 +780,10 @@ internal fun ActionRow(
                 color = accent.copy(alpha = alpha),
                 maxLines = 1,
             )
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
         }
     }
 }

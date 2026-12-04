@@ -163,6 +163,7 @@ internal fun LandscapeAndVideoNowPlaying(
     playerActions: @Composable () -> Unit,
     playerOverlays: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    backdropSourceModifier: Modifier = Modifier,
 ) {
     if (inPip && videoMode) {
         Box(
@@ -190,7 +191,8 @@ internal fun LandscapeAndVideoNowPlaying(
             LocalPlayerHazeState provides playerHaze,
         ) {
             Box(modifier = modifier.fillMaxSize().then(dockHost)) {
-                FullscreenVideoPlayer(
+                Box(modifier = Modifier.fillMaxSize().then(backdropSourceModifier)) {
+                    FullscreenVideoPlayer(
                     song = song,
                     isPlaying = isPlaying,
                     artRequest = art.request,
@@ -268,7 +270,8 @@ internal fun LandscapeAndVideoNowPlaying(
                             )
                         }
                     },
-                )
+                    )
+                }
                 playerOverlays()
             }
         }
@@ -324,6 +327,7 @@ internal fun LandscapeAndVideoNowPlaying(
             val landscapeFontScale by PlayerSettings.landscapeFontScale.collectAsStateWithLifecycle()
 
             LandscapePlayerLayout(
+                modifier = backdropSourceModifier,
                 pane = when {
                     panels.lyricsOpen -> PlayerPane.Lyrics
                     panels.queueOpen -> PlayerPane.Queue

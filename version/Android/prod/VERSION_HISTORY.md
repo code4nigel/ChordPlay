@@ -491,3 +491,67 @@ This directory contains versioned Production APK builds (com.chordplay.music) fo
   - `ChordPlay-v2.2.10-vc127-prodRelease-armeabi-v7a.apk` (34.93 MB)
   - `ChordPlay-v2.2.10-vc127-prodRelease-universal.apk` (60.24 MB)
   - `ChordPlay-v2.2.10-vc127-prodRelease-x86_64.apk` (37.82 MB)
+
+### Build v2.2.10 (versionCode: 128)
+- **Timestamp**: 2026-11-28 03:41:29
+- **Variant**: prodRelease (Cloud · GitHub Actions run #46074102896 on `loww`)
+- **Status**: SUCCESS
+- **Archived Files**:
+  - `ChordPlay-v2.2.10-vc128-prodRelease-arm64-v8a.apk` (35.97 MB)
+  - `ChordPlay-v2.2.10-vc128-prodRelease-armeabi-v7a.apk` (34.93 MB)
+  - `ChordPlay-v2.2.10-vc128-prodRelease-universal.apk` (60.24 MB)
+  - `ChordPlay-v2.2.10-vc128-prodRelease-x86_64.apk` (37.82 MB)
+
+### Build v2.2.11 (versionCode: 133)
+- **Timestamp**: 2026-11-29 10:03:29
+- **Variant**: prodRelease (Cloud · GitHub Actions run #46224379361 on `resecut`)
+- **Status**: SUCCESS
+- **Archived Files**:
+  - `ChordPlay-v2.2.11-vc133-prodRelease-arm64-v8a.apk` (36.02 MB)
+
+### Build v2.2.12 (versionCode: 137)
+- **Timestamp**: 2026-11-29 12:33:13
+- **Variant**: prodRelease (Cloud · GitHub Actions run #46235331272 on `resecut`)
+- **Status**: SUCCESS
+- **Archived Files**:
+  - `ChordPlay-v2.2.12-vc137-prodRelease-arm64-v8a.apk` (36.05 MB)
+  - `ChordPlay-v2.2.12-vc137-prodRelease-armeabi-v7a.apk` (35 MB)
+  - `ChordPlay-v2.2.12-vc137-prodRelease-universal.apk` (60.31 MB)
+  - `ChordPlay-v2.2.12-vc137-prodRelease-x86_64.apk` (37.9 MB)
+
+### Build v2.2.20 (versionCode: 138)
+- **Timestamp**: 2026-11-29 14:36:04
+- **Variant**: prodRelease (Cloud · GitHub Actions run #46244751936 on `resecut`)
+- **Status**: SUCCESS
+- **Archived Files**:
+  - `ChordPlay-v2.2.20-vc138-prodRelease-arm64-v8a.apk` (36.05 MB)
+
+### Build v2.3.0 (versionCode: 146)
+- **Timestamp**: 2026-11-30 02:31:29
+- **Variant**: prodRelease (Cloud · GitHub Actions run #46308739075 on `res2`)
+- **Status**: SUCCESS
+- **Archived Files**:
+  - `ChordPlay-v2.3.0-vc146-prodRelease-arm64-v8a.apk` (36.28 MB)
+  - `ChordPlay-v2.3.0-vc146-prodRelease-armeabi-v7a.apk` (35.21 MB)
+  - `ChordPlay-v2.3.0-vc146-prodRelease-universal.apk` (60.88 MB)
+  - `ChordPlay-v2.3.0-vc146-prodRelease-x86_64.apk` (38.13 MB)
+
+### Build v2.3.0 (versionCode: 147)
+- **Timestamp**: 2026-11-30 03:42:44
+- **Variant**: prodRelease (Cloud · GitHub Actions run #46315457989 on `res2`)
+- **Status**: SUCCESS
+- **Archived Files**:
+  - `ChordPlay-v2.3.0-vc147-prodRelease-arm64-v8a.apk` (36.29 MB)
+  - `ChordPlay-v2.3.0-vc147-prodRelease-armeabi-v7a.apk` (35.21 MB)
+  - `ChordPlay-v2.3.0-vc147-prodRelease-universal.apk` (60.89 MB)
+  - `ChordPlay-v2.3.0-vc147-prodRelease-x86_64.apk` (38.14 MB)
+
+### Build v2.3.0 (versionCode: 148)
+- **Timestamp**: 2026-11-30 04:05:07
+- **Variant**: prodRelease (Cloud · GitHub Actions run #46317516711 on `res2`)
+- **Status**: SUCCESS
+- **Archived Files**:
+  - `ChordPlay-v2.3.0-vc148-prodRelease-arm64-v8a.apk` (36.29 MB)
+  - `ChordPlay-v2.3.0-vc148-prodRelease-armeabi-v7a.apk` (35.22 MB)
+  - `ChordPlay-v2.3.0-vc148-prodRelease-universal.apk` (60.89 MB)
+  - `ChordPlay-v2.3.0-vc148-prodRelease-x86_64.apk` (38.14 MB)

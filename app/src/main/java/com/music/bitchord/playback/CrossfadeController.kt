@@ -513,6 +513,14 @@ class CrossfadeController(
     /** Dedupes the per-tick plan log down to one line per distinct verdict. */
     private var lastPlanVerdict = ""
 
+    /** External multiplier driven by Smooth Pause so paused transitions fade smoothly together. */
+    private var pauseFadeScale: Float = 1f
+
+    /** Store latest base fade gains so [setPauseFadeScale] can rescale live between ticks. */
+    private var lastFadeRiseGain: Float = 1f
+    private var lastFadeFallGain: Float = 1f
+    private var lastBailFallGain: Float = 1f
+
     // ---- Phase lock (Advanced Automix) --------------------------------------
 
     /** When the speed nudge in flight ends, from [SystemClock.elapsedRealtime]; 0 when none is. */
@@ -599,6 +607,34 @@ class CrossfadeController(
      * this to clear rather than proceed anyway.
      */
     fun isTransitioning(): Boolean = phase != Phase.IDLE
+
+    /** True while [CrossfadeController] is actively writing player volume gains every tick. */
+    fun isActivelyFading(): Boolean =
+        phase == Phase.FADING || phase == Phase.SLEEP_FADE || phase == Phase.BAILING
+
+    fun currentPauseFadeScale(): Float = pauseFadeScale
+
+    fun setPauseFadeScale(scale: Float) {
+        val clamped = scale.coerceIn(0f, 1f)
+        if (pauseFadeScale == clamped) return
+        pauseFadeScale = clamped
+        when (phase) {
+            Phase.FADING -> {
+                incoming?.volume = lastFadeRiseGain * clamped
+                outgoing?.volume = lastFadeFallGain * clamped
+            }
+            Phase.SLEEP_FADE -> {
+                val out = outgoing ?: return
+                val elapsed = (out.currentPosition - sleepFadeStartPositionMs).coerceAtLeast(0L)
+                val progress = (elapsed.toFloat() / sleepFadeMs).coerceIn(0f, 1f)
+                out.volume = sleepFadeStartGain * fallGain(progress) * clamped
+            }
+            Phase.BAILING -> {
+                leavingOnBail()?.volume = lastBailFallGain * clamped
+            }
+            Phase.IDLE, Phase.ARMING -> Unit
+        }
+    }
 
     /** Applies the listener's speed without exposing AudioTrack's parameter-change click. */
     fun applyPlaybackSpeed(speed: Float) {
@@ -717,6 +753,7 @@ class CrossfadeController(
         tickerJob = null
         endEase(clickless = false)
         releaseHold()
+        pauseFadeScale = 1f
         listeningTo?.removeListener(listener)
         listeningTo = null
         active().volume = 1f
@@ -1556,8 +1593,10 @@ class CrossfadeController(
 
         val rise = mixRise(progress)
         val fall = mixFall(progress)
-        player.volume = rise
-        out.volume = fall
+        lastFadeRiseGain = rise
+        lastFadeFallGain = fall
+        player.volume = rise * pauseFadeScale
+        out.volume = fall * pauseFadeScale
         onBlendHeadroom(
             headroomFor(mixRise(outgoingAt), outgoingLevel(elapsed / wallSpan + tracks.outgoingLeadMs() / span.toFloat(), wallSpan)),
         )
@@ -1698,14 +1737,14 @@ class CrossfadeController(
         // hand the track back at full volume and let ordinary transition
         // logic resume next tick.
         if (!SleepTimer.afterTrack.value) {
-            out.volume = 1f
+            out.volume = pauseFadeScale
             outgoing = null
             phase = Phase.IDLE
             return
         }
         val elapsed = (out.currentPosition - sleepFadeStartPositionMs).coerceAtLeast(0L)
         val progress = (elapsed.toFloat() / sleepFadeMs).coerceIn(0f, 1f)
-        out.volume = sleepFadeStartGain * fallGain(progress)
+        out.volume = sleepFadeStartGain * fallGain(progress) * pauseFadeScale
         val done = progress >= 1f ||
             out.playbackState == Player.STATE_ENDED ||
             out.playbackState == Player.STATE_IDLE
@@ -1731,7 +1770,8 @@ class CrossfadeController(
         val progress = (SystemClock.elapsedRealtime() - bailStartedAt).toFloat() / BAIL_MS
         if (progress < 1f) {
             val fall = bailFromGain * fallGain(progress)
-            leaving.volume = fall
+            lastBailFallGain = fall
+            leaving.volume = fall * pauseFadeScale
             onBlendHeadroom(headroomFor(1f, fall))
             return
         }
@@ -1812,7 +1852,7 @@ class CrossfadeController(
             // The roles have already traded: the incoming player is the session
             // and owns the queue from here, and the outgoing one is spare.
             incoming?.let {
-                it.volume = 1f
+                it.volume = pauseFadeScale
                 // Undoes whatever [begin] stacked on for a beatmatched handoff.
                 // Unconditional and idempotent, so this is correct whether or
                 // not a stretch was ever actually applied. Advanced Automix
@@ -1827,7 +1867,7 @@ class CrossfadeController(
             // The transition never became audible, so the session player never
             // moved and the standby is the one to throw away.
             outgoing?.let { out ->
-                out.volume = 1f
+                out.volume = pauseFadeScale
                 // Sped up for a blend that never came: walk it back like any stretch.
                 if (outgoingPlaybackRate != 1.0) {
                     beginEase(out, outgoingPlaybackRate, out.currentMediaItem?.let(analysisFor) ?: TrackAnalysis())

@@ -1,10 +1,40 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.playback
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalPlaybackVolumeTest {
+    @After
+    fun resetGlobalVolume() {
+        LocalPlaybackVolume.gain = 1f
+        LocalPlaybackVolume.extraLowEnabled = false
+    }
+
+    @Test
+    fun extraLowCutsEffectiveGainByEightyFivePercentAcrossSteps() {
+        assertEquals(1f, resolveEffectiveVolumeGain(baseGain = 1f, extraLowEnabled = false), 0f)
+        assertEquals(0.15f, resolveEffectiveVolumeGain(baseGain = 1f, extraLowEnabled = true), 0.0001f)
+        assertEquals(0.0675f, resolveEffectiveVolumeGain(baseGain = 0.45f, extraLowEnabled = true), 0.0001f)
+        assertEquals(0f, resolveEffectiveVolumeGain(baseGain = 0f, extraLowEnabled = true), 0f)
+
+        LocalPlaybackVolume.gain = 0.20f
+        LocalPlaybackVolume.extraLowEnabled = false
+        assertEquals(0.20f, LocalPlaybackVolume.effectiveGain(), 0.0001f)
+        LocalPlaybackVolume.extraLowEnabled = true
+        assertEquals(0.03f, LocalPlaybackVolume.effectiveGain(), 0.0001f)
+    }
     @Test
     fun everyPercentSettlesAndHasDistinctLevelAcrossHardwareSteps() {
         for (max in listOf(1, 7, 15, 25, 30, 100, 255)) {

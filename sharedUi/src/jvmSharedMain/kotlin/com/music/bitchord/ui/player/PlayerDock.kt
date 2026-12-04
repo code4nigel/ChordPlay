@@ -56,9 +56,10 @@ class PlayerDock {
     /**
      * Live screen-pixel offset of the sheet (`0f` open, [sheetTravel] at the
      * mini player, `NaN` between motions), polled inside graphicsLayer/layout
-     * blocks.
+     * blocks. Snapshot-backed so [settledState] re-evaluates as soon as the
+     * host binds or detaches the sheet offset provider.
      */
-    var sheetOffset: (() -> Float)? = null
+    var sheetOffset: (() -> Float)? by mutableStateOf(null)
 
     /** Full travel distance in pixels (usually the screen height). */
     var sheetTravel: Float by mutableFloatStateOf(0f)
@@ -296,12 +297,7 @@ class PlayerDock {
      * 1 with the player fully open, 0 down on the mini player. 0 too while
      * there is no sheet yet, which is where an opening player starts.
      */
-    fun openFraction(): Float {
-        val travel = travel()
-        val offset = offset() ?: return 0f
-        if (travel <= 0f) return 0f
-        return (1f - offset / travel).coerceIn(0f, 1f)
-    }
+    fun openFraction(): Float = computeOpenFraction(travel(), offset())
 
     /**
      * Whether the player is fully open **and has stopped moving**.
@@ -327,6 +323,21 @@ class PlayerDock {
     val coversMiniArt: Boolean get() = coversMiniArtState.value
 
     private val coversMiniArtState = derivedStateOf { attached && (openFraction() > 0f || panelShown) }
+}
+
+/**
+ * Maps a dock's [travel] and current [offset] to an open fraction in `[0f, 1f]`.
+ * Offsets within [settlePx] of 0 snap to `1f` so sub-pixel animation remainders
+ * do not leave `PlayerDockState.settled` stuck at `false`.
+ */
+internal fun computeOpenFraction(
+    travel: Float,
+    offset: Float?,
+    settlePx: Float = 0.5f,
+): Float {
+    if (offset == null || travel <= 0f) return 0f
+    if (offset <= settlePx) return 1f
+    return (1f - offset / travel).coerceIn(0f, 1f)
 }
 
 /** How long one measurement of the mini pill stands, in nanoseconds: under a frame. */

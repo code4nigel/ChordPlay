@@ -23,11 +23,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,10 +72,12 @@ fun DownloadsSection(
     val customLocationUri by AppSettings.customDownloadLocationUri.collectAsStateWithLifecycle()
     val downloadLyricsOffline by AppSettings.downloadLyricsOffline.collectAsStateWithLifecycle()
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
+    val downloadFormat by AppSettings.downloadFormat.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
 
     var showLyricsDisclaimerDialog by remember { mutableStateOf(false) }
     var pickingDownloadQuality by remember { mutableStateOf(false) }
+    var pickingDownloadFormat by remember { mutableStateOf(false) }
 
     val customFolderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -125,12 +129,15 @@ fun DownloadsSection(
         val downloadQualityTitle = stringResource(R.string.download_quality)
         val showDownloadQuality = matchesSearch(searchQuery, downloadQualityTitle, downloadQuality.localizedLabel(), "quality", "audio", "lossless", "download")
 
+        val downloadFormatTitle = stringResource(R.string.download_format)
+        val showDownloadFormat = matchesSearch(searchQuery, downloadFormatTitle, downloadFormat.localizedLabel(), "format", "m4a", "mp3", "webm", "aac", "opus", "codec")
+
         val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
         val showWifiOnly = matchesSearch(searchQuery, downloadWifiOnlyTitle, "wifi", "cellular", "data", "mobile data")
 
         val hasStorageGroup = showSaveCustom || showLocation
         val hasLyricsGroup = showOfflineLyrics
-        val hasQualityGroup = showDownloadQuality || showWifiOnly
+        val hasQualityGroup = showDownloadQuality || showDownloadFormat || showWifiOnly
         val anyDownloadMatch = hasStorageGroup || hasLyricsGroup || hasQualityGroup
 
         if (searchQuery.isNotBlank() && !anyDownloadMatch) {
@@ -210,8 +217,18 @@ fun DownloadsSection(
                         )
                     }
 
-                    if (showWifiOnly) {
+                    if (showDownloadFormat) {
                         if (showDownloadQuality) RowDivider()
+                        SettingsRow(
+                            icon = Icons.Rounded.MusicNote,
+                            title = downloadFormatTitle,
+                            value = downloadFormat.localizedLabel(),
+                            onClick = { pickingDownloadFormat = true },
+                        )
+                    }
+
+                    if (showWifiOnly) {
+                        if (showDownloadQuality || showDownloadFormat) RowDivider()
                         SettingsRow(
                             icon = Icons.Rounded.Wifi,
                             title = downloadWifiOnlyTitle,
@@ -263,14 +280,30 @@ fun DownloadsSection(
     }
 
     if (pickingDownloadQuality) {
-        androidx.compose.material3.ModalBottomSheet(
+        ModalBottomSheet(
             onDismissRequest = { pickingDownloadQuality = false },
+            containerColor = MaterialTheme.colorScheme.background,
         ) {
-            com.music.bitchord.ui.screens.DownloadQualitySheet(
+            DownloadQualitySheet(
                 selected = downloadQuality,
                 onSelect = { quality ->
                     AppSettings.setDownloadQuality(quality)
                     pickingDownloadQuality = false
+                },
+            )
+        }
+    }
+
+    if (pickingDownloadFormat) {
+        ModalBottomSheet(
+            onDismissRequest = { pickingDownloadFormat = false },
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
+            DownloadFormatSheet(
+                selected = downloadFormat,
+                onSelect = { format ->
+                    AppSettings.setDownloadFormat(format)
+                    pickingDownloadFormat = false
                 },
             )
         }

@@ -1,5 +1,9 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.unit.IntSize
 import com.music.bitchord.data.settings.CanvasProvider
 import kotlin.test.Test
@@ -161,5 +165,48 @@ class CanvasCrossfadeTest {
                 portraitRevealBounds = bounds,
             ),
         )
+    }
+
+    @Test
+    fun shouldPlayCanvasRequiresForegroundSettledAndPlaying() {
+        assertTrue(shouldPlayCanvas(foreground = true, pausedForTransition = false, isPlaying = true))
+        assertFalse(shouldPlayCanvas(foreground = true, pausedForTransition = false, isPlaying = false))
+        assertFalse(shouldPlayCanvas(foreground = true, pausedForTransition = true, isPlaying = true))
+        assertFalse(shouldPlayCanvas(foreground = false, pausedForTransition = false, isPlaying = true))
+    }
+
+    @Test
+    fun computeOpenFractionSnapsSubPixelOffsetsToSettledOne() {
+        assertEquals(0f, computeOpenFraction(travel = 2000f, offset = null), 0.0001f)
+        assertEquals(0f, computeOpenFraction(travel = 0f, offset = 0f), 0.0001f)
+        assertEquals(1f, computeOpenFraction(travel = 2000f, offset = 0f), 0.0001f)
+        assertEquals(1f, computeOpenFraction(travel = 2000f, offset = 0.35f), 0.0001f)
+        assertEquals(0.5f, computeOpenFraction(travel = 2000f, offset = 1000f), 0.0001f)
+        assertEquals(0f, computeOpenFraction(travel = 2000f, offset = 2000f), 0.0001f)
+    }
+
+    @Test
+    fun playerDockSettledUpdatesWhenSheetOffsetIsBoundAfterInitialRead() {
+        val dock = PlayerDock()
+        dock.sheetTravel = 2000f
+        var position by mutableFloatStateOf(2000f)
+
+        // First read happens before DisposableEffect binds sheetOffset.
+        assertFalse(dock.settled)
+
+        Snapshot.withMutableSnapshot {
+            dock.sheetOffset = { position }
+        }
+        assertFalse(dock.settled)
+
+        Snapshot.withMutableSnapshot {
+            position = 0.3f
+        }
+        assertTrue(dock.settled)
+
+        Snapshot.withMutableSnapshot {
+            dock.sheetOffset = null
+        }
+        assertFalse(dock.settled)
     }
 }

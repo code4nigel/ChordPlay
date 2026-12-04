@@ -27,6 +27,7 @@ func setupTestServer() *httptest.Server {
 	mux.HandleFunc("POST /api/parties", handleCreateParty)
 	mux.HandleFunc("POST /api/parties/{code}/join", handleJoinParty)
 	mux.HandleFunc("GET /api/parties/{code}", handleGetParty)
+	mux.HandleFunc("GET /api/parties/{code}/preview", handlePreviewParty)
 	mux.HandleFunc("POST /api/parties/{code}/leave", handleLeaveParty)
 	mux.HandleFunc("POST /api/presence", handlePresence)
 	mux.HandleFunc("GET /api/stats/live", handleLiveStats)
@@ -243,19 +244,278 @@ func TestCreateRateLimiter(t *testing.T) {
 }
 
 func TestRateLimiterFreesExpiredEntriesWhenFull(t *testing.T) {
-	limiter := newIPRateLimiter(time.Minute, 5, 1)
+	now := time.Unix(1_700_000_000, 0)
+	limiter := newIPRateLimiter(time.Minute, 1, 2)
+	limiter.now = func() time.Time { return now }
+
 	if !limiter.Allow("203.0.113.20") {
 		t.Fatal("expected the first IP to fit")
 	}
-	if limiter.Allow("203.0.113.21") {
-		t.Fatal("expected a second IP to be refused while the table is full")
-	}
-	// Age the only entry past the window; a full table must sweep it to make room.
-	entry := limiter.entries["203.0.113.20"]
-	entry.started = entry.started.Add(-2 * time.Minute)
-	limiter.entries["203.0.113.20"] = entry
+	now = now.Add(30 * time.Second)
 	if !limiter.Allow("203.0.113.21") {
-		t.Fatal("expected the expired entry to be swept for the new IP")
+		t.Fatal("expected the second IP to fit")
+	}
+
+	// Advance so 203.0.113.20 is expired while 203.0.113.21 is still active.
+	now = now.Add(35 * time.Second)
+	if !limiter.Allow("203.0.113.22") {
+		t.Fatal("expected expired entry to be swept to admit the new IP")
+	}
+	if _, ok := limiter.entries["203.0.113.20"]; ok {
+		t.Fatal("expected expired entry 203.0.113.20 to be evicted")
+	}
+	if _, ok := limiter.entries["203.0.113.21"]; !ok {
+		t.Fatal("expected active entry 203.0.113.21 to be preserved")
+	}
+	if limiter.Allow("203.0.113.21") {
+		t.Fatal("expected active entry 203.0.113.21 to still enforce its limit")
+	}
+}
+
+func TestRateLimiterEvictsOldestWhenAtCapacity(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	limiter := newIPRateLimiter(time.Minute, 2, 2)
+	limiter.now = func() time.Time { return now }
+
+	if !limiter.Allow("198.51.100.1") {
+		t.Fatal("expected IP1 to be allowed")
+	}
+	now = now.Add(100 * time.Millisecond)
+	if !limiter.Allow("198.51.100.2") {
+		t.Fatal("expected IP2 to be allowed")
+	}
+	// Touch IP1 so IP2 becomes the oldest-seen entry.
+	now = now.Add(100 * time.Millisecond)
+	if !limiter.Allow("198.51.100.1") {
+		t.Fatal("expected second request for IP1 to be allowed")
+	}
+
+	// Table is full with no expired buckets; IP3 must still be allowed by evicting IP2 (LRU).
+	now = now.Add(100 * time.Millisecond)
+	if !limiter.Allow("198.51.100.3") {
+		t.Fatal("expected new legitimate IP3 to be allowed when table is at capacity")
+	}
+	if len(limiter.entries) != 2 {
+		t.Fatalf("expected limiter size to remain bounded at 2, got %d", len(limiter.entries))
+	}
+	if _, ok := limiter.entries["198.51.100.2"]; ok {
+		t.Fatal("expected oldest-seen entry IP2 to be evicted")
+	}
+	if limiter.Allow("198.51.100.1") {
+		t.Fatal("expected recently seen IP1 to still be tracked and enforce limit")
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	oldTrust := config.TrustProxy
+	oldHops := config.TrustProxyHops
+	t.Cleanup(func() {
+		config.TrustProxy = oldTrust
+		config.TrustProxyHops = oldHops
+	})
+
+	// 1. TrustProxy disabled ignores XFF and uses RemoteAddr host.
+	config.TrustProxy = false
+	config.TrustProxyHops = 1
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "192.0.2.10:5555"
+	r.Header.Set("X-Forwarded-For", "1.2.3.4, 203.0.113.5")
+	if got := clientIP(r); got != "192.0.2.10" {
+		t.Fatalf("TrustProxy=false: got %q, want 192.0.2.10", got)
+	}
+
+	// 2. TrustProxy enabled (1 hop, Render) takes rightmost valid IP, ignoring spoofed leftmost.
+	config.TrustProxy = true
+	config.TrustProxyHops = 1
+	if got := clientIP(r); got != "203.0.113.5" {
+		t.Fatalf("TrustProxy=true (1 hop): got %q, want 203.0.113.5", got)
+	}
+
+	// 3. Multiple X-Forwarded-For header lines take rightmost entry across headers.
+	rMulti := httptest.NewRequest(http.MethodGet, "/", nil)
+	rMulti.RemoteAddr = "10.0.0.1:443"
+	rMulti.Header.Add("X-Forwarded-For", "1.2.3.4")
+	rMulti.Header.Add("X-Forwarded-For", "198.51.100.42, ")
+	if got := clientIP(rMulti); got != "198.51.100.42" {
+		t.Fatalf("Multiple XFF headers: got %q, want 198.51.100.42", got)
+	}
+
+	// 4. IPv6 with port is normalized cleanly.
+	rV6 := httptest.NewRequest(http.MethodGet, "/", nil)
+	rV6.RemoteAddr = "10.0.0.1:443"
+	rV6.Header.Set("X-Forwarded-For", "1.2.3.4, [2001:db8::1]:1234")
+	if got := clientIP(rV6); got != "2001:db8::1" {
+		t.Fatalf("IPv6 XFF: got %q, want 2001:db8::1", got)
+	}
+
+	// 5. Invalid rightmost XFF falls back to RemoteAddr host.
+	rBad := httptest.NewRequest(http.MethodGet, "/", nil)
+	rBad.RemoteAddr = "192.0.2.99:9000"
+	rBad.Header.Set("X-Forwarded-For", "203.0.113.5, not-an-ip")
+	if got := clientIP(rBad); got != "192.0.2.99" {
+		t.Fatalf("Invalid rightmost XFF: got %q, want 192.0.2.99", got)
+	}
+
+	// 6. Configurable multi-hop proxy count.
+	config.TrustProxyHops = 2
+	rTwoHops := httptest.NewRequest(http.MethodGet, "/", nil)
+	rTwoHops.RemoteAddr = "10.0.0.2:443"
+	rTwoHops.Header.Set("X-Forwarded-For", "1.2.3.4, 198.51.100.7, 172.16.0.1")
+	if got := clientIP(rTwoHops); got != "198.51.100.7" {
+		t.Fatalf("2-hop XFF: got %q, want 198.51.100.7", got)
+	}
+	rShort := httptest.NewRequest(http.MethodGet, "/", nil)
+	rShort.RemoteAddr = "192.0.2.50:8080"
+	rShort.Header.Set("X-Forwarded-For", "1.2.3.4")
+	if got := clientIP(rShort); got != "192.0.2.50" {
+		t.Fatalf("Insufficient hops XFF: got %q, want 192.0.2.50", got)
+	}
+}
+
+func TestJoinAndPreviewRateLimits(t *testing.T) {
+	oldJoin := joinLimiter
+	oldPreview := previewLimiter
+	oldTrust := config.TrustProxy
+	oldHops := config.TrustProxyHops
+	t.Cleanup(func() {
+		joinLimiter = oldJoin
+		previewLimiter = oldPreview
+		config.TrustProxy = oldTrust
+		config.TrustProxyHops = oldHops
+	})
+
+	config.TrustProxy = true
+	config.TrustProxyHops = 1
+	joinLimiter = newIPRateLimiter(time.Minute, 2, 100)
+	previewLimiter = newIPRateLimiter(time.Minute, 2, 100)
+
+	p, err := store.Create()
+	if err != nil {
+		t.Fatalf("Create party failed: %v", err)
+	}
+	t.Cleanup(func() { store.Drop(p.Code) })
+
+	ts := setupTestServer()
+	defer ts.Close()
+
+	// Preview rate limit per IP
+	for i := 0; i < 2; i++ {
+		req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/parties/%s/preview", ts.URL, p.Code), nil)
+		req.Header.Set("X-Forwarded-For", "203.0.113.100")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("preview %d: status=%v err=%v", i, res.StatusCode, err)
+		}
+	}
+	reqBlocked, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/parties/%s/preview", ts.URL, p.Code), nil)
+	reqBlocked.Header.Set("X-Forwarded-For", "203.0.113.100")
+	resBlocked, err := http.DefaultClient.Do(reqBlocked)
+	if err != nil || resBlocked.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on third preview from same IP, got %v err=%v", resBlocked.StatusCode, err)
+	}
+	reqOtherPreview, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/parties/%s/preview", ts.URL, p.Code), nil)
+	reqOtherPreview.Header.Set("X-Forwarded-For", "203.0.113.101")
+	resOtherPreview, err := http.DefaultClient.Do(reqOtherPreview)
+	if err != nil || resOtherPreview.StatusCode != http.StatusOK {
+		t.Fatalf("expected different IP preview to succeed, got %v err=%v", resOtherPreview.StatusCode, err)
+	}
+
+	// Join rate limit per IP
+	for i := 0; i < 2; i++ {
+		body := fmt.Sprintf(`{"userId":"u_%d","deviceId":"d_rate_%d","displayName":"User %d"}`, i, i, i)
+		req, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/parties/%s/join", ts.URL, p.Code), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", "203.0.113.100")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("join %d: status=%v err=%v", i, res.StatusCode, err)
+		}
+	}
+	joinBlocked, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/parties/%s/join", ts.URL, p.Code), strings.NewReader(`{"userId":"u_3","deviceId":"d_rate_3","displayName":"User 3"}`))
+	joinBlocked.Header.Set("Content-Type", "application/json")
+	joinBlocked.Header.Set("X-Forwarded-For", "203.0.113.100")
+	resJoinBlocked, err := http.DefaultClient.Do(joinBlocked)
+	if err != nil || resJoinBlocked.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on third join from same IP, got %v err=%v", resJoinBlocked.StatusCode, err)
+	}
+	joinOther, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/parties/%s/join", ts.URL, p.Code), strings.NewReader(`{"userId":"u_4","deviceId":"d_rate_4","displayName":"User 4"}`))
+	joinOther.Header.Set("Content-Type", "application/json")
+	joinOther.Header.Set("X-Forwarded-For", "203.0.113.101")
+	resJoinOther, err := http.DefaultClient.Do(joinOther)
+	if err != nil || resJoinOther.StatusCode != http.StatusOK {
+		t.Fatalf("expected different IP join to succeed, got %v err=%v", resJoinOther.StatusCode, err)
+	}
+}
+
+func TestJoinRejoinAuthHTTP(t *testing.T) {
+	oldJoin := joinLimiter
+	oldCreate := createLimiter
+	t.Cleanup(func() {
+		joinLimiter = oldJoin
+		createLimiter = oldCreate
+	})
+	joinLimiter = newIPRateLimiter(time.Minute, 100, 100)
+	createLimiter = newIPRateLimiter(time.Minute, 100, 100)
+
+	ts := setupTestServer()
+	defer ts.Close()
+
+	createRes, err := http.Post(ts.URL+"/api/parties", "application/json", strings.NewReader(`{"userId":"u_host","deviceId":"dev_host","displayName":"Host"}`))
+	if err != nil || createRes.StatusCode != http.StatusCreated {
+		t.Fatalf("create failed: status=%v err=%v", createRes.StatusCode, err)
+	}
+	var created map[string]interface{}
+	_ = json.NewDecoder(createRes.Body).Decode(&created)
+	code := created["code"].(string)
+	token1 := created["token"].(string)
+	t.Cleanup(func() { store.Drop(code) })
+
+	// 1. Hijack attempt with matching deviceId but no token fails with 401.
+	spoofRes, err := http.Post(fmt.Sprintf("%s/api/parties/%s/join", ts.URL, code), "application/json", strings.NewReader(`{"userId":"u_evil","deviceId":"dev_host","displayName":"Evil"}`))
+	if err != nil || spoofRes.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on spoofed deviceId without token, got %v err=%v", spoofRes.StatusCode, err)
+	}
+
+	// 2. Host's existing token still works.
+	getReq, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/parties/%s", ts.URL, code), nil)
+	getReq.Header.Set("Authorization", "Bearer "+token1)
+	getRes, err := http.DefaultClient.Do(getReq)
+	if err != nil || getRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected original host token to remain valid, got %v err=%v", getRes.StatusCode, err)
+	}
+
+	// 3. Rejoin with Authorization Bearer token succeeds and keeps token idempotent.
+	rejoinReq, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/parties/%s/join", ts.URL, code), strings.NewReader(`{"userId":"u_host","deviceId":"dev_host","displayName":"Host Bearer"}`))
+	rejoinReq.Header.Set("Content-Type", "application/json")
+	rejoinReq.Header.Set("Authorization", "Bearer "+token1)
+	rejoinRes, err := http.DefaultClient.Do(rejoinReq)
+	if err != nil || rejoinRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected Bearer rejoin to succeed, got %v err=%v", rejoinRes.StatusCode, err)
+	}
+	var rejoined map[string]interface{}
+	_ = json.NewDecoder(rejoinRes.Body).Decode(&rejoined)
+	token2 := rejoined["token"].(string)
+	if token2 != token1 {
+		t.Fatalf("expected idempotent token on valid rejoin, got changed token")
+	}
+
+	// 4. Rejoin with body sessionToken succeeds and keeps token idempotent.
+	bodyRejoin := fmt.Sprintf(`{"userId":"u_host","deviceId":"dev_host","displayName":"Host Body","sessionToken":%q}`, token2)
+	bodyRes, err := http.Post(fmt.Sprintf("%s/api/parties/%s/join", ts.URL, code), "application/json", strings.NewReader(bodyRejoin))
+	if err != nil || bodyRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected body sessionToken rejoin to succeed, got %v err=%v", bodyRes.StatusCode, err)
+	}
+	var rejoinedBody map[string]interface{}
+	_ = json.NewDecoder(bodyRes.Body).Decode(&rejoinedBody)
+	token3 := rejoinedBody["token"].(string)
+	if token3 != token2 {
+		t.Fatalf("expected idempotent token on body sessionToken rejoin")
+	}
+
+	// 5. Query-parameter token must be rejected so credentials never travel in URLs.
+	queryRes, err := http.Post(fmt.Sprintf("%s/api/parties/%s/join?token=%s", ts.URL, code, url.QueryEscape(token3)), "application/json", strings.NewReader(`{"userId":"u_host","deviceId":"dev_host","displayName":"Host Query"}`))
+	if err != nil || queryRes.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when query token is used for rejoin, got %v err=%v", queryRes.StatusCode, err)
 	}
 }
 

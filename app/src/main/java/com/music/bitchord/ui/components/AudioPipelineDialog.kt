@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -64,10 +65,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.DockStyle
 import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.dsd.DsdFilter
 import com.music.bitchord.playback.dsd.DsdFormat
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
 import kotlin.math.abs
@@ -75,6 +78,25 @@ import kotlin.math.max
 import kotlin.math.min
 
 private val PIPELINE_ICON_TINT = Color.White.copy(alpha = 0.6f)
+private const val PIPELINE_PULSE_PERIOD_MS = 2400L
+
+/**
+ * Resolves the signal-flow pulse frame interval in milliseconds for [AudioPipelineDialog]
+ * according to system reduced-motion and [AppSettings] performance policy, or `null`
+ * when continuous signal animation should stay static to conserve battery.
+ */
+internal fun resolveAudioPipelinePulseIntervalMs(
+    isPlaying: Boolean,
+    systemReducedMotion: Boolean,
+    reduceAnimation: Boolean,
+    disableInfiniteLoops: Boolean,
+    idleAnimationFrameMs: Long,
+): Long? {
+    if (!isPlaying || systemReducedMotion || reduceAnimation || disableInfiniteLoops || idleAnimationFrameMs == Long.MAX_VALUE) {
+        return null
+    }
+    return idleAnimationFrameMs.coerceAtLeast(0L)
+}
 
 /**
  * Whether decoded samples are reaching the output unaltered, and what is
@@ -152,6 +174,15 @@ fun AudioPipelineDialog(
 
     val context = LocalContext.current
     val density = LocalDensity.current
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val disableInfiniteLoops by AppSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val idleFrameMs by AppSettings.idleAnimationFrameMs.collectAsStateWithLifecycle()
+    val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
+    val liquidGlassActive by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val useLiquidGlass = (liquidGlassActive || dockStyle == DockStyle.LIQUID || LocalLiquidGlassEnabled.current) &&
+        isGlassSupported() &&
+        !reduceDynamicBlur
     val isReducedMotion = remember(context) {
         try {
             val resolver = context.contentResolver
@@ -166,7 +197,14 @@ fun AudioPipelineDialog(
         }
     }
 
-    val isSignalActive = isPlaying && !isReducedMotion
+    val pulseIntervalMs = resolveAudioPipelinePulseIntervalMs(
+        isPlaying = isPlaying,
+        systemReducedMotion = isReducedMotion,
+        reduceAnimation = reduceAnimation,
+        disableInfiniteLoops = disableInfiniteLoops,
+        idleAnimationFrameMs = idleFrameMs,
+    )
+    val isSignalActive = pulseIntervalMs != null
 
     val flowAlpha by animateFloatAsState(
         targetValue = if (isSignalActive) 1f else 0f,
@@ -179,23 +217,34 @@ fun AudioPipelineDialog(
 
     var pulseProgress by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(isSignalActive) {
-        if (!isSignalActive) {
+    LaunchedEffect(isSignalActive, pulseIntervalMs) {
+        val intervalMs = pulseIntervalMs
+        if (!isSignalActive || intervalMs == null) {
             pulseProgress = 0f
             return@LaunchedEffect
         }
         pulseProgress = 0f
-        val anim = Animatable(0f)
-        while (isActive) {
-            anim.snapTo(0f)
-            anim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = 2400,
-                    easing = LinearEasing,
-                ),
-            ) {
-                pulseProgress = value
+        if (intervalMs == 0L) {
+            val anim = Animatable(0f)
+            while (isActive) {
+                anim.snapTo(0f)
+                anim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = PIPELINE_PULSE_PERIOD_MS.toInt(),
+                        easing = LinearEasing,
+                    ),
+                ) {
+                    pulseProgress = value
+                }
+            }
+        } else {
+            val periodNs = PIPELINE_PULSE_PERIOD_MS * 1_000_000L
+            val startNs = System.nanoTime()
+            while (isActive) {
+                val elapsedNs = (System.nanoTime() - startNs).coerceAtLeast(0L)
+                pulseProgress = (elapsedNs % periodNs).toFloat() / periodNs.toFloat()
+                delay(intervalMs)
             }
         }
     }
@@ -221,15 +270,22 @@ fun AudioPipelineDialog(
         accentColor = accentColor,
         modifier = modifier,
     ) {
-        // The signal flow redraws every frame while playing. On its own
-        // layer, each frame re-records just these lines rather than every
-        // stage row and the frosted card they sit on.
+        // The signal flow redraws at the performance-paced rate while playing. On its own
+        // layer, each tick re-records just these lines rather than every stage row and card.
+        val resolvedAccent = accentColor ?: Color(0xFF6B8AFF)
         Spacer(
             Modifier
                 .matchParentSize()
                 .graphicsLayer {}
                 .drawBehind {
-                    drawSignalFlow(stageCenters, flowAlpha, pulseProgress, interactionRadiusPx)
+                    drawSignalFlow(
+                        stageCenters = stageCenters,
+                        flowAlpha = flowAlpha,
+                        pulseProgress = pulseProgress,
+                        interactionRadiusPx = interactionRadiusPx,
+                        useLiquidGlass = useLiquidGlass,
+                        accent = resolvedAccent,
+                    )
                 },
         )
         Column(
@@ -534,6 +590,8 @@ private fun DrawScope.drawSignalFlow(
     flowAlpha: Float,
     pulseProgress: Float,
     interactionRadiusPx: Float,
+    useLiquidGlass: Boolean,
+    accent: Color,
 ) {
     if (stageCenters.size < 5) return
 
@@ -553,6 +611,7 @@ private fun DrawScope.drawSignalFlow(
     val currentProgress = pulseProgress
     val stagePoints = listOf(p0, p1, p2, p3, p4)
     val nodeRadius = 11.5.dp.toPx()
+    val haloTint = if (useLiquidGlass) lerpColor(Color.White, accent, 0.24f) else Color.White
 
     // 1. Static Node-to-Node Signal Bus Segments (~2.dp, butt caps at node rims)
     val busAlpha = if (currentFlowAlpha > 0f) 0.22f + 0.06f * currentFlowAlpha else 0.18f
@@ -611,8 +670,8 @@ private fun DrawScope.drawSignalFlow(
                     val haloBrush = Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
-                            0.60f to Color.White.copy(alpha = 0.14f * pulseVisibility),
-                            0.88f to Color.White.copy(alpha = 0.28f * pulseVisibility),
+                            0.60f to haloTint.copy(alpha = 0.14f * pulseVisibility),
+                            0.88f to haloTint.copy(alpha = 0.28f * pulseVisibility),
                             1.0f to Color.Transparent,
                         ),
                         startY = yPulse - tailLength,
@@ -676,20 +735,39 @@ private fun DrawScope.drawSignalFlow(
         val stageCenter = Offset(xCenter, stagePoints[i].y)
         val act = calculateStageActivation(i, currentProgress, currentFlowAlpha, stageCenters, interactionRadiusPx)
 
-        // A. Dark Backing Base (Seamless with card, guarantees zero bleed into icon interior)
+        // A. Backing Base (translucent frosted droplet in Liquid Glass mode; seamless dark backing otherwise)
+        val nodeBacking = if (useLiquidGlass) {
+            lerpColor(Color(0xFF131315), accent, 0.20f).copy(alpha = 0.78f)
+        } else {
+            Color(0xFF131315)
+        }
         drawCircle(
-            color = Color(0xFF131315),
+            color = nodeBacking,
             radius = nodeRadius,
             center = stageCenter,
         )
+        if (useLiquidGlass) {
+            drawCircle(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.20f),
+                        Color.Transparent,
+                    ),
+                    startY = stageCenter.y - nodeRadius,
+                    endY = stageCenter.y + nodeRadius * 0.4f,
+                ),
+                radius = nodeRadius,
+                center = stageCenter,
+            )
+        }
 
-        // B. Subtle White Ambient Halo (Restrained when idle, blooms gently when active)
+        // B. Subtle Ambient Halo (Restrained when idle, blooms gently when active)
         val haloAlpha = 0.10f + 0.24f * act * currentFlowAlpha
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = haloAlpha * 0.40f),
-                    0.45f to Color.White.copy(alpha = haloAlpha),
+                    0.0f to haloTint.copy(alpha = haloAlpha * 0.40f),
+                    0.45f to haloTint.copy(alpha = haloAlpha),
                     1.0f to Color.Transparent,
                 ),
                 center = stageCenter,

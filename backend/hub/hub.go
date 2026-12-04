@@ -1,33 +1,118 @@
 package hub
 
 import (
+	"errors"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
-// SafeConn wraps *websocket.Conn with a mutex to prevent concurrent write panic.
+const (
+	defaultWriteWait     = 5 * time.Second
+	defaultSendQueueSize = 64
+)
+
+var errConnClosed = errors.New("connection closed")
+
+type outMessage struct {
+	payload    interface{}
+	closeAfter bool
+}
+
+// SafeConn wraps *websocket.Conn with a bounded outbound queue and single writer
+// goroutine so slow or stalled clients drop cleanly without blocking peers or party locks.
 type SafeConn struct {
-	mu   sync.Mutex
-	conn *websocket.Conn
+	mu        sync.Mutex
+	conn      *websocket.Conn
+	send      chan outMessage
+	closed    bool
+	closeOnce sync.Once
+	writeWait time.Duration
 }
 
 func NewSafeConn(conn *websocket.Conn) *SafeConn {
-	return &SafeConn{conn: conn}
+	return newSafeConnWithConfig(conn, defaultWriteWait, defaultSendQueueSize)
+}
+
+func newSafeConnWithConfig(conn *websocket.Conn, writeWait time.Duration, queueSize int) *SafeConn {
+	if writeWait <= 0 {
+		writeWait = defaultWriteWait
+	}
+	if queueSize <= 0 {
+		queueSize = defaultSendQueueSize
+	}
+	sc := &SafeConn{
+		conn:      conn,
+		send:      make(chan outMessage, queueSize),
+		writeWait: writeWait,
+	}
+	go sc.writeLoop()
+	return sc
+}
+
+func (s *SafeConn) writeLoop() {
+	for msg := range s.send {
+		if s.conn == nil {
+			if msg.closeAfter {
+				_ = s.Close()
+				return
+			}
+			continue
+		}
+		_ = s.conn.SetWriteDeadline(time.Now().Add(s.writeWait))
+		if err := s.conn.WriteJSON(msg.payload); err != nil || msg.closeAfter {
+			_ = s.Close()
+			return
+		}
+	}
+}
+
+func (s *SafeConn) enqueue(msg outMessage) error {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return errConnClosed
+	}
+	select {
+	case s.send <- msg:
+		s.mu.Unlock()
+		return nil
+	default:
+		// Outbound buffer is full: client is stalled. Close outside lock to drop it cleanly.
+		s.closed = true
+		close(s.send)
+		s.mu.Unlock()
+		s.closeUnderlying()
+		return errConnClosed
+	}
 }
 
 func (s *SafeConn) WriteJSON(v interface{}) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_ = s.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	return s.conn.WriteJSON(v)
+	return s.enqueue(outMessage{payload: v})
+}
+
+func (s *SafeConn) SendAndClose(v interface{}) error {
+	return s.enqueue(outMessage{payload: v, closeAfter: true})
+}
+
+func (s *SafeConn) closeUnderlying() {
+	s.closeOnce.Do(func() {
+		if s.conn != nil {
+			_ = s.conn.Close()
+		}
+	})
 }
 
 func (s *SafeConn) Close() error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.conn.Close()
+	if !s.closed {
+		s.closed = true
+		close(s.send)
+	}
+	s.mu.Unlock()
+	s.closeUnderlying()
+	return nil
 }
 
 // Hub coordinates active WebSocket connections across rooms.
@@ -126,7 +211,29 @@ func (h *Hub) Send(code, memberId string, payload interface{}) {
 	h.mu.RUnlock()
 
 	if target != nil {
-		_ = target.WriteJSON(payload)
+		if err := target.WriteJSON(payload); err != nil {
+			h.Detach(code, memberId, target)
+		}
+	}
+}
+
+func (h *Hub) SendAndClose(code, memberId string, payload interface{}) {
+	h.mu.Lock()
+	room := h.sockets[code]
+	var target *SafeConn
+	if room != nil {
+		target = room[memberId]
+		if target != nil {
+			delete(room, memberId)
+			if len(room) == 0 {
+				delete(h.sockets, code)
+			}
+		}
+	}
+	h.mu.Unlock()
+
+	if target != nil {
+		_ = target.SendAndClose(payload)
 	}
 }
 
@@ -134,34 +241,37 @@ func (h *Hub) CloseMember(code, memberId string) {
 	h.mu.RLock()
 	room := h.sockets[code]
 	var target *SafeConn
-	if room != nil { target = room[memberId] }
+	if room != nil {
+		target = room[memberId]
+	}
 	h.mu.RUnlock()
-	if target != nil { _ = target.Close() }
+	if target != nil {
+		_ = target.Close()
+	}
 }
 
 func (h *Hub) Broadcast(code string, payload interface{}, skipMemberId string) {
 	h.mu.RLock()
 	room := h.sockets[code]
-	if room == nil || len(room) == 0 {
+	if len(room) == 0 {
 		h.mu.RUnlock()
 		return
 	}
-	targets := make([]*SafeConn, 0, len(room))
+	type target struct {
+		memberId string
+		sc       *SafeConn
+	}
+	targets := make([]target, 0, len(room))
 	for mid, sc := range room {
 		if mid != skipMemberId {
-			targets = append(targets, sc)
+			targets = append(targets, target{memberId: mid, sc: sc})
 		}
 	}
 	h.mu.RUnlock()
 
-	// Concurrently write to all targets so one slow mobile network does not delay others
-	var wg sync.WaitGroup
-	for _, sc := range targets {
-		wg.Add(1)
-		go func(conn *SafeConn) {
-			defer wg.Done()
-			_ = conn.WriteJSON(payload)
-		}(sc)
+	for _, t := range targets {
+		if err := t.sc.WriteJSON(payload); err != nil {
+			h.Detach(code, t.memberId, t.sc)
+		}
 	}
-	wg.Wait()
 }

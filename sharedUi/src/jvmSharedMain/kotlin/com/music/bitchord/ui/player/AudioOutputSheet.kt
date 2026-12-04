@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -48,10 +49,7 @@ import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +82,7 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.sharedui.resources.*
+import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.menuFrost
 import com.music.bitchord.ui.components.optimizedHazeEffect
 import com.music.bitchord.ui.haptics.Haptic
@@ -97,9 +96,9 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 /**
- * Shared floating glass / tinted-dark modal surface used across [AudioOutputSheet]
- * and [VideoQualitySheet] so every player sheet matches Add-to-Playlist's depth and
- * artwork-tinted opaque fallback when Reduce Dynamic Blur is turned on.
+ * Shared floating glass / Liquid Glass / tinted-dark modal surface used across [AudioOutputSheet],
+ * [VideoQualitySheet], [LyricsStyleSheet], and [AutomixStudioSheet] so every player sheet matches
+ * the active surface material cleanly while respecting Reduce Dynamic Blur.
  */
 @Composable
 internal fun playerModalSurfaceModifier(
@@ -107,7 +106,19 @@ internal fun playerModalSurfaceModifier(
     hazeState: HazeState?,
     accentColor: Color?,
     reduceDynamicBlur: Boolean,
+    freezeGeometry: () -> Boolean = { false },
 ): Modifier {
+    val liquidGlassModifier = if (!reduceDynamicBlur && hazeState != null && shape is CornerBasedShape) {
+        PlayerPlatform.host.playerModalGlassModifier(
+            shape = shape,
+            accentColor = accentColor,
+            freezeGeometry = freezeGeometry,
+        )
+    } else {
+        null
+    }
+    if (liquidGlassModifier != null) return liquidGlassModifier
+
     val effectiveAccent = accentColor ?: Color(0xFF4F5D8A)
     val tintedDarkBase = remember(effectiveAccent) {
         lerpColor(Color(0xFF14151B), effectiveAccent, 0.16f)
@@ -173,8 +184,10 @@ internal fun AudioOutputSheet(
     val cast by PlayerPlatform.host.castState.collectAsStateWithLifecycle()
     val smartFadeEnabled by PlayerSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val liquidGlass by PlayerSettings.liquidGlass.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val animationSpeed by PlayerSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
+    val useLiquidGlassSurface = liquidGlass && !reduceDynamicBlur
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -250,6 +263,7 @@ internal fun AudioOutputSheet(
             hazeState = hazeState,
             accentColor = accentColor,
             reduceDynamicBlur = reduceDynamicBlur,
+            freezeGeometry = { dismissing || dragY > 0f || enterProgress.isRunning },
         )
 
         Column(
@@ -328,7 +342,12 @@ internal fun AudioOutputSheet(
             }
 
             // Volume slider pinned at the very top inside a rounded-rectangle pill container
-            VolumeRow(routeKey = outputs, opaque = reduceDynamicBlur)
+            VolumeRow(
+                routeKey = outputs,
+                opaque = reduceDynamicBlur,
+                liquidGlass = useLiquidGlassSurface,
+                accentColor = accentColor,
+            )
 
             Spacer(Modifier.height(10.dp))
 
@@ -341,54 +360,242 @@ internal fun AudioOutputSheet(
                         device = device,
                         accountName = accountName,
                         opaque = reduceDynamicBlur,
+                        liquidGlass = useLiquidGlassSurface,
+                        accentColor = accentColor,
                         onSelect = { PlayerPlatform.host.selectAudioOutput(device.id) },
                     )
                 }
                 if (cast.supported) {
-                    CastRow(cast = cast, opaque = reduceDynamicBlur, onClick = onOpenCast)
+                    CastRow(
+                        cast = cast,
+                        opaque = reduceDynamicBlur,
+                        liquidGlass = useLiquidGlassSurface,
+                        accentColor = accentColor,
+                        onClick = onOpenCast,
+                    )
                 }
                 AutomixRow(
                     enabled = smartFadeEnabled,
                     opaque = reduceDynamicBlur,
+                    liquidGlass = useLiquidGlassSurface,
+                    accentColor = accentColor,
                     onToggle = { PlayerSettings.setSmartFadeEnabled(it) },
                 )
-                if (smartFadeEnabled) AutomixPreferences()
+                if (smartFadeEnabled) {
+                    AutomixPreferences(
+                        liquidGlass = useLiquidGlassSurface,
+                        opaque = reduceDynamicBlur,
+                        accentColor = accentColor,
+                    )
+                }
             }
         }
     }
 }
 
+/** Lightweight translucent glass capsule styling shared by all cards inside [AudioOutputSheet]. */
 @Composable
-private fun AutomixPreferences() {
+private fun Modifier.audioSheetCardSurface(
+    shape: Shape,
+    highlighted: Boolean,
+    liquidGlass: Boolean,
+    opaque: Boolean,
+    accentColor: Color?,
+): Modifier {
+    val baseFill by animateColorAsState(
+        targetValue = when {
+            opaque && highlighted -> Color.White.copy(alpha = 0.14f)
+            opaque -> Color.White.copy(alpha = 0.06f)
+            highlighted -> Color.White.copy(alpha = if (liquidGlass) 0.14f else 0.16f)
+            else -> Color.White.copy(alpha = 0.07f)
+        },
+        animationSpec = tween(220),
+        label = "audioCardBg",
+    )
+    if (!liquidGlass || opaque) {
+        val borderAlpha by animateFloatAsState(
+            targetValue = if (highlighted) 0.24f else 0.09f,
+            animationSpec = tween(220),
+            label = "audioCardBorder",
+        )
+        return clip(shape)
+            .background(baseFill, shape)
+            .border(0.75.dp, Color.White.copy(alpha = borderAlpha), shape)
+    }
+
+    val sheenBrush = remember(highlighted, accentColor) {
+        val accentTint = accentColor?.copy(alpha = if (highlighted) 0.16f else 0.05f) ?: Color.Transparent
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (highlighted) 0.20f else 0.12f),
+                accentTint,
+                Color.White.copy(alpha = if (highlighted) 0.07f else 0.03f),
+            ),
+        )
+    }
+    val specularRim = remember(highlighted, accentColor) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (highlighted) 0.42f else 0.24f),
+                accentColor?.copy(alpha = if (highlighted) 0.22f else 0.08f) ?: Color.White.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.09f),
+            ),
+        )
+    }
+    return clip(shape)
+        .background(baseFill, shape)
+        .background(sheenBrush, shape)
+        .border(0.85.dp, specularRim, shape)
+}
+
+/** Shared circular icon well matching [audioSheetCardSurface] depth. */
+@Composable
+private fun audioSheetIconModifier(
+    highlighted: Boolean,
+    liquidGlass: Boolean,
+): Modifier {
+    val fillAlpha = when {
+        highlighted -> if (liquidGlass) 0.22f else 0.20f
+        else -> 0.10f
+    }
+    val base = Modifier
+        .size(40.dp)
+        .clip(CircleShape)
+        .background(Color.White.copy(alpha = fillAlpha), CircleShape)
+    if (!liquidGlass) return base
+    val sheen = Brush.verticalGradient(
+        listOf(
+            Color.White.copy(alpha = if (highlighted) 0.24f else 0.14f),
+            Color.Transparent,
+        ),
+    )
+    return base
+        .background(sheen, CircleShape)
+        .border(0.6.dp, Color.White.copy(alpha = if (highlighted) 0.34f else 0.16f), CircleShape)
+}
+
+@Composable
+private fun AutomixPreferences(
+    liquidGlass: Boolean,
+    opaque: Boolean,
+    accentColor: Color?,
+) {
     val settings = PlayerSettings
     val performanceFlow = settings.automixPerformance ?: return
     val tempoFlow = settings.automixTempoMatching ?: return
     val performance by performanceFlow.collectAsStateWithLifecycle()
     val tempoMatching by tempoFlow.collectAsStateWithLifecycle()
     Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
-        Text(stringResource(Res.string.automix_analysis_performance), color = Color.White,
-            style = MaterialTheme.typography.titleSmall)
-        Text(stringResource(Res.string.automix_analysis_description), color = Color.White.copy(alpha = 0.78f),
-            style = MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            stringResource(Res.string.automix_analysis_performance),
+            color = Color.White,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            stringResource(Res.string.automix_analysis_description),
+            color = Color.White.copy(alpha = 0.78f),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             AutomixPerformanceMode.entries.forEach { mode ->
                 val label = when (mode) {
                     AutomixPerformanceMode.EFFICIENT -> Res.string.automix_efficient
                     AutomixPerformanceMode.BALANCED -> Res.string.automix_balanced
                     AutomixPerformanceMode.PERFORMANCE -> Res.string.automix_performance
                 }
-                FilterChip(performance == mode, { settings.setAutomixPerformance(mode) },
-                    label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp))
+                AutomixChoicePill(
+                    label = stringResource(label),
+                    selected = performance == mode,
+                    liquidGlass = liquidGlass,
+                    opaque = opaque,
+                    accentColor = accentColor,
+                    onClick = { settings.setAutomixPerformance(mode) },
+                )
             }
         }
-        Text(stringResource(Res.string.automix_track_speed), color = Color.White,
-            style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(!tempoMatching, { settings.setAutomixTempoMatching(false) },
-                label = { Text(stringResource(Res.string.automix_original_speed)) }, modifier = Modifier.heightIn(min = 48.dp))
-            FilterChip(tempoMatching, { settings.setAutomixTempoMatching(true) },
-                label = { Text(stringResource(Res.string.automix_tempo_matching)) }, modifier = Modifier.heightIn(min = 48.dp))
+        Spacer(Modifier.height(10.dp))
+        Text(
+            stringResource(Res.string.automix_track_speed),
+            color = Color.White,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AutomixChoicePill(
+                label = stringResource(Res.string.automix_original_speed),
+                selected = !tempoMatching,
+                liquidGlass = liquidGlass,
+                opaque = opaque,
+                accentColor = accentColor,
+                onClick = { settings.setAutomixTempoMatching(false) },
+            )
+            AutomixChoicePill(
+                label = stringResource(Res.string.automix_tempo_matching),
+                selected = tempoMatching,
+                liquidGlass = liquidGlass,
+                opaque = opaque,
+                accentColor = accentColor,
+                onClick = { settings.setAutomixTempoMatching(true) },
+            )
         }
+    }
+}
+
+@Composable
+private fun AutomixChoicePill(
+    label: String,
+    selected: Boolean,
+    liquidGlass: Boolean,
+    opaque: Boolean,
+    accentColor: Color?,
+    onClick: () -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "automixChoiceScale",
+    )
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .audioSheetCardSurface(
+                shape = CircleShape,
+                highlighted = selected,
+                liquidGlass = liquidGlass,
+                opaque = opaque,
+                accentColor = accentColor,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+            ) {
+                haptics.play(Haptic.Select)
+                onClick()
+            }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = Color.White.copy(alpha = if (selected) 1f else 0.78f),
+        )
     }
 }
 
@@ -397,7 +604,13 @@ private fun AutomixPreferences() {
  * a receiver, with that receiver's name in place of the generic title.
  */
 @Composable
-private fun CastRow(cast: CastUi, opaque: Boolean, onClick: () -> Unit) {
+private fun CastRow(
+    cast: CastUi,
+    opaque: Boolean,
+    liquidGlass: Boolean,
+    accentColor: Color?,
+    onClick: () -> Unit,
+) {
     val haptics = rememberHaptics()
     val casting = cast.connectedName != null
     val interaction = remember { MutableInteractionSource() }
@@ -407,16 +620,6 @@ private fun CastRow(cast: CastUi, opaque: Boolean, onClick: () -> Unit) {
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "castRowScale",
     )
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            opaque && casting -> Color.White.copy(alpha = 0.14f)
-            opaque -> Color.White.copy(alpha = 0.06f)
-            casting -> Color.White.copy(alpha = 0.16f)
-            else -> Color.White.copy(alpha = 0.07f)
-        },
-        animationSpec = tween(220),
-        label = "castRowBg",
-    )
 
     Row(
         modifier = Modifier
@@ -425,12 +628,12 @@ private fun CastRow(cast: CastUi, opaque: Boolean, onClick: () -> Unit) {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(AUDIO_PILL_SHAPE)
-            .background(bgColor)
-            .border(
-                width = 0.75.dp,
-                color = Color.White.copy(alpha = if (casting) 0.22f else 0.09f),
+            .audioSheetCardSurface(
                 shape = AUDIO_PILL_SHAPE,
+                highlighted = casting,
+                liquidGlass = liquidGlass,
+                opaque = opaque,
+                accentColor = accentColor,
             )
             .clickable(
                 interactionSource = interaction,
@@ -443,10 +646,7 @@ private fun CastRow(cast: CastUi, opaque: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (casting) 0.18f else 0.10f)),
+            modifier = audioSheetIconModifier(highlighted = casting, liquidGlass = liquidGlass),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -498,6 +698,8 @@ private fun CastRow(cast: CastUi, opaque: Boolean, onClick: () -> Unit) {
 private fun AutomixRow(
     enabled: Boolean,
     opaque: Boolean,
+    liquidGlass: Boolean,
+    accentColor: Color?,
     onToggle: (Boolean) -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -508,16 +710,6 @@ private fun AutomixRow(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "automixRowScale",
     )
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            opaque && enabled -> Color.White.copy(alpha = 0.14f)
-            opaque -> Color.White.copy(alpha = 0.06f)
-            enabled -> Color.White.copy(alpha = 0.16f)
-            else -> Color.White.copy(alpha = 0.07f)
-        },
-        animationSpec = tween(220),
-        label = "automixRowBg",
-    )
 
     Row(
         modifier = Modifier
@@ -526,12 +718,12 @@ private fun AutomixRow(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(AUDIO_PILL_SHAPE)
-            .background(bgColor)
-            .border(
-                width = 0.75.dp,
-                color = Color.White.copy(alpha = if (enabled) 0.22f else 0.09f),
+            .audioSheetCardSurface(
                 shape = AUDIO_PILL_SHAPE,
+                highlighted = enabled,
+                liquidGlass = liquidGlass,
+                opaque = opaque,
+                accentColor = accentColor,
             )
             .clickable(
                 interactionSource = interaction,
@@ -544,10 +736,7 @@ private fun AutomixRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (enabled) 0.18f else 0.10f)),
+            modifier = audioSheetIconModifier(highlighted = enabled, liquidGlass = liquidGlass),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -577,19 +766,14 @@ private fun AutomixRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Switch(
+        IosSwitch(
             checked = enabled,
             onCheckedChange = {
                 haptics.play(Haptic.Select)
                 onToggle(it)
             },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = Color.White.copy(alpha = 0.36f),
-                uncheckedThumbColor = Color.White.copy(alpha = 0.78f),
-                uncheckedTrackColor = Color.White.copy(alpha = 0.12f),
-                uncheckedBorderColor = Color.White.copy(alpha = 0.25f),
-            ),
+            darkSurface = true,
+            accentOverride = accentColor,
         )
     }
 }
@@ -602,6 +786,8 @@ private fun OutputRow(
     device: AudioOutputDevice,
     accountName: String?,
     opaque: Boolean,
+    liquidGlass: Boolean,
+    accentColor: Color?,
     onSelect: () -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -613,21 +799,6 @@ private fun OutputRow(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "outputRowScale",
     )
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            opaque && active -> Color.White.copy(alpha = 0.14f)
-            opaque -> Color.White.copy(alpha = 0.06f)
-            active -> Color.White.copy(alpha = 0.16f)
-            else -> Color.White.copy(alpha = 0.07f)
-        },
-        animationSpec = tween(220),
-        label = "outputRowBg",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = Color.White.copy(alpha = if (active) 0.24f else 0.09f),
-        animationSpec = tween(220),
-        label = "outputRowBorder",
-    )
 
     Row(
         modifier = Modifier
@@ -636,9 +807,13 @@ private fun OutputRow(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(AUDIO_PILL_SHAPE)
-            .background(bgColor)
-            .border(0.75.dp, borderColor, AUDIO_PILL_SHAPE)
+            .audioSheetCardSurface(
+                shape = AUDIO_PILL_SHAPE,
+                highlighted = active,
+                liquidGlass = liquidGlass,
+                opaque = opaque,
+                accentColor = accentColor,
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -651,10 +826,7 @@ private fun OutputRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (active) 0.20f else 0.10f)),
+            modifier = audioSheetIconModifier(highlighted = active, liquidGlass = liquidGlass),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -699,7 +871,12 @@ private fun OutputRow(
  * Media volume inside a rounded-rectangle pill container at the top of the sheet.
  */
 @Composable
-private fun VolumeRow(routeKey: Any, opaque: Boolean) {
+private fun VolumeRow(
+    routeKey: Any,
+    opaque: Boolean,
+    liquidGlass: Boolean,
+    accentColor: Color?,
+) {
     val system = PlayerPlatform.host.volume
     val haptics = rememberHaptics()
     val systemLevel by system.level.collectAsStateWithLifecycle()
@@ -707,18 +884,6 @@ private fun VolumeRow(routeKey: Any, opaque: Boolean) {
     var pressed by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     val active = pressed || dragging
-    val bgAlpha by animateFloatAsState(
-        targetValue = if (active) {
-            if (opaque) 0.12f else 0.16f
-        } else {
-            if (opaque) 0.08f else 0.11f
-        },
-        label = "volumePillBg",
-    )
-    val borderAlpha by animateFloatAsState(
-        targetValue = if (active) 0.30f else 0.14f,
-        label = "volumePillBorder",
-    )
 
     LaunchedEffect(systemLevel) {
         if (!dragging) level = systemLevel
@@ -758,9 +923,13 @@ private fun VolumeRow(routeKey: Any, opaque: Boolean) {
                 },
                 onFinished = { dragging = false },
             )
-            .clip(AUDIO_PILL_SHAPE)
-            .background(Color.White.copy(alpha = bgAlpha))
-            .border(0.75.dp, Color.White.copy(alpha = borderAlpha), AUDIO_PILL_SHAPE)
+            .audioSheetCardSurface(
+                shape = AUDIO_PILL_SHAPE,
+                highlighted = active,
+                liquidGlass = liquidGlass,
+                opaque = opaque,
+                accentColor = accentColor,
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

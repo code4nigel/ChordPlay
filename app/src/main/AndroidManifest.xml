@@ -236,6 +236,12 @@
             </intent-filter>
         </activity>
 
+        <!--
+          Exported so SystemUI, Android Auto, Automotive, and Bluetooth/media
+          controllers can bind; PlaybackService.MediaLibraryCallback enforces
+          caller UID/trust/package verification on connection, commands, and
+          library browsing.
+        -->
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"

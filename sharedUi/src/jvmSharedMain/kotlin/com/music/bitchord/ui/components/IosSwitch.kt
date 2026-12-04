@@ -28,10 +28,12 @@ import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,10 +50,15 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+
+/**
+ * Provides the frosted glass opacity multiplier driven by Liquid Glass settings on Android.
+ * Defaults to `1f` on platforms or previews without Liquid Glass density scaling.
+ */
+val LocalFrostedGlassDensity = staticCompositionLocalOf { 1f }
 
 /**
  * Apple-style frosted glass capsule switch: wide pill track with a milky glass
@@ -67,13 +74,20 @@ fun IosSwitch(
     @Suppress("UNUSED_PARAMETER") thumbContent: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     @Suppress("UNUSED_PARAMETER") colors: SwitchColors? = null,
+    darkSurface: Boolean? = null,
+    accentOverride: Color? = null,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = darkSurface ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val host = AppUi.hostOrNull
+    val reduceAnimation = if (host != null) {
+        host.reduceAnimation.collectAsState().value
+    } else {
+        false
+    }
 
-    val density = rememberFrostedGlassDensity()
+    val density = LocalFrostedGlassDensity.current
 
     val position by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
@@ -90,7 +104,7 @@ fun IosSwitch(
         animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.8f, stiffness = 900f),
         label = "iosSwitchThumbClarity",
     )
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = accentOverride ?: MaterialTheme.colorScheme.primary
     val track by animateColorAsState(
         targetValue = if (checked) {
             frostedOnTint(dark, density, accent)
@@ -133,7 +147,7 @@ fun IosSwitch(
                 drawRoundRect(color = track, cornerRadius = radius)
                 drawRoundRect(brush = TRACK_SHEEN, cornerRadius = radius)
             }
-            .border(GLASS_EDGE_WIDTH, trackRim, CircleShape),
+            .border(SWITCH_GLASS_EDGE_WIDTH, trackRim, CircleShape),
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(
@@ -152,36 +166,25 @@ fun IosSwitch(
                     drawRoundRect(color = thumbFill, cornerRadius = radius)
                     drawRoundRect(brush = THUMB_SHEEN, cornerRadius = radius)
                 }
-                .border(GLASS_EDGE_WIDTH, THUMB_RIM, CircleShape),
+                .border(SWITCH_GLASS_EDGE_WIDTH, THUMB_RIM, CircleShape),
         )
     }
 }
 
-@Composable
-internal fun rememberFrostedGlassDensity(): Float {
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
-    return if (liquidGlass && LocalLiquidGlassEnabled.current && isGlassSupported()) {
-        (0.65f + 0.55f * intensity).coerceIn(0.55f, 1.25f)
-    } else {
-        1f
-    }
-}
-
-internal fun Modifier.frostedGlassFill(tint: Color, shape: Shape, dark: Boolean): Modifier =
+fun Modifier.frostedGlassFill(tint: Color, shape: Shape, dark: Boolean): Modifier =
     this
         .clip(shape)
         .background(tint, shape)
         .background(TRACK_SHEEN, shape)
-        .border(GLASS_EDGE_WIDTH, if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.55f), shape)
+        .border(SWITCH_GLASS_EDGE_WIDTH, if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.55f), shape)
 
-internal fun thumbAlpha(dark: Boolean): Float = if (dark) 0.84f else 0.9f
+fun thumbAlpha(dark: Boolean): Float = if (dark) 0.84f else 0.9f
 
-internal fun frostedTrackTint(dark: Boolean, density: Float): Color =
+fun frostedTrackTint(dark: Boolean, density: Float): Color =
     if (dark) Color.White.copy(alpha = (0.16f * density).coerceIn(0f, 1f))
     else Color.Black.copy(alpha = (0.09f * density).coerceIn(0f, 1f))
 
-internal fun frostedOnTint(dark: Boolean, density: Float, accent: Color? = null): Color {
+fun frostedOnTint(dark: Boolean, density: Float, accent: Color? = null): Color {
     val chroma = accent?.let {
         maxOf(it.red, it.green, it.blue) - minOf(it.red, it.green, it.blue)
     } ?: 0f
@@ -195,7 +198,7 @@ internal fun frostedOnTint(dark: Boolean, density: Float, accent: Color? = null)
     return baseColor.copy(alpha = (ON_TRACK_ALPHA * density).coerceIn(0f, 1f))
 }
 
-internal const val ON_TRACK_ALPHA = 0.80f
+const val ON_TRACK_ALPHA = 0.80f
 
 private val TRACK_SHEEN = Brush.verticalGradient(
     0f to Color.White.copy(alpha = 0.20f),
@@ -203,14 +206,15 @@ private val TRACK_SHEEN = Brush.verticalGradient(
     1f to Color.Transparent,
 )
 
-internal val THUMB_SHEEN = Brush.verticalGradient(
+val THUMB_SHEEN = Brush.verticalGradient(
     0f to Color.White.copy(alpha = 0.55f),
     0.5f to Color.White.copy(alpha = 0.08f),
     1f to Color.Black.copy(alpha = 0.06f),
 )
 
-internal val THUMB_RIM = Color.White.copy(alpha = 0.7f)
+val THUMB_RIM = Color.White.copy(alpha = 0.7f)
 
+private val SWITCH_GLASS_EDGE_WIDTH = 0.5.dp
 private val TrackWidth = 58.dp
 private val TrackHeight = 28.dp
 private val ThumbWidth = 36.dp
