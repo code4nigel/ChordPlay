@@ -68,19 +68,40 @@ object ListenBrainzManager {
         primaryArtistOnly: Boolean = false,
     ): Boolean {
         if (token.isBlank() || song == null) return false
+        val durationMs = durationMsOverride ?: parseDurationMs(song.durationText)
+        val artist = if (primaryArtistOnly) song.artist.primaryArtist() else song.artist
+        return submitFinishedRaw(
+            token = token,
+            artist = artist,
+            track = song.title,
+            album = song.albumName,
+            startMs = startMs,
+            endMs = endMs,
+            durationMs = durationMs,
+        )
+    }
+
+    suspend fun submitFinishedRaw(
+        token: String,
+        artist: String,
+        track: String,
+        album: String?,
+        startMs: Long,
+        endMs: Long,
+        durationMs: Long,
+    ): Boolean {
+        if (token.isBlank()) return false
         return withContext(Dispatchers.IO) {
             try {
-                val durationMs = durationMsOverride ?: parseDurationMs(song.durationText)
                 val durationPart = if (durationMs > 0) "\"duration_ms\":$durationMs," else ""
-                val releaseName = song.albumName.orEmpty()
+                val releaseName = album.orEmpty()
                 val releasePart = if (releaseName.isBlank()) "" else "\"release_name\":\"${escapeJson(releaseName)}\","
                 var listenedAtStart = startMs / 1000L
                 val MIN_LISTEN_TS = 1033430400L
                 if (listenedAtStart < MIN_LISTEN_TS) {
                     listenedAtStart = System.currentTimeMillis() / 1000L
                 }
-                val artist = if (primaryArtistOnly) song.artist.primaryArtist() else song.artist
-                val trackMetadata = """{"listened_at":$listenedAtStart,"track_metadata":{"artist_name":"${escapeJson(artist)}","track_name":"${escapeJson(song.title)}",$releasePart"additional_info":{${durationPart}"start_ms":$startMs,"end_ms":$endMs,"submission_client":"BitChord"}}}"""
+                val trackMetadata = """{"listened_at":$listenedAtStart,"track_metadata":{"artist_name":"${escapeJson(artist)}","track_name":"${escapeJson(track)}",$releasePart"additional_info":{${durationPart}"start_ms":$startMs,"end_ms":$endMs,"submission_client":"BitChord"}}}"""
                 val bodyJson = "{\"listen_type\":\"single\",\"payload\":[$trackMetadata]}"
                 Log.d(TAG, "submitFinished: $bodyJson")
                 val body = bodyJson.toRequestBody("application/json".toMediaType())
@@ -94,7 +115,7 @@ object ListenBrainzManager {
 
                 Http.transportClient.newCall(request).execute().use { resp ->
                     if (resp.isSuccessful) {
-                        Log.d(TAG, "finished listen submitted for ${song.title}")
+                        Log.d(TAG, "finished listen submitted for $track")
                         true
                     } else {
                         val bodyText = try { resp.body?.string() ?: "" } catch (_: Exception) { "" }
@@ -109,7 +130,7 @@ object ListenBrainzManager {
         }
     }
 
-    private fun parseDurationMs(text: String?): Long {
+    internal fun parseDurationMs(text: String?): Long {
         if (text == null) return 0L
         val parts = text.split(":")
         if (parts.size != 2) return 0L

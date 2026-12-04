@@ -751,7 +751,7 @@ internal fun LandscapeArtworkActions(
     Row(
         modifier = modifier
             .animateContentSize()
-            .videoDockGlassPill(hazeState = haze)
+            .videoDockGlassPill(hazeState = haze, accentColor = accentColor)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -765,6 +765,7 @@ internal fun LandscapeArtworkActions(
             inactiveTint = Color.White.copy(alpha = 0.45f),
             iconSize = 20.dp,
             contentAlignment = Alignment.Center,
+            showGlassSurface = false,
             onToggle = {
                 haptics.play(Haptic.Select)
                 onToggleAnimatedCanvas()

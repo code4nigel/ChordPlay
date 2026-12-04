@@ -1877,4 +1877,7 @@
     <string name="extra_low_volume_subtitle">Cuts output volume by 85% (-16.5 dB) for ultra-quiet listening</string>
     <string name="smooth_pause">Smooth pause</string>
     <string name="smooth_pause_subtitle">Fades playback smoothly in on play and out on pause</string>
+    <string name="offline_mode">Offline mode</string>
+    <string name="offline_mode_desc">Play only downloaded and local music</string>
+    <string name="offline_mode_active_error">Offline mode is active</string>
 </resources>

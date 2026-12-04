@@ -48,6 +48,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.BufferedInputStream
@@ -92,6 +93,7 @@ object Downloads {
     private const val TAG = "BitChord"
     private const val KEY_SAVED_METADATA = "downloaded_tracks_metadata"
     private const val KEY_SAVED_COLLECTIONS = "downloaded_collections"
+    private const val KEY_CANCELLED_IDS = "cancelled_download_ids"
 
     /**
      * The index lives here, not in the settings file.
@@ -117,6 +119,7 @@ object Downloads {
     private val serializer = MapSerializer(String.serializer(), String.serializer())
     private val metadataSerializer = MapSerializer(String.serializer(), SavedSongMetadata.serializer())
     private val collectionSerializer = MapSerializer(String.serializer(), SavedCollection.serializer())
+    private val cancelledSerializer = SetSerializer(String.serializer())
 
     private val _active = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
     val active: StateFlow<Map<String, DownloadState>> = _active.asStateFlow()
@@ -152,6 +155,11 @@ object Downloads {
     private val _savedMetadata = MutableStateFlow<Map<String, SavedSongMetadata>>(emptyMap())
 
     private val _collections = MutableStateFlow<Map<String, SavedCollection>>(emptyMap())
+
+    private val _cancelled = MutableStateFlow<Set<String>>(emptySet())
+
+    /** True when the user explicitly cancelled downloading [videoId]. */
+    fun isCancelled(videoId: String): Boolean = videoId in _cancelled.value
 
     /**
      * The releases that were downloaded *as* releases, by the id they were asked
@@ -198,9 +206,11 @@ object Downloads {
             val saved = decode(KEY_SAVED, serializer) { prefs.getString(it, null) }
             val metadata = decode(KEY_SAVED_METADATA, metadataSerializer) { prefs.getString(it, null) }
             val collections = decode(KEY_SAVED_COLLECTIONS, collectionSerializer) { prefs.getString(it, null) }
+            val cancelled = decodeSet(KEY_CANCELLED_IDS) { prefs.getString(it, null) }
             _saved.updateAndGet { saved + it }
             _savedMetadata.updateAndGet { metadata + it }
             _collections.updateAndGet { collections + it }
+            _cancelled.updateAndGet { cancelled + it }
             indexReady.complete(Unit)
         }
     }
@@ -247,6 +257,15 @@ object Downloads {
             }
     }
 
+    private fun decodeSet(key: String, read: (String) -> String?): Set<String> {
+        val raw = read(key) ?: return emptySet()
+        return runCatching { json.decodeFromString(cancelledSerializer, raw) }
+            .getOrElse {
+                Log.w(TAG, "download index '$key' unreadable (${it.message}); treating as empty")
+                emptySet()
+            }
+    }
+
     // ---- Asking -------------------------------------------------------------
 
     /**
@@ -268,7 +287,10 @@ object Downloads {
      */
     fun enqueue(context: Context, song: Song, from: String? = null, managedPlaylist: Boolean = false) {
         val id = song.videoId
-        if (!managedPlaylist) keepDownloads(listOf(id))
+        if (!managedPlaylist) {
+            keepDownloads(listOf(id))
+            recordCancelled { it - id }
+        }
         if (!AppSettings.downloadsAllowedNow) {
             // Distinct from the duplicate-tap no-op below: nothing is in flight
             // here to leave alone, and a refusal nobody is told about reads as a
@@ -323,10 +345,26 @@ object Downloads {
         }
         job?.cancel()
         clear(videoId)
+        recordCancelled { it + videoId }
         // A download the user called off is not something they need reminding to
         // check on, so it leaves the manager rather than sitting in it as a
         // permanent "cancelled" row.
         DownloadSession.forget(videoId)
+    }
+
+    internal fun clearCancelledForTest(videoId: String) {
+        recordCancelled { it - videoId }
+    }
+
+    private fun recordCancelled(update: (Set<String>) -> Set<String>) {
+        if (!::prefs.isInitialized) {
+            _cancelled.updateAndGet(update)
+            return
+        }
+        synchronized(recordLock) {
+            val updated = _cancelled.updateAndGet(update)
+            prefs.edit().putString(KEY_CANCELLED_IDS, json.encodeToString(cancelledSerializer, updated)).apply()
+        }
     }
 
     // ---- The record ---------------------------------------------------------

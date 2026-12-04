@@ -11,6 +11,8 @@
  */
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.ChordPlaySlider
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -66,6 +68,7 @@ import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
@@ -560,6 +563,23 @@ private fun SettingsHub(
 
         Spacer(Modifier.height(18.dp))
 
+        // Offline Mode Card (Melo-style top-level offline switch)
+        if (searchQuery.isBlank() || matchesSearch(
+                searchQuery,
+                stringResource(R.string.offline_mode),
+                stringResource(R.string.offline_mode_desc),
+                "offline",
+                "network",
+                "airplane",
+                "downloads",
+            )
+        ) {
+            Column(modifier = cardModifier) {
+                OfflineModeQuickRow()
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+
         // CHECKOUT Section (Hub Highlights)
         if (searchQuery.isBlank()) {
             Text(
@@ -958,6 +978,54 @@ private fun SpotifyQuickCardSection(
 }
 
 @Composable
+private fun OfflineModeQuickRow() {
+    val offlineMode by AppSettings.offlineMode.collectAsStateWithLifecycle()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { AppSettings.setOfflineMode(!offlineMode) }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CloudOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.offline_mode),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            Text(
+                text = stringResource(R.string.offline_mode_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IosSwitch(
+            checked = offlineMode,
+            onCheckedChange = AppSettings::setOfflineMode,
+        )
+    }
+}
+
+@Composable
 private fun LiquidGlassQuickSection() {
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
     val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
@@ -1035,15 +1103,10 @@ private fun LiquidGlassQuickSection() {
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                Slider(
+                ChordPlaySlider(
                     value = liquidGlassIntensity,
                     onValueChange = AppSettings::setLiquidGlassIntensity,
                     valueRange = 0.1f..1f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                    ),
                 )
             }
         }

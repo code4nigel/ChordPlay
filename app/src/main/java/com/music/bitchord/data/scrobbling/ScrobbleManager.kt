@@ -117,6 +117,16 @@ class ScrobbleManager(
     private fun scrobbleSong(song: Song, durationSeconds: Int) {
         val scrobbleArtist = song.artist.forScrobble()
         scope.launch {
+            if (!com.music.bitchord.data.NetworkMonitor.online.value) {
+                OfflineScrobbleStore.enqueueLastFm(
+                    artist = scrobbleArtist,
+                    track = song.title,
+                    timestampSeconds = songStartedAt,
+                    album = song.albumName,
+                    durationSeconds = durationSeconds,
+                )
+                return@launch
+            }
             LastFM
                 .scrobble(
                     artist = scrobbleArtist,
@@ -129,11 +139,19 @@ class ScrobbleManager(
                 }.onFailure { throwable ->
                     if (throwable is CancellationException) throw throwable
                     Log.e(TAG, "Failed to scrobble: ${song.title}", throwable)
+                    OfflineScrobbleStore.enqueueLastFm(
+                        artist = scrobbleArtist,
+                        track = song.title,
+                        timestampSeconds = songStartedAt,
+                        album = song.albumName,
+                        durationSeconds = durationSeconds,
+                    )
                 }
         }
     }
 
     private fun updateNowPlaying(song: Song) {
+        if (!com.music.bitchord.data.NetworkMonitor.online.value) return
         val scrobbleArtist = song.artist.forScrobble()
         scope.launch {
             LastFM

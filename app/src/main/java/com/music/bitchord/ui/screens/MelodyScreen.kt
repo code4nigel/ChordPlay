@@ -10,6 +10,8 @@
  */
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.ChordPlaySlider
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -759,7 +761,7 @@ private fun MelodyTunerSlider(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        MelodySlider(
+        ChordPlaySlider(
             value = value,
             onValueChange = onValue,
             modifier = Modifier
@@ -773,62 +775,6 @@ private fun MelodyTunerSlider(
             modifier = Modifier.padding(start = ICON_SIZE + ICON_GAP, top = 2.dp),
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MelodySlider(
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)
-    val activeColor = MaterialTheme.colorScheme.primary
-    Slider(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(44.dp),
-        thumb = {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(20.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .shadow(elevation = 2.dp, shape = CircleShape, clip = false)
-                        .background(activeColor, CircleShape),
-                )
-            }
-        },
-        track = { state ->
-            val start = state.valueRange.start
-            val end = state.valueRange.endInclusive
-            val span = end - start
-            val fraction = if (span == 0f) 0f else ((state.value.coerceIn(start, end) - start) / span).coerceIn(0f, 1f)
-            Canvas(modifier = Modifier.fillMaxWidth().height(6.dp)) {
-                val radius = size.height / 2f
-                drawRoundRect(
-                    color = inactiveColor,
-                    cornerRadius = CornerRadius(radius, radius),
-                )
-                val activeWidth = size.width * fraction
-                if (activeWidth > 0f) {
-                    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - activeWidth else 0f
-                    drawRoundRect(
-                        color = activeColor,
-                        topLeft = Offset(left, 0f),
-                        size = Size(activeWidth, size.height),
-                        cornerRadius = CornerRadius(radius, radius),
-                    )
-                }
-            }
-        },
-    )
 }
 
 /**

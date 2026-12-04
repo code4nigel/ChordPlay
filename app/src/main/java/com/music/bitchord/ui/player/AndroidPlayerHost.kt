@@ -49,6 +49,7 @@ import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.ui.components.LocalPlayerOverlayBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberPacedPlayerBackdropBinding
 import com.music.bitchord.ui.components.isGlassSupported
+import com.music.bitchord.ui.components.rememberPlayerControlLiquidGlassModifier
 import com.music.bitchord.ui.components.rememberPlayerLiquidGlassSurfaceModifier
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
@@ -359,6 +360,17 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         shape = shape,
         accentColor = accentColor,
         freezeGeometry = freezeGeometry,
+    )
+
+    @Composable
+    override fun playerControlGlassModifier(
+        shape: CornerBasedShape,
+        accentColor: Color?,
+        showBorder: Boolean,
+    ): Modifier? = rememberPlayerControlLiquidGlassModifier(
+        shape = shape,
+        accentColor = accentColor,
+        showBorder = showBorder,
     )
 }
 

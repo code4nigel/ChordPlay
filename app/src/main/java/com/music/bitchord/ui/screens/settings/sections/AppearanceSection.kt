@@ -10,6 +10,8 @@
  */
 package com.music.bitchord.ui.screens.settings.sections
 
+import com.music.bitchord.ui.components.ChordPlaySlider
+
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -641,15 +643,10 @@ fun AppearanceSection(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                            Slider(
+                            ChordPlaySlider(
                                 value = adaptiveDockBlurIntensity,
                                 onValueChange = AppSettings::setAdaptiveDockBlurIntensity,
                                 valueRange = 0f..1f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = MaterialTheme.colorScheme.primary,
-                                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                                ),
                             )
                         }
                     }
@@ -700,15 +697,10 @@ fun AppearanceSection(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                            Slider(
+                            ChordPlaySlider(
                                 value = liquidGlassIntensity,
                                 onValueChange = AppSettings::setLiquidGlassIntensity,
                                 valueRange = 0.1f..1f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = MaterialTheme.colorScheme.primary,
-                                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                                ),
                             )
                         }
                     }

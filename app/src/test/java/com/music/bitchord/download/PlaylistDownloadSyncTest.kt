@@ -41,4 +41,17 @@ class PlaylistDownloadSyncTest {
         val album = SavedCollection("MPREalbum", "Album", videoIds = listOf("alias"))
         assertFalse(canPrunePlaylistDownload(aliases, metadata, listOf(album)))
     }
+
+    @Test
+    fun cancelMarksVideoIdAsCancelledUntilCleared() {
+        val id = "cancelled-track-test-id"
+        Downloads.clearCancelledForTest(id)
+        assertFalse(Downloads.isCancelled(id))
+
+        Downloads.cancel(id)
+        assertTrue(Downloads.isCancelled(id))
+
+        Downloads.clearCancelledForTest(id)
+        assertFalse(Downloads.isCancelled(id))
+    }
 }

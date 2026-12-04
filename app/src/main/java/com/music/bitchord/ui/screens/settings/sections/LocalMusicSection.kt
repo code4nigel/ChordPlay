@@ -10,6 +10,7 @@
  */
 package com.music.bitchord.ui.screens.settings.sections
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,6 +60,12 @@ internal fun LocalMusicSection(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             if (LocalMediaRepository.selectedFolderLabel(uri.toString()) != null) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
                 AppSettings.setLocalMusicFolderUri(uri.toString())
             } else {
                 Toast.makeText(context, R.string.no_local_audio_found, Toast.LENGTH_SHORT).show()

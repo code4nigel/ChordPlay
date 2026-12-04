@@ -125,6 +125,7 @@ import java.util.concurrent.atomic.AtomicReference
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.NerdStats
+import com.music.bitchord.data.NetworkMonitor
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.discord.DiscordRPC
 import com.music.bitchord.data.discord.discordAudioQualityLine
@@ -136,7 +137,9 @@ import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.scrobbling.ListenBrainzManager
+import com.music.bitchord.data.scrobbling.OfflineScrobbleStore
 import com.music.bitchord.data.scrobbling.ScrobbleManager
+import com.music.bitchord.data.scrobbling.primaryArtist
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.EqualizerMode
 import com.music.bitchord.data.settings.OutputPcmMode
@@ -1342,6 +1345,9 @@ class PlaybackService : MediaLibraryService() {
         }
 
         val streamResolver = ResolvingDataSource.Resolver { dataSpec ->
+            if (AppSettings.offlineMode.value) {
+                throw OfflineModeException(getString(R.string.offline_mode_active_error))
+            }
             // Which track everything below is for, said once, because none of
             // it would otherwise know: this runs on ExoPlayer's loader thread
             // with a DataSpec and nothing else, and the work it starts — the
@@ -1716,6 +1722,7 @@ class PlaybackService : MediaLibraryService() {
         applySettings(sparePlayer)
         observeSettings()
         observeScrobbling()
+        observeOfflineScrobbles()
         observeDiscord()
         watchSleepTimer()
         val restored = if (PartyPersonalQueueStash.hasStash()) {
@@ -3968,6 +3975,9 @@ class PlaybackService : MediaLibraryService() {
         var cause = error
         var depth = 0
         while (cause != null && depth++ < PERMANENT_CAUSE_DEPTH) {
+            if (cause is OfflineModeException) {
+                return cause.message ?: getString(R.string.offline_mode_active_error)
+            }
             if (cause is StreamResolver.PermanentlyUnplayableException) {
                 return cause.message ?: "This track cannot be played"
             }
@@ -4032,6 +4042,7 @@ class PlaybackService : MediaLibraryService() {
      * instead — see [adoptCachedTrack] and [QualityUpgrade.adoptUnresolved].
      */
     private fun lookForBetterCopy(player: ExoPlayer) {
+        if (!NetworkMonitor.online.value) return
         val item = player.currentMediaItem ?: return
         val mediaId = item.mediaId
         val uri = item.localConfiguration?.uri
@@ -4151,6 +4162,10 @@ class PlaybackService : MediaLibraryService() {
      * listener hears one cut, for the change they asked for.
      */
     private fun upgradeQualityNow() {
+        if (!NetworkMonitor.online.value) {
+            Toast.makeText(this, R.string.offline_mode_active_error, Toast.LENGTH_SHORT).show()
+            return
+        }
         val player = player ?: return
         val mediaId = player.currentMediaItem?.mediaId ?: return
         // Do not charge the manual cooldown for a command that merely arrived
@@ -5621,6 +5636,7 @@ class PlaybackService : MediaLibraryService() {
      * tracks is more than it does anything with, but it decides that, not this.
      */
     private fun prefetchAround(player: ExoPlayer) {
+        if (!NetworkMonitor.online.value) return
         val nextIndex = player.nextMediaItemIndex
         val upcomingSongs = if (nextIndex != C.INDEX_UNSET) {
             val end = (nextIndex + AudioCache.QUEUE_DEPTH - 1).coerceAtMost(player.mediaItemCount - 1)
@@ -6582,6 +6598,76 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun observeOfflineScrobbles() {
+        OfflineScrobbleStore.init(applicationContext)
+        scope.launch {
+            combine<Any?, OfflineFlushConfig>(
+                NetworkMonitor.online,
+                AppSettings.lastfmEnabled,
+                AppSettings.lastfmScrobbleEnabled,
+                AppSettings.lastfmSessionKey,
+                AppSettings.lastfmApiKey,
+                AppSettings.lastfmSecret,
+                AppSettings.lastfmEndpoint,
+                AppSettings.listenBrainzEnabled,
+                AppSettings.listenBrainzToken,
+            ) { values ->
+                val online = values[0] as Boolean
+                val lfmEnabled = values[1] as Boolean
+                val lfmScrobble = values[2] as Boolean
+                val lfmSession = values[3] as String
+                val lfmKey = values[4] as String
+                val lfmSecret = values[5] as String
+                val lfmEndpoint = values[6] as String
+                val lbEnabled = values[7] as Boolean
+                val lbToken = values[8] as String
+                OfflineFlushConfig(
+                    isOnline = online,
+                    lastFmReady = AppSettings.scrobblingAvailable &&
+                        lfmEnabled &&
+                        lfmScrobble &&
+                        lfmSession.isNotBlank() &&
+                        lfmKey.isNotBlank() &&
+                        lfmSecret.isNotBlank(),
+                    lastFmEndpoint = lfmEndpoint,
+                    lastFmKey = lfmKey,
+                    lastFmSecret = lfmSecret,
+                    lastFmSession = lfmSession,
+                    listenBrainzToken = if (AppSettings.scrobblingAvailable && lbEnabled) {
+                        lbToken.takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    },
+                )
+            }.collectLatest { cfg ->
+                if (!cfg.isOnline) return@collectLatest
+                if (cfg.lastFmReady) {
+                    LastFM.configure(
+                        endpoint = cfg.lastFmEndpoint.ifBlank { LastFM.DEFAULT_API_ENDPOINT },
+                        apiKey = cfg.lastFmKey,
+                        secret = cfg.lastFmSecret,
+                        sessionKey = cfg.lastFmSession,
+                    )
+                }
+                OfflineScrobbleStore.flush(
+                    isOnline = true,
+                    lastFmEnabled = cfg.lastFmReady,
+                    listenBrainzToken = cfg.listenBrainzToken,
+                )
+            }
+        }
+    }
+
+    private data class OfflineFlushConfig(
+        val isOnline: Boolean,
+        val lastFmReady: Boolean,
+        val lastFmEndpoint: String,
+        val lastFmKey: String,
+        val lastFmSecret: String,
+        val lastFmSession: String,
+        val listenBrainzToken: String?,
+    )
+
     private data class ScrobblingSnapshot(
         val lastfmEnabled: Boolean,
         val scrobbleEnabled: Boolean,
@@ -6614,7 +6700,8 @@ class PlaybackService : MediaLibraryService() {
             combine(
                 AppSettings.discordToken,
                 AppSettings.discordRpcEnabled,
-            ) { token, enabled -> token.takeIf { enabled && it.isNotBlank() } }
+                NetworkMonitor.online,
+            ) { token, enabled, online -> token.takeIf { enabled && online && it.isNotBlank() } }
                 .distinctUntilChanged()
                 .collectLatest { token ->
                     // Torn down before anything is built, so switching accounts
@@ -6807,13 +6894,28 @@ class PlaybackService : MediaLibraryService() {
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
         val endMs = System.currentTimeMillis()
+        val primaryOnly = AppSettings.listenBrainzPrimaryArtistOnly.value
         scope.launch {
-            ListenBrainzManager.submitFinished(lbToken, song, startMs, endMs, durationMs, AppSettings.listenBrainzPrimaryArtistOnly.value)
+            val ok = NetworkMonitor.online.value &&
+                ListenBrainzManager.submitFinished(lbToken, song, startMs, endMs, durationMs, primaryOnly)
+            if (!ok) {
+                val artist = if (primaryOnly) song.artist.primaryArtist() else song.artist
+                val resolvedDurationMs = durationMs ?: ListenBrainzManager.parseDurationMs(song.durationText)
+                OfflineScrobbleStore.enqueueListenBrainz(
+                    artist = artist,
+                    track = song.title,
+                    album = song.albumName,
+                    startMs = startMs,
+                    endMs = endMs,
+                    durationMs = resolvedDurationMs,
+                )
+            }
         }
     }
 
     /** Sends a ListenBrainz "now playing" update for the current track. */
     private fun submitListenBrainzPlayingNow(song: Song, positionMs: Long, durationMs: Long?) {
+        if (!NetworkMonitor.online.value) return
         val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
@@ -8921,4 +9023,6 @@ class PlaybackService : MediaLibraryService() {
          */
         const val PARTY_QUEUE_ECHO_TIMEOUT_MS = 5_000L
     }
+
+    private class OfflineModeException(message: String) : java.io.IOException(message)
 }

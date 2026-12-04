@@ -65,7 +65,7 @@ internal class PlaylistDownloadSync(
         val profile = activeProfile()
         if (!manual && record.syncProfile != profile) return null
         if (record.syncProfile != null && record.syncProfile != profile) return PlaylistDownloadUpdate.WRONG_PROFILE
-        if (!foreground || AppSettings.meteredConnection.value == null || !AppSettings.downloadsAllowedNow) {
+        if (!foreground || !com.music.bitchord.data.NetworkMonitor.online.value || !AppSettings.downloadsAllowedNow) {
             return PlaylistDownloadUpdate.WAIT_FOR_NETWORK
         }
         if ((AppSettings.exportDownloads.value || (AppSettings.saveToCustomDownloadLocation.value && !DownloadStore.usesCustomSafTree())) &&
@@ -86,7 +86,8 @@ internal class PlaylistDownloadSync(
             if (!Downloads.updatePlaylistCollection(id, profile, tracks, canApply)) return PlaylistDownloadUpdate.FAILED
             Downloads.prunePlaylistDownloads(context, id, canApply)
             if (!canApply()) return PlaylistDownloadUpdate.FAILED
-            val missing = tracks.distinctBy { it.videoId }.filter { Downloads.savedUri(context, it.videoId) == null }
+            val missing = tracks.distinctBy { it.videoId }
+                .filter { !Downloads.isCancelled(it.videoId) && Downloads.savedUri(context, it.videoId) == null }
             if (!canApply() || Downloads.collectionFor(id)?.syncProfile != profile) return PlaylistDownloadUpdate.FAILED
             for (track in missing) {
                 val song = if (track.thumbnailUrl == null) track.copy(thumbnailUrl = record.thumbnailUrl) else track
