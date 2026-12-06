@@ -22,11 +22,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_library(bitchord_analysis SHARED
     ${BITCHORD_NATIVE_DIR}/analyzer/audio_analysis.cpp
+    ${BITCHORD_NATIVE_DIR}/analyzer/chord_analysis.cpp
     ${BITCHORD_NATIVE_DIR}/analyzer/tempo_analysis.cpp
     ${BITCHORD_NATIVE_DIR}/analyzer/resampler.cpp
     ${BITCHORD_NATIVE_DIR}/analyzer/mel_spectrogram.cpp
     ${BITCHORD_NATIVE_DIR}/analyzer/vocal_spectrogram.cpp
     jni/analysis_jni.cpp
+    jni/chord_jni.cpp
     jni/mel_jni.cpp
     jni/vocal_jni.cpp
 )

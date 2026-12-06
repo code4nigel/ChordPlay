@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">Нельзя напрямую анализировать общие ссылки. Поделитесь или выберите локальный аудиофайл.</string>
     <string name="play_along_unsupported_format">Этот формат файла не поддерживается. Попробуйте MP3, FLAC, M4A, WAV, OGG, AAC или Opus.</string>
     <string name="play_along_failed_generic">Не удалось подготовить аккорды для этого трека.</string>
+    <string name="play_along_failed_duration_limit">Треки длиннее 15 минут нельзя проанализировать на устройстве.</string>
+    <string name="play_along_failed_offline_stream">Не удалось загрузить аудио для этого трека. Подключитесь к интернету или сначала воспроизведите его для кэширования, затем повторите.</string>
+    <string name="play_along_failed_stream_too_large">Этот поток слишком велик для анализа на устройстве (лимит 25 МБ).</string>
+    <string name="play_along_failed_timeout">Время анализа аккордов истекло. Повторите попытку.</string>
+    <string name="play_along_failed_no_chords">В этом аудио не обнаружено чётких гитарных аккордов.</string>
     <string name="play_along_retry">Повторить</string>
     <string name="play_along_pick_local_file">Выбрать локальный аудиофайл</string>
     <string name="play_along_choose_another_file">Выбрать другой файл</string>

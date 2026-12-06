@@ -226,7 +226,7 @@ internal fun PlayAlongPane(
 
                 is ChordAnalysisState.Failed -> {
                     PlayAlongEmptyStage(
-                        title = analysisState.message ?: stringResource(Res.string.play_along_failed_generic),
+                        title = playAlongFailureMessage(analysisState.reason, analysisState.message),
                         accent = accents.primary,
                         primaryLabel = stringResource(Res.string.play_along_retry),
                         onPrimary = {
@@ -287,11 +287,12 @@ private fun PlayAlongPaneHeader(
                     .clip(CircleShape)
                     .background(if (isPlaying) accents.primary else Color.White.copy(alpha = 0.35f)),
             )
-        }
-        if (isPreview) {
             PlayAlongPreviewPill(
-                label = stringResource(Res.string.play_along_preview_chip),
-                accent = accents.highlight,
+                label = stringResource(
+                    if (isPreview) Res.string.play_along_preview_chip
+                    else Res.string.play_along_synced_badge,
+                ),
+                accent = if (isPreview) accents.highlight else accents.primary,
             )
         }
 

@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">Geteilte Links können nicht direkt analysiert werden. Teile oder wähle stattdessen eine lokale Audiodatei.</string>
     <string name="play_along_unsupported_format">Dieses Dateiformat wird nicht unterstützt. Probiere MP3, FLAC, M4A, WAV, OGG, AAC oder Opus.</string>
     <string name="play_along_failed_generic">Akkorde konnten für diesen Titel nicht vorbereitet werden.</string>
+    <string name="play_along_failed_duration_limit">Titel über 15 Minuten können nicht direkt auf dem Gerät analysiert werden.</string>
+    <string name="play_along_failed_offline_stream">Audio für diesen Titel konnte nicht geladen werden. Verbinde dich mit dem Internet oder spiele ihn zuerst zum Zwischenspeichern ab und versuche es erneut.</string>
+    <string name="play_along_failed_stream_too_large">Dieser Stream ist für die Analyse auf dem Gerät zu groß (25 MB Limit).</string>
+    <string name="play_along_failed_timeout">Zeitüberschreitung bei der Akkordanalyse. Bitte erneut versuchen.</string>
+    <string name="play_along_failed_no_chords">In diesem Audio wurden keine eindeutigen Gitarrenakkorde erkannt.</string>
     <string name="play_along_retry">Erneut versuchen</string>
     <string name="play_along_pick_local_file">Lokale Audiodatei wählen</string>
     <string name="play_along_choose_another_file">Andere Datei wählen</string>

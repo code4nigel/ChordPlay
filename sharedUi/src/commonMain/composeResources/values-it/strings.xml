@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">I link condivisi non possono essere analizzati direttamente. Condividi o scegli un file audio locale.</string>
     <string name="play_along_unsupported_format">Questo formato file non è supportato. Prova MP3, FLAC, M4A, WAV, OGG, AAC o Opus.</string>
     <string name="play_along_failed_generic">Impossibile preparare gli accordi per questo brano.</string>
+    <string name="play_along_failed_duration_limit">I brani di durata superiore a 15 minuti non possono essere analizzati sul dispositivo.</string>
+    <string name="play_along_failed_offline_stream">Impossibile recuperare l\'audio per questo brano. Connettiti a Internet o riproducilo prima per salvarlo nella cache, poi riprova.</string>
+    <string name="play_along_failed_stream_too_large">Questo flusso è troppo grande per essere analizzato sul dispositivo (limite 25 MB).</string>
+    <string name="play_along_failed_timeout">Analisi degli accordi scaduta. Riprova.</string>
+    <string name="play_along_failed_no_chords">Nessun accordo di chitarra chiaro rilevato in questo audio.</string>
     <string name="play_along_retry">Riprova</string>
     <string name="play_along_pick_local_file">Scegli file audio locale</string>
     <string name="play_along_choose_another_file">Scegli un altro file</string>

@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">ไม่สามารถวิเคราะห์ลิงก์ที่แชร์ได้โดยตรง โปรดแชร์หรือเลือกไฟล์เสียงในเครื่องแทน</string>
     <string name="play_along_unsupported_format">ไม่รองรับไฟล์รูปแบบนี้ ลองใช้ MP3, FLAC, M4A, WAV, OGG, AAC หรือ Opus</string>
     <string name="play_along_failed_generic">ไม่สามารถเตรียมคอร์ดสำหรับเพลงนี้ได้</string>
+    <string name="play_along_failed_duration_limit">ไม่สามารถวิเคราะห์เพลงที่ยาวเกิน 15 นาทีบนอุปกรณ์ได้</string>
+    <string name="play_along_failed_offline_stream">ไม่สามารถดึงไฟล์เสียงสำหรับเพลงนี้ได้ โปรดเชื่อมต่ออินเทอร์เน็ตหรือเล่นเพลงก่อนเพื่อแคช แล้วลองอีกครั้ง</string>
+    <string name="play_along_failed_stream_too_large">สตรีมนี้มีขนาดใหญ่เกินไปสำหรับการวิเคราะห์บนอุปกรณ์ (จำกัด 25 MB)</string>
+    <string name="play_along_failed_timeout">การวิเคราะห์คอร์ดหมดเวลา โปรดลองอีกครั้ง</string>
+    <string name="play_along_failed_no_chords">ไม่พบคอร์ดกีตาร์ที่ชัดเจนในเสียงนี้</string>
     <string name="play_along_retry">ลองอีกครั้ง</string>
     <string name="play_along_pick_local_file">เลือกไฟล์เสียงในเครื่อง</string>
     <string name="play_along_choose_another_file">เลือกไฟล์อื่น</string>

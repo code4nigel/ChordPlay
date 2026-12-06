@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">無法直接分析分享連結。請改為分享或選取本機音訊檔案。</string>
     <string name="play_along_unsupported_format">不支援此檔案格式。請嘗試 MP3、FLAC、M4A、WAV、OGG、AAC 或 Opus。</string>
     <string name="play_along_failed_generic">無法為此曲目準備和弦。</string>
+    <string name="play_along_failed_duration_limit">超過 15 分鐘的曲目無法在裝置上分析。</string>
+    <string name="play_along_failed_offline_stream">無法擷取此曲目的音訊。請連線至網際網路或先播放以快取，然後重試。</string>
+    <string name="play_along_failed_stream_too_large">此音訊串流過大，無法在裝置上分析（上限 25 MB）。</string>
+    <string name="play_along_failed_timeout">和弦分析逾時，請重試。</string>
+    <string name="play_along_failed_no_chords">在此音訊中未偵測到清晰的吉他和弦。</string>
     <string name="play_along_retry">重試</string>
     <string name="play_along_pick_local_file">選取本機音訊檔案</string>
     <string name="play_along_choose_another_file">選取其他檔案</string>

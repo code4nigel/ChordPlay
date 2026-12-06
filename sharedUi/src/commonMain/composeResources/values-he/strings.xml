@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">לא ניתן לנתח קישורים משותפים ישירות. שתף או בחר קובץ שמע מקומי במקום.</string>
     <string name="play_along_unsupported_format">פורמט קובץ זה אינו נתמך. נסה MP3, FLAC, M4A, WAV, OGG, AAC או Opus.</string>
     <string name="play_along_failed_generic">לא ניתן להכין אקורדים לרצועה זו.</string>
+    <string name="play_along_failed_duration_limit">לא ניתן לנתח במכשיר רצועות שאורכן עולה על 15 דקות.</string>
+    <string name="play_along_failed_offline_stream">לא ניתן להוריד את השמע עבור רצועה זו. התחבר לאינטרנט או נגן אותה קודם לשמירה במטמון, ולאחר מכן נסה שוב.</string>
+    <string name="play_along_failed_stream_too_large">זרם השמע גדול מדי לניתוח במכשיר (מגבלה של 25 MB).</string>
+    <string name="play_along_failed_timeout">תם הזמן הקצוב לניתוח האקורדים. נסה שוב.</string>
+    <string name="play_along_failed_no_chords">לא זוהו אקורדי גיטרה ברורים בשמע זה.</string>
     <string name="play_along_retry">נסה שוב</string>
     <string name="play_along_pick_local_file">בחר קובץ שמע מקומי</string>
     <string name="play_along_choose_another_file">בחר קובץ אחר</string>

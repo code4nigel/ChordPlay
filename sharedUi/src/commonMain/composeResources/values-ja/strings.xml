@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">共有リンクは直接解析できません。代わりにローカルの音声ファイルを選択または共有してください。</string>
     <string name="play_along_unsupported_format">このファイル形式には対応していません。MP3、FLAC、M4A、WAV、OGG、AAC、Opus をお試しください。</string>
     <string name="play_along_failed_generic">この曲のコードを準備できませんでした。</string>
+    <string name="play_along_failed_duration_limit">15分を超える曲は端末上で解析できません。</string>
+    <string name="play_along_failed_offline_stream">この曲の音声を取得できませんでした。インターネットに接続するか一度再生してキャッシュしてから再試行してください。</string>
+    <string name="play_along_failed_stream_too_large">このストリームは端末上で解析するには大きすぎます（上限 25 MB）。</string>
+    <string name="play_along_failed_timeout">コード解析がタイムアウトしました。再試行してください。</string>
+    <string name="play_along_failed_no_chords">この音声から明確なギターコードが検出されませんでした。</string>
     <string name="play_along_retry">再試行</string>
     <string name="play_along_pick_local_file">ローカル音声ファイルを選択</string>
     <string name="play_along_choose_another_file">別のファイルを選択</string>

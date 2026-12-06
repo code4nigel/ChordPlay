@@ -400,6 +400,11 @@
     <string name="play_along_unsupported_url">Udostępnionych linków nie można analizować bezpośrednio. Udostępnij lub wybierz lokalny plik audio.</string>
     <string name="play_along_unsupported_format">Ten format pliku nie jest obsługiwany. Wypróbuj MP3, FLAC, M4A, WAV, OGG, AAC lub Opus.</string>
     <string name="play_along_failed_generic">Nie udało się przygotować akordów dla tego utworu.</string>
+    <string name="play_along_failed_duration_limit">Utworów dłuższych niż 15 minut nie można analizować na urządzeniu.</string>
+    <string name="play_along_failed_offline_stream">Nie udało się pobrać dźwięku tego utworu. Połącz się z internetem lub odtwórz go najpierw, aby zapisać w pamięci podręcznej, i spróbuj ponownie.</string>
+    <string name="play_along_failed_stream_too_large">Ten strumień jest za duży do analizy na urządzeniu (limit 25 MB).</string>
+    <string name="play_along_failed_timeout">Przekroczono limit czasu analizy akordów. Spróbuj ponownie.</string>
+    <string name="play_along_failed_no_chords">W tym nagraniu nie wykryto wyraźnych akordów gitarowych.</string>
     <string name="play_along_retry">Spróbuj ponownie</string>
     <string name="play_along_pick_local_file">Wybierz lokalny plik audio</string>
     <string name="play_along_choose_another_file">Wybierz inny plik</string>

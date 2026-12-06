@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">Paylaşılan bağlantılar doğrudan analiz edilemez. Bunun yerine yerel bir ses dosyası paylaşın veya seçin.</string>
     <string name="play_along_unsupported_format">Bu dosya biçimi desteklenmiyor. MP3, FLAC, M4A, WAV, OGG, AAC veya Opus deneyin.</string>
     <string name="play_along_failed_generic">Bu parça için akorlar hazırlanamadı.</string>
+    <string name="play_along_failed_duration_limit">15 dakikadan uzun parçalar cihazda analiz edilemez.</string>
+    <string name="play_along_failed_offline_stream">Bu parça için ses alınamadı. İnternete bağlanın veya önbelleğe almak için önce parçayı oynatın, ardından yeniden deneyin.</string>
+    <string name="play_along_failed_stream_too_large">Bu akış cihazda analiz için çok büyük (25 MB sınırı).</string>
+    <string name="play_along_failed_timeout">Akor analizi zaman aşımına uğradı. Lütfen yeniden deneyin.</string>
+    <string name="play_along_failed_no_chords">Bu seste belirgin gitar akoru algılanmadı.</string>
     <string name="play_along_retry">Yeniden dene</string>
     <string name="play_along_pick_local_file">Yerel ses dosyası seç</string>
     <string name="play_along_choose_another_file">Başka dosya seç</string>

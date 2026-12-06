@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">Links compartilhados não podem ser analisados diretamente. Compartilhe ou escolha um arquivo de áudio local.</string>
     <string name="play_along_unsupported_format">Este formato de arquivo não é compatível. Tente MP3, FLAC, M4A, WAV, OGG, AAC ou Opus.</string>
     <string name="play_along_failed_generic">Não foi possível preparar os acordes para esta faixa.</string>
+    <string name="play_along_failed_duration_limit">Faixas com mais de 15 minutos não podem ser analisadas no dispositivo.</string>
+    <string name="play_along_failed_offline_stream">Não foi possível obter o áudio desta faixa. Conecte-se à internet ou reproduza-a primeiro para salvar em cache e tente novamente.</string>
+    <string name="play_along_failed_stream_too_large">Este stream é grande demais para ser analisado no dispositivo (limite de 25 MB).</string>
+    <string name="play_along_failed_timeout">A análise de acordes atingiu o tempo limite. Tente novamente.</string>
+    <string name="play_along_failed_no_chords">Nenhum acorde de violão claro foi detectado neste áudio.</string>
     <string name="play_along_retry">Tentar novamente</string>
     <string name="play_along_pick_local_file">Escolher arquivo de áudio local</string>
     <string name="play_along_choose_another_file">Escolher outro arquivo</string>

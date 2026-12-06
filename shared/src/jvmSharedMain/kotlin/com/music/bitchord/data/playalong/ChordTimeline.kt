@@ -115,6 +115,16 @@ enum class UnsupportedSourceReason {
     SHARED_URL,
 }
 
+/** Structured failure categories for Play Along chord analysis so UI renders localized copy. */
+enum class ChordAnalysisFailureReason {
+    DURATION_EXCEEDED,
+    OFFLINE_OR_NETWORK,
+    STREAM_TOO_LARGE,
+    TIMED_OUT,
+    NO_CHORDS_DETECTED,
+    GENERIC,
+}
+
 /**
  * Honest lifecycle states for Play Along chord analysis (no invented percentage progress).
  */
@@ -131,7 +141,10 @@ sealed interface ChordAnalysisState {
         val fileName: String? = null,
         val mimeType: String? = null,
     ) : ChordAnalysisState
-    data class Failed(val message: String? = null) : ChordAnalysisState
+    data class Failed(
+        val message: String? = null,
+        val reason: ChordAnalysisFailureReason? = null,
+    ) : ChordAnalysisState
 }
 
 /**

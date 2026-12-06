@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.playalong.ChordAnalysisFailureReason
 import com.music.bitchord.data.playalong.ChordTimeline
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.haptics.Haptic
@@ -111,6 +112,7 @@ sealed interface AudioImportUiState {
     data class Failed(
         val fileName: String? = null,
         val message: String? = null,
+        val reason: ChordAnalysisFailureReason? = null,
     ) : AudioImportUiState
 }
 
@@ -313,7 +315,10 @@ fun AudioImportSheet(
 
                 is AudioImportUiState.Ready -> {
                     PlayAlongPreviewPill(
-                        label = stringResource(Res.string.play_along_preview_badge),
+                        label = stringResource(
+                            if (state.timeline.isPreview) Res.string.play_along_preview_badge
+                            else Res.string.play_along_synced_badge,
+                        ),
                         accent = accent,
                     )
                     val previewChords = state.timeline.previewRibbon(maxCount = 4)
@@ -423,8 +428,7 @@ fun AudioImportSheet(
 
                 is AudioImportUiState.Failed -> {
                     Text(
-                        text = state.message?.takeIf { it.isNotBlank() }
-                            ?: stringResource(Res.string.play_along_failed_generic),
+                        text = playAlongFailureMessage(state.reason, state.message),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.88f),
                     )

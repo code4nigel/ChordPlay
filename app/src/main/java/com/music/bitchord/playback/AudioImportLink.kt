@@ -17,17 +17,19 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.playalong.PreviewChordTimelineSource
+import com.music.bitchord.data.playalong.ChordAnalysisState
+import com.music.bitchord.playback.playalong.AndroidChordTimelineSource
 import com.music.bitchord.ui.player.AudioImportUiState
 import com.music.bitchord.ui.player.PlayerPlatform
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
@@ -201,23 +203,53 @@ object AudioImportLink {
                     localPath = cachedAudioFile.absolutePath,
                 )
 
-                // Let the honest Analyzing banner breathe briefly before revealing the preview timeline
-                delay(420L)
-
                 val source = PlayerPlatform.host.chordTimelineSource
-                val timeline = if (source is PreviewChordTimelineSource) {
-                    source.seedPreviewReady(song, meta.durationMs)
-                } else {
-                    PreviewChordTimelineSource.buildSampleTimeline(song.videoId, meta.durationMs)
+                val analysisFlow = source.stateFor(song.videoId)
+                source.requestAnalysis(song, meta.durationMs)
+
+                val terminal = try {
+                    analysisFlow.first { state ->
+                        state is ChordAnalysisState.Ready ||
+                            state is ChordAnalysisState.UnsupportedSource ||
+                            state is ChordAnalysisState.UnsupportedFormat ||
+                            state is ChordAnalysisState.Failed
+                    }
+                } catch (ce: CancellationException) {
+                    (source as? AndroidChordTimelineSource)?.cancelAnalysis(song.videoId)
+                    throw ce
                 }
 
-                _state.value = AudioImportUiState.Ready(
-                    fileName = fileName,
-                    song = song,
-                    durationMs = meta.durationMs,
-                    metadataDetected = meta.metadataDetected,
-                    timeline = timeline,
-                )
+                _state.value = when (terminal) {
+                    is ChordAnalysisState.Ready -> AudioImportUiState.Ready(
+                        fileName = fileName,
+                        song = song,
+                        durationMs = meta.durationMs,
+                        metadataDetected = meta.metadataDetected,
+                        timeline = terminal.timeline,
+                    )
+
+                    is ChordAnalysisState.UnsupportedSource -> AudioImportUiState.UnsupportedSource(
+                        sourceLabel = terminal.detail ?: fileName,
+                    )
+
+                    is ChordAnalysisState.UnsupportedFormat -> AudioImportUiState.UnsupportedFormat(
+                        fileName = terminal.fileName ?: fileName,
+                        mimeType = terminal.mimeType ?: mimeType,
+                    )
+
+                    is ChordAnalysisState.Failed -> AudioImportUiState.Failed(
+                        fileName = fileName,
+                        message = terminal.message,
+                        reason = terminal.reason,
+                    )
+
+                    is ChordAnalysisState.Idle,
+                    is ChordAnalysisState.Preparing,
+                    is ChordAnalysisState.Analyzing,
+                    -> AudioImportUiState.Failed(fileName = fileName, message = null)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 _state.value = AudioImportUiState.Failed(
                     fileName = fileName,

@@ -35,6 +35,7 @@ import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.playalong.ChordTimelineSource
 import com.music.bitchord.data.playalong.GuitarTuning
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DockStyle
@@ -47,6 +48,7 @@ import com.music.bitchord.playback.LocalPlaybackVolume
 import com.music.bitchord.playback.LocalVolumeTarget
 import com.music.bitchord.playback.localVolumeTarget
 import com.music.bitchord.playback.cast.CastController
+import com.music.bitchord.playback.playalong.AndroidChordTimelineSource
 import com.music.bitchord.ui.components.LocalPlayerOverlayBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberPacedPlayerBackdropBinding
 import com.music.bitchord.ui.components.isGlassSupported
@@ -177,6 +179,10 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override fun setPlayAlongTuning(value: GuitarTuning) = AppSettings.setPlayAlongTuning(value)
         override fun setPlayAlongShowFingerNumbers(value: Boolean) = AppSettings.setPlayAlongShowFingerNumbers(value)
         override fun setPlayAlongLeftHanded(value: Boolean) = AppSettings.setPlayAlongLeftHanded(value)
+    }
+
+    override val chordTimelineSource: ChordTimelineSource by lazy {
+        AndroidChordTimelineSource(app)
     }
 
     override val playAlongDebugEnabled: Boolean get() = com.music.bitchord.BuildConfig.DEBUG

@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">Không thể phân tích trực tiếp liên kết chia sẻ. Hãy chia sẻ hoặc chọn tệp âm thanh cục bộ.</string>
     <string name="play_along_unsupported_format">Định dạng tệp này không được hỗ trợ. Hãy thử MP3, FLAC, M4A, WAV, OGG, AAC hoặc Opus.</string>
     <string name="play_along_failed_generic">Không thể chuẩn bị hợp âm cho bài này.</string>
+    <string name="play_along_failed_duration_limit">Không thể phân tích trên thiết bị đối với bài dài hơn 15 phút.</string>
+    <string name="play_along_failed_offline_stream">Không thể tải âm thanh cho bài này. Hãy kết nối internet hoặc phát trước để lưu vào bộ nhớ đệm rồi thử lại.</string>
+    <string name="play_along_failed_stream_too_large">Luồng âm thanh này quá lớn để phân tích trên thiết bị (giới hạn 25 MB).</string>
+    <string name="play_along_failed_timeout">Quá thời gian phân tích hợp âm. Vui lòng thử lại.</string>
+    <string name="play_along_failed_no_chords">Không phát hiện thấy hợp âm guitar rõ ràng trong âm thanh này.</string>
     <string name="play_along_retry">Thử lại</string>
     <string name="play_along_pick_local_file">Chọn tệp âm thanh cục bộ</string>
     <string name="play_along_choose_another_file">Chọn tệp khác</string>

@@ -396,6 +396,11 @@
     <string name="play_along_unsupported_url">Tautan yang dibagikan tidak dapat dianalisis langsung. Bagikan atau pilih file audio lokal.</string>
     <string name="play_along_unsupported_format">Format file ini tidak didukung. Coba MP3, FLAC, M4A, WAV, OGG, AAC, atau Opus.</string>
     <string name="play_along_failed_generic">Tidak dapat menyiapkan akor untuk trek ini.</string>
+    <string name="play_along_failed_duration_limit">Trek yang lebih panjang dari 15 menit tidak dapat dianalisis di perangkat.</string>
+    <string name="play_along_failed_offline_stream">Tidak dapat mengambil audio untuk trek ini. Hubungkan ke internet atau putar terlebih dahulu untuk menyimpan ke cache, lalu coba lagi.</string>
+    <string name="play_along_failed_stream_too_large">Aliran audio ini terlalu besar untuk dianalisis di perangkat (batas 25 MB).</string>
+    <string name="play_along_failed_timeout">Waktu analisis akor habis. Silakan coba lagi.</string>
+    <string name="play_along_failed_no_chords">Tidak ada akor gitar yang jelas terdeteksi dalam audio ini.</string>
     <string name="play_along_retry">Coba lagi</string>
     <string name="play_along_pick_local_file">Pilih file audio lokal</string>
     <string name="play_along_choose_another_file">Pilih file lain</string>

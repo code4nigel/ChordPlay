@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.data.playalong.ChordAnalysisFailureReason
 import com.music.bitchord.data.playalong.ChordAnalysisState
 import com.music.bitchord.data.playalong.ChordTimeline
 import com.music.bitchord.data.playalong.GuitarTuning
@@ -162,7 +163,7 @@ internal fun PlayAlongCard(
     ) {
         val isReadyPreview = (analysisState as? ChordAnalysisState.Ready)?.timeline?.isPreview == true
 
-        // Clean header row — multi-layer guitar mark, title (+ compact Preview pill),
+        // Clean header row — multi-layer guitar mark, title (+ Synced or Preview pill),
         // and frosted bubble Expand button (no drag bar, no duplicate top-right chord ribbon).
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -183,10 +184,13 @@ internal fun PlayAlongCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (isReadyPreview) {
+            if (analysisState is ChordAnalysisState.Ready) {
                 PlayAlongPreviewPill(
-                    label = stringResource(Res.string.play_along_preview_chip),
-                    accent = accents.highlight,
+                    label = stringResource(
+                        if (isReadyPreview) Res.string.play_along_preview_chip
+                        else Res.string.play_along_synced_badge,
+                    ),
+                    accent = if (isReadyPreview) accents.highlight else accents.primary,
                 )
             }
             if (analysisState !is ChordAnalysisState.Ready) {
@@ -323,7 +327,7 @@ internal fun PlayAlongCard(
 
             is ChordAnalysisState.Failed -> {
                 Text(
-                    text = analysisState.message ?: stringResource(Res.string.play_along_failed_generic),
+                    text = playAlongFailureMessage(analysisState.reason, analysisState.message),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.76f),
                 )
@@ -692,4 +696,24 @@ internal fun PlayAlongSecondaryPill(
             maxLines = 1,
         )
     }
+}
+
+@Composable
+internal fun playAlongFailureMessage(
+    reason: ChordAnalysisFailureReason?,
+    fallbackMessage: String?,
+): String = when (reason) {
+    ChordAnalysisFailureReason.DURATION_EXCEEDED ->
+        stringResource(Res.string.play_along_failed_duration_limit)
+    ChordAnalysisFailureReason.OFFLINE_OR_NETWORK ->
+        stringResource(Res.string.play_along_failed_offline_stream)
+    ChordAnalysisFailureReason.STREAM_TOO_LARGE ->
+        stringResource(Res.string.play_along_failed_stream_too_large)
+    ChordAnalysisFailureReason.TIMED_OUT ->
+        stringResource(Res.string.play_along_failed_timeout)
+    ChordAnalysisFailureReason.NO_CHORDS_DETECTED ->
+        stringResource(Res.string.play_along_failed_no_chords)
+    ChordAnalysisFailureReason.GENERIC,
+    null,
+    -> fallbackMessage?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.play_along_failed_generic)
 }

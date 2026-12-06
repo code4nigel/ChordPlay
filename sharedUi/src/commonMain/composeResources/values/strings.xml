@@ -437,6 +437,11 @@
     <string name="play_along_unsupported_url">Shared links can\'t be analyzed directly. Share or pick a local audio file instead.</string>
     <string name="play_along_unsupported_format">This file format isn\'t supported. Try MP3, FLAC, M4A, WAV, OGG, AAC, or Opus.</string>
     <string name="play_along_failed_generic">Couldn\'t prepare chords for this track.</string>
+    <string name="play_along_failed_duration_limit">Tracks longer than 15 minutes can\'t be analyzed on-device.</string>
+    <string name="play_along_failed_offline_stream">Couldn\'t fetch audio for this track. Connect to the internet or play it first to cache, then retry.</string>
+    <string name="play_along_failed_stream_too_large">This stream is too large to analyze on-device (25 MB limit).</string>
+    <string name="play_along_failed_timeout">Chord analysis timed out. Please retry.</string>
+    <string name="play_along_failed_no_chords">No clear guitar chords were detected in this audio.</string>
     <string name="play_along_retry">Retry</string>
     <string name="play_along_pick_local_file">Pick local audio file</string>
     <string name="play_along_choose_another_file">Choose another file</string>
