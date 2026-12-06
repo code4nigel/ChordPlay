@@ -1216,10 +1216,20 @@ fun NowPlayingScreen(
 
             SpotifyCanvasDeckScrim(visible = spotifyCanvasPresentation && clipState.spotifyControlsOpen)
 
+            val playAlongCardVisible = playAlongEligible &&
+                !panels.lyricsOpen && !panels.queueOpen && !panels.playAlongOpen &&
+                !panels.queueDragging && !videoMode &&
+                (!spotifyCanvasPresentation || clipState.spotifyControlsOpen)
+            LaunchedEffect(playAlongCardVisible) {
+                if (!playAlongCardVisible && playAlongScrollState.value != 0) {
+                    playAlongScrollState.scrollTo(0)
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
+                    .then(if (playAlongCardVisible) Modifier else Modifier.statusBarsPadding())
                     .navigationBarsPadding()
                     .toggleSpotifyCanvasControlsOnTap(
                         enabled = spotifyCanvasPresentation && !mixing,
@@ -1228,51 +1238,50 @@ fun NowPlayingScreen(
                     .then(skipSwipeGesture),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                NowPlayingTopBar(
-                    topStrip = topStrip,
-                    statusBarTop = statusBarTop,
-                    topScrimBrush = topScrimBrush,
-                    isWavePlay = isWavePlay,
-                    spotifyChromeAlpha = spotifyChromeAlpha,
-                    p = p,
-                    collapseAlmostDone = collapse.almostDone,
-                    onOpenPlaybackSource = onOpenPlaybackSource,
-                    topBarGlyphTint = topBarGlyphTint,
-                    hideSongStatus = hideSongStatus,
-                    song = song,
-                    playedBy = playedBy,
-                    openPlaybackOrigin = openPlaybackOrigin,
-                    animatedCanvas = if (isPodcastEpisode) (podcastVideoEnabled && song.videoId !in noPictureIds) else animatedCanvas,
-                    isTopBright = darkTopBarIcons,
-                    palette = synesthesiaPalette,
-                    reduceAnimation = reduceAnimation,
-                    onToggleAnimatedCanvas = {
-                        haptics.play(Haptic.Select)
-                        if (isPodcastEpisode) {
-                            if (song.videoId in noPictureIds) {
-                                PlayerPlatform.host.showMessage("No video available for this episode")
-                            } else {
-                                PlayerPlatform.host.setPodcastVideoEnabled(!podcastVideoEnabled)
-                            }
-                        } else {
-                            PlayerSettings.setAnimatedCanvas(!animatedCanvas)
-                        }
-                    },
-                )
-
-                val playAlongCardVisible = playAlongEligible &&
-                    !panels.lyricsOpen && !panels.queueOpen && !panels.playAlongOpen &&
-                    !panels.queueDragging && !videoMode &&
-                    (!spotifyCanvasPresentation || clipState.spotifyControlsOpen)
-                LaunchedEffect(playAlongCardVisible) {
-                    if (!playAlongCardVisible && playAlongScrollState.value != 0) {
-                        playAlongScrollState.scrollTo(0)
-                    }
-                }
                 val importAudioTrigger: (() -> Unit)? = if (PlayerPlatform.host.audioImportSupported) {
                     remember { { PlayerPlatform.host.launchAudioImportPicker() } }
                 } else {
                     null
+                }
+
+                val topBarContent: @Composable () -> Unit = {
+                    NowPlayingTopBar(
+                        topStrip = topStrip,
+                        statusBarTop = statusBarTop,
+                        topScrimBrush = topScrimBrush,
+                        isWavePlay = isWavePlay,
+                        spotifyChromeAlpha = spotifyChromeAlpha,
+                        p = p,
+                        collapseAlmostDone = collapse.almostDone,
+                        onOpenPlaybackSource = onOpenPlaybackSource,
+                        topBarGlyphTint = topBarGlyphTint,
+                        hideSongStatus = hideSongStatus,
+                        song = song,
+                        playedBy = playedBy,
+                        openPlaybackOrigin = openPlaybackOrigin,
+                        animatedCanvas = if (isPodcastEpisode) (podcastVideoEnabled && song.videoId !in noPictureIds) else animatedCanvas,
+                        isTopBright = darkTopBarIcons,
+                        palette = synesthesiaPalette,
+                        reduceAnimation = reduceAnimation,
+                        onToggleAnimatedCanvas = {
+                            haptics.play(Haptic.Select)
+                            if (isPodcastEpisode) {
+                                if (song.videoId in noPictureIds) {
+                                    PlayerPlatform.host.showMessage("No video available for this episode")
+                                } else {
+                                    PlayerPlatform.host.setPodcastVideoEnabled(!podcastVideoEnabled)
+                                }
+                            } else {
+                                PlayerSettings.setAnimatedCanvas(!animatedCanvas)
+                            }
+                        },
+                    )
+                }
+
+                // Only pin the top bar when Play Along isn't part of the resting scroll;
+                // in resting portrait mode it scrolls off-screen naturally with the artwork.
+                if (!playAlongCardVisible) {
+                    topBarContent()
                 }
 
                 BoxWithConstraints(
@@ -1291,21 +1300,30 @@ fun NowPlayingScreen(
 
                     // Resting portrait vertical scroll (ADR-0001): dragging down at scroll 0
                     // flows via NestedScrollConnection to PlayerPanel's playerPullDown to dismiss,
-                    // while scrolling up reveals the frosted Play Along card below the action row.
+                    // while scrolling up scrolls the top bar + artwork upward and reveals Play Along.
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(
                                 state = playAlongScrollState,
                                 enabled = playAlongCardVisible && !overlays.audioPipeline && !overlays.cast && !panelScrolling,
-                            )
-                            .padding(horizontal = PLAYER_GUTTER),
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        if (playAlongCardVisible) {
+                            Spacer(Modifier.height(statusBarTop))
+                            topBarContent()
+                        }
+                        val heroContentHeight = if (playAlongCardVisible) {
+                            (primaryViewportHeight - statusBarTop - maxOf(topStrip, 44.dp)).coerceAtLeast(260.dp)
+                        } else {
+                            primaryViewportHeight
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(primaryViewportHeight),
+                                .height(heroContentHeight)
+                                .padding(horizontal = PLAYER_GUTTER),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                     val versionAligning by PlayerSettings.versionAlignmentInProgress.collectAsStateWithLifecycle()
@@ -1687,6 +1705,7 @@ fun NowPlayingScreen(
                                 onOpenPanel = panels.openPlayAlong,
                                 onImportAudio = importAudioTrigger,
                                 modifier = Modifier
+                                    .padding(horizontal = PLAYER_GUTTER)
                                     .widthIn(max = PLAYER_MAX_WIDTH)
                                     .padding(top = 4.dp, bottom = 24.dp),
                             )

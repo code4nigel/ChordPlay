@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -67,7 +68,6 @@ import com.music.bitchord.data.playalong.ChordTimeline
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
-import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
@@ -133,6 +133,15 @@ fun AudioImportSheet(
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val accent = accentColor ?: Color(0xFF6B8AFF)
+    val guitarAccents = remember(accent) {
+        val highlight = lerpColor(accent, Color.White, 0.52f)
+        ChordPlayLiftedAccents(
+            primary = accent,
+            secondary = lerpColor(accent, Color(0xFF2B2246), 0.35f),
+            highlight = highlight,
+            filament = highlight,
+        )
+    }
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -211,11 +220,9 @@ fun AudioImportSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = BitChordIcons.PlayAlongGuitar,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp),
+                PlayAlongGuitarIcon(
+                    accents = guitarAccents,
+                    modifier = Modifier.size(22.dp),
                 )
                 Text(
                     text = stringResource(Res.string.audio_import_title),

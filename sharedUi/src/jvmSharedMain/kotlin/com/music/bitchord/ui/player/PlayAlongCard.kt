@@ -10,12 +10,24 @@
  */
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,7 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Icon
@@ -67,11 +79,10 @@ import com.music.bitchord.ui.components.menuFrost
 import com.music.bitchord.ui.components.optimizedHazeEffect
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
-import com.music.bitchord.ui.icons.BitChordIcons
 import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.stringResource
 
-internal val PLAY_ALONG_PEEK_LIP_HEIGHT = 34.dp
+internal val PLAY_ALONG_PEEK_LIP_HEIGHT = 44.dp
 private val PLAY_ALONG_CARD_SHAPE = RoundedCornerShape(26.dp)
 
 /**
@@ -152,31 +163,21 @@ internal fun PlayAlongCard(
                 },
             )
             .semantics { contentDescription = openCardCd }
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(start = 18.dp, end = 12.dp, top = 6.dp, bottom = 14.dp),
     ) {
-        // Subtle drag handle inside the peek lip
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .size(width = 34.dp, height = 3.5.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.32f)),
-        )
+        val isReadyPreview = (analysisState as? ChordAnalysisState.Ready)?.timeline?.isPreview == true
 
-        Spacer(Modifier.height(6.dp))
-
-        // Peek header row — stays crisp and legible inside the ~34 dp peek lip at scroll 0
+        // Clean header row — multi-layer guitar mark, title (+ compact Preview pill),
+        // and frosted bubble Expand button (no drag bar, no duplicate top-right chord ribbon).
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = BitChordIcons.PlayAlongGuitar,
-                contentDescription = null,
-                tint = accents.highlight,
-                modifier = Modifier.size(18.dp),
+            PlayAlongGuitarIcon(
+                accents = accents,
+                modifier = Modifier.size(22.dp),
             )
-            Spacer(Modifier.width(8.dp))
             Text(
                 text = stringResource(Res.string.play_along_title),
                 style = MaterialTheme.typography.titleSmall.copy(
@@ -187,23 +188,33 @@ internal fun PlayAlongCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.weight(1f))
-            PlayAlongPeekStatus(
-                state = analysisState,
-                session = session,
-                tuning = tuning,
+            if (isReadyPreview) {
+                PlayAlongPreviewPill(
+                    label = stringResource(Res.string.play_along_preview_chip),
+                    accent = accents.highlight,
+                )
+            }
+            if (analysisState !is ChordAnalysisState.Ready) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    PlayAlongPeekStatus(state = analysisState)
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            PlayAlongExpandBubble(
                 accent = accents.highlight,
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowUp,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.62f),
-                modifier = Modifier.size(18.dp),
+                contentDescription = openCardCd,
+                onClick = {
+                    haptics.play(Haptic.Expand)
+                    onOpenPanel()
+                },
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
         // Full scrolled card body adapting to ChordAnalysisState
         when (analysisState) {
@@ -262,10 +273,7 @@ internal fun PlayAlongCard(
                     tuning = tuning,
                     position = position,
                     accents = accents,
-                    onOpenPanel = {
-                        haptics.play(Haptic.Expand)
-                        onOpenPanel()
-                    },
+                    reduceAnimation = reduceAnimation,
                 )
             }
 
@@ -335,36 +343,60 @@ internal fun PlayAlongCard(
 }
 
 @Composable
+private fun PlayAlongExpandBubble(
+    accent: Color,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.14f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.OpenInFull,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun PlayAlongPeekStatus(
     state: ChordAnalysisState,
-    session: PlayAlongSessionState,
-    tuning: GuitarTuning,
-    accent: Color,
 ) {
     val text = when (state) {
         is ChordAnalysisState.Idle -> stringResource(Res.string.play_along_find_chords)
         is ChordAnalysisState.Preparing -> stringResource(Res.string.play_along_preparing)
         is ChordAnalysisState.Analyzing -> stringResource(Res.string.play_along_analyzing)
-        is ChordAnalysisState.Ready -> {
-            val ribbon = state.timeline.previewRibbon(maxCount = 4)
-            ribbon.joinToString(" · ") { chord ->
-                session.resolveChord(chord, tuning).playedShape.displayName()
-            }
-        }
+        is ChordAnalysisState.Ready -> ""
         is ChordAnalysisState.UnsupportedSource,
         is ChordAnalysisState.UnsupportedFormat,
         is ChordAnalysisState.Failed,
         -> stringResource(Res.string.play_along_retry)
     }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium.copy(
-            fontWeight = if (state is ChordAnalysisState.Ready) FontWeight.SemiBold else FontWeight.Medium,
-        ),
-        color = if (state is ChordAnalysisState.Ready) accent else Color.White.copy(alpha = 0.62f),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    if (text.isNotEmpty()) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = Color.White.copy(alpha = 0.62f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
@@ -374,41 +406,52 @@ private fun PlayAlongReadyCardBody(
     tuning: GuitarTuning,
     position: PlaybackPosition,
     accents: ChordPlayLiftedAccents,
-    onOpenPanel: () -> Unit,
+    reduceAnimation: Boolean,
 ) {
     // Leaf read of position.positionMs keeps recomposition isolated strictly to this preview body
-    val activeSegment = timeline.activeSegmentAt(position.positionMs)
-    val activeDisplay = activeSegment?.let { session.resolveChord(it.chord, tuning) }
-    val ribbon = remember(timeline, session.capoFret, session.transposeSemitones, tuning) {
-        timeline.previewRibbon(maxCount = 4).map {
-            session.resolveChord(it, tuning).playedShape.displayName()
-        }
-    }
+    val activeIndex = timeline.activeIndexAt(position.positionMs)
+    val activeSegment = timeline.segments.getOrNull(activeIndex)
+    val upcomingSegments = timeline.upcomingAfter(activeIndex, count = 3)
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (timeline.isPreview) {
-            PlayAlongPreviewPill(
-                label = stringResource(Res.string.play_along_preview_badge),
-                accent = accents.highlight,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Live active chord tile
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Active chord morph slot: entering chord glides in & expands while exiting slides out left & fades
+        AnimatedContent(
+            targetState = activeSegment,
+            contentKey = { it?.id },
+            transitionSpec = {
+                val enterSpec = spring<androidx.compose.ui.unit.IntOffset>(
+                    dampingRatio = 0.86f,
+                    stiffness = 340f,
+                )
+                val scaleSpec = spring<Float>(dampingRatio = 0.86f, stiffness = 340f)
+                val slide = if (reduceAnimation) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                    (slideInHorizontally(enterSpec) { it / 2 } + fadeIn(tween(240)) + scaleIn(scaleSpec, initialScale = 0.85f)) togetherWith
+                        (slideOutHorizontally(enterSpec) { -it / 2 } + fadeOut(tween(180)) + scaleOut(scaleSpec, targetScale = 0.88f))
+                }
+                slide.using(SizeTransform(clip = false))
+            },
+            label = "playAlongCardActiveChord",
+        ) { segment ->
+            val chordDisplay = segment?.let { session.resolveChord(it.chord, tuning) }
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 64.dp, minHeight = 56.dp)
+                    .defaultMinSize(minWidth = 68.dp, minHeight = 58.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(accents.primary.copy(alpha = 0.22f))
-                    .border(1.dp, accents.highlight.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                    .border(1.dp, accents.highlight.copy(alpha = 0.36f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = activeDisplay?.playedShape?.displayName() ?: "—",
+                    text = chordDisplay?.playedShape?.displayName() ?: "—",
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Bold,
                     ),
@@ -416,54 +459,73 @@ private fun PlayAlongReadyCardBody(
                     maxLines = 1,
                 )
             }
+        }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AnimatedContent(
+                targetState = upcomingSegments,
+                contentKey = { list -> list.firstOrNull()?.id },
+                transitionSpec = {
+                    val slideSpec = spring<androidx.compose.ui.unit.IntOffset>(
+                        dampingRatio = 0.88f,
+                        stiffness = 340f,
+                    )
+                    val spec = if (reduceAnimation) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        (slideInHorizontally(slideSpec) { it / 3 } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(slideSpec) { -it / 3 } + fadeOut(tween(170)))
+                    }
+                    spec.using(SizeTransform(clip = false))
+                },
+                label = "playAlongCardUpcomingRibbon",
+            ) { upcoming ->
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ribbon.forEach { label ->
+                    upcoming.forEachIndexed { idx, segment ->
+                        val label = session.resolveChord(segment.chord, tuning).playedShape.displayName()
+                        val alpha = when (idx) {
+                            0 -> 0.14f
+                            1 -> 0.10f
+                            else -> 0.07f
+                        }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                .background(Color.White.copy(alpha = alpha))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
                         ) {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
                                 ),
-                                color = Color.White.copy(alpha = 0.88f),
+                                color = Color.White.copy(alpha = if (idx == 0) 0.92f else 0.76f),
                                 maxLines = 1,
                             )
                         }
                     }
                 }
-                val keyAndBpm = listOfNotNull(
-                    timeline.keyLabel,
-                    timeline.bpm?.let { "$it BPM" },
-                ).joinToString(" · ")
-                if (keyAndBpm.isNotBlank()) {
-                    Text(
-                        text = keyAndBpm,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.62f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            }
+            val keyAndBpm = listOfNotNull(
+                timeline.keyLabel,
+                timeline.bpm?.let { "$it BPM" },
+            ).joinToString(" · ")
+            if (keyAndBpm.isNotBlank()) {
+                Text(
+                    text = keyAndBpm,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.62f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-
-        PlayAlongPrimaryPill(
-            label = stringResource(Res.string.play_along_open_cta),
-            accent = accents.primary,
-            onClick = onOpenPanel,
-        )
     }
 }
 

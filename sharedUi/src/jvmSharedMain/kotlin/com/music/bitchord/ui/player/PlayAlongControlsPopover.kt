@@ -72,7 +72,6 @@ import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.PillSegmentedControl
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
-import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
@@ -185,11 +184,9 @@ internal fun PlayAlongControlsPopover(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = BitChordIcons.PlayAlongGuitar,
-                    contentDescription = null,
-                    tint = accents.highlight,
-                    modifier = Modifier.size(18.dp),
+                PlayAlongGuitarIcon(
+                    accents = accents,
+                    modifier = Modifier.size(22.dp),
                 )
                 Text(
                     text = stringResource(Res.string.play_along_controls_title),

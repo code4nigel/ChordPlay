@@ -11,11 +11,19 @@
 package com.music.bitchord.ui.player
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,7 +75,6 @@ import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
-import com.music.bitchord.ui.icons.BitChordIcons
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -262,11 +269,9 @@ private fun PlayAlongPaneHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(
-            imageVector = BitChordIcons.PlayAlongGuitar,
-            contentDescription = null,
-            tint = accents.highlight,
-            modifier = Modifier.size(18.dp),
+        PlayAlongGuitarIcon(
+            accents = accents,
+            modifier = Modifier.size(22.dp),
         )
         Text(
             text = stringResource(Res.string.play_along_title),
@@ -419,17 +424,26 @@ private fun PlayAlongSyncedStage(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             AnimatedContent(
-                                targetState = display,
+                                targetState = activeSegment.id to display,
                                 transitionSpec = {
-                                    if (reduceAnimation) {
+                                    val slideSpec = spring<androidx.compose.ui.unit.IntOffset>(
+                                        dampingRatio = 0.86f,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    )
+                                    val scaleSpec = spring<Float>(
+                                        dampingRatio = 0.86f,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    )
+                                    val spec = if (reduceAnimation) {
                                         fadeIn(snap()) togetherWith fadeOut(snap())
                                     } else {
-                                        fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                                            fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
+                                        (slideInHorizontally(slideSpec) { it / 3 } + fadeIn(tween(220)) + scaleIn(scaleSpec, initialScale = 0.92f)) togetherWith
+                                            (slideOutHorizontally(slideSpec) { -it / 3 } + fadeOut(tween(160)) + scaleOut(scaleSpec, targetScale = 0.92f))
                                     }
+                                    spec.using(SizeTransform(clip = false))
                                 },
                                 label = "playAlongHeroChordTitle",
-                            ) { current ->
+                            ) { (_, current) ->
                                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     Text(
                                         text = current.playedShape.displayName(),
@@ -537,34 +551,58 @@ private fun PlayAlongSyncedStage(
                         color = Color.White.copy(alpha = 0.56f),
                         maxLines = 1,
                     )
-                    upcoming.forEach { nextSegment ->
-                        val nextDisplay = session.resolveChord(nextSegment.chord, tuning)
-                        val chordLabel = nextDisplay.playedShape.displayName()
-                        val spokenChord = nextDisplay.playedShape.spokenName()
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 54.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
-                                .clickable(role = Role.Button) {
-                                    haptics.play(Haptic.Select)
-                                    onSeek(nextSegment.startMs)
-                                }
-                                .semantics(mergeDescendants = true) {
-                                    contentDescription = "Up next $spokenChord, double tap to seek"
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = chordLabel,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                    AnimatedContent(
+                        targetState = upcoming,
+                        contentKey = { list -> list.firstOrNull()?.id },
+                        transitionSpec = {
+                            val slideSpec = spring<androidx.compose.ui.unit.IntOffset>(
+                                dampingRatio = 0.88f,
+                                stiffness = 360f,
                             )
+                            val spec = if (reduceAnimation) {
+                                fadeIn(snap()) togetherWith fadeOut(snap())
+                            } else {
+                                (slideInVertically(slideSpec) { it / 3 } + fadeIn(tween(200))) togetherWith
+                                    (slideOutVertically(slideSpec) { -it / 3 } + fadeOut(tween(150)))
+                            }
+                            spec.using(SizeTransform(clip = false))
+                        },
+                        label = "playAlongPaneUpNext",
+                    ) { visibleUpcoming ->
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            visibleUpcoming.forEach { nextSegment ->
+                                val nextDisplay = session.resolveChord(nextSegment.chord, tuning)
+                                val chordLabel = nextDisplay.playedShape.displayName()
+                                val spokenChord = nextDisplay.playedShape.spokenName()
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 54.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                                        .clickable(role = Role.Button) {
+                                            haptics.play(Haptic.Select)
+                                            onSeek(nextSegment.startMs)
+                                        }
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = "Up next $spokenChord, double tap to seek"
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = chordLabel,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
