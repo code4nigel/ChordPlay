@@ -42,6 +42,7 @@ enum class AudioQuality(
 enum class LastPlayerScreen {
     MAIN,
     LYRICS,
+    PLAY_ALONG,
     QUEUE,
 }
 

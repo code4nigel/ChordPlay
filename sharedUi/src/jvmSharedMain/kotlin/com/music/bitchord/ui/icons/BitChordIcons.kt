@@ -1432,6 +1432,53 @@ object BitChordIcons {
         }.build()
     }
 
+    /** Minimal acoustic guitar silhouette used by Play Along cards, panels, and side rails. */
+    val PlayAlongGuitar: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_play_along_guitar",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            // Diagonal neck + angled headstock
+            path(
+                stroke = stroke,
+                strokeLineWidth = 2.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(13.6f, 10.4f)
+                lineTo(18.6f, 5.4f)
+                moveTo(17.7f, 4.1f)
+                lineTo(19.9f, 6.3f)
+                lineTo(20.9f, 5.3f)
+                lineTo(18.7f, 3.1f)
+                close()
+            }
+            // Sculpted acoustic guitar body (figure-8 contour rotated 45 deg)
+            path(
+                stroke = stroke,
+                strokeLineWidth = 2.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12.2f, 9.2f)
+                curveTo(10.6f, 8.2f, 8.5f, 8.6f, 7.5f, 10.1f)
+                curveTo(6.9f, 11.0f, 6.8f, 11.7f, 5.8f, 12.4f)
+                curveTo(3.8f, 13.7f, 3.4f, 16.5f, 5.1f, 18.4f)
+                curveTo(6.8f, 20.3f, 9.8f, 20.4f, 11.6f, 18.6f)
+                curveTo(12.5f, 17.7f, 12.9f, 16.9f, 13.9f, 16.4f)
+                curveTo(15.4f, 15.5f, 15.8f, 13.3f, 14.8f, 11.8f)
+                close()
+            }
+            // Sound hole dot
+            path(fill = stroke) {
+                circle(9.5f, 14.5f, 1.35f)
+            }
+        }.build()
+    }
+
     private fun ImageVector.Builder.queueRowsWithBadge() {
         path(
             stroke = stroke,

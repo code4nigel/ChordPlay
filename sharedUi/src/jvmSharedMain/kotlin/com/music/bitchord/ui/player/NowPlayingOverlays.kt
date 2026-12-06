@@ -18,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.playalong.ChordAnalysisState
+import com.music.bitchord.data.playalong.GuitarTuning
 import com.music.bitchord.ui.LyricsProviderState
 import dev.chrisbanes.haze.HazeState
 
@@ -34,6 +36,7 @@ internal class PlayerOverlayState {
     var listenTogetherMembers by mutableStateOf(false)
     var lyricsStyle by mutableStateOf(false)
     var videoQuality by mutableStateOf(false)
+    var playAlongControls by mutableStateOf(false)
     var lyricsShare by mutableStateOf<LyricsShareRequest?>(null)
 
     val openListenTogetherMembers: () -> Unit = { listenTogetherMembers = true }
@@ -58,6 +61,15 @@ internal fun PlayerOverlays(
     onSelectLyricsProvider: (LyricsSource) -> Unit,
     lyricsOffsetOpen: Boolean,
     onDismissLyricsOffset: () -> Unit,
+    trackId: String,
+    trackTitle: String,
+    durationMs: Long,
+    palette: MeshPalette,
+    playAlongState: ChordAnalysisState,
+    playAlongSession: PlayAlongSessionState,
+    playAlongTuning: GuitarTuning,
+    playAlongShowFingerNumbers: Boolean,
+    playAlongLeftHanded: Boolean,
 ) {
     if (overlays.audioOutput) {
         AudioOutputSheet(
@@ -125,6 +137,21 @@ internal fun PlayerOverlays(
             onDismiss = onDismissLyricsOffset,
         )
     }
+    if (overlays.playAlongControls) {
+        PlayAlongControlsPopover(
+            hazeState = playerHaze,
+            trackId = trackId,
+            trackTitle = trackTitle,
+            durationMs = durationMs,
+            analysisState = playAlongState,
+            session = playAlongSession,
+            tuning = playAlongTuning,
+            showFingerNumbers = playAlongShowFingerNumbers,
+            leftHanded = playAlongLeftHanded,
+            palette = palette,
+            onDismiss = { overlays.playAlongControls = false },
+        )
+    }
     overlays.lyricsShare?.let { request ->
         PlayerPlatform.host.LyricsShareSheet(
             hazeState = playerHaze,
@@ -152,7 +179,9 @@ internal fun PlayerBackHandlers(
 ) {
     PlayerBackHandler(enabled = sideways && (videoMode || fullscreenRequested), onBack = onExitFullscreen)
     PlayerBackHandler(enabled = panels.lyricsOpen, onBack = panels.closeLyrics)
+    PlayerBackHandler(enabled = panels.playAlongOpen, onBack = panels.closePlayAlong)
     PlayerBackHandler(enabled = panels.queueOpen) { panels.queueOpen = false }
+    PlayerBackHandler(enabled = overlays.playAlongControls) { overlays.playAlongControls = false }
     PlayerBackHandler(enabled = overlays.audioOutput) { overlays.audioOutput = false }
     PlayerBackHandler(enabled = overlays.lyricsProviders) { overlays.lyricsProviders = false }
     PlayerBackHandler(enabled = overlays.lyricsStyle) { overlays.lyricsStyle = false }

@@ -244,6 +244,7 @@ import com.music.bitchord.ui.screens.SpotifyCanvasAuthScreen
 import com.music.bitchord.ui.screens.SpotifyLibraryScreen
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.playback.AudioCache
+import com.music.bitchord.playback.AudioImportLink
 import com.music.bitchord.playback.LinkRequest
 import com.music.bitchord.playback.MusicLink
 import com.music.bitchord.playback.OriginalVersion
@@ -370,7 +371,9 @@ import com.music.bitchord.ui.components.FieldConfig
 import com.music.bitchord.ui.icons.BitChordIcons
 import androidx.media3.common.Player
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.ui.player.AudioImportSheet
 import com.music.bitchord.ui.player.NowPlayingScreen
+import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.ui.player.NowPlayingQueueTools
 import com.music.bitchord.ui.player.PlayerPanelHost
 import com.music.bitchord.ui.player.rememberFullArtworkBlurImage
@@ -571,7 +574,10 @@ class MainActivity : AppCompatActivity() {
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
         // Likewise for a link tapped or shared from another app — see [MusicLink].
-        MusicLink.consume(intent)
+        val handledByMusicLink = MusicLink.consume(intent)
+        if (!handledByMusicLink) {
+            AudioImportLink.consume(this, intent)
+        }
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val performancePolicy by AppSettings.performancePolicy.collectAsStateWithLifecycle()
@@ -723,7 +729,10 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
-        MusicLink.consume(intent)
+        val handledByMusicLink = MusicLink.consume(intent)
+        if (!handledByMusicLink) {
+            AudioImportLink.consume(this, intent)
+        }
     }
 }
 
@@ -813,6 +822,7 @@ private fun BitChordApp(
      * permanent pane.
      */
     var showNowPlaying by remember { mutableStateOf(false) }
+    var openPlayAlongNonce by remember { mutableIntStateOf(0) }
     var queueSaveOpen by rememberSaveable { mutableStateOf(false) }
     // Where the two ends of opening and closing the player meet: the mini
     // player's cover reports itself here, the sheet its offset, and the player
@@ -2545,6 +2555,23 @@ private fun BitChordApp(
                 .show()
         }
     }
+    val audioImportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            AudioImportLink.importUri(context, uri)
+        }
+    }
+    DisposableEffect(audioImportPicker) {
+        AndroidPlayerHost.onLaunchAudioImportPicker = {
+            audioImportPicker.launch(arrayOf("audio/*"))
+        }
+        onDispose {
+            AndroidPlayerHost.onLaunchAudioImportPicker = null
+        }
+    }
+    val audioImportState by AudioImportLink.state.collectAsStateWithLifecycle()
+
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -3262,6 +3289,7 @@ private fun BitChordApp(
             lyricsUnavailable = lyricsChecked && lyrics.isNullOrEmpty(),
             lyricsOffsetOpen = showLyricsOffset,
             onDismissLyricsOffset = { showLyricsOffset = false },
+            openPlayAlongNonce = openPlayAlongNonce,
             onListenTogether = {
                 // The player is a sheet over the page, so it has to come down
                 // for the page to be read at all.
@@ -6614,16 +6642,43 @@ private fun BitChordApp(
             onDismissDiscordLogin = { showDiscordLogin = false },
             showSpotifyLogin = showSpotifyLogin,
             onDismissSpotifyLogin = { showSpotifyLogin = false },
-            showSpotifyCanvasAuth = showSpotifyCanvasAuth,
-            onDismissSpotifyCanvasAuth = { showSpotifyCanvasAuth = false },
-            discordDialog = discordDialog,
-            onDismissDiscordDialog = { discordDialog = null },
-            editingPartyServer = editingPartyServer,
-            onDismissPartyServer = { editingPartyServer = false },
-            editingSource = editingSource,
-            onDismissEditingSource = { editingSource = null },
-            confirmJioSaavn = confirmJioSaavn,
-            onDismissConfirmJioSaavn = { confirmJioSaavn = false },
+        showSpotifyCanvasAuth = showSpotifyCanvasAuth,
+        onDismissSpotifyCanvasAuth = { showSpotifyCanvasAuth = false },
+        discordDialog = discordDialog,
+        onDismissDiscordDialog = { discordDialog = null },
+        editingPartyServer = editingPartyServer,
+        onDismissPartyServer = { editingPartyServer = false },
+        editingSource = editingSource,
+        onDismissEditingSource = { editingSource = null },
+        confirmJioSaavn = confirmJioSaavn,
+        onDismissConfirmJioSaavn = { confirmJioSaavn = false },
+    )
+    }
+
+    audioImportState?.let { importState ->
+        BackHandler { AudioImportLink.dismiss() }
+        AudioImportSheet(
+            state = importState,
+            hazeState = hazeState,
+            accentColor = MaterialTheme.colorScheme.primary,
+            onOpenInPlayer = { importedSong, _ ->
+                AudioImportLink.dismiss()
+                AppSettings.setLastPlayerScreen(LastPlayerScreen.PLAY_ALONG)
+                openPlayAlongNonce++
+                scope.launch {
+                    controller?.playSongs(listOf(importedSong), 0)
+                }
+                showNowPlaying = true
+            },
+            onPickLocalFile = {
+                audioImportPicker.launch(arrayOf("audio/*"))
+            },
+            onRetry = {
+                AudioImportLink.retry(context)
+            },
+            onDismiss = {
+                AudioImportLink.dismiss()
+            },
         )
     }
 }

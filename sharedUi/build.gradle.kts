@@ -94,6 +94,7 @@ kotlin {
         }
         androidMain.dependencies {
             // The phone's own versions, so nothing here moves them.
+            implementation("org.jetbrains.compose.ui:ui-tooling-preview:$cmp")
             implementation("androidx.activity:activity-compose:1.9.3")
             implementation("androidx.core:core-ktx:1.15.0")
             implementation("androidx.appcompat:appcompat:1.7.0")

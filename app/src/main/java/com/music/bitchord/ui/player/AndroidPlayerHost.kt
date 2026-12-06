@@ -35,6 +35,7 @@ import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.playalong.GuitarTuning
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DockStyle
 import com.music.bitchord.data.settings.LastPlayerScreen
@@ -170,6 +171,22 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                 com.music.bitchord.playback.smart.AutomixModelManager.ensureModelsDownloaded(app)
             }
         }
+        override val playAlongTuning get() = AppSettings.playAlongTuning
+        override val playAlongShowFingerNumbers get() = AppSettings.playAlongShowFingerNumbers
+        override val playAlongLeftHanded get() = AppSettings.playAlongLeftHanded
+        override fun setPlayAlongTuning(value: GuitarTuning) = AppSettings.setPlayAlongTuning(value)
+        override fun setPlayAlongShowFingerNumbers(value: Boolean) = AppSettings.setPlayAlongShowFingerNumbers(value)
+        override fun setPlayAlongLeftHanded(value: Boolean) = AppSettings.setPlayAlongLeftHanded(value)
+    }
+
+    override val playAlongDebugEnabled: Boolean get() = com.music.bitchord.BuildConfig.DEBUG
+
+    override val audioImportSupported: Boolean get() = onLaunchAudioImportPicker != null
+
+    override fun launchAudioImportPicker(): Boolean {
+        val cb = onLaunchAudioImportPicker ?: return false
+        main.post { cb() }
+        return true
     }
 
     override fun cachedCanvas(song: Song): CanvasArtwork? = CanvasRepository.cached(song)
@@ -192,6 +209,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     companion object {
         var onEnterPip: (() -> Boolean)? = null
         var pipSupportedProvider: (() -> Boolean)? = null
+        var onLaunchAudioImportPicker: (() -> Unit)? = null
         private val pipState = MutableStateFlow(false)
 
         fun setInPipMode(active: Boolean) {

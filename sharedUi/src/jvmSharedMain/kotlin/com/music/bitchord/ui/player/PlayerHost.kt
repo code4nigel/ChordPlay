@@ -23,6 +23,9 @@ import com.music.bitchord.data.listentogether.PartyMember
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.playalong.ChordTimelineSource
+import com.music.bitchord.data.playalong.GuitarTuning
+import com.music.bitchord.data.playalong.PreviewChordTimelineSource
 import com.music.bitchord.data.settings.AppDesignStyle
 import com.music.bitchord.data.settings.CanvasProvider
 import com.music.bitchord.data.settings.CoverAnimationMode
@@ -241,7 +244,21 @@ interface PlayerHost {
 
     /** On-device episode saved playback position in ms per videoId. */
     val episodePositionMs: StateFlow<Map<String, Long>> get() = DefaultEmptyEpisodePositions
+
+    /** Pluggable source of playback-synchronized Play Along chord timelines (ADR-0002). */
+    val chordTimelineSource: ChordTimelineSource get() = DefaultChordTimelineSource
+
+    /** Whether debug-only Play Along preview state controls should be shown. */
+    val playAlongDebugEnabled: Boolean get() = false
+
+    /** Whether this platform supports launching a local audio file picker for Play Along import. */
+    val audioImportSupported: Boolean get() = false
+
+    /** Launches the platform local audio file picker for Play Along import; returns true if supported. */
+    fun launchAudioImportPicker(): Boolean = false
 }
+
+private val DefaultChordTimelineSource: ChordTimelineSource = PreviewChordTimelineSource()
 
 private val DefaultPlaybackSpeed = MutableStateFlow(1.0f)
 private val DefaultPodcastVideoDisabled = MutableStateFlow(false)
@@ -348,7 +365,19 @@ interface PlayerSettingsSource {
     fun setSmartFadeEnabled(value: Boolean) {}
     fun setAutomixPerformance(value: AutomixPerformanceMode) {}
     fun setAutomixTempoMatching(value: Boolean) {}
+
+    val playAlongTuning: StateFlow<GuitarTuning> get() = DEFAULT_PLAY_ALONG_TUNING
+    val playAlongShowFingerNumbers: StateFlow<Boolean> get() = DEFAULT_PLAY_ALONG_FINGER_NUMBERS
+    val playAlongLeftHanded: StateFlow<Boolean> get() = DEFAULT_PLAY_ALONG_LEFT_HANDED
+
+    fun setPlayAlongTuning(value: GuitarTuning) {}
+    fun setPlayAlongShowFingerNumbers(value: Boolean) {}
+    fun setPlayAlongLeftHanded(value: Boolean) {}
 }
+
+private val DEFAULT_PLAY_ALONG_TUNING = MutableStateFlow(GuitarTuning.STANDARD)
+private val DEFAULT_PLAY_ALONG_FINGER_NUMBERS = MutableStateFlow(true)
+private val DEFAULT_PLAY_ALONG_LEFT_HANDED = MutableStateFlow(false)
 
 private val DEFAULT_PLAYER_ANIMATION_SPEED = MutableStateFlow(1.0f)
 private val DEFAULT_LIQUID_GLASS = MutableStateFlow(false)

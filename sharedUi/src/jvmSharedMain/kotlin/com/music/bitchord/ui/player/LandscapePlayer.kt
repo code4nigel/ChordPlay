@@ -122,7 +122,7 @@ private const val LANDSCAPE_PANE_FADE_IN_DELAY_MS = 80
 private const val LANDSCAPE_PANE_FADE_OUT_MS = 140
 
 /** Which of the content panes the landscape right side is showing. */
-internal enum class PlayerPane { Main, Lyrics, Queue }
+internal enum class PlayerPane { Main, Lyrics, PlayAlong, Queue }
 
 /** The landscape sleeve's corner radius, at rest. */
 internal val LANDSCAPE_ART_CORNER = 0.dp
@@ -152,6 +152,8 @@ internal fun LandscapePlayerLayout(
     topBar: @Composable () -> Unit = {},
     mainPane: @Composable (compact: Boolean) -> Unit,
     lyricsPane: @Composable () -> Unit,
+    playAlongEligible: Boolean = false,
+    playAlongPane: @Composable () -> Unit = {},
     queuePane: @Composable () -> Unit,
     onSelectPane: (PlayerPane) -> Unit = {},
     onOpenPipeline: (() -> Unit)? = null,
@@ -166,6 +168,14 @@ internal fun LandscapePlayerLayout(
     Box(modifier = modifier.fillMaxSize()) {
         // Dynamic atmospheric background (Mesh Gradient + Synesthesia Nocturne ribbons)
         background(Modifier.fillMaxSize())
+
+        val visiblePanes = remember(playAlongEligible) {
+            if (playAlongEligible) {
+                listOf(PlayerPane.Main, PlayerPane.Lyrics, PlayerPane.PlayAlong, PlayerPane.Queue)
+            } else {
+                listOf(PlayerPane.Main, PlayerPane.Lyrics, PlayerPane.Queue)
+            }
+        }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val compact = maxHeight < LANDSCAPE_COMPACT_HEIGHT
@@ -193,6 +203,7 @@ internal fun LandscapePlayerLayout(
             val deckTopPadding by animateDpAsState(
                 targetValue = when (pane) {
                     PlayerPane.Lyrics -> 0.dp
+                    PlayerPane.PlayAlong -> if (compact) 6.dp else 12.dp
                     PlayerPane.Queue -> if (compact) 8.dp else 14.dp
                     PlayerPane.Main -> if (compact) 40.dp else 48.dp
                 },
@@ -234,32 +245,13 @@ internal fun LandscapePlayerLayout(
                                 },
                                 onDragEnd = {
                                     val swipeThreshold = 55.dp.toPx()
-                                    if (dragAccumulatorY < -swipeThreshold) {
-                                        // Swiped UP -> Forward
-                                        when (pane) {
-                                            PlayerPane.Main -> {
-                                                haptics.play(Haptic.Tap)
-                                                onSelectPane(PlayerPane.Lyrics)
-                                            }
-                                            PlayerPane.Lyrics -> {
-                                                haptics.play(Haptic.Tap)
-                                                onSelectPane(PlayerPane.Queue)
-                                            }
-                                            PlayerPane.Queue -> {}
-                                        }
-                                    } else if (dragAccumulatorY > swipeThreshold) {
-                                        // Swiped DOWN -> Backward
-                                        when (pane) {
-                                            PlayerPane.Queue -> {
-                                                haptics.play(Haptic.Tap)
-                                                onSelectPane(PlayerPane.Lyrics)
-                                            }
-                                            PlayerPane.Lyrics -> {
-                                                haptics.play(Haptic.Tap)
-                                                onSelectPane(PlayerPane.Main)
-                                            }
-                                            PlayerPane.Main -> {}
-                                        }
+                                    val idx = visiblePanes.indexOf(pane)
+                                    if (dragAccumulatorY < -swipeThreshold && idx in 0 until visiblePanes.lastIndex) {
+                                        haptics.play(Haptic.Tap)
+                                        onSelectPane(visiblePanes[idx + 1])
+                                    } else if (dragAccumulatorY > swipeThreshold && idx > 0) {
+                                        haptics.play(Haptic.Tap)
+                                        onSelectPane(visiblePanes[idx - 1])
                                     }
                                     dragAccumulatorY = 0f
                                 },
@@ -300,6 +292,12 @@ internal fun LandscapePlayerLayout(
                             ) {
                                 lyricsPane()
                             }
+                            PlayerPane.PlayAlong -> Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                playAlongPane()
+                            }
                             PlayerPane.Queue -> Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
@@ -315,6 +313,7 @@ internal fun LandscapePlayerLayout(
                 // 3. Far-Right Floating Frosted Glass Rail
                 LandscapeSideRail(
                     currentPane = pane,
+                    playAlongEligible = playAlongEligible,
                     onSelectPane = onSelectPane,
                     onOpenPipeline = onOpenPipeline,
                     queueIcon = queueIcon,
@@ -347,6 +346,7 @@ internal fun LandscapePlayerLayout(
 @Composable
 internal fun LandscapeSideRail(
     currentPane: PlayerPane,
+    playAlongEligible: Boolean = false,
     onSelectPane: (PlayerPane) -> Unit,
     onOpenPipeline: (() -> Unit)?,
     palette: MeshPalette,
@@ -383,11 +383,14 @@ internal fun LandscapeSideRail(
     }
 
     // 2. Elastic Jelly Indicator Physics
-    val selectedIndex = when (currentPane) {
-        PlayerPane.Main -> 0
-        PlayerPane.Lyrics -> 1
-        PlayerPane.Queue -> 2
+    val visiblePanes = remember(playAlongEligible) {
+        if (playAlongEligible) {
+            listOf(PlayerPane.Main, PlayerPane.Lyrics, PlayerPane.PlayAlong, PlayerPane.Queue)
+        } else {
+            listOf(PlayerPane.Main, PlayerPane.Lyrics, PlayerPane.Queue)
+        }
     }
+    val selectedIndex = visiblePanes.indexOf(currentPane).coerceAtLeast(0)
 
     val itemSize = if (compact) 38.dp else 42.dp
     val itemSpacing = if (compact) 8.dp else 12.dp
@@ -454,7 +457,18 @@ internal fun LandscapeSideRail(
                 onClick = { onSelectPane(PlayerPane.Lyrics) },
             )
 
-            // 3. Queue
+            // 3. Play Along (music tracks only — hidden for Live Radio & Podcasts/Audiobooks)
+            if (playAlongEligible) {
+                SideRailItem(
+                    icon = BitChordIcons.PlayAlongGuitar,
+                    selected = currentPane == PlayerPane.PlayAlong,
+                    contentDescription = stringResource(Res.string.play_along_title),
+                    itemSize = itemSize,
+                    onClick = { onSelectPane(PlayerPane.PlayAlong) },
+                )
+            }
+
+            // 4. Queue
             SideRailItem(
                 icon = queueIcon,
                 selected = currentPane == PlayerPane.Queue,

@@ -143,7 +143,7 @@ internal fun PortraitControlDeck(
             } else {
             val showInlineLyricStrip = syncedLyricsEnabled && !hideLyricsPreview
             val lyricOffsetY = if (isWavePlay) 2.dp else 6.dp
-            if (!panels.lyricsOpen && showInlineLyricStrip) {
+            if (!panels.lyricsOpen && !panels.playAlongOpen && showInlineLyricStrip) {
                 if (isLive) {
                     Text(
                         text = "\u00A0",
@@ -167,7 +167,7 @@ internal fun PortraitControlDeck(
                     )
                 }
             }
-            if (!panels.lyricsOpen && !showInlineLyricStrip) {
+            if (!panels.lyricsOpen && !panels.playAlongOpen && !showInlineLyricStrip) {
                 Text(
                     text = "\u00A0",
                     style = MaterialTheme.typography.titleMedium,
@@ -178,7 +178,7 @@ internal fun PortraitControlDeck(
                         .padding(vertical = 4.dp),
                 )
             }
-            if (isWavePlay && !panels.lyricsOpen) {
+            if (isWavePlay && !panels.lyricsOpen && !panels.playAlongOpen) {
                 Spacer(Modifier.height(2.dp))
             }
             if (panels.lyricsOpen) {
