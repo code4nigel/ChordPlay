@@ -17,6 +17,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -1220,6 +1221,19 @@ fun NowPlayingScreen(
                 !panels.lyricsOpen && !panels.queueOpen && !panels.playAlongOpen &&
                 !panels.queueDragging && !videoMode &&
                 (!spotifyCanvasPresentation || clipState.spotifyControlsOpen)
+            val playAlongPeekReveal by animateFloatAsState(
+                targetValue = if (playAlongCardVisible) 1f else 0f,
+                animationSpec = if (reduceAnimation) {
+                    snap()
+                } else {
+                    spring(
+                        dampingRatio = if (playAlongCardVisible) 0.72f else 0.82f,
+                        stiffness = (260f * animSpeed * animSpeed).coerceIn(65f, 1200f),
+                    )
+                },
+                label = "playAlongPeekReveal",
+            )
+            val playAlongCardMounted = playAlongCardVisible || playAlongPeekReveal > 0.005f
             LaunchedEffect(playAlongCardVisible) {
                 if (!playAlongCardVisible && playAlongScrollState.value != 0) {
                     playAlongScrollState.scrollTo(0)
@@ -1291,11 +1305,17 @@ fun NowPlayingScreen(
                         .onGloballyPositioned { measures.dismissBandSpace = it },
                 ) {
                     val viewportHeight = maxHeight
-                    val peekLipHeight = if (playAlongCardVisible && viewportHeight >= 520.dp) {
+                    val fullHeightEstimate = if (playAlongCardVisible) {
+                        viewportHeight
+                    } else {
+                        viewportHeight + statusBarTop + topStrip
+                    }
+                    val fullPeekLipHeight = if (playAlongEligible && !videoMode && fullHeightEstimate >= 520.dp) {
                         PLAY_ALONG_PEEK_LIP_HEIGHT
                     } else {
                         0.dp
                     }
+                    val peekLipHeight = fullPeekLipHeight * playAlongPeekReveal.coerceIn(0f, 1f)
                     val primaryViewportHeight = (viewportHeight - peekLipHeight).coerceAtLeast(320.dp)
 
                     // Resting portrait vertical scroll (ADR-0001): dragging down at scroll 0
@@ -1692,7 +1712,8 @@ fun NowPlayingScreen(
                     }
                         }
 
-                        if (playAlongCardVisible) {
+                        if (playAlongCardMounted) {
+                            val cardSlidePx = with(density) { (PLAY_ALONG_PEEK_LIP_HEIGHT + 36.dp).toPx() }
                             PlayAlongCard(
                                 analysisState = playAlongState,
                                 session = playAlongSession,
@@ -1704,10 +1725,19 @@ fun NowPlayingScreen(
                                 onRetry = { playAlongSource.retry(song, durationMs) },
                                 onOpenPanel = panels.openPlayAlong,
                                 onImportAudio = importAudioTrigger,
+                                interactive = playAlongCardVisible,
                                 modifier = Modifier
                                     .padding(horizontal = PLAYER_GUTTER)
                                     .widthIn(max = PLAYER_MAX_WIDTH)
-                                    .padding(top = 4.dp, bottom = 24.dp),
+                                    .padding(top = 4.dp, bottom = 24.dp)
+                                    .graphicsLayer {
+                                        val reveal = playAlongPeekReveal
+                                        translationY = (1f - reveal) * cardSlidePx
+                                        alpha = reveal.coerceIn(0f, 1f)
+                                        val scale = 0.94f + 0.06f * reveal.coerceIn(0f, 1.05f)
+                                        scaleX = scale
+                                        scaleY = scale
+                                    },
                             )
                         }
                     }

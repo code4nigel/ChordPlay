@@ -367,6 +367,7 @@
     <string name="play_along_find_chords">מצא אקורדים לרצועה זו</string>
     <string name="play_along_analyze_cta">נתח</string>
     <string name="play_along_open_cta">פתח נגן יחד</string>
+    <string name="play_along_open_short">פתח</string>
     <string name="play_along_import_audio">ייבא שמע</string>
     <string name="play_along_preparing">מכין רצועה…</string>
     <string name="play_along_analyzing">מנתח אקורדים…</string>

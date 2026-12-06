@@ -367,6 +367,7 @@
     <string name="play_along_find_chords">Bu parça için akorları bul</string>
     <string name="play_along_analyze_cta">Analiz Et</string>
     <string name="play_along_open_cta">Birlikte Çal\'ı Aç</string>
+    <string name="play_along_open_short">Aç</string>
     <string name="play_along_import_audio">Ses içe aktar</string>
     <string name="play_along_preparing">Parça hazırlanıyor…</string>
     <string name="play_along_analyzing">Akorlar analiz ediliyor…</string>

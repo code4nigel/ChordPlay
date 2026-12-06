@@ -45,7 +45,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Icon
@@ -81,6 +80,7 @@ import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 internal val PLAY_ALONG_PEEK_LIP_HEIGHT = 44.dp
 private val PLAY_ALONG_CARD_SHAPE = RoundedCornerShape(26.dp)
@@ -104,12 +104,15 @@ internal fun PlayAlongCard(
     onRetry: () -> Unit,
     onOpenPanel: () -> Unit,
     onImportAudio: (() -> Unit)?,
+    interactive: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
     val accents = rememberLiftedArtworkAccents(palette)
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val playerAnimationSpeed by PlayerSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
+    val animSpeed = playerAnimationSpeed.coerceIn(0.5f, 2.0f)
 
     val tintedBase = remember(accents.primary) {
         lerpColor(Color(0xFF14161E), accents.primary, 0.14f)
@@ -155,14 +158,6 @@ internal fun PlayAlongCard(
         modifier = modifier
             .fillMaxWidth()
             .then(surfaceModifier)
-            .clickable(
-                role = Role.Button,
-                onClick = {
-                    haptics.play(Haptic.Expand)
-                    onOpenPanel()
-                },
-            )
-            .semantics { contentDescription = openCardCd }
             .padding(start = 18.dp, end = 12.dp, top = 6.dp, bottom = 14.dp),
     ) {
         val isReadyPreview = (analysisState as? ChordAnalysisState.Ready)?.timeline?.isPreview == true
@@ -204,9 +199,10 @@ internal fun PlayAlongCard(
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            PlayAlongExpandBubble(
-                accent = accents.highlight,
+            PlayAlongOpenPill(
+                label = stringResource(Res.string.play_along_open_short),
                 contentDescription = openCardCd,
+                enabled = interactive,
                 onClick = {
                     haptics.play(Haptic.Expand)
                     onOpenPanel()
@@ -233,6 +229,7 @@ internal fun PlayAlongCard(
                     PlayAlongPrimaryPill(
                         label = stringResource(Res.string.play_along_analyze_cta),
                         accent = accents.primary,
+                        enabled = interactive,
                         onClick = {
                             haptics.play(Haptic.Select)
                             onAnalyze()
@@ -242,6 +239,7 @@ internal fun PlayAlongCard(
                         PlayAlongSecondaryPill(
                             label = stringResource(Res.string.play_along_import_audio),
                             leadingIcon = Icons.Rounded.UploadFile,
+                            enabled = interactive,
                             onClick = {
                                 haptics.play(Haptic.Tap)
                                 onImportAudio()
@@ -274,6 +272,7 @@ internal fun PlayAlongCard(
                     position = position,
                     accents = accents,
                     reduceAnimation = reduceAnimation,
+                    animSpeed = animSpeed,
                 )
             }
 
@@ -293,6 +292,7 @@ internal fun PlayAlongCard(
                     PlayAlongSecondaryPill(
                         label = stringResource(Res.string.play_along_pick_local_file),
                         leadingIcon = Icons.Rounded.UploadFile,
+                        enabled = interactive,
                         onClick = {
                             haptics.play(Haptic.Tap)
                             onImportAudio()
@@ -312,6 +312,7 @@ internal fun PlayAlongCard(
                     PlayAlongSecondaryPill(
                         label = stringResource(Res.string.play_along_choose_another_file),
                         leadingIcon = Icons.Rounded.UploadFile,
+                        enabled = interactive,
                         onClick = {
                             haptics.play(Haptic.Tap)
                             onImportAudio()
@@ -330,6 +331,7 @@ internal fun PlayAlongCard(
                 PlayAlongSecondaryPill(
                     label = stringResource(Res.string.play_along_retry),
                     leadingIcon = Icons.Rounded.Refresh,
+                    enabled = interactive,
                     onClick = {
                         haptics.play(Haptic.Select)
                         onRetry()
@@ -343,32 +345,31 @@ internal fun PlayAlongCard(
 }
 
 @Composable
-private fun PlayAlongExpandBubble(
-    accent: Color,
+private fun PlayAlongOpenPill(
+    label: String,
     contentDescription: String,
+    enabled: Boolean,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.14f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                .background(Color.White.copy(alpha = 0.96f))
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .semantics { this.contentDescription = contentDescription }
+                .padding(horizontal = 16.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.OpenInFull,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(16.dp),
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = Color(0xFF111216),
+                maxLines = 1,
             )
         }
     }
@@ -407,11 +408,13 @@ private fun PlayAlongReadyCardBody(
     position: PlaybackPosition,
     accents: ChordPlayLiftedAccents,
     reduceAnimation: Boolean,
+    animSpeed: Float,
 ) {
     // Leaf read of position.positionMs keeps recomposition isolated strictly to this preview body
     val activeIndex = timeline.activeIndexAt(position.positionMs)
     val activeSegment = timeline.segments.getOrNull(activeIndex)
     val upcomingSegments = timeline.upcomingAfter(activeIndex, count = 3)
+    val scaledStiffness = (340f * animSpeed * animSpeed).coerceIn(85f, 1360f)
 
     Row(
         modifier = Modifier
@@ -427,14 +430,18 @@ private fun PlayAlongReadyCardBody(
             transitionSpec = {
                 val enterSpec = spring<androidx.compose.ui.unit.IntOffset>(
                     dampingRatio = 0.86f,
-                    stiffness = 340f,
+                    stiffness = scaledStiffness,
                 )
-                val scaleSpec = spring<Float>(dampingRatio = 0.86f, stiffness = 340f)
+                val scaleSpec = spring<Float>(dampingRatio = 0.86f, stiffness = scaledStiffness)
                 val slide = if (reduceAnimation) {
                     fadeIn(snap()) togetherWith fadeOut(snap())
                 } else {
-                    (slideInHorizontally(enterSpec) { it / 2 } + fadeIn(tween(240)) + scaleIn(scaleSpec, initialScale = 0.85f)) togetherWith
-                        (slideOutHorizontally(enterSpec) { -it / 2 } + fadeOut(tween(180)) + scaleOut(scaleSpec, targetScale = 0.88f))
+                    (slideInHorizontally(enterSpec) { it / 2 } +
+                        fadeIn(tween((240f / animSpeed).roundToInt().coerceIn(60, 600))) +
+                        scaleIn(scaleSpec, initialScale = 0.85f)) togetherWith
+                        (slideOutHorizontally(enterSpec) { -it / 2 } +
+                            fadeOut(tween((180f / animSpeed).roundToInt().coerceIn(60, 600))) +
+                            scaleOut(scaleSpec, targetScale = 0.88f))
                 }
                 slide.using(SizeTransform(clip = false))
             },
@@ -471,13 +478,15 @@ private fun PlayAlongReadyCardBody(
                 transitionSpec = {
                     val slideSpec = spring<androidx.compose.ui.unit.IntOffset>(
                         dampingRatio = 0.88f,
-                        stiffness = 340f,
+                        stiffness = scaledStiffness,
                     )
                     val spec = if (reduceAnimation) {
                         fadeIn(snap()) togetherWith fadeOut(snap())
                     } else {
-                        (slideInHorizontally(slideSpec) { it / 3 } + fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(slideSpec) { -it / 3 } + fadeOut(tween(170)))
+                        (slideInHorizontally(slideSpec) { it / 3 } +
+                            fadeIn(tween((220f / animSpeed).roundToInt().coerceIn(60, 600)))) togetherWith
+                            (slideOutHorizontally(slideSpec) { -it / 3 } +
+                                fadeOut(tween((170f / animSpeed).roundToInt().coerceIn(60, 600))))
                     }
                     spec.using(SizeTransform(clip = false))
                 },
@@ -628,6 +637,7 @@ internal fun PlayAlongPrimaryPill(
     accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val contentColor = if (accent.luminance() > 0.45f) Color(0xFF121318) else Color.White
     Box(
@@ -635,7 +645,7 @@ internal fun PlayAlongPrimaryPill(
             .defaultMinSize(minHeight = 48.dp)
             .clip(CircleShape)
             .background(accent)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -654,6 +664,7 @@ internal fun PlayAlongSecondaryPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -661,7 +672,7 @@ internal fun PlayAlongSecondaryPill(
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.12f))
             .border(0.8.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

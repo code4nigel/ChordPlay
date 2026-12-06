@@ -367,6 +367,7 @@
     <string name="play_along_find_chords">この曲のコードを探す</string>
     <string name="play_along_analyze_cta">解析</string>
     <string name="play_along_open_cta">一緒に演奏を開く</string>
+    <string name="play_along_open_short">開く</string>
     <string name="play_along_import_audio">音声を読み込む</string>
     <string name="play_along_preparing">トラックを準備中…</string>
     <string name="play_along_analyzing">コードを解析中…</string>

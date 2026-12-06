@@ -371,6 +371,7 @@
     <string name="play_along_find_chords">इस ट्रैक के कॉर्ड्स खोजें</string>
     <string name="play_along_analyze_cta">विश्लेषण करें</string>
     <string name="play_along_open_cta">साथ बजाएं खोलें</string>
+    <string name="play_along_open_short">खोलें</string>
     <string name="play_along_import_audio">ऑडियो आयात करें</string>
     <string name="play_along_preparing">ट्रैक तैयार हो रहा है…</string>
     <string name="play_along_analyzing">कॉर्ड्स का विश्लेषण हो रहा है…</string>

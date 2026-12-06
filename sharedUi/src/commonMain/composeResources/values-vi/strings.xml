@@ -367,6 +367,7 @@
     <string name="play_along_find_chords">Tìm hợp âm cho bài này</string>
     <string name="play_along_analyze_cta">Phân tích</string>
     <string name="play_along_open_cta">Mở Chơi cùng</string>
+    <string name="play_along_open_short">Mở</string>
     <string name="play_along_import_audio">Nhập âm thanh</string>
     <string name="play_along_preparing">Đang chuẩn bị bài hát…</string>
     <string name="play_along_analyzing">Đang phân tích hợp âm…</string>

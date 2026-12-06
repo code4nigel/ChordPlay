@@ -367,6 +367,7 @@
     <string name="play_along_find_chords">Найти аккорды для этого трека</string>
     <string name="play_along_analyze_cta">Анализировать</string>
     <string name="play_along_open_cta">Открыть «Играть вместе»</string>
+    <string name="play_along_open_short">Открыть</string>
     <string name="play_along_import_audio">Импорт аудио</string>
     <string name="play_along_preparing">Подготовка трека…</string>
     <string name="play_along_analyzing">Анализ аккордов…</string>

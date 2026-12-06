@@ -367,6 +367,7 @@
     <string name="play_along_find_chords">ค้นหาคอร์ดสำหรับเพลงนี้</string>
     <string name="play_along_analyze_cta">วิเคราะห์</string>
     <string name="play_along_open_cta">เปิดโหมดเล่นคลอ</string>
+    <string name="play_along_open_short">เปิด</string>
     <string name="play_along_import_audio">นำเข้าไฟล์เสียง</string>
     <string name="play_along_preparing">กำลังเตรียมแทร็ก…</string>
     <string name="play_along_analyzing">กำลังวิเคราะห์คอร์ด…</string>

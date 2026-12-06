@@ -367,6 +367,7 @@
     <string name="play_along_find_chords">Akkorde für diesen Titel finden</string>
     <string name="play_along_analyze_cta">Analysieren</string>
     <string name="play_along_open_cta">Mitspielen öffnen</string>
+    <string name="play_along_open_short">Öffnen</string>
     <string name="play_along_import_audio">Audio importieren</string>
     <string name="play_along_preparing">Titel wird vorbereitet…</string>
     <string name="play_along_analyzing">Akkorde werden analysiert…</string>

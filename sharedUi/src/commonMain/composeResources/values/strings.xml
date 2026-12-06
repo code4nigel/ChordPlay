@@ -408,6 +408,7 @@
     <string name="play_along_find_chords">Find chords for this track</string>
     <string name="play_along_analyze_cta">Analyze</string>
     <string name="play_along_open_cta">Open Play Along</string>
+    <string name="play_along_open_short">Open</string>
     <string name="play_along_import_audio">Import audio</string>
     <string name="play_along_preparing">Preparing track…</string>
     <string name="play_along_analyzing">Analyzing chords…</string>

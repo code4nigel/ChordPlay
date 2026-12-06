@@ -367,6 +367,7 @@
     <string name="play_along_find_chords">查找此曲目的和弦</string>
     <string name="play_along_analyze_cta">分析</string>
     <string name="play_along_open_cta">打开跟弹</string>
+    <string name="play_along_open_short">打开</string>
     <string name="play_along_import_audio">导入音频</string>
     <string name="play_along_preparing">正在准备曲目…</string>
     <string name="play_along_analyzing">正在分析和弦…</string>

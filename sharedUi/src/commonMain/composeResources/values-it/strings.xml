@@ -367,6 +367,7 @@
     <string name="play_along_find_chords">Trova accordi per questo brano</string>
     <string name="play_along_analyze_cta">Analizza</string>
     <string name="play_along_open_cta">Apri Suona insieme</string>
+    <string name="play_along_open_short">Apri</string>
     <string name="play_along_import_audio">Importa audio</string>
     <string name="play_along_preparing">Preparazione brano…</string>
     <string name="play_along_analyzing">Analisi accordi…</string>
