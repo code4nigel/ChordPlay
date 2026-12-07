@@ -19,7 +19,9 @@ import com.music.bitchord.data.playalong.ChordAnalysisState
 import com.music.bitchord.data.playalong.ChordTimeline
 import com.music.bitchord.data.playalong.ChordTimelineSource
 import com.music.bitchord.data.playalong.ChordTimelineStore
+import com.music.bitchord.data.playalong.OnnxChordAnalyzer
 import com.music.bitchord.data.playalong.UnsupportedSourceReason
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.smart.AnalysisStore
 import com.music.bitchord.playback.smart.TrackAnalysis
 import kotlinx.coroutines.CancellationException
@@ -67,15 +69,7 @@ class AndroidChordTimelineSource(
         resolveSource = PlayAlongSourceResolver(context.applicationContext).let { resolver ->
             { song, durationMs -> resolver.resolve(song, durationMs) }
         },
-        analyzeSource = { trackId, source, beats, isCancelled, timeoutMs ->
-            PlayAlongAudioDecoder.analyzeSource(
-                trackId = trackId,
-                source = source,
-                suppliedBeatsSec = beats,
-                isCancelled = isCancelled,
-                watchdogTimeoutMs = timeoutMs,
-            )
-        },
+        analyzeSource = createStageAwareAnalyzer(context.applicationContext),
         lookupBeatsSec = AnalysisStore { context.applicationContext.filesDir }.let { analysisStore ->
             { trackId -> extractBeatsSec(analysisStore.load(trackId)) }
         },
@@ -372,6 +366,33 @@ class AndroidChordTimelineSource(
         private const val MIN_BEAT_CONFIDENCE = 0.35
         private const val MIN_BEAT_INTERVAL_SEC = 0.25
         private const val MAX_BEAT_INTERVAL_SEC = 2.0
+
+        private fun createStageAwareAnalyzer(
+            appContext: Context,
+        ): suspend (
+            trackId: String,
+            source: PlayAlongAudioSource,
+            suppliedBeatsSec: DoubleArray?,
+            isCancelled: () -> Boolean,
+            watchdogTimeoutMs: Long,
+        ) -> Pair<PlayAlongDecodeOutcome, ChordTimeline?> {
+            val onnxAnalyzer = OnnxChordAnalyzer(
+                modelPath = { ChordModelManager.resolvedVerifiedModelPath(appContext) },
+            )
+            return { trackId, source, beats, isCancelled, timeoutMs ->
+                val useNeural = AppSettings.playAlongNeuralModelEnabled.value &&
+                    ChordModelManager.resolvedVerifiedModelPath(appContext) != null
+                PlayAlongAudioDecoder.analyzeSourceWithOptionalNeural(
+                    trackId = trackId,
+                    source = source,
+                    suppliedBeatsSec = beats,
+                    useStageB = useNeural,
+                    onnxAnalyzer = onnxAnalyzer,
+                    isCancelled = isCancelled,
+                    watchdogTimeoutMs = timeoutMs,
+                )
+            }
+        }
 
         private fun createBackgroundWorkerDispatcher(): CoroutineDispatcher {
             val executor = Executors.newSingleThreadExecutor { runnable ->

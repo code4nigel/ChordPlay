@@ -100,6 +100,7 @@ internal fun PortraitCredits(
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (browseId: String?, name: String) -> Unit,
     onDismissBandBottom: (Float) -> Unit,
+    onCollapsedTap: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -125,8 +126,8 @@ internal fun PortraitCredits(
             .onGloballyPositioned { onDismissBandBottom(it.boundsInRoot().bottom) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            Modifier
+        Box(
+            modifier = Modifier
                 .weight(1f)
                 .graphicsLayer {
                     val scale = 1f - 0.2f * p()
@@ -174,6 +175,17 @@ internal fun PortraitCredits(
                         onOpenArtist = onOpenArtist,
                     )
                 }
+            }
+            if (onCollapsedTap != null && p() > 0.5f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onCollapsedTap,
+                        ),
+                )
             }
         }
         Spacer(Modifier.width(10.dp))

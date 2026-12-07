@@ -1900,4 +1900,15 @@
     <string name="customize_home_shelves">Customize Home</string>
     <string name="customize_podcast_shelves">Customize Podcasts</string>
     <string name="customize">Customize</string>
+    <string name="play_along_settings_header">Play Along</string>
+    <string name="play_along_neural_model_title">Enhanced Chord Detection (Neural Model)</string>
+    <string name="play_along_neural_model_not_downloaded">Download optional neural model (~%1$s MB) for higher accuracy on dense mixes</string>
+    <string name="play_along_neural_model_downloading">Downloading neural chord model (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">Verifying neural model checksum (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">Neural model active (%1$s MB)</string>
+    <string name="play_along_neural_model_ready_paused">Neural model downloaded (%1$s MB) · Fast DSP active</string>
+    <string name="play_along_neural_model_error_subtitle">Download or verification failed (tap to retry)</string>
+    <string name="play_along_neural_model_retry">Retry model download</string>
+    <string name="play_along_neural_model_delete">Remove downloaded neural model</string>
+    <string name="play_along_neural_model_delete_subtitle">Free %1$s MB of storage &amp; use fast on-device DSP</string>
 </resources>

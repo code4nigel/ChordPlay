@@ -1921,4 +1921,15 @@ Bu seçeneği etkinleştirerek bu koşulları kabul etmiş olursunuz.</string>
     <string name="extra_low_volume_subtitle">Çok kısık dinleme için çıkış sesini %85 (-16,5 dB) azaltır</string>
     <string name="smooth_pause">Yumuşak duraklatma</string>
     <string name="smooth_pause_subtitle">Oynatırken sesi yumuşakça yükseltir, duraklatırken yumuşakça kısar</string>
+    <string name="play_along_settings_header">Eşlik Et</string>
+    <string name="play_along_neural_model_title">Gelişmiş Akor Algılama (Sinir Ağı Modeli)</string>
+    <string name="play_along_neural_model_not_downloaded">Yoğun mikslerde daha yüksek doğruluk için isteğe bağlı sinir ağı modelini (~%1$s MB) indirin</string>
+    <string name="play_along_neural_model_downloading">Sinir ağı akor modeli indiriliyor (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">Model sağlama toplamı doğrulanıyor (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">Sinir ağı modeli etkin (%1$s MB)</string>
+    <string name="play_along_neural_model_ready_paused">Sinir ağı modeli indirildi (%1$s MB) · Hızlı DSP etkin</string>
+    <string name="play_along_neural_model_error_subtitle">İndirme veya doğrulama başarısız oldu (yeniden denemek için dokunun)</string>
+    <string name="play_along_neural_model_retry">Model indirmeyi yeniden dene</string>
+    <string name="play_along_neural_model_delete">İndirilen sinir ağı modelini kaldır</string>
+    <string name="play_along_neural_model_delete_subtitle">%1$s MB alan açın ve cihaz içi hızlı DSP kullanın</string>
 </resources>

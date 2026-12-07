@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp as lerpColor
@@ -40,6 +41,7 @@ import com.music.bitchord.ui.components.backdrop.effects.colorControls
 import com.music.bitchord.ui.components.backdrop.effects.lens
 import com.music.bitchord.ui.components.backdrop.highlight.Highlight
 import com.music.bitchord.ui.components.backdrop.highlight.HighlightElement
+import com.music.bitchord.ui.components.backdrop.highlight.HighlightStyle
 import com.music.bitchord.ui.components.backdrop.internal.ShapeProvider
 import com.music.bitchord.ui.components.backdrop.shadow.Shadow
 import dev.chrisbanes.haze.HazeState
@@ -446,6 +448,15 @@ internal fun rememberPlayerControlLiquidGlassModifier(
         )
     }
     val shapeProvider = remember(shape) { ShapeProvider { shape } }
+    val controlHighlight = remember(showBorder) {
+        val base = Highlight(
+            style = HighlightStyle.Default(
+                color = Color.White.copy(alpha = 0.50f),
+                blendMode = BlendMode.SrcOver,
+            ),
+        )
+        if (showBorder) base else base.copy(alpha = 0.55f)
+    }
 
     return Modifier
         .clip(shape)
@@ -454,9 +465,7 @@ internal fun rememberPlayerControlLiquidGlassModifier(
         .then(
             HighlightElement(
                 shapeProvider = shapeProvider,
-                highlight = {
-                    if (showBorder) Highlight.Default else Highlight.Default.copy(alpha = 0.55f)
-                },
+                highlight = { controlHighlight },
             ),
         )
         .then(

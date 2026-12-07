@@ -1941,4 +1941,15 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="extra_low_volume_subtitle">Memotong volume keluaran hingga 85% (-16,5 dB) untuk mendengar sangat pelan</string>
     <string name="smooth_pause">Jeda halus</string>
     <string name="smooth_pause_subtitle">Memudarkan suara perlahan saat memutar dan saat menjeda</string>
+    <string name="play_along_settings_header">Main Bersama</string>
+    <string name="play_along_neural_model_title">Deteksi Akor Lanjutan (Model Neural)</string>
+    <string name="play_along_neural_model_not_downloaded">Unduh model neural opsional (~%1$s MB) untuk akurasi lebih tinggi pada mix padat</string>
+    <string name="play_along_neural_model_downloading">Mengunduh model akor neural (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">Memverifikasi checksum model neural (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">Model neural aktif (%1$s MB)</string>
+    <string name="play_along_neural_model_ready_paused">Model neural terunduh (%1$s MB) · DSP cepat aktif</string>
+    <string name="play_along_neural_model_error_subtitle">Unduhan atau verifikasi gagal (ketuk untuk mengulang)</string>
+    <string name="play_along_neural_model_retry">Ulangi unduhan model</string>
+    <string name="play_along_neural_model_delete">Hapus model neural yang diunduh</string>
+    <string name="play_along_neural_model_delete_subtitle">Bebaskan %1$s MB penyimpanan &amp; gunakan DSP cepat perangkat</string>
 </resources>

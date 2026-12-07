@@ -70,6 +70,8 @@ internal fun PlayerOverlays(
     playAlongTuning: GuitarTuning,
     playAlongShowFingerNumbers: Boolean,
     playAlongLeftHanded: Boolean,
+    onImportAudio: (() -> Unit)? = null,
+    onReanalyzePlayAlong: (() -> Unit)? = null,
 ) {
     if (overlays.audioOutput) {
         AudioOutputSheet(
@@ -150,6 +152,8 @@ internal fun PlayerOverlays(
             leftHanded = playAlongLeftHanded,
             palette = palette,
             onDismiss = { overlays.playAlongControls = false },
+            onImportAudio = onImportAudio,
+            onReanalyze = onReanalyzePlayAlong,
         )
     }
     overlays.lyricsShare?.let { request ->

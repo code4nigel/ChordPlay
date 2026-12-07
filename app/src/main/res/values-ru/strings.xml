@@ -1996,4 +1996,15 @@
     <string name="extra_low_volume_subtitle">Снижает громкость на 85% (-16,5 дБ) для очень тихого прослушивания</string>
     <string name="smooth_pause">Плавная пауза</string>
     <string name="smooth_pause_subtitle">Плавно нарастает при запуске и плавно затухает при паузе</string>
+    <string name="play_along_settings_header">Подыгрывать</string>
+    <string name="play_along_neural_model_title">Улучшенное распознавание аккордов (нейромодель)</string>
+    <string name="play_along_neural_model_not_downloaded">Скачайте нейромодель (~%1$s МБ) для более высокой точности на сложных миксах</string>
+    <string name="play_along_neural_model_downloading">Скачивание нейромодели аккордов (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">Проверка контрольной суммы нейромодели (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">Нейромодель активна (%1$s МБ)</string>
+    <string name="play_along_neural_model_ready_paused">Нейромодель скачана (%1$s МБ) · Быстрый DSP активен</string>
+    <string name="play_along_neural_model_error_subtitle">Ошибка загрузки или проверки (нажмите для повтора)</string>
+    <string name="play_along_neural_model_retry">Повторить загрузку модели</string>
+    <string name="play_along_neural_model_delete">Удалить скачанную нейромодель</string>
+    <string name="play_along_neural_model_delete_subtitle">Освободить %1$s МБ памяти и использовать быстрый DSP</string>
 </resources>

@@ -1980,4 +1980,15 @@
     <string name="extra_low_volume_subtitle">Reduce el volumen de salida un 85 % (-16,5 dB) para escuchar muy bajo</string>
     <string name="smooth_pause">Pausa suave</string>
     <string name="smooth_pause_subtitle">Atenúa suavemente la reproducción al iniciar y al pausar</string>
+    <string name="play_along_settings_header">Tocar junto</string>
+    <string name="play_along_neural_model_title">Detección mejorada de acordes (modelo neuronal)</string>
+    <string name="play_along_neural_model_not_downloaded">Descarga el modelo neuronal opcional (~%1$s MB) para mayor precisión en mezclas densas</string>
+    <string name="play_along_neural_model_downloading">Descargando modelo neuronal de acordes (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">Verificando suma de comprobación del modelo (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">Modelo neuronal activo (%1$s MB)</string>
+    <string name="play_along_neural_model_ready_paused">Modelo neuronal descargado (%1$s MB) · DSP rápido activo</string>
+    <string name="play_along_neural_model_error_subtitle">Error al descargar o verificar (toca para reintentar)</string>
+    <string name="play_along_neural_model_retry">Reintentar descarga del modelo</string>
+    <string name="play_along_neural_model_delete">Eliminar modelo neuronal descargado</string>
+    <string name="play_along_neural_model_delete_subtitle">Libera %1$s MB de espacio y usa DSP rápido local</string>
 </resources>

@@ -1965,4 +1965,15 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="extra_low_volume_subtitle">Réduit le volume de sortie de 85 % (-16,5 dB) pour une écoute très discrète</string>
     <string name="smooth_pause">Pause en douceur</string>
     <string name="smooth_pause_subtitle">Fait monter le son en douceur à la lecture et l\'estompe à la pause</string>
+    <string name="play_along_settings_header">Accompagnement</string>
+    <string name="play_along_neural_model_title">Détection d\'accords avancée (modèle neuronal)</string>
+    <string name="play_along_neural_model_not_downloaded">Télécharger le modèle neuronal optionnel (~%1$s Mo) pour plus de précision</string>
+    <string name="play_along_neural_model_downloading">Téléchargement du modèle neuronal (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">Vérification de l\'empreinte du modèle (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">Modèle neuronal actif (%1$s Mo)</string>
+    <string name="play_along_neural_model_ready_paused">Modèle neuronal téléchargé (%1$s Mo) · DSP rapide actif</string>
+    <string name="play_along_neural_model_error_subtitle">Échec du téléchargement ou de la vérification (appuyer pour réessayer)</string>
+    <string name="play_along_neural_model_retry">Réessayer le téléchargement</string>
+    <string name="play_along_neural_model_delete">Supprimer le modèle neuronal</string>
+    <string name="play_along_neural_model_delete_subtitle">Libérer %1$s Mo d\'espace &amp; utiliser le DSP rapide</string>
 </resources>

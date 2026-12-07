@@ -63,6 +63,8 @@ ChordPlay (`Copyright (C) 2026 Shivanshu (code4nigel)`) is licensed under the **
   License: MIT License ([LICENSES/MIT.txt](LICENSES/MIT.txt)).
 - **Open-Unmix** (`models/vocals_umxhq_int8.onnx`) — Fabian-Robert Stöter & Antoine Liutkus / Inria / SigSep (`vocals` target model and Zenodo weights).  
   License: MIT License ([LICENSES/MIT.txt](LICENSES/MIT.txt)).
+- **BTC** (`models/chord_recognition_int8.onnx`) — Jonggwon Park (`jayg996/BTC-ISMIR19`), bi-directional transformer for automatic chord recognition (dynamically int8-quantized from `leejsool/dsmuse-models`).  
+  License: Code **MIT**; pre-trained weights **CC BY-NC-SA 4.0** (non-commercial research/personal use only).
 
 ---
 

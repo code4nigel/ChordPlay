@@ -1968,4 +1968,15 @@
     <string name="extra_low_volume_subtitle">מפחית את עוצמת הפלט ב-85% (-16.5 dB) להאזנה שקטה במיוחד</string>
     <string name="smooth_pause">השהיה חלקה</string>
     <string name="smooth_pause_subtitle">מעלה את הצליל בהדרגה בהפעלה ומעמעם בהדרגה בהשהיה</string>
+    <string name="play_along_settings_header">לנגן יחד</string>
+    <string name="play_along_neural_model_title">זיהוי אקורדים משופר (מודל עצבי)</string>
+    <string name="play_along_neural_model_not_downloaded">הורד מודל עצבי אופציונלי (~%1$s MB) לדיוק גבוה יותר במיקסים עמוסים</string>
+    <string name="play_along_neural_model_downloading">מוריד מודל אקורדים עצבי (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">מאמת חתימת מודל (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">מודל עצבי פעיל (%1$s MB)</string>
+    <string name="play_along_neural_model_ready_paused">מודל עצבי הורד (%1$s MB) · DSP מהיר פעיל</string>
+    <string name="play_along_neural_model_error_subtitle">ההורדה או האימות נכשלו (הקש לניסיון חוזר)</string>
+    <string name="play_along_neural_model_retry">נסה להוריד את המודל שוב</string>
+    <string name="play_along_neural_model_delete">הסר מודל עצבי שהורד</string>
+    <string name="play_along_neural_model_delete_subtitle">פנה %1$s MB של אחסון והשתמש ב-DSP מהיר במכשיר</string>
 </resources>

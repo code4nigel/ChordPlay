@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">Construction d\'une piste d\'accords synchronisée…</string>
     <string name="audio_import_ready_detail">Prêt pour la lecture avec les accords de guitare synchronisés.</string>
     <string name="audio_import_open_in_player">Ouvrir dans le lecteur</string>
+    <string name="play_along_neural_engine_label">Moteur d\'accords</string>
+    <string name="play_along_engine_neural_active">Modèle neuronal actif</string>
+    <string name="play_along_engine_downloading">Téléchargement du modèle (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">Vérification du modèle neuronal…</string>
+    <string name="play_along_engine_error">Échec du modèle neuronal · Réessayer</string>
+    <string name="play_along_engine_dsp_ready">DSP rapide · Neuronal prêt</string>
+    <string name="play_along_engine_dsp_download">DSP rapide · Télécharger neuronal (~4,7 Mo)</string>
+    <string name="play_along_download_cta">Télécharger</string>
+    <string name="play_along_reanalyze_track">Réanalyser le titre</string>
+    <string name="play_along_reanalyze_hint">Actualise les accords pour ce titre uniquement</string>
+    <string name="play_along_decrease_cd">Diminuer %1$s</string>
+    <string name="play_along_increase_cd">Augmenter %1$s</string>
 </resources>

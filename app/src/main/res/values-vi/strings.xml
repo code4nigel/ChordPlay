@@ -1880,4 +1880,15 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="extra_low_volume_subtitle">Giảm 85% âm lượng đầu ra (-16,5 dB) để nghe cực nhỏ</string>
     <string name="smooth_pause">Tạm dừng mượt mà</string>
     <string name="smooth_pause_subtitle">Tăng âm lượng êm ái khi phát và giảm êm ái khi tạm dừng</string>
+    <string name="play_along_settings_header">Chơi cùng</string>
+    <string name="play_along_neural_model_title">Nhận diện hợp âm nâng cao (Mô hình nơ-ron)</string>
+    <string name="play_along_neural_model_not_downloaded">Tải mô hình nơ-ron tùy chọn (~%1$s MB) để tăng độ chính xác với bản phối dày</string>
+    <string name="play_along_neural_model_downloading">Đang tải mô hình hợp âm nơ-ron (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">Đang xác minh mã kiểm tra mô hình (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">Mô hình nơ-ron đang bật (%1$s MB)</string>
+    <string name="play_along_neural_model_ready_paused">Đã tải mô hình nơ-ron (%1$s MB) · DSP nhanh đang bật</string>
+    <string name="play_along_neural_model_error_subtitle">Tải xuống hoặc xác minh thất bại (chạm để thử lại)</string>
+    <string name="play_along_neural_model_retry">Thử tải lại mô hình</string>
+    <string name="play_along_neural_model_delete">Xóa mô hình nơ-ron đã tải</string>
+    <string name="play_along_neural_model_delete_subtitle">Giải phóng %1$s MB dung lượng &amp; dùng DSP nhanh trên thiết bị</string>
 </resources>

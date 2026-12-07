@@ -452,4 +452,16 @@
     <string name="audio_import_analyzing_detail">Building a playback-synced chord timeline…</string>
     <string name="audio_import_ready_detail">Ready to play with synced guitar chords.</string>
     <string name="audio_import_open_in_player">Open in Player</string>
+    <string name="play_along_neural_engine_label">Chord engine</string>
+    <string name="play_along_engine_neural_active">Neural model active</string>
+    <string name="play_along_engine_downloading">Downloading neural model (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">Verifying neural model…</string>
+    <string name="play_along_engine_error">Neural model failed · Tap retry</string>
+    <string name="play_along_engine_dsp_ready">Fast DSP · Neural ready</string>
+    <string name="play_along_engine_dsp_download">Fast DSP · Download neural (~4.7 MB)</string>
+    <string name="play_along_download_cta">Download</string>
+    <string name="play_along_reanalyze_track">Re-analyze track</string>
+    <string name="play_along_reanalyze_hint">Refreshes chords for this track only</string>
+    <string name="play_along_decrease_cd">Decrease %1$s</string>
+    <string name="play_along_increase_cd">Increase %1$s</string>
 </resources>

@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">Membuat linimasa akor yang tersinkron dengan pemutaran…</string>
     <string name="audio_import_ready_detail">Siap diputar dengan akor gitar tersinkron.</string>
     <string name="audio_import_open_in_player">Buka di Pemutar</string>
+    <string name="play_along_neural_engine_label">Mesin akor</string>
+    <string name="play_along_engine_neural_active">Model neural aktif</string>
+    <string name="play_along_engine_downloading">Mengunduh model neural (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">Memverifikasi model neural…</string>
+    <string name="play_along_engine_error">Model neural gagal · Ketuk ulangi</string>
+    <string name="play_along_engine_dsp_ready">DSP cepat · Neural siap</string>
+    <string name="play_along_engine_dsp_download">DSP cepat · Unduh neural (~4,7 MB)</string>
+    <string name="play_along_download_cta">Unduh</string>
+    <string name="play_along_reanalyze_track">Analisis ulang lagu</string>
+    <string name="play_along_reanalyze_hint">Memperbarui akor hanya untuk lagu ini</string>
+    <string name="play_along_decrease_cd">Kurangi %1$s</string>
+    <string name="play_along_increase_cd">Tambah %1$s</string>
 </resources>

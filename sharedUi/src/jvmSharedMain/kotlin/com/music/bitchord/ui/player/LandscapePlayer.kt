@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,6 +78,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,8 +95,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -382,19 +389,27 @@ internal fun LandscapeSideRail(
         )
     }
 
-    // 2. Elastic Jelly Indicator Physics
-    val visiblePanes = remember(playAlongEligible) {
-        if (playAlongEligible) {
-            listOf(PlayerPane.Main, PlayerPane.Lyrics, PlayerPane.PlayAlong, PlayerPane.Queue)
-        } else {
-            listOf(PlayerPane.Main, PlayerPane.Lyrics, PlayerPane.Queue)
-        }
+    val accents = rememberLiftedArtworkAccents(palette)
+
+    // 2. Elastic Jelly Indicator Physics (top 3 panes only: Main, Lyrics, Queue)
+    val topPanes = remember {
+        listOf(PlayerPane.Main, PlayerPane.Lyrics, PlayerPane.Queue)
     }
-    val selectedIndex = visiblePanes.indexOf(currentPane).coerceAtLeast(0)
+    var lastTopPaneIndex by remember { mutableIntStateOf(0) }
+    val rawTopIndex = topPanes.indexOf(currentPane)
+    if (rawTopIndex >= 0 && rawTopIndex != lastTopPaneIndex) {
+        lastTopPaneIndex = rawTopIndex
+    }
+    val playAlongSelected = playAlongEligible && currentPane == PlayerPane.PlayAlong
+    val topPillAlpha by animateFloatAsState(
+        targetValue = if (playAlongSelected) 0f else 1f,
+        animationSpec = tween(220),
+        label = "topRailPillAlpha",
+    )
 
     val itemSize = if (compact) 38.dp else 42.dp
     val itemSpacing = if (compact) 8.dp else 12.dp
-    val targetOffset = (itemSize + itemSpacing) * selectedIndex
+    val targetOffset = (itemSize + itemSpacing) * lastTopPaneIndex
 
     val animatedOffset by animateDpAsState(
         targetValue = targetOffset,
@@ -419,11 +434,13 @@ internal fun LandscapeSideRail(
             .padding(vertical = if (compact) 8.dp else 10.dp, horizontal = 6.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
-        // Elastic selection pill indicator gliding behind the 3 pane icons
+        // Elastic selection pill indicator gliding behind the top 3 pane icons;
+        // cleanly hides while below-divider Play Along has its own circular highlight.
         Box(
             modifier = Modifier
                 .offset(y = animatedOffset - (stretch * 0.5f).dp)
                 .size(width = indicatorWidth, height = indicatorHeight)
+                .graphicsLayer { alpha = topPillAlpha }
                 .clip(CircleShape)
                 .background(
                     Brush.verticalGradient(
@@ -457,18 +474,7 @@ internal fun LandscapeSideRail(
                 onClick = { onSelectPane(PlayerPane.Lyrics) },
             )
 
-            // 3. Play Along (music tracks only — hidden for Live Radio & Podcasts/Audiobooks)
-            if (playAlongEligible) {
-                SideRailItem(
-                    icon = BitChordIcons.PlayAlongGuitar,
-                    selected = currentPane == PlayerPane.PlayAlong,
-                    contentDescription = stringResource(Res.string.play_along_title),
-                    itemSize = itemSize,
-                    onClick = { onSelectPane(PlayerPane.PlayAlong) },
-                )
-            }
-
-            // 4. Queue
+            // 3. Queue
             SideRailItem(
                 icon = queueIcon,
                 selected = currentPane == PlayerPane.Queue,
@@ -477,8 +483,8 @@ internal fun LandscapeSideRail(
                 onClick = { onSelectPane(PlayerPane.Queue) },
             )
 
-            // 4. Audio Pipeline Button
-            if (onOpenPipeline != null) {
+            // 4. Below-divider utilities: Play Along + Audio Pipeline
+            if (playAlongEligible || onOpenPipeline != null) {
                 Box(
                     modifier = Modifier
                         .padding(vertical = 2.dp)
@@ -486,6 +492,24 @@ internal fun LandscapeSideRail(
                         .height(1.dp)
                         .background(Color.White.copy(alpha = 0.15f)),
                 )
+            }
+
+            if (playAlongEligible) {
+                SideRailGuitarItem(
+                    accents = accents,
+                    selected = playAlongSelected,
+                    contentDescription = stringResource(Res.string.play_along_title),
+                    itemSize = itemSize,
+                    iconSize = if (compact) 20.dp else 22.dp,
+                    onClick = {
+                        onSelectPane(
+                            if (playAlongSelected) PlayerPane.Main else PlayerPane.PlayAlong,
+                        )
+                    },
+                )
+            }
+
+            if (onOpenPipeline != null) {
                 SideRailItem(
                     icon = Icons.Rounded.GraphicEq,
                     selected = false,
@@ -495,6 +519,76 @@ internal fun LandscapeSideRail(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SideRailGuitarItem(
+    accents: ChordPlayLiftedAccents,
+    selected: Boolean,
+    contentDescription: String,
+    itemSize: Dp,
+    iconSize: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberHaptics()
+    val highlightAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(220),
+        label = "SideRailGuitarHighlightAlpha",
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.10f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "SideRailGuitarScale",
+    )
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(CircleShape)
+            .semantics {
+                role = Role.Button
+                this.contentDescription = contentDescription
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+            ) {
+                haptics.play(Haptic.Tap)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(itemSize)
+                .graphicsLayer { alpha = highlightAlpha }
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.32f),
+                            Color.White.copy(alpha = 0.16f),
+                        ),
+                    ),
+                ),
+        )
+        PlayAlongGuitarIcon(
+            accents = accents,
+            modifier = Modifier
+                .size(iconSize)
+                .graphicsLayer {
+                    alpha = if (selected) 1f else 0.72f
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
+        )
     }
 }
 

@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">Creazione della timeline accordi sincronizzata…</string>
     <string name="audio_import_ready_detail">Pronto per la riproduzione con accordi di chitarra sincronizzati.</string>
     <string name="audio_import_open_in_player">Apri nel lettore</string>
+    <string name="play_along_neural_engine_label">Motore accordi</string>
+    <string name="play_along_engine_neural_active">Modello neurale attivo</string>
+    <string name="play_along_engine_downloading">Download modello neurale (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">Verifica modello neurale…</string>
+    <string name="play_along_engine_error">Modello neurale non riuscito · Riprova</string>
+    <string name="play_along_engine_dsp_ready">DSP rapido · Neurale pronto</string>
+    <string name="play_along_engine_dsp_download">DSP rapido · Scarica neurale (~4,7 MB)</string>
+    <string name="play_along_download_cta">Scarica</string>
+    <string name="play_along_reanalyze_track">Rianalizza brano</string>
+    <string name="play_along_reanalyze_hint">Aggiorna gli accordi solo per questo brano</string>
+    <string name="play_along_decrease_cd">Riduci %1$s</string>
+    <string name="play_along_increase_cd">Aumenta %1$s</string>
 </resources>

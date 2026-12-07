@@ -846,6 +846,9 @@ object AppSettings {
     /** Whether the Play Along fretboard mirrors strings left-to-right for left-handed players. */
     val playAlongLeftHanded = MutableStateFlow(false)
 
+    /** Whether Stage B optional downloadable ONNX chord model inference is enabled when locally ready. */
+    val playAlongNeuralModelEnabled = MutableStateFlow(false)
+
     /**
      * Time-synced lyrics on the player, lit up as they are sung.
      *
@@ -1493,6 +1496,7 @@ object AppSettings {
         }.getOrDefault(GuitarTuning.STANDARD)
         playAlongShowFingerNumbers.value = prefs.getBoolean(KEY_PLAY_ALONG_FINGER_NUMBERS, true)
         playAlongLeftHanded.value = prefs.getBoolean(KEY_PLAY_ALONG_LEFT_HANDED, false)
+        playAlongNeuralModelEnabled.value = prefs.getBoolean(KEY_PLAY_ALONG_NEURAL_MODEL, false)
         syncedLyrics.value = prefs.getBoolean(KEY_SYNCED_LYRICS, true)
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
@@ -2872,6 +2876,14 @@ object AppSettings {
         }
     }
 
+    fun setPlayAlongNeuralModelEnabled(value: Boolean) {
+        if (playAlongNeuralModelEnabled.value == value) return
+        playAlongNeuralModelEnabled.value = value
+        if (this::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_PLAY_ALONG_NEURAL_MODEL, value).apply()
+        }
+    }
+
     /**
      * Clamped to [DEFAULT_CACHE_LIMIT_BYTES]..[MAX_CACHE_LIMIT_BYTES] — the floor is the default, not zero.
      * Anything past [MAX_CACHE_LIMIT_BYTES] is [UNLIMITED_CACHE_LIMIT_BYTES].
@@ -3955,6 +3967,7 @@ object AppSettings {
     private const val KEY_PLAY_ALONG_TUNING = "play_along_tuning"
     private const val KEY_PLAY_ALONG_FINGER_NUMBERS = "play_along_finger_numbers"
     private const val KEY_PLAY_ALONG_LEFT_HANDED = "play_along_left_handed"
+    private const val KEY_PLAY_ALONG_NEURAL_MODEL = "play_along_neural_model_enabled"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
     private const val KEY_LYRICS_SOURCES = "lyrics_sources"
     private const val KEY_LYRICS_SOURCES_SEEN = "lyrics_sources_seen"

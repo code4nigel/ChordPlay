@@ -1943,4 +1943,15 @@
     <string name="extra_low_volume_subtitle">将输出音量大幅降低 85%（-16.5 dB），适合极安静聆听</string>
     <string name="smooth_pause">平滑暂停</string>
     <string name="smooth_pause_subtitle">播放时平滑淡入，暂停时平滑淡出</string>
+    <string name="play_along_settings_header">跟弹</string>
+    <string name="play_along_neural_model_title">增强和弦识别（神经网络模型）</string>
+    <string name="play_along_neural_model_not_downloaded">下载可选神经网络模型（约 %1$s MB），提高复杂混音的识别准确度</string>
+    <string name="play_along_neural_model_downloading">正在下载神经网络和弦模型（%1$d%%）…</string>
+    <string name="play_along_neural_model_verifying">正在校验神经网络模型（SHA-256）…</string>
+    <string name="play_along_neural_model_ready_active">神经网络模型已启用（%1$s MB）</string>
+    <string name="play_along_neural_model_ready_paused">神经网络模型已下载（%1$s MB）· 快速 DSP 已启用</string>
+    <string name="play_along_neural_model_error_subtitle">下载或校验失败（点按重试）</string>
+    <string name="play_along_neural_model_retry">重试下载模型</string>
+    <string name="play_along_neural_model_delete">删除已下载的神经网络模型</string>
+    <string name="play_along_neural_model_delete_subtitle">释放 %1$s MB 存储空间并使用设备端快速 DSP</string>
 </resources>

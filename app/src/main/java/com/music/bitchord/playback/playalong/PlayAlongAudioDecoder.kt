@@ -18,6 +18,7 @@ import android.media.MediaFormat
 import android.util.Log
 import com.music.bitchord.data.playalong.ChordTimeline
 import com.music.bitchord.data.playalong.NativeChordAnalyzer
+import com.music.bitchord.data.playalong.OnnxChordAnalyzer
 import com.music.bitchord.playback.smart.TrackFeatures
 import kotlinx.coroutines.CancellationException
 import java.io.Closeable
@@ -126,6 +127,7 @@ object PlayAlongAudioDecoder {
         watchdogTimeoutMs: Long = WATCHDOG_TIMEOUT_MS,
         maxDurationSeconds: Double = MAX_TRACK_DURATION_SECONDS,
         chunkWindowSeconds: Double = CHUNK_WINDOW_SECONDS,
+        targetSampleRate: Double = TARGET_SAMPLE_RATE,
         clockMs: () -> Long = System::currentTimeMillis,
         resampler: PcmResampler = defaultResampler,
     ): PlayAlongDecodeOutcome {
@@ -178,7 +180,7 @@ object PlayAlongAudioDecoder {
                     samples = windowBuffer,
                     count = framesRead,
                     inputRate = currentRate.toDouble(),
-                    outputRate = TARGET_SAMPLE_RATE,
+                    outputRate = targetSampleRate,
                 )
                 if (resampled.isNotEmpty()) {
                     sink.feedChunk(resampled, resampled.size)
@@ -220,6 +222,30 @@ object PlayAlongAudioDecoder {
         }
     }
 
+    private fun decodeSourceIntoSinkUnclosed(
+        resolvedSource: PlayAlongAudioSource,
+        sink: PcmChunkSink,
+        targetSampleRate: Double = TARGET_SAMPLE_RATE,
+        isCancelled: () -> Boolean = { false },
+        watchdogTimeoutMs: Long = WATCHDOG_TIMEOUT_MS,
+        maxDurationSeconds: Double = MAX_TRACK_DURATION_SECONDS,
+        clockMs: () -> Long = System::currentTimeMillis,
+    ): PlayAlongDecodeOutcome = decodeToSink(
+        openReader = { deadlineMs ->
+            MediaCodecStreamingReader(
+                source = resolvedSource.openMediaDataSource(),
+                clockMs = clockMs,
+                deadlineMs = deadlineMs,
+            )
+        },
+        sink = sink,
+        isCancelled = isCancelled,
+        watchdogTimeoutMs = watchdogTimeoutMs,
+        maxDurationSeconds = maxDurationSeconds,
+        targetSampleRate = targetSampleRate,
+        clockMs = clockMs,
+    )
+
     /** Decodes [source] in 4-second chunks directly into [session], closing [source] in `finally`. */
     fun decodeSourceIntoSession(
         source: PlayAlongAudioSource,
@@ -234,15 +260,10 @@ object PlayAlongAudioDecoder {
                 session.feedChunk(samples, count)
             }
         }
-        decodeToSink(
-            openReader = { deadlineMs ->
-                MediaCodecStreamingReader(
-                    source = resolvedSource.openMediaDataSource(),
-                    clockMs = clockMs,
-                    deadlineMs = deadlineMs,
-                )
-            },
+        decodeSourceIntoSinkUnclosed(
+            resolvedSource = resolvedSource,
             sink = sink,
+            targetSampleRate = TARGET_SAMPLE_RATE,
             isCancelled = isCancelled,
             watchdogTimeoutMs = watchdogTimeoutMs,
             maxDurationSeconds = maxDurationSeconds,
@@ -263,23 +284,149 @@ object PlayAlongAudioDecoder {
         clockMs: () -> Long = System::currentTimeMillis,
     ): Pair<PlayAlongDecodeOutcome, ChordTimeline?> {
         return source.use { managedSource ->
-            val session = NativeChordAnalyzer.openSession(TARGET_SAMPLE_RATE)
-                ?: return@use PlayAlongDecodeOutcome.Failed("Native chord analyzer unavailable.") to null
-            session.use { activeSession ->
-                val outcome = decodeSourceIntoSession(
-                    source = managedSource,
-                    session = activeSession,
-                    isCancelled = isCancelled,
-                    watchdogTimeoutMs = watchdogTimeoutMs,
-                    clockMs = clockMs,
-                )
-                if (outcome !is PlayAlongDecodeOutcome.Completed) {
-                    return@use outcome to null
+            analyzeUnclosedStageA(
+                trackId = trackId,
+                managedSource = managedSource,
+                suppliedBeatsSec = suppliedBeatsSec,
+                isCancelled = isCancelled,
+                watchdogTimeoutMs = watchdogTimeoutMs,
+                clockMs = clockMs,
+            )
+        }
+    }
+
+    /**
+     * Attempts Stage B [OnnxChordAnalyzer] inference when [useStageB] returns true, falling back
+     * seamlessly to Stage A [NativeChordAnalyzer] on any missing/corrupt weights, empty timeline,
+     * runtime error, or OOM without closing [source] prematurely.
+     */
+    fun analyzeSourceWithOptionalNeural(
+        trackId: String,
+        source: PlayAlongAudioSource,
+        suppliedBeatsSec: DoubleArray? = null,
+        useStageB: Boolean = false,
+        onnxAnalyzer: OnnxChordAnalyzer? = null,
+        isCancelled: () -> Boolean = { false },
+        watchdogTimeoutMs: Long = WATCHDOG_TIMEOUT_MS,
+        clockMs: () -> Long = System::currentTimeMillis,
+    ): Pair<PlayAlongDecodeOutcome, ChordTimeline?> {
+        return source.use { managedSource ->
+            runStageBWithStageAFallback(
+                trackId = trackId,
+                useStageB = useStageB && onnxAnalyzer != null,
+                isCancelled = isCancelled,
+                runStageB = {
+                    val session = onnxAnalyzer?.openSession()
+                        ?: return@runStageBWithStageAFallback PlayAlongDecodeOutcome.Failed("Stage B ONNX unavailable.") to null
+                    session.use { activeSession ->
+                        val sink = object : PcmChunkSink {
+                            override fun feedChunk(samples: FloatArray, count: Int) {
+                                activeSession.feedChunk(samples, count)
+                            }
+                        }
+                        val outcome = decodeSourceIntoSinkUnclosed(
+                            resolvedSource = managedSource,
+                            sink = sink,
+                            targetSampleRate = OnnxChordAnalyzer.SAMPLE_RATE,
+                            isCancelled = isCancelled,
+                            watchdogTimeoutMs = watchdogTimeoutMs,
+                            clockMs = clockMs,
+                        )
+                        if (outcome !is PlayAlongDecodeOutcome.Completed) {
+                            return@runStageBWithStageAFallback outcome to null
+                        }
+                        if (isCancelled()) return@runStageBWithStageAFallback PlayAlongDecodeOutcome.Cancelled to null
+                        val timeline = activeSession.finalize(trackId, suppliedBeatsSec)
+                        outcome to timeline
+                    }
+                },
+                runStageA = {
+                    analyzeUnclosedStageA(
+                        trackId = trackId,
+                        managedSource = managedSource,
+                        suppliedBeatsSec = suppliedBeatsSec,
+                        isCancelled = isCancelled,
+                        watchdogTimeoutMs = watchdogTimeoutMs,
+                        clockMs = clockMs,
+                    )
+                },
+            )
+        }
+    }
+
+    internal fun runStageBWithStageAFallback(
+        trackId: String,
+        useStageB: Boolean,
+        isCancelled: () -> Boolean,
+        runStageB: () -> Pair<PlayAlongDecodeOutcome, ChordTimeline?>,
+        runStageA: () -> Pair<PlayAlongDecodeOutcome, ChordTimeline?>,
+    ): Pair<PlayAlongDecodeOutcome, ChordTimeline?> {
+        if (!useStageB) return runStageA()
+        if (isCancelled()) return PlayAlongDecodeOutcome.Cancelled to null
+
+        val stageBResult = try {
+            runStageB()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Log.w(TAG, "Stage B neural chord analysis threw for $trackId; falling back to Stage A", t)
+            null
+        }
+
+        if (isCancelled()) return PlayAlongDecodeOutcome.Cancelled to null
+        if (stageBResult != null) {
+            val (outcome, timeline) = stageBResult
+            when (outcome) {
+                is PlayAlongDecodeOutcome.Cancelled -> return outcome to null
+                is PlayAlongDecodeOutcome.UnsupportedFormat,
+                is PlayAlongDecodeOutcome.DurationExceeded,
+                -> return outcome to null
+                is PlayAlongDecodeOutcome.Completed -> {
+                    if (timeline != null && timeline.segments.isNotEmpty()) {
+                        return outcome to timeline
+                    }
+                    Log.w(TAG, "Stage B produced empty chord timeline for $trackId; falling back to Stage A")
                 }
-                if (isCancelled()) return@use PlayAlongDecodeOutcome.Cancelled to null
-                val timeline = activeSession.finalize(trackId, suppliedBeatsSec)
-                outcome to timeline
+                is PlayAlongDecodeOutcome.Failed,
+                is PlayAlongDecodeOutcome.TimedOut,
+                -> {
+                    Log.w(TAG, "Stage B analysis did not complete ($outcome) for $trackId; falling back to Stage A")
+                }
             }
+        }
+        return runStageA()
+    }
+
+    private fun analyzeUnclosedStageA(
+        trackId: String,
+        managedSource: PlayAlongAudioSource,
+        suppliedBeatsSec: DoubleArray?,
+        isCancelled: () -> Boolean,
+        watchdogTimeoutMs: Long,
+        clockMs: () -> Long,
+    ): Pair<PlayAlongDecodeOutcome, ChordTimeline?> {
+        val session = NativeChordAnalyzer.openSession(TARGET_SAMPLE_RATE)
+            ?: return PlayAlongDecodeOutcome.Failed("Native chord analyzer unavailable.") to null
+        return session.use { activeSession ->
+            val sink = object : PcmChunkSink {
+                override fun feedChunk(samples: FloatArray, count: Int) {
+                    activeSession.feedChunk(samples, count)
+                }
+            }
+            val outcome = decodeSourceIntoSinkUnclosed(
+                resolvedSource = managedSource,
+                sink = sink,
+                targetSampleRate = TARGET_SAMPLE_RATE,
+                isCancelled = isCancelled,
+                watchdogTimeoutMs = watchdogTimeoutMs,
+                clockMs = clockMs,
+            )
+            if (outcome !is PlayAlongDecodeOutcome.Completed) {
+                return@use outcome to null
+            }
+            if (isCancelled()) return@use PlayAlongDecodeOutcome.Cancelled to null
+            val timeline = activeSession.finalize(trackId, suppliedBeatsSec)
+            outcome to timeline
         }
     }
 

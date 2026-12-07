@@ -18,26 +18,36 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -46,6 +56,8 @@ import com.music.bitchord.R
 import com.music.bitchord.data.settings.PlayerLayoutMode
 import com.music.bitchord.data.settings.LandscapeFontScale
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.playback.playalong.ChordModelManager
+import com.music.bitchord.playback.playalong.ChordModelState
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.screens.*
 import com.music.bitchord.ui.screens.settings.localizedLabel
@@ -75,6 +87,10 @@ fun PlayerSection(
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val landscapeFontScale by AppSettings.landscapeFontScale.collectAsStateWithLifecycle()
+    val neuralModelEnabled by AppSettings.playAlongNeuralModelEnabled.collectAsStateWithLifecycle()
+    val neuralModelState by ChordModelManager.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { ChordModelManager.refreshState(context) }
 
     var searchQuery by remember(initialSearchQuery) { mutableStateOf(initialSearchQuery) }
     val scrollState = rememberScrollState()
@@ -160,6 +176,12 @@ fun PlayerSection(
             stringResource(R.string.show_nerd_stats_subtitle),
             "nerd", "stats", "codec", "bitrate",
         )
+        val showPlayAlongNeuralModel = matchesSearch(
+            searchQuery,
+            stringResource(R.string.play_along_neural_model_title),
+            stringResource(R.string.play_along_settings_header),
+            "play along", "chord", "neural", "onnx", "model", "ai", "detection",
+        )
         val showLandscapeFontScale = matchesSearch(
             searchQuery,
             stringResource(R.string.landscape_font_size),
@@ -170,7 +192,7 @@ fun PlayerSection(
         val anyPlayerMatch = showPlayerLayout || showBreathingAura || showPlayerAnimationSpeed ||
             showMiniplayerAnimationSpeed || showLegacyMeshGradient ||
             showHideSongStatus || showHideLyricsPreview || showPlayNextOnSwipe || showStopMusicOnClose ||
-            showLandscapeFontScale || showSmartAlignment || showNerdStats
+            showLandscapeFontScale || showPlayAlongNeuralModel || showSmartAlignment || showNerdStats
 
         // Pinned Live Preview (hidden during active search)
         if (searchQuery.isBlank()) {
@@ -367,10 +389,125 @@ fun PlayerSection(
                     )
                 }
 
+                // Play Along Neural Model Section
+                if (showPlayAlongNeuralModel) {
+                    if (hasTopVisuals || hasArtworkVisuals || hasPreferences || showLandscapeFontScale) {
+                        SettingsSectionDivider(title = stringResource(R.string.play_along_settings_header))
+                    }
+                    val expectedMb = String.format(Locale.US, "%.1f", ChordModelManager.MODEL_BYTES / (1024.0 * 1024.0))
+                    val neuralSubtitle = when (val state = neuralModelState) {
+                        ChordModelState.NotDownloaded ->
+                            stringResource(R.string.play_along_neural_model_not_downloaded, expectedMb)
+                        is ChordModelState.Downloading ->
+                            stringResource(R.string.play_along_neural_model_downloading, (state.progress * 100f).toInt())
+                        ChordModelState.Verifying ->
+                            stringResource(R.string.play_along_neural_model_verifying)
+                        is ChordModelState.Error ->
+                            stringResource(R.string.play_along_neural_model_error_subtitle)
+                        is ChordModelState.Ready -> {
+                            val sizeMb = String.format(Locale.US, "%.1f", state.sizeBytes / (1024.0 * 1024.0))
+                            if (neuralModelEnabled) {
+                                stringResource(R.string.play_along_neural_model_ready_active, sizeMb)
+                            } else {
+                                stringResource(R.string.play_along_neural_model_ready_paused, sizeMb)
+                            }
+                        }
+                    }
+                    val toggleNeuralModel: (Boolean) -> Unit = { enabled ->
+                        AppSettings.setPlayAlongNeuralModelEnabled(enabled)
+                        if (enabled && neuralModelState !is ChordModelState.Ready) {
+                            ChordModelManager.ensureDownloadedAsync(context)
+                        }
+                    }
+                    SettingsRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = stringResource(R.string.play_along_neural_model_title),
+                        subtitle = neuralSubtitle,
+                        trailing = {
+                            IosSwitch(
+                                checked = neuralModelEnabled,
+                                onCheckedChange = toggleNeuralModel,
+                            )
+                        },
+                        onClick = {
+                            if (neuralModelState is ChordModelState.Error) {
+                                ChordModelManager.ensureDownloadedAsync(context)
+                            } else {
+                                toggleNeuralModel(!neuralModelEnabled)
+                            }
+                        },
+                    )
+
+                    when (val state = neuralModelState) {
+                        is ChordModelState.Downloading -> {
+                            LinearProgressIndicator(
+                                progress = { state.progress.coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = ROW_INSET, end = ROW_INSET, bottom = 12.dp)
+                                    .height(4.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                                strokeCap = StrokeCap.Round,
+                                gapSize = 0.dp,
+                                drawStopIndicator = {},
+                            )
+                        }
+                        ChordModelState.Verifying -> {
+                            val modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = ROW_INSET, end = ROW_INSET, bottom = 12.dp)
+                                .height(4.dp)
+                            if (reduceAnimation) {
+                                LinearProgressIndicator(
+                                    progress = { 1f },
+                                    modifier = modifier,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                                    strokeCap = StrokeCap.Round,
+                                    gapSize = 0.dp,
+                                    drawStopIndicator = {},
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = modifier,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                                    strokeCap = StrokeCap.Round,
+                                    gapSize = 0.dp,
+                                )
+                            }
+                        }
+                        is ChordModelState.Error -> {
+                            RowDivider()
+                            SettingsRow(
+                                icon = Icons.Rounded.Refresh,
+                                title = stringResource(R.string.play_along_neural_model_retry),
+                                subtitle = state.message,
+                                onClick = { ChordModelManager.ensureDownloadedAsync(context) },
+                            )
+                        }
+                        is ChordModelState.Ready -> {
+                            val sizeMb = String.format(Locale.US, "%.1f", state.sizeBytes / (1024.0 * 1024.0))
+                            RowDivider()
+                            SettingsRow(
+                                icon = Icons.Rounded.DeleteOutline,
+                                title = stringResource(R.string.play_along_neural_model_delete),
+                                subtitle = stringResource(R.string.play_along_neural_model_delete_subtitle, sizeMb),
+                                onClick = {
+                                    AppSettings.setPlayAlongNeuralModelEnabled(false)
+                                    ChordModelManager.deleteModel(context)
+                                },
+                            )
+                        }
+                        ChordModelState.NotDownloaded -> Unit
+                    }
+                }
+
                 // Advanced & Stats Section Divider
                 val hasAdvanced = showSmartAlignment || showNerdStats
                 if (hasAdvanced) {
-                    if (hasTopVisuals || hasArtworkVisuals || hasPreferences) {
+                    if (hasTopVisuals || hasArtworkVisuals || hasPreferences || showLandscapeFontScale || showPlayAlongNeuralModel) {
                         SettingsSectionDivider(title = stringResource(R.string.advanced_options))
                     }
 

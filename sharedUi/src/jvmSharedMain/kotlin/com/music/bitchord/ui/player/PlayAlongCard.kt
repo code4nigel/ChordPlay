@@ -62,8 +62,10 @@ import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -159,62 +161,41 @@ internal fun PlayAlongCard(
         modifier = modifier
             .fillMaxWidth()
             .then(surfaceModifier)
-            .padding(start = 18.dp, end = 12.dp, top = 6.dp, bottom = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         val isReadyPreview = (analysisState as? ChordAnalysisState.Ready)?.timeline?.isPreview == true
 
-        // Clean header row — multi-layer guitar mark, title (+ Synced or Preview pill),
-        // and frosted bubble Expand button (no drag bar, no duplicate top-right chord ribbon).
+        // Centered header row — multi-layer guitar mark and larger Play Along title
+        // (+ Preview chip only when displaying sample/preview data).
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
             PlayAlongGuitarIcon(
                 accents = accents,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
             )
             Text(
                 text = stringResource(Res.string.play_along_title),
-                style = MaterialTheme.typography.titleSmall.copy(
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 17.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.1.sp,
                 ),
-                color = Color.White.copy(alpha = 0.94f),
+                color = Color.White.copy(alpha = 0.96f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (analysisState is ChordAnalysisState.Ready) {
+            if (isReadyPreview) {
                 PlayAlongPreviewPill(
-                    label = stringResource(
-                        if (isReadyPreview) Res.string.play_along_preview_chip
-                        else Res.string.play_along_synced_badge,
-                    ),
-                    accent = if (isReadyPreview) accents.highlight else accents.primary,
+                    label = stringResource(Res.string.play_along_preview_chip),
+                    accent = accents.highlight,
                 )
             }
-            if (analysisState !is ChordAnalysisState.Ready) {
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    PlayAlongPeekStatus(state = analysisState)
-                }
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            PlayAlongOpenPill(
-                label = stringResource(Res.string.play_along_open_short),
-                contentDescription = openCardCd,
-                enabled = interactive,
-                onClick = {
-                    haptics.play(Haptic.Expand)
-                    onOpenPanel()
-                },
-            )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         // Full scrolled card body adapting to ChordAnalysisState
         when (analysisState) {
@@ -223,6 +204,8 @@ internal fun PlayAlongCard(
                     text = stringResource(Res.string.play_along_find_chords),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.78f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(14.dp))
                 Row(
@@ -230,26 +213,25 @@ internal fun PlayAlongCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PlayAlongPrimaryPill(
+                    PlayAlongWhiteActionPill(
                         label = stringResource(Res.string.play_along_analyze_cta),
-                        accent = accents.primary,
                         enabled = interactive,
                         onClick = {
                             haptics.play(Haptic.Select)
                             onAnalyze()
                         },
+                        modifier = Modifier.weight(1f),
                     )
-                    if (onImportAudio != null) {
-                        PlayAlongSecondaryPill(
-                            label = stringResource(Res.string.play_along_import_audio),
-                            leadingIcon = Icons.Rounded.UploadFile,
-                            enabled = interactive,
-                            onClick = {
-                                haptics.play(Haptic.Tap)
-                                onImportAudio()
-                            },
-                        )
-                    }
+                    PlayAlongWhiteActionPill(
+                        label = stringResource(Res.string.play_along_open_short),
+                        contentDescription = openCardCd,
+                        enabled = interactive,
+                        onClick = {
+                            haptics.play(Haptic.Expand)
+                            onOpenPanel()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
@@ -269,14 +251,43 @@ internal fun PlayAlongCard(
             }
 
             is ChordAnalysisState.Ready -> {
-                PlayAlongReadyCardBody(
-                    timeline = analysisState.timeline,
-                    session = session,
-                    tuning = tuning,
-                    position = position,
-                    accents = accents,
-                    reduceAnimation = reduceAnimation,
-                    animSpeed = animSpeed,
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = openCardCd
+                        }
+                        .clickable(
+                            enabled = interactive,
+                            role = Role.Button,
+                            onClick = {
+                                haptics.play(Haptic.Expand)
+                                onOpenPanel()
+                            },
+                        ),
+                ) {
+                    PlayAlongReadyCardBody(
+                        timeline = analysisState.timeline,
+                        session = session,
+                        tuning = tuning,
+                        position = position,
+                        accents = accents,
+                        reduceAnimation = reduceAnimation,
+                        animSpeed = animSpeed,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                PlayAlongWhiteActionPill(
+                    label = stringResource(Res.string.play_along_open_short),
+                    contentDescription = openCardCd,
+                    enabled = interactive,
+                    onClick = {
+                        haptics.play(Haptic.Expand)
+                        onOpenPanel()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
@@ -349,57 +360,33 @@ internal fun PlayAlongCard(
 }
 
 @Composable
-private fun PlayAlongOpenPill(
+private fun PlayAlongWhiteActionPill(
     label: String,
-    contentDescription: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
 ) {
+    val semanticsModifier = if (contentDescription != null) {
+        Modifier.semantics { this.contentDescription = contentDescription }
+    } else {
+        Modifier
+    }
     Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.96f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(semanticsModifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.96f))
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .semantics { this.contentDescription = contentDescription }
-                .padding(horizontal = 16.dp, vertical = 7.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color(0xFF111216),
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlayAlongPeekStatus(
-    state: ChordAnalysisState,
-) {
-    val text = when (state) {
-        is ChordAnalysisState.Idle -> stringResource(Res.string.play_along_find_chords)
-        is ChordAnalysisState.Preparing -> stringResource(Res.string.play_along_preparing)
-        is ChordAnalysisState.Analyzing -> stringResource(Res.string.play_along_analyzing)
-        is ChordAnalysisState.Ready -> ""
-        is ChordAnalysisState.UnsupportedSource,
-        is ChordAnalysisState.UnsupportedFormat,
-        is ChordAnalysisState.Failed,
-        -> stringResource(Res.string.play_along_retry)
-    }
-    if (text.isNotEmpty()) {
         Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-            color = Color.White.copy(alpha = 0.62f),
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = Color(0xFF111216),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

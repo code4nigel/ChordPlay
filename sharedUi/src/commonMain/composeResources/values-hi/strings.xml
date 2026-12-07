@@ -415,4 +415,16 @@
     <string name="audio_import_analyzing_detail">प्लेबैक-सिंक्ड कॉर्ड टाइमलाइन बन रही है…</string>
     <string name="audio_import_ready_detail">सिंक किए गए गिटार कॉर्ड्स के साथ चलने के लिए तैयार।</string>
     <string name="audio_import_open_in_player">प्लेयर में खोलें</string>
+    <string name="play_along_neural_engine_label">कॉर्ड इंजन</string>
+    <string name="play_along_engine_neural_active">न्यूरल मॉडल सक्रिय</string>
+    <string name="play_along_engine_downloading">न्यूरल मॉडल डाउनलोड हो रहा है (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">न्यूरल मॉडल सत्यापित हो रहा है…</string>
+    <string name="play_along_engine_error">न्यूरल मॉडल विफल · पुनः प्रयास करें</string>
+    <string name="play_along_engine_dsp_ready">तेज़ DSP · न्यूरल तैयार</string>
+    <string name="play_along_engine_dsp_download">तेज़ DSP · न्यूरल डाउनलोड करें (~4.7 MB)</string>
+    <string name="play_along_download_cta">डाउनलोड</string>
+    <string name="play_along_reanalyze_track">ट्रैक पुनः विश्लेषित करें</string>
+    <string name="play_along_reanalyze_hint">केवल इस ट्रैक के लिए कॉर्ड ताज़ा करता है</string>
+    <string name="play_along_decrease_cd">%1$s घटाएं</string>
+    <string name="play_along_increase_cd">%1$s बढ़ाएं</string>
 </resources>

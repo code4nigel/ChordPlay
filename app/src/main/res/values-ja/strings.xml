@@ -1942,4 +1942,15 @@
     <string name="extra_low_volume_subtitle">出力音量を85%（-16.5 dB）抑え、ごく小さな音でも調整しやすくします</string>
     <string name="smooth_pause">スムーズ一時停止</string>
     <string name="smooth_pause_subtitle">再生時は滑らかにフェードインし、一時停止時は滑らかにフェードアウトします</string>
+    <string name="play_along_settings_header">プレイ・アロング</string>
+    <string name="play_along_neural_model_title">高精度コード検出（ニューラルモデル）</string>
+    <string name="play_along_neural_model_not_downloaded">複雑なミックスの精度を高めるオプションのニューラルモデル（約%1$s MB）をダウンロード</string>
+    <string name="play_along_neural_model_downloading">ニューラルコードモデルをダウンロード中（%1$d%%）…</string>
+    <string name="play_along_neural_model_verifying">ニューラルモデルのチェックサムを検証中（SHA-256）…</string>
+    <string name="play_along_neural_model_ready_active">ニューラルモデル有効（%1$s MB）</string>
+    <string name="play_along_neural_model_ready_paused">ニューラルモデル取得済み（%1$s MB）· 高速DSP有効</string>
+    <string name="play_along_neural_model_error_subtitle">ダウンロードまたは検証に失敗しました（タップして再試行）</string>
+    <string name="play_along_neural_model_retry">モデルのダウンロードを再試行</string>
+    <string name="play_along_neural_model_delete">ダウンロード済みニューラルモデルを削除</string>
+    <string name="play_along_neural_model_delete_subtitle">%1$s MBの容量を解放して高速デバイスDSPを使用</string>
 </resources>

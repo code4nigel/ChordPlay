@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">再生同期コードタイムラインを作成中…</string>
     <string name="audio_import_ready_detail">同期されたギターコードで再生できます。</string>
     <string name="audio_import_open_in_player">プレーヤーで開く</string>
+    <string name="play_along_neural_engine_label">コードエンジン</string>
+    <string name="play_along_engine_neural_active">ニューラルモデル有効</string>
+    <string name="play_along_engine_downloading">ニューラルモデルをダウンロード中（%1$d%%）…</string>
+    <string name="play_along_engine_verifying">ニューラルモデルを検証中…</string>
+    <string name="play_along_engine_error">ニューラルモデル失敗 · タップで再試行</string>
+    <string name="play_along_engine_dsp_ready">高速DSP · ニューラル準備完了</string>
+    <string name="play_along_engine_dsp_download">高速DSP · ニューラル取得（約4.7 MB）</string>
+    <string name="play_along_download_cta">ダウンロード</string>
+    <string name="play_along_reanalyze_track">トラックを再解析</string>
+    <string name="play_along_reanalyze_hint">このトラックのコードのみ更新します</string>
+    <string name="play_along_decrease_cd">%1$s を下げる</string>
+    <string name="play_along_increase_cd">%1$s を上げる</string>
 </resources>

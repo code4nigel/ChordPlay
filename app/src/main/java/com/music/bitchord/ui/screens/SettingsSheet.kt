@@ -498,7 +498,7 @@ private fun SettingsHub(
                     SettingsSection.MINIPLAYER -> "miniplayer timeline animation og circle aurora wave silk pill progress"
                     SettingsSection.PLAYER_STYLE -> "player style wave progress scrubber og wave aurora silk audio graph"
                     SettingsSection.SHELVES -> "preferences your preferences content shelves home your space speed dial quick picks top picks remixes videos arrangement customize melody replay hide show library square prefer music swipe"
-                    SettingsSection.PLAYER -> "playback player queue lyrics miniplayer animation speed expand minimize fast smooth artwork sleeve full bleed canvas spotify mesh gradient volume bar song status seek nerd stats"
+                    SettingsSection.PLAYER -> "playback player queue lyrics miniplayer animation speed expand minimize fast smooth artwork sleeve full bleed canvas spotify mesh gradient volume bar song status seek nerd stats play along chord neural onnx model"
                     SettingsSection.LYRICS -> "lyrics typography font style scale size alignment center left sync syllable source translation"
                     SettingsSection.AUDIO -> "audio quality streaming wifi cellular crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence smooth pause play resume fade extra low volume quiet 85% hide ai music artificial slop filter"
                     SettingsSection.DOWNLOADS -> "downloads save custom location offline lyrics folder quality wifi"
@@ -1515,6 +1515,14 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             icon = Icons.Rounded.GraphicEq,
             queryTarget = stringResource(R.string.smart_version_alignment),
             keywords = listOf("smart", "audio alignment", "waveform"),
+        ),
+        GlobalSettingItem(
+            title = stringResource(R.string.play_along_neural_model_title),
+            subtitle = stringResource(R.string.play_along_settings_header),
+            section = SettingsSection.PLAYER,
+            icon = Icons.Rounded.AutoAwesome,
+            queryTarget = stringResource(R.string.play_along_neural_model_title),
+            keywords = listOf("play along", "chord", "neural", "onnx", "model", "ai", "detection"),
         ),
         GlobalSettingItem(
             title = stringResource(R.string.show_nerd_stats),

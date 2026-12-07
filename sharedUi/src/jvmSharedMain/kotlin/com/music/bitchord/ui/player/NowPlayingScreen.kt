@@ -754,6 +754,11 @@ fun NowPlayingScreen(
         }
     }
 
+    val importAudioTrigger: (() -> Unit)? = if (PlayerPlatform.host.audioImportSupported) {
+        remember { { PlayerPlatform.host.launchAudioImportPicker() } }
+    } else {
+        null
+    }
     val openAutomixStudio: () -> Unit = { automixStudioOpen = true }
     val playerOverlays: @Composable () -> Unit = {
         LikeBurstOverlay(
@@ -782,6 +787,8 @@ fun NowPlayingScreen(
             playAlongTuning = playAlongTuning,
             playAlongShowFingerNumbers = playAlongShowFingerNumbers,
             playAlongLeftHanded = playAlongLeftHanded,
+            onImportAudio = importAudioTrigger,
+            onReanalyzePlayAlong = { playAlongSource.retry(song, durationMs) },
         )
         if (automixStudioOpen) {
             AutomixStudioSheet(playerHaze, synesthesiaPalette.colors.firstOrNull()) { automixStudioOpen = false }
@@ -1089,7 +1096,7 @@ fun NowPlayingScreen(
                         .fillMaxWidth()
                         .height(measures.heroHeight)
                         .align(Alignment.TopStart)
-                        .then(if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze))
+                        .then(if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 0.5f))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -1171,7 +1178,7 @@ fun NowPlayingScreen(
                                 if (clipFullscreen || clipPortrait) Modifier.fillMaxSize()
                                 else Modifier.fillMaxWidth().height(measures.heroHeight),
                             )
-                            .then(if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze)),
+                            .then(if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 0.5f)),
                     )
                 }
             }
@@ -1252,12 +1259,6 @@ fun NowPlayingScreen(
                     .then(skipSwipeGesture),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val importAudioTrigger: (() -> Unit)? = if (PlayerPlatform.host.audioImportSupported) {
-                    remember { { PlayerPlatform.host.launchAudioImportPicker() } }
-                } else {
-                    null
-                }
-
                 val topBarContent: @Composable () -> Unit = {
                     NowPlayingTopBar(
                         topStrip = topStrip,
@@ -1563,6 +1564,7 @@ fun NowPlayingScreen(
                             onOpenAlbum = onOpenAlbum,
                             onOpenArtist = onOpenArtist,
                             onDismissBandBottom = { measures.dismissBandBottom = it },
+                            onCollapsedTap = if (panels.playAlongOpen) panels.closePlayAlong else null,
                         )
 
                         val lyricsPanelVisible = panels.lyricsOpen && collapse.done
@@ -1623,6 +1625,11 @@ fun NowPlayingScreen(
                                 onOpenControls = { overlays.playAlongControls = true },
                                 onImportAudio = importAudioTrigger,
                                 onClose = panels.closePlayAlong,
+                                trackKey = song.videoId,
+                                syncedLyricsEnabled = syncedLyricsEnabled,
+                                lyrics = lyricsTranslation.displayedLyrics,
+                                lyricsPlayhead = lyricsPlayhead,
+                                trackDurationMs = durationMs,
                             )
                         }
                     }

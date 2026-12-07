@@ -11,6 +11,7 @@
  */
 package com.music.bitchord.ui.player
 
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.lyrics.LyricLine
@@ -278,7 +281,13 @@ internal fun PortraitPlayAlongPane(
     onOpenControls: () -> Unit,
     onImportAudio: (() -> Unit)?,
     onClose: () -> Unit,
+    trackKey: String = "",
+    syncedLyricsEnabled: Boolean = false,
+    lyrics: List<LyricLine> = emptyList(),
+    lyricsPlayhead: LyricPlayhead? = null,
+    trackDurationMs: Long = 0L,
 ) {
+    val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -286,7 +295,28 @@ internal fun PortraitPlayAlongPane(
             .offset {
                 if (visible) IntOffset.Zero else IntOffset(100_000, 0)
             }
-            .graphicsLayer { alpha = if (visible) fade() else 0f },
+            .graphicsLayer { alpha = if (visible) fade() else 0f }
+            .pointerInput(visible, onClose) {
+                if (!visible) return@pointerInput
+                var totalDrag = 0f
+                var closed = false
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        totalDrag = 0f
+                        closed = false
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (closed) return@detectVerticalDragGestures
+                        totalDrag = (totalDrag + dragAmount).coerceAtLeast(0f)
+                        if (totalDrag >= swipeThresholdPx) {
+                            closed = true
+                            onClose()
+                        }
+                    },
+                    onDragEnd = { totalDrag = 0f },
+                    onDragCancel = { totalDrag = 0f },
+                )
+            },
     ) {
         PlayAlongPane(
             analysisState = analysisState,
@@ -303,6 +333,11 @@ internal fun PortraitPlayAlongPane(
             onOpenControls = onOpenControls,
             onImportAudio = onImportAudio,
             onClose = onClose,
+            trackKey = trackKey,
+            syncedLyricsEnabled = syncedLyricsEnabled,
+            lyrics = lyrics,
+            lyricsPlayhead = lyricsPlayhead,
+            trackDurationMs = trackDurationMs,
             modifier = Modifier.fillMaxSize(),
         )
     }

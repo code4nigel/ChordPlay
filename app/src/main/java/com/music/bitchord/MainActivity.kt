@@ -296,6 +296,7 @@ import com.music.bitchord.ui.components.LongPressOrigin
 import com.music.bitchord.ui.components.MenuAnchor
 import com.music.bitchord.ui.components.IosMenuPopover
 import com.music.bitchord.ui.components.iosMenuPanel
+import com.music.bitchord.ui.components.backdrop.backdrops.SnapshotBackdrop
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import com.music.bitchord.ui.utils.containSheetGestures
 import androidx.compose.ui.zIndex
@@ -545,9 +546,12 @@ class MainActivity : AppCompatActivity() {
         AndroidPlayerHost.pipSupportedProvider = null
     }
 
+    private var handledNativeSplashTransition = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        handledNativeSplashTransition = attachLaunchSplashTransition(splashScreen, savedInstanceState)
         AndroidPlayerHost.setInPipMode(isInPictureInPictureMode)
         AndroidPlayerHost.pipSupportedProvider = {
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -662,7 +666,15 @@ class MainActivity : AppCompatActivity() {
                     mutableStateOf(OnboardingState.shouldShow(this@MainActivity))
                 }
                 var onboardingReveal by remember { mutableFloatStateOf(0f) }
-                var launchAnimDone by rememberSaveable { mutableStateOf(false) }
+                var launchAnimDone by rememberSaveable {
+                    mutableStateOf(handledNativeSplashTransition || savedInstanceState != null)
+                }
+                LaunchedEffect(showOnboarding) {
+                    if (showOnboarding) {
+                        com.music.bitchord.ui.launch.LaunchRevealState.markIrisSettled()
+                        launchAnimDone = true
+                    }
+                }
                 LaunchedEffect(onboardingReplay) {
                     if (onboardingReplay) {
                         OnboardingState.replayHandled()
@@ -706,6 +718,43 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun attachLaunchSplashTransition(
+        splashScreen: androidx.core.splashscreen.SplashScreen,
+        savedInstanceState: Bundle?,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return false
+        }
+        val showOnboarding = OnboardingState.shouldShow(this)
+        val reducedMotion = AppSettings.reduceAnimation.value ||
+            AppSettings.disableInfiniteLoops.value ||
+            !android.animation.ValueAnimator.areAnimatorsEnabled()
+        val nativeIrisEligible = savedInstanceState == null && !showOnboarding && !reducedMotion
+
+        splashScreen.setOnExitAnimationListener { splashProvider ->
+            val decor = window.decorView as? android.view.ViewGroup
+            if (decor == null || !nativeIrisEligible) {
+                splashProvider.view.animate()
+                    .alpha(0f)
+                    .setDuration(com.music.bitchord.ui.launch.ChordPlayLaunchTimings.REDUCED_FADE_MS)
+                    .withEndAction {
+                        splashProvider.remove()
+                        com.music.bitchord.ui.launch.LaunchRevealState.markIrisSettled()
+                    }
+                    .start()
+            } else {
+                val (primary, secondary) = com.music.bitchord.ui.launch.resolveLaunchAuroraColors(this)
+                com.music.bitchord.ui.launch.ChordPlayLaunchIris(this, primary, secondary).runOver(
+                    root = decor,
+                    iconView = runCatching { splashProvider.iconView }.getOrNull(),
+                    onCovered = { splashProvider.remove() },
+                    onSettled = { com.music.bitchord.ui.launch.LaunchRevealState.markIrisSettled() },
+                )
+            }
+        }
+        return true
     }
 
     private fun applyPerformanceMode(enabled: Boolean, refreshRate: Int, composeView: View) {
@@ -6854,6 +6903,12 @@ private fun <T : Any> AnimatedPlaylistOverlaySheet(
                 isAnimating = true
                 if (progress.value == 0f) {
                     readyToSlide = false
+                    val snapshotBackdrop = backdrop.takeIf { backdropRecorded } as? SnapshotBackdrop
+                    if (snapshotBackdrop != null && !snapshotBackdrop.hasStill && !reduceDynamicBlur) {
+                        withTimeoutOrNull(150L) {
+                            snapshotFlow { snapshotBackdrop.hasStill }.first { it }
+                        }
+                    }
                     // Let composition, size measurement, and initial frost settle while invisible.
                     withFrameNanos { }
                     readyToSlide = true

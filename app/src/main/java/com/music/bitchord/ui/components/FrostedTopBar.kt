@@ -72,11 +72,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -111,6 +113,7 @@ import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_logo
+import com.music.bitchord.ui.launch.LaunchRevealState
 import com.music.bitchord.ui.screens.ReplayYearBadge
 import com.music.bitchord.ui.screens.ReplayYearButton
 import dev.chrisbanes.haze.HazeState
@@ -565,8 +568,48 @@ private fun HomeMorphingBrandLockup(
     }
 
     val interactionSource = remember { MutableInteractionSource() }
+    val irisSettled by LaunchRevealState.irisSettled.collectAsStateWithLifecycle()
+    val gleamProgress = remember { Animatable(-0.35f) }
+    var gleamPlayed by rememberSaveable { mutableStateOf(false) }
 
-    Box(modifier = modifier.height(TOP_CONTROL_SIZE)) {
+    LaunchedEffect(irisSettled, reduceAnimation) {
+        if (irisSettled && !gleamPlayed && !reduceAnimation) {
+            gleamPlayed = true
+            delay(90L)
+            gleamProgress.snapTo(-0.35f)
+            gleamProgress.animateTo(
+                targetValue = 1.35f,
+                animationSpec = tween(durationMillis = 520, easing = LinearEasing),
+            )
+        } else if (irisSettled && reduceAnimation) {
+            gleamPlayed = true
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .height(TOP_CONTROL_SIZE)
+            .drawWithContent {
+                drawContent()
+                val g = gleamProgress.value
+                if (!reduceAnimation && g > -0.34f && g < 1.34f && size.width > 0f) {
+                    val band = size.width * 0.42f
+                    val startX = g * size.width - band * 0.5f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.22f),
+                                haloColor.copy(alpha = 0.14f),
+                                Color.Transparent,
+                            ),
+                            start = Offset(startX, 0f),
+                            end = Offset(startX + band, size.height),
+                        ),
+                    )
+                }
+            },
+    ) {
         // Frosted glass pill surface behind collapsed lockup
         Box(
             modifier = Modifier

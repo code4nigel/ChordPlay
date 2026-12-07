@@ -788,6 +788,11 @@ internal fun LandscapeAndVideoNowPlaying(
                         onOpenControls = onOpenPlayAlongControls,
                         onImportAudio = onImportAudio,
                         onClose = null,
+                        trackKey = song.videoId,
+                        syncedLyricsEnabled = syncedLyricsEnabled,
+                        lyrics = lyricsTranslation.displayedLyrics,
+                        lyricsPlayhead = lyricsPlayhead,
+                        trackDurationMs = durationMs,
                         modifier = Modifier.fillMaxSize(),
                     )
                 },

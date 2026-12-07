@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">Đang tạo dòng thời gian hợp âm đồng bộ phát nhạc…</string>
     <string name="audio_import_ready_detail">Sẵn sàng phát với hợp âm guitar đã đồng bộ.</string>
     <string name="audio_import_open_in_player">Mở trong Trình phát</string>
+    <string name="play_along_neural_engine_label">Bộ xử lý hợp âm</string>
+    <string name="play_along_engine_neural_active">Mô hình nơ-ron đang bật</string>
+    <string name="play_along_engine_downloading">Đang tải mô hình nơ-ron (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">Đang xác minh mô hình nơ-ron…</string>
+    <string name="play_along_engine_error">Mô hình nơ-ron lỗi · Chạm thử lại</string>
+    <string name="play_along_engine_dsp_ready">DSP nhanh · Nơ-ron sẵn sàng</string>
+    <string name="play_along_engine_dsp_download">DSP nhanh · Tải nơ-ron (~4,7 MB)</string>
+    <string name="play_along_download_cta">Tải về</string>
+    <string name="play_along_reanalyze_track">Phân tích lại bài hát</string>
+    <string name="play_along_reanalyze_hint">Chỉ làm mới hợp âm cho bài hát này</string>
+    <string name="play_along_decrease_cd">Giảm %1$s</string>
+    <string name="play_along_increase_cd">Tăng %1$s</string>
 </resources>

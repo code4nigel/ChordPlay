@@ -415,4 +415,16 @@
     <string name="audio_import_analyzing_detail">Tworzenie osi akordów zsynchronizowanej z odtwarzaniem…</string>
     <string name="audio_import_ready_detail">Gotowe do odtwarzania z zsynchronizowanymi akordami gitarowymi.</string>
     <string name="audio_import_open_in_player">Otwórz w odtwarzaczu</string>
+    <string name="play_along_neural_engine_label">Silnik akordów</string>
+    <string name="play_along_engine_neural_active">Model neuronowy aktywny</string>
+    <string name="play_along_engine_downloading">Pobieranie modelu neuronowego (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">Weryfikacja modelu neuronowego…</string>
+    <string name="play_along_engine_error">Błąd modelu neuronowego · Ponów</string>
+    <string name="play_along_engine_dsp_ready">Szybkie DSP · Model gotowy</string>
+    <string name="play_along_engine_dsp_download">Szybkie DSP · Pobierz model (~4,7 MB)</string>
+    <string name="play_along_download_cta">Pobierz</string>
+    <string name="play_along_reanalyze_track">Analizuj utwór ponownie</string>
+    <string name="play_along_reanalyze_hint">Odświeża akordy tylko dla tego utworu</string>
+    <string name="play_along_decrease_cd">Zmniejsz %1$s</string>
+    <string name="play_along_increase_cd">Zwiększ %1$s</string>
 </resources>

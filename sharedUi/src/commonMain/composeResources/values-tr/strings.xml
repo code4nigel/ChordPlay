@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">Oynatmayla eşitlenmiş akor zaman çizelgesi oluşturuluyor…</string>
     <string name="audio_import_ready_detail">Eşitlenmiş gitar akorlarıyla çalmaya hazır.</string>
     <string name="audio_import_open_in_player">Oynatıcıda Aç</string>
+    <string name="play_along_neural_engine_label">Akor motoru</string>
+    <string name="play_along_engine_neural_active">Sinir ağı modeli etkin</string>
+    <string name="play_along_engine_downloading">Sinir ağı modeli indiriliyor (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">Sinir ağı modeli doğrulanıyor…</string>
+    <string name="play_along_engine_error">Sinir ağı modeli başarısız · Yeniden dene</string>
+    <string name="play_along_engine_dsp_ready">Hızlı DSP · Sinir ağı hazır</string>
+    <string name="play_along_engine_dsp_download">Hızlı DSP · Sinir ağı indir (~4,7 MB)</string>
+    <string name="play_along_download_cta">İndir</string>
+    <string name="play_along_reanalyze_track">Parçayı yeniden analiz et</string>
+    <string name="play_along_reanalyze_hint">Yalnızca bu parça için akorları yeniler</string>
+    <string name="play_along_decrease_cd">%1$s azalt</string>
+    <string name="play_along_increase_cd">%1$s artır</string>
 </resources>

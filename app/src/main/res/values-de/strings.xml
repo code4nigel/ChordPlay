@@ -1964,4 +1964,15 @@ Durch das Aktivieren stimmst du diesen Bedingungen zu.</string>
     <string name="extra_low_volume_subtitle">Senkt die Ausgabelautstärke um 85 % (-16,5 dB) für besonders leises Hören</string>
     <string name="smooth_pause">Sanftes Pausieren</string>
     <string name="smooth_pause_subtitle">Blendet die Wiedergabe beim Starten sanft ein und beim Pausieren sanft aus</string>
+    <string name="play_along_settings_header">Mitspielen</string>
+    <string name="play_along_neural_model_title">Erweiterte Akkorderkennung (Neural-Modell)</string>
+    <string name="play_along_neural_model_not_downloaded">Optionales Neural-Modell (~%1$s MB) für höhere Genauigkeit bei dichten Mixen laden</string>
+    <string name="play_along_neural_model_downloading">Neural-Akkordmodell wird geladen (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">Prüfsumme des Neural-Modells wird geprüft (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">Neural-Modell aktiv (%1$s MB)</string>
+    <string name="play_along_neural_model_ready_paused">Neural-Modell geladen (%1$s MB) · Schnelles DSP aktiv</string>
+    <string name="play_along_neural_model_error_subtitle">Download oder Prüfung fehlgeschlagen (tippen zum Wiederholen)</string>
+    <string name="play_along_neural_model_retry">Modell-Download wiederholen</string>
+    <string name="play_along_neural_model_delete">Geladenes Neural-Modell entfernen</string>
+    <string name="play_along_neural_model_delete_subtitle">%1$s MB Speicher freigeben &amp; schnelles Geräte-DSP nutzen</string>
 </resources>

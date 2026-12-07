@@ -1903,4 +1903,15 @@ Abilitando questa opzione accetti questi termini.</string>
     <string name="extra_low_volume_subtitle">Riduce il volume di uscita dell\'85% (-16,5 dB) per un ascolto ultra silenzioso</string>
     <string name="smooth_pause">Pausa graduale</string>
     <string name="smooth_pause_subtitle">Sfuma gradualmente l\'audio in ingresso alla riproduzione e in uscita alla pausa</string>
+    <string name="play_along_settings_header">Suona insieme</string>
+    <string name="play_along_neural_model_title">Rilevamento accordi avanzato (modello neurale)</string>
+    <string name="play_along_neural_model_not_downloaded">Scarica il modello neurale opzionale (~%1$s MB) per maggiore precisione nei mix complessi</string>
+    <string name="play_along_neural_model_downloading">Download del modello neurale (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">Verifica checksum del modello neurale (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">Modello neurale attivo (%1$s MB)</string>
+    <string name="play_along_neural_model_ready_paused">Modello neurale scaricato (%1$s MB) · DSP rapido attivo</string>
+    <string name="play_along_neural_model_error_subtitle">Download o verifica non riuscita (tocca per riprovare)</string>
+    <string name="play_along_neural_model_retry">Riprova download del modello</string>
+    <string name="play_along_neural_model_delete">Rimuovi modello neurale scaricato</string>
+    <string name="play_along_neural_model_delete_subtitle">Libera %1$s MB di spazio &amp; usa il DSP rapido locale</string>
 </resources>

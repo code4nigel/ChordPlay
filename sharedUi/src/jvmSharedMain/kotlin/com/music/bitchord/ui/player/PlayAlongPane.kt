@@ -45,7 +45,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
@@ -66,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.playalong.ChordAnalysisState
 import com.music.bitchord.data.playalong.ChordTimeline
 import com.music.bitchord.data.playalong.GuitarTuning
@@ -100,6 +100,11 @@ internal fun PlayAlongPane(
     onImportAudio: (() -> Unit)?,
     onClose: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    trackKey: String = "",
+    syncedLyricsEnabled: Boolean = false,
+    lyrics: List<LyricLine> = emptyList(),
+    lyricsPlayhead: LyricPlayhead? = null,
+    trackDurationMs: Long = 0L,
 ) {
     val haptics = rememberHaptics()
     val accents = rememberLiftedArtworkAccents(palette)
@@ -109,30 +114,18 @@ internal fun PlayAlongPane(
         modifier = modifier
             .fillMaxSize()
             .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Compact header — keeps maximum vertical budget for the chord stage & timeline
+        // Centered Play Along header with top-right Voicing + Guitar Controls pills
         PlayAlongPaneHeader(
             analysisState = analysisState,
             session = session,
             tuning = tuning,
-            isPlaying = isPlaying,
+            position = position,
             accents = accents,
             onOpenControls = {
                 haptics.play(Haptic.Tap)
                 onOpenControls()
-            },
-            onImportAudio = onImportAudio?.let { cb ->
-                {
-                    haptics.play(Haptic.Tap)
-                    cb()
-                }
-            },
-            onClose = onClose?.let { cb ->
-                {
-                    haptics.play(Haptic.Tap)
-                    cb()
-                }
             },
         )
 
@@ -190,9 +183,15 @@ internal fun PlayAlongPane(
                         tuning = tuning,
                         showFingerNumbers = showFingerNumbers,
                         leftHanded = leftHanded,
+                        isPlaying = isPlaying,
                         position = position,
                         accents = accents,
                         reduceAnimation = reduceAnimation,
+                        trackKey = trackKey,
+                        syncedLyricsEnabled = syncedLyricsEnabled,
+                        lyrics = lyrics,
+                        lyricsPlayhead = lyricsPlayhead,
+                        trackDurationMs = trackDurationMs,
                         onSeek = onSeek,
                     )
                 }
@@ -247,125 +246,152 @@ private fun PlayAlongPaneHeader(
     analysisState: ChordAnalysisState,
     session: PlayAlongSessionState,
     tuning: GuitarTuning,
-    isPlaying: Boolean,
+    position: PlaybackPosition,
     accents: ChordPlayLiftedAccents,
     onOpenControls: () -> Unit,
-    onImportAudio: (() -> Unit)?,
-    onClose: (() -> Unit)?,
 ) {
-    val isReady = analysisState is ChordAnalysisState.Ready
-    val isPreview = (analysisState as? ChordAnalysisState.Ready)?.timeline?.isPreview == true
+    val readyTimeline = (analysisState as? ChordAnalysisState.Ready)?.timeline
+    val isPreview = readyTimeline?.isPreview == true
     val controlsPillText = buildString {
         append(tuning.shortLabel)
         if (session.capoFret > 0) append(" · Capo ${session.capoFret}")
         if (session.transposeSemitones != 0) append(" · ${formatSignedSemitones(session.transposeSemitones)}")
     }
     val controlsCd = stringResource(Res.string.play_along_controls_cd)
-    val importCd = stringResource(Res.string.play_along_import_audio)
-    val closeCd = stringResource(Res.string.play_along_close_cd)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp),
     ) {
-        PlayAlongGuitarIcon(
-            accents = accents,
-            modifier = Modifier.size(22.dp),
-        )
-        Text(
-            text = stringResource(Res.string.play_along_title),
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White.copy(alpha = 0.94f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (isReady) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(if (isPlaying) accents.primary else Color.White.copy(alpha = 0.35f)),
+        // Centered brand + title (+ honest Preview chip only when in sample preview mode)
+        Row(
+            modifier = Modifier.align(Alignment.Center),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            PlayAlongGuitarIcon(
+                accents = accents,
+                modifier = Modifier.size(22.dp),
             )
-            PlayAlongPreviewPill(
-                label = stringResource(
-                    if (isPreview) Res.string.play_along_preview_chip
-                    else Res.string.play_along_synced_badge,
-                ),
-                accent = if (isPreview) accents.highlight else accents.primary,
+            Text(
+                text = stringResource(Res.string.play_along_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White.copy(alpha = 0.94f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (isPreview) {
+                PlayAlongPreviewPill(
+                    label = stringResource(Res.string.play_along_preview_chip),
+                    accent = accents.highlight,
+                )
+            }
         }
 
-        Spacer(Modifier.weight(1f))
-
-        // Compact Guitar Controls trigger pill (48 dp height hit target)
+        // Top-right Voicing cycle pill + Guitar Controls pill (48 dp hit targets)
         Row(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onOpenControls)
-                .semantics { contentDescription = controlsCd }
-                .padding(vertical = 7.dp),
+            modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (readyTimeline != null) {
+                PlayAlongVoicingHeaderPill(
+                    timeline = readyTimeline,
+                    session = session,
+                    tuning = tuning,
+                    position = position,
+                    accents = accents,
+                )
+            }
+
             Row(
                 modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.11f))
-                    .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .clickable(role = Role.Button, onClick = onOpenControls)
+                    .semantics { contentDescription = controlsCd }
+                    .padding(vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = null,
-                    tint = accents.highlight,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = controlsPillText,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White.copy(alpha = 0.90f),
-                    maxLines = 1,
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.11f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = accents.highlight,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = controlsPillText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White.copy(alpha = 0.90f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
+    }
+}
 
-        if (onImportAudio != null) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onImportAudio)
-                    .semantics { contentDescription = importCd },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.UploadFile,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.78f),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
+@Composable
+private fun PlayAlongVoicingHeaderPill(
+    timeline: ChordTimeline,
+    session: PlayAlongSessionState,
+    tuning: GuitarTuning,
+    position: PlaybackPosition,
+    accents: ChordPlayLiftedAccents,
+) {
+    val haptics = rememberHaptics()
+    val activeSegment = timeline.activeSegmentAt(position.positionMs) ?: return
+    val display = session.resolveChord(activeSegment.chord, tuning)
+    val playedChord = display.playedShape
+    val voicings = GuitarVoicingLibrary.voicingsFor(playedChord, tuning)
+    if (voicings.size <= 1) return
 
-        if (onClose != null) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onClose)
-                    .semantics { contentDescription = closeCd },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.78f),
-                    modifier = Modifier.size(18.dp),
-                )
+    val voicingIndex = session.voicingIndexFor(playedChord, voicings.size)
+    val voicingText = stringResource(
+        Res.string.play_along_voicing_counter,
+        voicingIndex + 1,
+        voicings.size,
+    )
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button) {
+                haptics.play(Haptic.Tap)
+                session.cycleVoicing(playedChord, voicings.size)
             }
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$voicingText, cycle guitar voicing"
+            }
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = voicingText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = accents.highlight,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -377,9 +403,15 @@ private fun PlayAlongSyncedStage(
     tuning: GuitarTuning,
     showFingerNumbers: Boolean,
     leftHanded: Boolean,
+    isPlaying: Boolean,
     position: PlaybackPosition,
     accents: ChordPlayLiftedAccents,
     reduceAnimation: Boolean,
+    trackKey: String,
+    syncedLyricsEnabled: Boolean,
+    lyrics: List<LyricLine>,
+    lyricsPlayhead: LyricPlayhead?,
+    trackDurationMs: Long,
     onSeek: (Long) -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -390,9 +422,9 @@ private fun PlayAlongSyncedStage(
 
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Hero stage: active chord diagram + voicing cycle pill flanked by 1–2 tap-to-seek upcoming chords
+        // Stage: Left fretboard diagram + Right active chord title stacked above "Up next"
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -400,116 +432,20 @@ private fun PlayAlongSyncedStage(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Left/Center Hero Diagram + Chord Title
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (activeSegment != null) {
-                    val display = session.resolveChord(activeSegment.chord, tuning)
-                    val playedChord = display.playedShape
-                    val voicings = GuitarVoicingLibrary.voicingsFor(playedChord, tuning)
-                    val voicingIndex = session.voicingIndexFor(playedChord, voicings.size)
-                    val activeVoicing = voicings.getOrNull(voicingIndex)
+            if (activeSegment != null) {
+                val display = session.resolveChord(activeSegment.chord, tuning)
+                val playedChord = display.playedShape
+                val voicings = GuitarVoicingLibrary.voicingsFor(playedChord, tuning)
+                val voicingIndex = session.voicingIndexFor(playedChord, voicings.size)
+                val activeVoicing = voicings.getOrNull(voicingIndex)
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            AnimatedContent(
-                                targetState = activeSegment.id to display,
-                                transitionSpec = {
-                                    val slideSpec = spring<androidx.compose.ui.unit.IntOffset>(
-                                        dampingRatio = 0.86f,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    )
-                                    val scaleSpec = spring<Float>(
-                                        dampingRatio = 0.86f,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    )
-                                    val spec = if (reduceAnimation) {
-                                        fadeIn(snap()) togetherWith fadeOut(snap())
-                                    } else {
-                                        (slideInHorizontally(slideSpec) { it / 3 } + fadeIn(tween(220)) + scaleIn(scaleSpec, initialScale = 0.92f)) togetherWith
-                                            (slideOutHorizontally(slideSpec) { -it / 3 } + fadeOut(tween(160)) + scaleOut(scaleSpec, targetScale = 0.92f))
-                                    }
-                                    spec.using(SizeTransform(clip = false))
-                                },
-                                label = "playAlongHeroChordTitle",
-                            ) { (_, current) ->
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text(
-                                        text = current.playedShape.displayName(),
-                                        style = MaterialTheme.typography.headlineLarge.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = (-0.8).sp,
-                                        ),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                    )
-                                    if (current.differsFromSounding) {
-                                        Text(
-                                            text = stringResource(
-                                                Res.string.play_along_sounding_chord,
-                                                current.soundingChord.displayName(),
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = accents.highlight.copy(alpha = 0.88f),
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (voicings.size > 1) {
-                            val voicingText = stringResource(
-                                Res.string.play_along_voicing_counter,
-                                voicingIndex + 1,
-                                voicings.size,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button) {
-                                        haptics.play(Haptic.Tap)
-                                        session.cycleVoicing(playedChord, voicings.size)
-                                    }
-                                    .semantics(mergeDescendants = true) {
-                                        contentDescription = "$voicingText, cycle guitar voicing"
-                                    }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.10f))
-                                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                ) {
-                                    Text(
-                                        text = voicingText,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = accents.highlight,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
+                // Left: Fretboard Diagram
+                Box(
+                    modifier = Modifier
+                        .weight(1.1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
+                ) {
                     if (activeVoicing != null) {
                         GuitarFretboardDiagram(
                             voicing = activeVoicing,
@@ -527,87 +463,152 @@ private fun PlayAlongSyncedStage(
                                 }
                             },
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxHeight()
                                 .aspectRatio(0.84f, matchHeightConstraintsFirst = true),
                         )
                     }
                 }
-            }
 
-            // Right secondary column: 1–2 muted tap-to-seek upcoming chord cards
-            if (upcoming.isNotEmpty()) {
+                // Right: Active Chord Summary stacked cleanly above "Up next" cards
                 Column(
                     modifier = Modifier
-                        .width(96.dp)
+                        .weight(0.9f)
                         .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        text = stringResource(Res.string.play_along_next_chords),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.4.sp,
-                        ),
-                        color = Color.White.copy(alpha = 0.56f),
-                        maxLines = 1,
-                    )
                     AnimatedContent(
-                        targetState = upcoming,
-                        contentKey = { list -> list.firstOrNull()?.id },
+                        targetState = activeSegment.id to display,
                         transitionSpec = {
                             val slideSpec = spring<androidx.compose.ui.unit.IntOffset>(
-                                dampingRatio = 0.88f,
-                                stiffness = 360f,
+                                dampingRatio = 0.86f,
+                                stiffness = Spring.StiffnessMediumLow,
+                            )
+                            val scaleSpec = spring<Float>(
+                                dampingRatio = 0.86f,
+                                stiffness = Spring.StiffnessMediumLow,
                             )
                             val spec = if (reduceAnimation) {
                                 fadeIn(snap()) togetherWith fadeOut(snap())
                             } else {
-                                (slideInVertically(slideSpec) { it / 3 } + fadeIn(tween(200))) togetherWith
-                                    (slideOutVertically(slideSpec) { -it / 3 } + fadeOut(tween(150)))
+                                (slideInHorizontally(slideSpec) { it / 3 } + fadeIn(tween(220)) + scaleIn(scaleSpec, initialScale = 0.92f)) togetherWith
+                                    (slideOutHorizontally(slideSpec) { -it / 3 } + fadeOut(tween(160)) + scaleOut(scaleSpec, targetScale = 0.92f))
                             }
                             spec.using(SizeTransform(clip = false))
                         },
-                        label = "playAlongPaneUpNext",
-                    ) { visibleUpcoming ->
+                        label = "playAlongHeroChordTitle",
+                    ) { (_, current) ->
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
                         ) {
-                            visibleUpcoming.forEach { nextSegment ->
-                                val nextDisplay = session.resolveChord(nextSegment.chord, tuning)
-                                val chordLabel = nextDisplay.playedShape.displayName()
-                                val spokenChord = nextDisplay.playedShape.spokenName()
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 54.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(Color.White.copy(alpha = 0.08f))
-                                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
-                                        .clickable(role = Role.Button) {
-                                            haptics.play(Haptic.Select)
-                                            onSeek(nextSegment.startMs)
-                                        }
-                                        .semantics(mergeDescendants = true) {
-                                            contentDescription = "Up next $spokenChord, double tap to seek"
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = chordLabel,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = Color.White.copy(alpha = 0.78f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                            Text(
+                                text = current.playedShape.displayName(),
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.8).sp,
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                            if (current.differsFromSounding) {
+                                Text(
+                                    text = stringResource(
+                                        Res.string.play_along_sounding_chord,
+                                        current.soundingChord.displayName(),
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accents.highlight.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+
+                    if (upcoming.isNotEmpty()) {
+                        Text(
+                            text = stringResource(Res.string.play_along_next_chords),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.4.sp,
+                            ),
+                            color = Color.White.copy(alpha = 0.56f),
+                            maxLines = 1,
+                        )
+                        AnimatedContent(
+                            targetState = upcoming,
+                            contentKey = { list -> list.firstOrNull()?.id },
+                            transitionSpec = {
+                                val slideSpec = spring<androidx.compose.ui.unit.IntOffset>(
+                                    dampingRatio = 0.88f,
+                                    stiffness = 360f,
+                                )
+                                val spec = if (reduceAnimation) {
+                                    fadeIn(snap()) togetherWith fadeOut(snap())
+                                } else {
+                                    (slideInVertically(slideSpec) { it / 3 } + fadeIn(tween(200))) togetherWith
+                                        (slideOutVertically(slideSpec) { -it / 3 } + fadeOut(tween(150)))
+                                }
+                                spec.using(SizeTransform(clip = false))
+                            },
+                            label = "playAlongPaneUpNext",
+                        ) { visibleUpcoming ->
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                visibleUpcoming.forEach { nextSegment ->
+                                    val nextDisplay = session.resolveChord(nextSegment.chord, tuning)
+                                    val chordLabel = nextDisplay.playedShape.displayName()
+                                    val spokenChord = nextDisplay.playedShape.spokenName()
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                                            .clickable(role = Role.Button) {
+                                                haptics.play(Haptic.Select)
+                                                onSeek(nextSegment.startMs)
+                                            }
+                                            .semantics(mergeDescendants = true) {
+                                                contentDescription = "Up next $spokenChord, double tap to seek"
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = chordLabel,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = Color.White.copy(alpha = 0.78f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+
+        // Optional 1-line synced lyric strip with chord badges directly above the timeline
+        if (lyricsPlayhead != null && hasSyncedLyrics(lyrics, syncedLyricsEnabled)) {
+            PlayAlongLyricChordStrip(
+                trackKey = trackKey,
+                lines = lyrics,
+                lyricsPlayhead = lyricsPlayhead,
+                isPlaying = isPlaying,
+                timeline = timeline,
+                trackDurationMs = trackDurationMs,
+                session = session,
+                tuning = tuning,
+                accents = accents,
+                reduceAnimation = reduceAnimation,
+                onSeek = onSeek,
+            )
         }
 
         // Bottom proportional playback-synced Chord Timeline strip

@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">בונה ציר אקורדים מסונכרן להשמעה…</string>
     <string name="audio_import_ready_detail">מוכן להשמעה עם אקורדי גיטרה מסונכרנים.</string>
     <string name="audio_import_open_in_player">פתח בנגן</string>
+    <string name="play_along_neural_engine_label">מנוע אקורדים</string>
+    <string name="play_along_engine_neural_active">מודל עצבי פעיל</string>
+    <string name="play_along_engine_downloading">מוריד מודל עצבי (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">מאמת מודל עצבי…</string>
+    <string name="play_along_engine_error">שגיאה במודל העצבי · נסה שוב</string>
+    <string name="play_along_engine_dsp_ready">DSP מהיר · מודל עצבי מוכן</string>
+    <string name="play_along_engine_dsp_download">DSP מהיר · הורד מודל עצבי (~4.7 MB)</string>
+    <string name="play_along_download_cta">הורד</string>
+    <string name="play_along_reanalyze_track">נתח רצועה מחדש</string>
+    <string name="play_along_reanalyze_hint">מרענן אקורדים עבור רצועה זו בלבד</string>
+    <string name="play_along_decrease_cd">הפחת %1$s</string>
+    <string name="play_along_increase_cd">הגדל %1$s</string>
 </resources>

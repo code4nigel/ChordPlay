@@ -1947,4 +1947,15 @@
     <string name="extra_low_volume_subtitle">ลดความดังเสียงลง 85% (-16.5 dB) เพื่อการฟังที่เบามากเป็นพิเศษ</string>
     <string name="smooth_pause">หยุดชั่วคราวแบบนุ่มนวล</string>
     <string name="smooth_pause_subtitle">ค่อยๆ เฟดเสียงขึ้นเมื่อเล่นและเฟดเสียงลงอย่างนุ่มนวลเมื่อหยุด</string>
+    <string name="play_along_settings_header">เล่นตามเพลง</string>
+    <string name="play_along_neural_model_title">ตรวจจับคอร์ดขั้นสูง (โมเดลประสาท)</string>
+    <string name="play_along_neural_model_not_downloaded">ดาวน์โหลดโมเดลประสาทเพิ่มเติม (~%1$s MB) เพื่อความแม่นยำสูงขึ้นในมิกซ์ที่ซับซ้อน</string>
+    <string name="play_along_neural_model_downloading">กำลังดาวน์โหลดโมเดลคอร์ดประสาท (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">กำลังตรวจสอบเช็กซัมของโมเดล (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">โมเดลประสาททำงานอยู่ (%1$s MB)</string>
+    <string name="play_along_neural_model_ready_paused">ดาวน์โหลดโมเดลประสาทแล้ว (%1$s MB) · ใช้ DSP ความเร็วสูง</string>
+    <string name="play_along_neural_model_error_subtitle">ดาวน์โหลดหรือตรวจสอบล้มเหลว (แตะเพื่อลองใหม่)</string>
+    <string name="play_along_neural_model_retry">ลองดาวน์โหลดโมเดลอีกครั้ง</string>
+    <string name="play_along_neural_model_delete">ลบโมเดลประสาทที่ดาวน์โหลดไว้</string>
+    <string name="play_along_neural_model_delete_subtitle">คืนพื้นที่ %1$s MB และใช้ DSP ความเร็วสูงบนอุปกรณ์</string>
 </resources>

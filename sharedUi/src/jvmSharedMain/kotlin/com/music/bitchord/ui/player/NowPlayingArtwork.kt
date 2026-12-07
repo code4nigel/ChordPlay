@@ -454,7 +454,7 @@ internal fun BoxScope.PortraitSleeve(
                         }
                     },
                     refreshFrameEveryMs = if (
-                        tabletArtworkBackdrop || panels.lyricsOpen || panels.queueOpen || dockMoving
+                        tabletArtworkBackdrop || panels.lyricsOpen || panels.queueOpen || panels.playAlongOpen || dockMoving
                     ) {
                         null
                     } else {
@@ -467,7 +467,7 @@ internal fun BoxScope.PortraitSleeve(
     }
 
     // The card's slot: takes click gestures (20/60/20 double-tap edges to ±5s) and holds nerd stats.
-    val cardPanelOpen = panels.queueOpen || panels.lyricsOpen
+    val cardPanelOpen = panels.queueOpen || panels.lyricsOpen || panels.playAlongOpen
     val cardSingleTap: (() -> Unit)? = when {
         cardPanelOpen -> { { panels.closePanels() } }
         videoHeroMode -> onToggleVideoControls

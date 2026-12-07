@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.SnapshotBackdrop
 import com.music.bitchord.ui.components.backdrop.highlight.Highlight
 import com.music.bitchord.ui.components.backdrop.highlight.HighlightElement
 import com.music.bitchord.ui.components.backdrop.internal.ShapeProvider
@@ -441,15 +442,20 @@ private class DrawBackdropNode(
                 geometryChanged || versionChanged
             }
             if (needsRecord) {
+                val snapshotUnready = (backdrop as? SnapshotBackdrop)?.hasStill == false
                 recordLayer(
                     this@DrawBackdropNode,
                     layer,
                     size = recordSize,
                     block = recordBackdropBlock
                 )
-                recordedBackdropVersion = version
-                recordedBackdropOffset = offset
-                recordedBackdropSize = recordSize
+                if (snapshotUnready) {
+                    recordedBackdropSize = IntSize.Zero
+                } else {
+                    recordedBackdropVersion = version
+                    recordedBackdropOffset = offset
+                    recordedBackdropSize = recordSize
+                }
             }
 
             layer.topLeft =

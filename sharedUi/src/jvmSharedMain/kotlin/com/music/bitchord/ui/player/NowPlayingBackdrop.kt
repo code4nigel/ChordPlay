@@ -133,7 +133,7 @@ internal fun BoxScope.PortraitBackdrop(
             imageUrl = imageUrl,
             liveFrames = meshLiveFrames,
             trackKey = trackKey,
-            modifier = if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze),
+            modifier = if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 0f),
         )
     } else if (!tablet && !spotifyCanvasPresentation) {
         PlayerMeshBackdrop(
@@ -144,15 +144,15 @@ internal fun BoxScope.PortraitBackdrop(
             seam = seam,
             lift = lift,
             liftFrom = liftFrom,
-            modifier = if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze),
+            modifier = if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 0f),
         )
     }
     if (blurDrawn || tablet) {
         fullArtworkBlur(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (tablet) 1f else fullArtworkBackdropAlpha() }
-                .then(if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze)),
+                .then(if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 1f))
+                .graphicsLayer { alpha = if (tablet) 1f else fullArtworkBackdropAlpha() },
         )
     }
     if (isWavePlay && nocturneDrawn && !spotifyCanvasPresentation) {

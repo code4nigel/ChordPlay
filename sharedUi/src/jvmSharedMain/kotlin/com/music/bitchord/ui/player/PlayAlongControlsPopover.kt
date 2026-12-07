@@ -36,8 +36,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -102,11 +105,16 @@ internal fun PlayAlongControlsPopover(
     palette: MeshPalette,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onImportAudio: (() -> Unit)? = null,
+    onReanalyze: (() -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
     val accents = rememberLiftedArtworkAccents(palette)
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val neuralEnabled by PlayerSettings.playAlongNeuralModelEnabled.collectAsStateWithLifecycle()
+    val neuralStatus by PlayerPlatform.host.playAlongNeuralModelStatus.collectAsStateWithLifecycle()
+    val neuralSupported = PlayerPlatform.host.playAlongNeuralModelSupported
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val slideOffsetPx = with(density) { 28.dp.toPx() }
@@ -355,6 +363,216 @@ internal fun PlayAlongControlsPopover(
                 )
             }
 
+            if (neuralSupported || (onReanalyze != null && analysisState is ChordAnalysisState.Ready && !analysisState.timeline.isPreview)) {
+                val showReanalyzeRow = onReanalyze != null &&
+                    analysisState is ChordAnalysisState.Ready &&
+                    !analysisState.timeline.isPreview
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(GROUP_CARD_SHAPE)
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.12f), GROUP_CARD_SHAPE)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (neuralSupported) {
+                        val engineSubtitle = when (val status = neuralStatus) {
+                            is PlayAlongNeuralModelStatus.Downloading ->
+                                stringResource(Res.string.play_along_engine_downloading, (status.progress * 100f).toInt())
+                            PlayAlongNeuralModelStatus.Verifying ->
+                                stringResource(Res.string.play_along_engine_verifying)
+                            is PlayAlongNeuralModelStatus.Error ->
+                                stringResource(Res.string.play_along_engine_error)
+                            is PlayAlongNeuralModelStatus.Ready -> if (neuralEnabled) {
+                                stringResource(Res.string.play_along_engine_neural_active)
+                            } else {
+                                stringResource(Res.string.play_along_engine_dsp_ready)
+                            }
+                            PlayAlongNeuralModelStatus.NotDownloaded ->
+                                stringResource(Res.string.play_along_engine_dsp_download)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = accents.highlight,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(Res.string.play_along_neural_engine_label),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = engineSubtitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (neuralStatus is PlayAlongNeuralModelStatus.Error) {
+                                        Color(0xFFFF8A80)
+                                    } else {
+                                        Color.White.copy(alpha = 0.68f)
+                                    },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            when (val status = neuralStatus) {
+                                is PlayAlongNeuralModelStatus.Ready -> {
+                                    IosSwitch(
+                                        checked = neuralEnabled,
+                                        onCheckedChange = PlayerSettings::setPlayAlongNeuralModelEnabled,
+                                        darkSurface = true,
+                                        accentOverride = accents.primary,
+                                    )
+                                }
+                                is PlayAlongNeuralModelStatus.NotDownloaded,
+                                is PlayAlongNeuralModelStatus.Error,
+                                -> {
+                                    val actionLabel = if (status is PlayAlongNeuralModelStatus.Error) {
+                                        stringResource(Res.string.play_along_retry)
+                                    } else {
+                                        stringResource(Res.string.play_along_download_cta)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .clip(CircleShape)
+                                            .clickable(role = Role.Button) {
+                                                haptics.play(Haptic.Tap)
+                                                PlayerSettings.setPlayAlongNeuralModelEnabled(true)
+                                                PlayerPlatform.host.downloadPlayAlongNeuralModel()
+                                            }
+                                            .padding(horizontal = 4.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(accents.primary.copy(alpha = 0.24f))
+                                                .border(0.75.dp, accents.highlight.copy(alpha = 0.55f), CircleShape)
+                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = actionLabel,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = Color.White,
+                                            )
+                                        }
+                                    }
+                                }
+                                is PlayAlongNeuralModelStatus.Downloading -> {
+                                    Text(
+                                        text = "${(status.progress * 100f).toInt()}%",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = accents.highlight,
+                                    )
+                                }
+                                PlayAlongNeuralModelStatus.Verifying -> {
+                                    Text(
+                                        text = "…",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = accents.highlight,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (neuralSupported && showReanalyzeRow) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .size(height = 0.75.dp, width = 0.dp)
+                                .background(Color.White.copy(alpha = 0.09f)),
+                        )
+                    }
+
+                    if (showReanalyzeRow) {
+                        val reanalyzeLabel = stringResource(Res.string.play_along_reanalyze_track)
+                        val reanalyzeHint = stringResource(Res.string.play_along_reanalyze_hint)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(role = Role.Button) {
+                                    haptics.play(Haptic.Tap)
+                                    requestDismiss()
+                                    onReanalyze?.invoke()
+                                }
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = "$reanalyzeLabel. $reanalyzeHint"
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                tint = accents.highlight,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = reanalyzeLabel,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = Color.White.copy(alpha = 0.92f),
+                                )
+                                Text(
+                                    text = reanalyzeHint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.64f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (onImportAudio != null) {
+                val importLabel = stringResource(Res.string.play_along_import_audio)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(GROUP_CARD_SHAPE)
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.12f), GROUP_CARD_SHAPE)
+                        .clickable(role = Role.Button) {
+                            haptics.play(Haptic.Tap)
+                            requestDismiss()
+                            onImportAudio()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.UploadFile,
+                        contentDescription = null,
+                        tint = accents.highlight,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = importLabel,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
             // Debug-only preview state switcher
             if (PlayerPlatform.host.playAlongDebugEnabled) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -464,13 +682,13 @@ private fun StepperControlRow(
         trailingAction?.invoke()
         StepperButton(
             icon = Icons.Rounded.Remove,
-            contentDescription = "Decrease $label",
+            contentDescription = stringResource(Res.string.play_along_decrease_cd, label),
             enabled = canDecrement,
             onClick = onDecrement,
         )
         StepperButton(
             icon = Icons.Rounded.Add,
-            contentDescription = "Increase $label",
+            contentDescription = stringResource(Res.string.play_along_increase_cd, label),
             enabled = canIncrement,
             onClick = onIncrement,
         )

@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">Criando linha do tempo de acordes sincronizada…</string>
     <string name="audio_import_ready_detail">Pronto para tocar com acordes de guitarra sincronizados.</string>
     <string name="audio_import_open_in_player">Abrir no Player</string>
+    <string name="play_along_neural_engine_label">Motor de acordes</string>
+    <string name="play_along_engine_neural_active">Modelo neural ativo</string>
+    <string name="play_along_engine_downloading">Baixando modelo neural (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">Verificando modelo neural…</string>
+    <string name="play_along_engine_error">Falha no modelo neural · Tentar novamente</string>
+    <string name="play_along_engine_dsp_ready">DSP rápido · Neural pronto</string>
+    <string name="play_along_engine_dsp_download">DSP rápido · Baixar neural (~4,7 MB)</string>
+    <string name="play_along_download_cta">Baixar</string>
+    <string name="play_along_reanalyze_track">Reanalisar faixa</string>
+    <string name="play_along_reanalyze_hint">Atualiza os acordes apenas desta faixa</string>
+    <string name="play_along_decrease_cd">Diminuir %1$s</string>
+    <string name="play_along_increase_cd">Aumentar %1$s</string>
 </resources>

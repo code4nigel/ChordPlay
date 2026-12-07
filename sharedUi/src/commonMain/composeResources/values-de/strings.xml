@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">Wiedergabe-synchronisierte Akkordspur wird erstellt…</string>
     <string name="audio_import_ready_detail">Bereit zum Abspielen mit synchronisierten Gitarrenakkorden.</string>
     <string name="audio_import_open_in_player">Im Player öffnen</string>
+    <string name="play_along_neural_engine_label">Akkord-Engine</string>
+    <string name="play_along_engine_neural_active">Neural-Modell aktiv</string>
+    <string name="play_along_engine_downloading">Neural-Modell wird geladen (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">Neural-Modell wird geprüft…</string>
+    <string name="play_along_engine_error">Neural-Modell fehlgeschlagen · Wiederholen</string>
+    <string name="play_along_engine_dsp_ready">Schnelles DSP · Neural bereit</string>
+    <string name="play_along_engine_dsp_download">Schnelles DSP · Neural laden (~4,7 MB)</string>
+    <string name="play_along_download_cta">Laden</string>
+    <string name="play_along_reanalyze_track">Titel neu analysieren</string>
+    <string name="play_along_reanalyze_hint">Aktualisiert Akkorde nur für diesen Titel</string>
+    <string name="play_along_decrease_cd">%1$s verringern</string>
+    <string name="play_along_increase_cd">%1$s erhöhen</string>
 </resources>

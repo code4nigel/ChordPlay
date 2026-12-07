@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">正在建立與播放同步的和弦時間軸…</string>
     <string name="audio_import_ready_detail">已準備就緒，可搭配同步吉他和弦播放。</string>
     <string name="audio_import_open_in_player">在播放器中開啟</string>
+    <string name="play_along_neural_engine_label">和弦引擎</string>
+    <string name="play_along_engine_neural_active">神經網路模型已啟用</string>
+    <string name="play_along_engine_downloading">正在下載神經網路模型（%1$d%%）…</string>
+    <string name="play_along_engine_verifying">正在驗證神經網路模型…</string>
+    <string name="play_along_engine_error">神經網路模型失敗 · 輕觸重試</string>
+    <string name="play_along_engine_dsp_ready">快速 DSP · 神經網路就緒</string>
+    <string name="play_along_engine_dsp_download">快速 DSP · 下載神經網路（約 4.7 MB）</string>
+    <string name="play_along_download_cta">下載</string>
+    <string name="play_along_reanalyze_track">重新分析曲目</string>
+    <string name="play_along_reanalyze_hint">僅重新整理這首曲目的和弦</string>
+    <string name="play_along_decrease_cd">減少 %1$s</string>
+    <string name="play_along_increase_cd">增加 %1$s</string>
 </resources>

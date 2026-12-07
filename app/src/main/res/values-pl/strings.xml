@@ -2047,4 +2047,15 @@
     <string name="extra_low_volume_subtitle">Obniża głośność wyjściową o 85% (-16,5 dB) do bardzo cichego słuchania</string>
     <string name="smooth_pause">Płynna pauza</string>
     <string name="smooth_pause_subtitle">Łagodnie rozjaśnia dźwięk przy starcie i wycisza przy pauzie</string>
+    <string name="play_along_settings_header">Graj razem</string>
+    <string name="play_along_neural_model_title">Rozszerzone rozpoznawanie akordów (model neuronowy)</string>
+    <string name="play_along_neural_model_not_downloaded">Pobierz opcjonalny model neuronowy (~%1$s MB), aby zwiększyć precyzję w gęstych miksach</string>
+    <string name="play_along_neural_model_downloading">Pobieranie modelu neuronowego (%1$d%%)…</string>
+    <string name="play_along_neural_model_verifying">Weryfikacja sumy kontrolnej modelu (SHA-256)…</string>
+    <string name="play_along_neural_model_ready_active">Model neuronowy aktywny (%1$s MB)</string>
+    <string name="play_along_neural_model_ready_paused">Model neuronowy pobrany (%1$s MB) · Szybkie DSP aktywne</string>
+    <string name="play_along_neural_model_error_subtitle">Błąd pobierania lub weryfikacji (stuknij, aby ponowić)</string>
+    <string name="play_along_neural_model_retry">Ponów pobieranie modelu</string>
+    <string name="play_along_neural_model_delete">Usuń pobrany model neuronowy</string>
+    <string name="play_along_neural_model_delete_subtitle">Zwolnij %1$s MB pamięci i używaj szybkiego DSP</string>
 </resources>

@@ -256,9 +256,29 @@ interface PlayerHost {
 
     /** Launches the platform local audio file picker for Play Along import; returns true if supported. */
     fun launchAudioImportPicker(): Boolean = false
+
+    /** Whether on-demand Stage B neural chord detection weights are supported on this platform. */
+    val playAlongNeuralModelSupported: Boolean get() = false
+
+    /** Live download, SHA-256 verification, and readiness state for the Stage B neural chord model. */
+    val playAlongNeuralModelStatus: StateFlow<PlayAlongNeuralModelStatus> get() = DefaultPlayAlongNeuralModelStatus
+
+    /** Starts an asynchronous download + verification of the Stage B neural chord model. */
+    fun downloadPlayAlongNeuralModel() = Unit
+}
+
+/** Platform-agnostic status for the on-demand downloadable Stage B neural chord model. */
+sealed interface PlayAlongNeuralModelStatus {
+    data object NotDownloaded : PlayAlongNeuralModelStatus
+    data class Downloading(val progress: Float) : PlayAlongNeuralModelStatus
+    data object Verifying : PlayAlongNeuralModelStatus
+    data class Ready(val sizeBytes: Long) : PlayAlongNeuralModelStatus
+    data class Error(val message: String) : PlayAlongNeuralModelStatus
 }
 
 private val DefaultChordTimelineSource: ChordTimelineSource = PreviewChordTimelineSource()
+private val DefaultPlayAlongNeuralModelStatus: StateFlow<PlayAlongNeuralModelStatus> =
+    MutableStateFlow(PlayAlongNeuralModelStatus.NotDownloaded)
 
 private val DefaultPlaybackSpeed = MutableStateFlow(1.0f)
 private val DefaultPodcastVideoDisabled = MutableStateFlow(false)
@@ -369,15 +389,18 @@ interface PlayerSettingsSource {
     val playAlongTuning: StateFlow<GuitarTuning> get() = DEFAULT_PLAY_ALONG_TUNING
     val playAlongShowFingerNumbers: StateFlow<Boolean> get() = DEFAULT_PLAY_ALONG_FINGER_NUMBERS
     val playAlongLeftHanded: StateFlow<Boolean> get() = DEFAULT_PLAY_ALONG_LEFT_HANDED
+    val playAlongNeuralModelEnabled: StateFlow<Boolean> get() = DEFAULT_PLAY_ALONG_NEURAL_MODEL
 
     fun setPlayAlongTuning(value: GuitarTuning) {}
     fun setPlayAlongShowFingerNumbers(value: Boolean) {}
     fun setPlayAlongLeftHanded(value: Boolean) {}
+    fun setPlayAlongNeuralModelEnabled(value: Boolean) {}
 }
 
 private val DEFAULT_PLAY_ALONG_TUNING = MutableStateFlow(GuitarTuning.STANDARD)
 private val DEFAULT_PLAY_ALONG_FINGER_NUMBERS = MutableStateFlow(true)
 private val DEFAULT_PLAY_ALONG_LEFT_HANDED = MutableStateFlow(false)
+private val DEFAULT_PLAY_ALONG_NEURAL_MODEL = MutableStateFlow(false)
 
 private val DEFAULT_PLAYER_ANIMATION_SPEED = MutableStateFlow(1.0f)
 private val DEFAULT_LIQUID_GLASS = MutableStateFlow(false)

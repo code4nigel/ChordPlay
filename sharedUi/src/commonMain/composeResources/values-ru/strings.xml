@@ -411,4 +411,16 @@
     <string name="audio_import_analyzing_detail">Построение синхронизированной шкалы аккордов…</string>
     <string name="audio_import_ready_detail">Готово к воспроизведению с синхронными гитарными аккордами.</string>
     <string name="audio_import_open_in_player">Открыть в плеере</string>
+    <string name="play_along_neural_engine_label">Движок аккордов</string>
+    <string name="play_along_engine_neural_active">Нейромодель активна</string>
+    <string name="play_along_engine_downloading">Скачивание нейромодели (%1$d%%)…</string>
+    <string name="play_along_engine_verifying">Проверка нейромодели…</string>
+    <string name="play_along_engine_error">Ошибка нейромодели · Повторить</string>
+    <string name="play_along_engine_dsp_ready">Быстрый DSP · Нейромодель готова</string>
+    <string name="play_along_engine_dsp_download">Быстрый DSP · Скачать нейромодель (~4,7 МБ)</string>
+    <string name="play_along_download_cta">Скачать</string>
+    <string name="play_along_reanalyze_track">Повторный анализ трека</string>
+    <string name="play_along_reanalyze_hint">Обновляет аккорды только для этого трека</string>
+    <string name="play_along_decrease_cd">Уменьшить %1$s</string>
+    <string name="play_along_increase_cd">Увеличить %1$s</string>
 </resources>
