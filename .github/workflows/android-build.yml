@@ -51,7 +51,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Install Android SDK platforms & CMake
+      - name: Install Android SDK platforms, CMake & NDK
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$SDK_ROOT/platform-tools:$PATH"
@@ -59,8 +59,14 @@ jobs:
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager 'platforms;android-36' 'platforms;android-37.0' 'cmake;3.22.1' || \
-            sdkmanager 'platforms;android-36' 'platforms;android-37' 'cmake;3.22.1'
+          install_sdk() {
+            sdkmanager 'platforms;android-36' 'platforms;android-37.0' 'cmake;3.22.1' 'ndk;27.0.12077973' || \
+              sdkmanager 'platforms;android-36' 'platforms;android-37' 'cmake;3.22.1' 'ndk;27.0.12077973'
+          }
+          if ! install_sdk; then
+            rm -rf "$SDK_ROOT/.temp"
+            install_sdk
+          fi
 
       - name: Resolve Gradle task and output paths
         id: target
