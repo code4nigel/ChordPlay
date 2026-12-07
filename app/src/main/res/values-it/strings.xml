@@ -1348,6 +1348,8 @@ Abilitando questa opzione accetti questi termini.</string>
     <string name="left_swipe_action">Azione scorrimento a sinistra</string>
     <string name="pure_black_amoled">Nero assoluto (AMOLED)</string>
     <string name="pure_black_amoled_desc">Sfondi neri puri per risparmiare batteria su schermi OLED</string>
+    <string name="seasonal_theme">Tema stagionale</string>
+    <string name="seasonal_theme_subtitle">Icona inverno e Natale, neve leggera e dettagli festivi</string>
     <string name="display_density">Densità display</string>
     <string name="display_density_subtitle">Regola la scala degli elementi dell\'interfaccia per visualizzare più contenuti</string>
     <string name="typography_and_fonts">Tipografia &amp; Font</string>

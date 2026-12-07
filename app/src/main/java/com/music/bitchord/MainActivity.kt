@@ -419,6 +419,7 @@ import com.music.bitchord.data.settings.AppDesignStyle
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.HomeBrandLockupConfig
+import com.music.bitchord.ui.components.WinterSnowOverlay
 import com.music.bitchord.ui.player.rememberArtworkColors
 import com.music.bitchord.ui.replay.ReplayScreen
 import com.music.bitchord.ui.replay.cards
@@ -427,6 +428,9 @@ import com.music.bitchord.ui.replay.ReplayStories
 import com.music.bitchord.ui.replay.ReplayStoryPage
 import com.music.bitchord.ui.replay.rememberReplayState
 import com.music.bitchord.ui.theme.BitChordTheme
+import com.music.bitchord.ui.theme.LocalSeasonalTheme
+import com.music.bitchord.ui.theme.SeasonalTheme
+import com.music.bitchord.ui.theme.SeasonalThemeState
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import com.music.bitchord.data.canvas.AppleArtistArtRepository
 import com.music.bitchord.data.canvas.keyColors
@@ -635,6 +639,7 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                 val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+                val seasonalTheme by SeasonalThemeState.current.collectAsStateWithLifecycle()
                 val frostedGlassDensity = if (liquidGlassEnabled && isGlassSupported()) {
                     (0.65f + 0.55f * liquidGlassIntensity).coerceIn(0.55f, 1.25f)
                 } else {
@@ -645,6 +650,7 @@ class MainActivity : AppCompatActivity() {
                     LocalOverscrollFactory provides iosOverscrollFactory,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalFrostedGlassDensity provides frostedGlassDensity,
+                    LocalSeasonalTheme provides seasonalTheme,
                     LocalAppBackdrop provides appBackdrop,
                     LocalAppBackdropFrozen provides {
                         GlassMotion.sheet.frozen() || GlassMotion.nav.frozen() || GlassMotion.scroll.frozen()
@@ -5365,6 +5371,12 @@ private fun BitChordApp(
                         }
                     },
                 )
+
+                if (LocalSeasonalTheme.current == SeasonalTheme.WINTER &&
+                    !showNowPlaying && !showReplay && replayStory == null
+                ) {
+                    WinterSnowOverlay(modifier = Modifier.fillMaxSize())
+                }
 
                 // Drawn before the bars so their own glass reads on top of it.
                 BottomFadeScrim(

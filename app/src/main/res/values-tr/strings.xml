@@ -1366,6 +1366,8 @@ Bu seçeneği etkinleştirerek bu koşulları kabul etmiş olursunuz.</string>
     <string name="left_swipe_action">Sola Kaydırma Eylemi</string>
     <string name="pure_black_amoled">Saf Siyah (AMOLED)</string>
     <string name="pure_black_amoled_desc">OLED ekranlarda pil tasarrufu için koyu arka planları saf siyaha dönüştürür</string>
+    <string name="seasonal_theme">Mevsimsel Tema</string>
+    <string name="seasonal_theme_subtitle">Kış ve yılbaşı simgesi, hafif kar ve şenlik dokunuşları</string>
     <string name="display_density">Ekran Yoğunluğu</string>
     <string name="display_density_subtitle">Daha fazla içerik görmek için arayüz öğelerinin ölçeğini ayarlayın</string>
     <string name="typography_and_fonts">Tipografi &amp; Yazı Tipleri</string>

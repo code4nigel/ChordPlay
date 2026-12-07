@@ -1441,6 +1441,8 @@
     <string name="left_swipe_action">Действие свайпа влево</string>
     <string name="pure_black_amoled">Глубокий черный (AMOLED)</string>
     <string name="pure_black_amoled_desc">Абсолютно черный фон для экономии заряда батареи на OLED</string>
+    <string name="seasonal_theme">Сезонная тема</string>
+    <string name="seasonal_theme_subtitle">Зимний и рождественский значок, лёгкий снег и праздничные акценты</string>
     <string name="display_density">Плотность экрана</string>
     <string name="display_density_subtitle">Масштабирование элементов интерфейса для отображения большего объема информации</string>
     <string name="typography_and_fonts">Типографика и шрифты</string>

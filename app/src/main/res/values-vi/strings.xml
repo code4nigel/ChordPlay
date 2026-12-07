@@ -1325,6 +1325,8 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="left_swipe_action">Thao tác vuốt sang trái</string>
     <string name="pure_black_amoled">Đen thuần (AMOLED)</string>
     <string name="pure_black_amoled_desc">Chuyển nền tối thành màu đen hoàn toàn để tiết kiệm pin trên màn hình OLED</string>
+    <string name="seasonal_theme">Giao diện theo mùa</string>
+    <string name="seasonal_theme_subtitle">Biểu tượng mùa đông &amp; Giáng sinh, tuyết rơi nhẹ và điểm nhấn lễ hội</string>
     <string name="display_density">Mật độ hiển thị</string>
     <string name="display_density_subtitle">Điều chỉnh tỷ lệ phần tử giao diện để xem nhiều nội dung hơn</string>
     <string name="typography_and_fonts">Kiểu chữ &amp; Phông chữ</string>

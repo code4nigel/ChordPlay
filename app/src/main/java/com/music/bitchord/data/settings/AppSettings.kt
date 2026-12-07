@@ -574,6 +574,7 @@ object AppSettings {
     val appDesignStyle = MutableStateFlow(AppDesignStyle.CHORDPLAY)
     val colorPalette = MutableStateFlow(ChordPlayPalette.DYNAMIC_ARTWORK)
     val amoledDarkMode = MutableStateFlow(false)
+    val seasonalThemeEnabled = MutableStateFlow(true)
     val appFontChoice = MutableStateFlow(AppFontChoice.APPLE_SF_PRO)
     val videoQuality = MutableStateFlow(VideoQuality.AUTO)
 
@@ -1576,6 +1577,12 @@ object AppSettings {
         hiddenSpeedDialIds.value = prefs.getStringSet(KEY_HIDDEN_SPEED_DIAL_IDS, emptySet())?.toSet().orEmpty()
         detailSongSorts.value = readDetailSongSorts()
         amoledDarkMode.value = prefs.getBoolean("amoled_dark_mode", false)
+        val seasonalEnabled = prefs.getBoolean("seasonal_theme_enabled", true)
+        seasonalThemeEnabled.value = seasonalEnabled
+        com.music.bitchord.ui.theme.SeasonalThemeState.setEnabled(seasonalEnabled)
+        if (::appContext.isInitialized) {
+            com.music.bitchord.ui.theme.SeasonalIconManager.apply(appContext, seasonalEnabled)
+        }
         appFontChoice.value = prefs.getString("app_font_choice", null)
             ?.let { s -> AppFontChoice.entries.firstOrNull { it.name == s } } ?: AppFontChoice.APPLE_SF_PRO
         videoQuality.value = prefs.getString("video_quality", null)
@@ -2195,6 +2202,15 @@ object AppSettings {
     fun setAmoledDarkMode(enabled: Boolean) {
         amoledDarkMode.value = enabled
         prefs.edit().putBoolean("amoled_dark_mode", enabled).apply()
+    }
+
+    fun setSeasonalThemeEnabled(enabled: Boolean) {
+        seasonalThemeEnabled.value = enabled
+        prefs.edit().putBoolean("seasonal_theme_enabled", enabled).apply()
+        com.music.bitchord.ui.theme.SeasonalThemeState.setEnabled(enabled)
+        if (::appContext.isInitialized) {
+            com.music.bitchord.ui.theme.SeasonalIconManager.apply(appContext, enabled)
+        }
     }
 
     fun setAppFontChoice(choice: AppFontChoice) {

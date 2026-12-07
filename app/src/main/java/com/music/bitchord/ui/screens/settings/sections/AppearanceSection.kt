@@ -50,6 +50,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.Check
@@ -129,6 +130,7 @@ fun AppearanceSection(
 
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val amoledDarkMode by AppSettings.amoledDarkMode.collectAsStateWithLifecycle()
+    val seasonalThemeEnabled by AppSettings.seasonalThemeEnabled.collectAsStateWithLifecycle()
     val appFontChoice by AppSettings.appFontChoice.collectAsStateWithLifecycle()
     val colorPalette by AppSettings.colorPalette.collectAsStateWithLifecycle()
     val customPalettes by AppSettings.customPalettes.collectAsStateWithLifecycle()
@@ -187,7 +189,9 @@ fun AppearanceSection(
             stringResource(R.string.theme),
             stringResource(R.string.pure_black_amoled),
             stringResource(R.string.pure_black_amoled_desc),
-            "dark", "light", "oled", "black", "system",
+            stringResource(R.string.seasonal_theme),
+            stringResource(R.string.seasonal_theme_subtitle),
+            "dark", "light", "oled", "black", "system", "seasonal", "winter", "christmas", "snow",
         )
         val showTypography = matchesSearch(
             searchQuery,
@@ -561,6 +565,18 @@ fun AppearanceSection(
                         )
                     },
                     onClick = { AppSettings.setAmoledDarkMode(!amoledDarkMode) },
+                )
+                SettingsRow(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = stringResource(R.string.seasonal_theme),
+                    subtitle = stringResource(R.string.seasonal_theme_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = seasonalThemeEnabled,
+                            onCheckedChange = AppSettings::setSeasonalThemeEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setSeasonalThemeEnabled(!seasonalThemeEnabled) },
                 )
             }
 

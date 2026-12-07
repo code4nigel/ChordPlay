@@ -1409,6 +1409,8 @@ Durch das Aktivieren stimmst du diesen Bedingungen zu.</string>
     <string name="left_swipe_action">Aktion bei Wischen nach links</string>
     <string name="pure_black_amoled">Reines Schwarz (AMOLED)</string>
     <string name="pure_black_amoled_desc">Hintergründe tiefschwarz darstellen für maximale OLED-Energieeinsparung</string>
+    <string name="seasonal_theme">Saisonales Design</string>
+    <string name="seasonal_theme_subtitle">Winter- &amp; Weihnachtssymbol, dezenter Schnee und festliche Akzente</string>
     <string name="display_density">Anzeigedichte</string>
     <string name="display_density_subtitle">Skalierung von Oberflächenelementen anpassen, um mehr Inhalte zu sehen</string>
     <string name="typography_and_fonts">Typografie &amp; Schriften</string>

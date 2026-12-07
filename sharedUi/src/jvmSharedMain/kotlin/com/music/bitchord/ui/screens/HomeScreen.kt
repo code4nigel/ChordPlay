@@ -71,6 +71,8 @@ import com.music.bitchord.ui.components.SmoothCornerShape
 import com.music.bitchord.ui.components.press3D
 import com.music.bitchord.ui.components.SpeedDialSectionHeader
 import com.music.bitchord.ui.components.MoodFilterChips
+import com.music.bitchord.ui.theme.LocalSeasonalTheme
+import com.music.bitchord.ui.theme.SeasonalTheme
 import com.music.bitchord.ui.components.YourSpacePinBadge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -251,6 +253,7 @@ fun HomeScreen(
     val homeMelodyVisible by AppUi.host.homeMelodyVisible.collectAsStateWithLifecycle()
     val homeReplayVisible by AppUi.host.homeReplayVisible.collectAsStateWithLifecycle()
     val hideHomeVideos by AppUi.host.hideHomeVideos.collectAsStateWithLifecycle()
+    val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
     val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerPlatform.host.settings.disableInfiniteLoops.collectAsStateWithLifecycle()
     var selectedMood by remember { mutableStateOf(HomeMood.ALL) }
@@ -423,7 +426,6 @@ fun HomeScreen(
                         item(key = "chordplay_header", contentType = LazyContent.HEADER) {
                             ChordPlayHomeHeader(
                                 userName = userName,
-                                replayYear = replayYear,
                                 externalBrandLockup = externalBrandLockup,
                                 collapseProgress = brandCollapseProgress,
                                 accentColor = chipAccents.firstOrNull() ?: primaryColor,
@@ -431,7 +433,7 @@ fun HomeScreen(
                         }
                     } else {
                         item(key = "home_title", contentType = LazyContent.HEADER) {
-                            HomeTitle(title = title, replayYear = replayYear)
+                            HomeTitle(title = title)
                         }
                     }
                 }
@@ -441,6 +443,8 @@ fun HomeScreen(
                             selectedMood = selectedMood,
                             onMoodSelect = { selectedMood = it },
                             accentColors = chipAccents,
+                            replayYear = replayYear,
+                            seasonalWinter = isWinterTheme,
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
                     }
@@ -1103,7 +1107,6 @@ private fun HomeTopAmbientAura(
 @Composable
 private fun ChordPlayHomeHeader(
     userName: String? = null,
-    replayYear: ReplayYearBadge? = null,
     externalBrandLockup: Boolean = false,
     collapseProgress: Float = 0f,
     accentColor: Color = MaterialTheme.colorScheme.primary,
@@ -1180,9 +1183,6 @@ private fun ChordPlayHomeHeader(
                 if (isFestivalActive && festivalThemeType == "diwali") {
                     AnimatedDiya(size = 22.dp)
                 }
-                replayYear?.let { badge ->
-                    ReplayYearButton(badge = badge, height = 24.dp)
-                }
             }
             Text(
                 text = "ChordPlay",
@@ -1240,7 +1240,6 @@ private fun ChordPlayHomeHeader(
 @Composable
 private fun HomeTitle(
     title: String,
-    replayYear: ReplayYearBadge? = null,
     modifier: Modifier = Modifier,
 ) {
     val style = MaterialTheme.typography.displayLarge
@@ -1258,10 +1257,6 @@ private fun HomeTitle(
                     .height(logoHeight)
                     .aspectRatio(LOGO_ASPECT),
             )
-            replayYear?.let { badge ->
-                Spacer(Modifier.width(12.dp))
-                ReplayYearButton(badge = badge, height = logoHeight * YEAR_PILL_TO_LOGO)
-            }
         }
         Text(
             text = title,
@@ -1273,9 +1268,6 @@ private fun HomeTitle(
 
 /** The wordmark's height against the heading's font size. */
 private const val LOGO_TO_FONT = 1.15f
-
-/** The Replay year pill against the wordmark's height. */
-private const val YEAR_PILL_TO_LOGO = 0.7f
 
 /** ic_logo's viewport, 1024 x 1024 (1:1 aspect ratio). */
 private const val LOGO_ASPECT = 1.0f

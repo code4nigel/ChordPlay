@@ -1410,6 +1410,8 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="left_swipe_action">Action glissement vers la gauche</string>
     <string name="pure_black_amoled">Noir pur (AMOLED)</string>
     <string name="pure_black_amoled_desc">Arrière-plans noirs purs pour économiser la batterie sur écran OLED</string>
+    <string name="seasonal_theme">Thème saisonnier</string>
+    <string name="seasonal_theme_subtitle">Icône hiver &amp; Noël, neige discrète et touches festives</string>
     <string name="display_density">Densité d\'affichage</string>
     <string name="display_density_subtitle">Ajuster l\'échelle des éléments pour afficher davantage de contenu</string>
     <string name="typography_and_fonts">Typographie &amp; Polices</string>

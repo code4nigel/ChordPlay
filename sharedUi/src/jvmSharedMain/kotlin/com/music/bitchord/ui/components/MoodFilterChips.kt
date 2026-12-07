@@ -14,8 +14,15 @@ import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -54,23 +62,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.player.PlayerSettings
+import com.music.bitchord.ui.screens.ReplayYearBadge
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 /**
@@ -157,6 +175,8 @@ fun MoodFilterChips(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = PAGE_GUTTER, vertical = 6.dp),
     accentColors: List<Color> = emptyList(),
+    replayYear: ReplayYearBadge? = null,
+    seasonalWinter: Boolean = false,
 ) {
     val rowState = rememberLazyListState()
     val haptics = rememberHaptics()
@@ -199,11 +219,34 @@ fun MoodFilterChips(
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(HomeMood.entries, key = { it.name }) { mood ->
+        item(key = HomeMood.ALL.name) {
+            MoodChip(
+                mood = HomeMood.ALL,
+                isSelected = HomeMood.ALL == selectedMood,
+                accentColors = accentColors,
+                seasonalWinter = seasonalWinter,
+                onClick = {
+                    if (HomeMood.ALL != selectedMood) {
+                        haptics.play(Haptic.Tap)
+                    }
+                    onMoodSelect(HomeMood.ALL)
+                },
+            )
+        }
+        if (replayYear != null) {
+            item(key = "replay_year_pill") {
+                ReplayMoodPill(
+                    badge = replayYear,
+                    seasonalWinter = seasonalWinter,
+                )
+            }
+        }
+        items(HomeMood.entries.drop(1), key = { it.name }) { mood ->
             MoodChip(
                 mood = mood,
                 isSelected = mood == selectedMood,
                 accentColors = accentColors,
+                seasonalWinter = seasonalWinter,
                 onClick = {
                     if (mood != selectedMood) {
                         haptics.play(Haptic.Tap)
@@ -215,11 +258,180 @@ fun MoodFilterChips(
     }
 }
 
+private val REPLAY_PILL_RAINBOW = listOf(
+    Color(0xFFFFD166),
+    Color(0xFFFF6B6B),
+    Color(0xFFC77DFF),
+    Color(0xFF4CC9F0),
+    Color(0xFF80ED99),
+    Color(0xFFFFD166),
+)
+
+@Composable
+private fun ReplayMoodPill(
+    badge: ReplayYearBadge,
+    seasonalWinter: Boolean,
+) {
+    val haptics = rememberHaptics()
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val animate = !reduceAnimation && !disableInfiniteLoops
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+    val borderAngle = if (animate) {
+        val infiniteTransition = rememberInfiniteTransition(label = "replayPillBorder")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "replayPillBorderAngle",
+        ).value
+    } else {
+        28f
+    }
+
+    // Periodic Spotify-Wrapped-style iridescent gradient fill flash across the pill
+    val flashProgress = remember { Animatable(-1f) }
+    LaunchedEffect(animate) {
+        if (!animate) {
+            flashProgress.snapTo(-1f)
+            return@LaunchedEffect
+        }
+        delay(1200L)
+        while (true) {
+            flashProgress.snapTo(0f)
+            flashProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 900, easing = LinearEasing),
+            )
+            flashProgress.snapTo(-1f)
+            delay(4800L)
+        }
+    }
+
+    val flashPhase = flashProgress.value
+    val flashAlpha = if (flashPhase >= 0f) {
+        // Bell curve 0 -> 0.88 -> 0 across the 900ms sweep
+        kotlin.math.sin(flashPhase * kotlin.math.PI).toFloat().coerceIn(0f, 1f) * 0.88f
+    } else {
+        0f
+    }
+
+    val baseFill = if (isDarkTheme) {
+        Color(0xFF1F1F24).copy(alpha = 0.88f)
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+    }
+    val textColor = when {
+        flashAlpha > 0.35f -> Color.White
+        isDarkTheme -> Color.White
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val label = remember(badge.year) {
+        "Replay " + (badge.year % 100).toString().padStart(2, '0')
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 36.dp)
+            .clip(CircleShape)
+            .background(baseFill)
+            .drawWithContent {
+                if (flashAlpha > 0.01f) {
+                    val shift = (flashPhase - 0.5f) * size.width * 0.65f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFFFFD166).copy(alpha = flashAlpha),
+                                Color(0xFFFF6B6B).copy(alpha = flashAlpha),
+                                Color(0xFFC77DFF).copy(alpha = flashAlpha),
+                                Color(0xFF4CC9F0).copy(alpha = flashAlpha),
+                            ),
+                            start = Offset(shift, 0f),
+                            end = Offset(size.width + shift, size.height),
+                        ),
+                    )
+                }
+                drawContent()
+                if (seasonalWinter) {
+                    drawMoodSnowCap()
+                }
+                val strokeWidth = 1.4.dp.toPx()
+                val corner = size.height / 2f
+                rotate(degrees = borderAngle, pivot = center) {
+                    drawRoundRect(
+                        brush = Brush.sweepGradient(REPLAY_PILL_RAINBOW),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner, corner),
+                        style = Stroke(width = strokeWidth),
+                    )
+                }
+            }
+            .semantics {
+                contentDescription = badge.contentDescription
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+            ) {
+                haptics.play(Haptic.Tap)
+                badge.onOpen()
+            }
+            .padding(horizontal = 15.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.2.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun DrawScope.drawMoodSnowCap() {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+    val capDepth = (h * 0.20f).coerceAtMost(7.dp.toPx())
+    val path = Path().apply {
+        moveTo(w * 0.14f, 0f)
+        lineTo(w * 0.86f, 0f)
+        cubicTo(
+            w * 0.80f, capDepth * 0.95f,
+            w * 0.68f, capDepth * 0.45f,
+            w * 0.54f, capDepth * 0.90f,
+        )
+        cubicTo(
+            w * 0.40f, capDepth * 1.25f,
+            w * 0.24f, capDepth * 0.55f,
+            w * 0.14f, 0f,
+        )
+        close()
+    }
+    drawPath(
+        path = path,
+        brush = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.52f),
+            1f to Color.White.copy(alpha = 0.08f),
+            startY = 0f,
+            endY = capDepth * 1.25f,
+        ),
+    )
+}
+
 @Composable
 private fun MoodChip(
     mood: HomeMood,
     isSelected: Boolean,
     accentColors: List<Color>,
+    seasonalWinter: Boolean = false,
     onClick: () -> Unit,
 ) {
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -330,6 +542,12 @@ private fun MoodChip(
                 brush = Brush.verticalGradient(listOf(topBorderColor, bottomBorderColor)),
                 shape = CircleShape,
             )
+            .drawWithContent {
+                drawContent()
+                if (seasonalWinter) {
+                    drawMoodSnowCap()
+                }
+            }
             .semantics {
                 selected = isSelected
             }

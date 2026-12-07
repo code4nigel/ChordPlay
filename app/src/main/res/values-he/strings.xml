@@ -1413,6 +1413,8 @@
     <string name="left_swipe_action">פעולת החלקה שמאלה</string>
     <string name="pure_black_amoled">שחור טהור (AMOLED)</string>
     <string name="pure_black_amoled_desc">הפוך רקעים כהים לשחור מוחלט לחיסכון בסוללה במסכי OLED</string>
+    <string name="seasonal_theme">ערכת נושא עונתית</string>
+    <string name="seasonal_theme_subtitle">סמל חורף וחג המולד, שלג עדין ונגיעות חגיגיות</string>
     <string name="display_density">צפיפות תצוגה</string>
     <string name="display_density_subtitle">התאם את קנה המידה של רכיבי הממשק כדי להציג יותר תוכן</string>
     <string name="typography_and_fonts">טיפוגרפיה וגופנים</string>

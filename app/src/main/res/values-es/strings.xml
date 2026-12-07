@@ -1405,6 +1405,8 @@
     <string name="left_swipe_action">Acción al deslizar a la izquierda</string>
     <string name="pure_black_amoled">Negro puro (AMOLED)</string>
     <string name="pure_black_amoled_desc">Fondo completamente negro para ahorrar batería en pantallas OLED</string>
+    <string name="seasonal_theme">Tema de temporada</string>
+    <string name="seasonal_theme_subtitle">Icono de invierno y Navidad, nieve sutil y detalles festivos</string>
 
     <!-- Settings: Typography & Fonts (Lyrics) -->
     <string name="typography_and_fonts">Tipografía y fuentes</string>

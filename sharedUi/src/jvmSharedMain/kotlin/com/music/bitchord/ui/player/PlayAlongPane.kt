@@ -46,7 +46,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -264,6 +264,19 @@ private fun PlayAlongPaneHeader(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp),
     ) {
+        // Top-left Voicing cycle pill (48 dp hit target)
+        if (readyTimeline != null) {
+            Box(modifier = Modifier.align(Alignment.CenterStart)) {
+                PlayAlongVoicingHeaderPill(
+                    timeline = readyTimeline,
+                    session = session,
+                    tuning = tuning,
+                    position = position,
+                    accents = accents,
+                )
+            }
+        }
+
         // Centered brand + title (+ honest Preview chip only when in sample preview mode)
         Row(
             modifier = Modifier.align(Alignment.Center),
@@ -289,54 +302,39 @@ private fun PlayAlongPaneHeader(
             }
         }
 
-        // Top-right Voicing cycle pill + Guitar Controls pill (48 dp hit targets)
+        // Top-right Guitar Controls pill (48 dp hit target)
         Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .defaultMinSize(minHeight = 48.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onOpenControls)
+                .semantics { contentDescription = controlsCd }
+                .padding(vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (readyTimeline != null) {
-                PlayAlongVoicingHeaderPill(
-                    timeline = readyTimeline,
-                    session = session,
-                    tuning = tuning,
-                    position = position,
-                    accents = accents,
-                )
-            }
-
             Row(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onOpenControls)
-                    .semantics { contentDescription = controlsCd }
-                    .padding(vertical = 7.dp),
+                    .background(Color.White.copy(alpha = 0.11f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.11f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = null,
-                        tint = accents.highlight,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = controlsPillText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White.copy(alpha = 0.90f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = null,
+                    tint = accents.highlight,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = controlsPillText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.90f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -382,7 +380,7 @@ private fun PlayAlongVoicingHeaderPill(
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.10f))
                 .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                .padding(horizontal = 9.dp, vertical = 5.dp),
+                .padding(horizontal = 8.dp, vertical = 5.dp),
         ) {
             Text(
                 text = voicingText,

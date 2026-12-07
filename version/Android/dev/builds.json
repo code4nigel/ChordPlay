@@ -1,5 +1,15 @@
 [
   {
+    "timestamp": "2026-12-07 22:52:01",
+    "versionCode": 161,
+    "versionName": "2.3.2",
+    "variant": "devRelease",
+    "files": {
+      "FileName": "ChordPlay-v2.3.2-vc161-devRelease-arm64-v8a.apk",
+      "SizeMB": 36.61
+    }
+  },
+  {
     "timestamp": "2026-12-06 17:36:00",
     "versionCode": 159,
     "versionName": "2.3.2",

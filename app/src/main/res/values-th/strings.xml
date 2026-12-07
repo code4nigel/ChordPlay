@@ -1392,6 +1392,8 @@
     <string name="left_swipe_action">การปัดไปทางซ้าย</string>
     <string name="pure_black_amoled">สีดำสนิท (AMOLED)</string>
     <string name="pure_black_amoled_desc">เปลี่ยนพื้นหลังสีเข้มให้เป็นสีดำสนิทเพื่อประหยัดพลังงานบนจอ OLED</string>
+    <string name="seasonal_theme">ธีมตามฤดูกาล</string>
+    <string name="seasonal_theme_subtitle">ไอคอนฤดูหนาวและคริสต์มาส หิมะโปรยเบาๆ และลูกเล่นเทศกาล</string>
     <string name="display_density">ความหนาแน่นของการแสดงผล</string>
     <string name="display_density_subtitle">ปรับขนาดองค์ประกอบ UI เพื่อดูเนื้อหาได้มากขึ้น</string>
     <string name="typography_and_fonts">การจัดพิมพ์และแบบอักษร</string>

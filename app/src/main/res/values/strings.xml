@@ -1360,6 +1360,8 @@
     <string name="left_swipe_action">Left Swipe Action</string>
     <string name="pure_black_amoled">Pure Black (AMOLED)</string>
     <string name="pure_black_amoled_desc">Turn dark backgrounds pure black for OLED power savings</string>
+    <string name="seasonal_theme">Seasonal Theme</string>
+    <string name="seasonal_theme_subtitle">Winter &amp; Christmas icon, subtle snow, and festive accents</string>
     <string name="display_density">Display density</string>
     <string name="display_density_subtitle">Adjust UI element scale to view more content</string>
 

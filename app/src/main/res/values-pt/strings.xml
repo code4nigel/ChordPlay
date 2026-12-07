@@ -1413,6 +1413,8 @@ Ao ativar esta opção, você concorda com estes termos.</string>
     <string name="left_swipe_action">Ação ao Deslizar para a Esquerda</string>
     <string name="pure_black_amoled">Preto Puro (AMOLED)</string>
     <string name="pure_black_amoled_desc">Deixa o fundo totalmente preto para economia de bateria em telas OLED</string>
+    <string name="seasonal_theme">Tema sazonal</string>
+    <string name="seasonal_theme_subtitle">Ícone de inverno e Natal, neve sutil e detalhes festivos</string>
     <string name="display_density">Densidade da Tela</string>
     <string name="display_density_subtitle">Ajustar o tamanho dos elementos para exibir mais conteúdo</string>
     <string name="typography_and_fonts">Tipografia &amp; Fontes</string>

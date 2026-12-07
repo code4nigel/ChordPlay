@@ -1388,6 +1388,8 @@
     <string name="left_swipe_action">向左滑動手勢動作</string>
     <string name="pure_black_amoled">純黑模式 (AMOLED)</string>
     <string name="pure_black_amoled_desc">將深色背景調整為純黑，為 OLED 螢幕達成最高省電效益</string>
+    <string name="seasonal_theme">季節主題</string>
+    <string name="seasonal_theme_subtitle">冬季與聖誕圖示、細緻雪花與節慶點綴</string>
     <string name="display_density">顯示密度</string>
     <string name="display_density_subtitle">縮放介面組件比例，於單一畫面瀏覽更多資訊</string>
     <string name="typography_and_fonts">排版與字型</string>

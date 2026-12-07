@@ -1387,6 +1387,8 @@
     <string name="left_swipe_action">左スワイプアクション</string>
     <string name="pure_black_amoled">ピュアブラック (AMOLED)</string>
     <string name="pure_black_amoled_desc">背景を完全な黒にして OLED の消費電力を節約</string>
+    <string name="seasonal_theme">季節のテーマ</string>
+    <string name="seasonal_theme_subtitle">冬・クリスマスアイコン、控えめな雪とホリデー装飾</string>
     <string name="display_density">表示密度</string>
     <string name="display_density_subtitle">UI の拡大縮小率を調整してコンテンツを多く表示</string>
     <string name="typography_and_fonts">タイポグラフィ &amp; フォント</string>

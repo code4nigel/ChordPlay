@@ -376,7 +376,7 @@
     <string name="play_along_preview_chip">Pratinjau</string>
     <string name="play_along_controls_cd">Kontrol gitar</string>
     <string name="play_along_close_cd">Tutup Main Bersama</string>
-    <string name="play_along_voicing_counter">Voicing %1$d/%2$d</string>
+    <string name="play_along_voicing_counter">Voices %1$d/%2$d</string>
     <string name="play_along_next_chords">Berikutnya</string>
     <string name="play_along_sounding_chord">Nada asli %1$s</string>
     <string name="play_along_capo_badge">Kapo %1$d</string>

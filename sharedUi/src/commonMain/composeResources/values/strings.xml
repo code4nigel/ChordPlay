@@ -417,7 +417,7 @@
     <string name="play_along_preview_chip">Preview</string>
     <string name="play_along_controls_cd">Guitar controls</string>
     <string name="play_along_close_cd">Close Play Along</string>
-    <string name="play_along_voicing_counter">Voicing %1$d/%2$d</string>
+    <string name="play_along_voicing_counter">Voices %1$d/%2$d</string>
     <string name="play_along_next_chords">Up next</string>
     <string name="play_along_sounding_chord">Sounding %1$s</string>
     <string name="play_along_capo_badge">Capo %1$d</string>

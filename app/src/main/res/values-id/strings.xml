@@ -1386,6 +1386,8 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="left_swipe_action">Aksi Geser ke Kiri</string>
     <string name="pure_black_amoled">Hitam Murni (AMOLED)</string>
     <string name="pure_black_amoled_desc">Ubah latar belakang gelap menjadi hitam pekat untuk hemat daya layar OLED</string>
+    <string name="seasonal_theme">Tema Musiman</string>
+    <string name="seasonal_theme_subtitle">Ikon musim dingin &amp; Natal, salju lembut, dan aksen meriah</string>
     <string name="display_density">Kepadatan Layar</string>
     <string name="display_density_subtitle">Sesuaikan skala elemen antarmuka untuk melihat lebih banyak konten</string>
     <string name="typography_and_fonts">Tipografi &amp; Font</string>

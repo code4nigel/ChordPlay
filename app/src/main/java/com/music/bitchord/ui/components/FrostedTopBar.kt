@@ -31,6 +31,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -52,6 +54,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Person
@@ -115,7 +118,8 @@ import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_logo
 import com.music.bitchord.ui.launch.LaunchRevealState
 import com.music.bitchord.ui.screens.ReplayYearBadge
-import com.music.bitchord.ui.screens.ReplayYearButton
+import com.music.bitchord.ui.theme.LocalSeasonalTheme
+import com.music.bitchord.ui.theme.SeasonalTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
@@ -255,12 +259,24 @@ fun FrostedTopBar(
         label = "topBarDivider",
     )
 
+    val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .then(
                 if (reduceDynamicBlur && !transparentBackdrop) {
                     Modifier.background(MaterialTheme.colorScheme.surface)
+                } else Modifier,
+            )
+            .then(
+                if (isWinterTheme) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            0f to Color(0xFFE8F4FF).copy(alpha = 0.055f),
+                            1f to Color.Transparent,
+                        ),
+                    )
                 } else Modifier,
             ),
     ) {
@@ -560,13 +576,6 @@ private fun HomeMorphingBrandLockup(
     val expandedTextTransY = (expandedIconPx + titleTopGapPx) - (halfTopBoxPx - effectiveTextH * 0.5f)
     val collapsedTextTransX = startPadPx + collapsedIconPx + gapPx
 
-    val badgeExtraWidthDp = if (config.isFestivalActive && config.festivalThemeType == "diwali") 28.dp else 0.dp
-    val replayBadgeOffsetDp = with(density) {
-        val expandedX = expandedIconPx + with(density) { 10.dp.toPx() } + with(density) { badgeExtraWidthDp.toPx() }
-        val collapsedX = collapsedPillWidthDp.toPx() + with(density) { 8.dp.toPx() }
-        (expandedX + (collapsedX - expandedX) * eased).toDp()
-    }
-
     val interactionSource = remember { MutableInteractionSource() }
     val irisSettled by LaunchRevealState.irisSettled.collectAsStateWithLifecycle()
     val gleamProgress = remember { Animatable(-0.35f) }
@@ -694,7 +703,7 @@ private fun HomeMorphingBrandLockup(
                 },
         )
 
-        // Optional festival diya or Replay year badge stays interactive on the top row
+        // Optional festival diya stays interactive on the top row
         if (config.isFestivalActive && config.festivalThemeType == "diwali") {
             Box(
                 modifier = Modifier
@@ -705,15 +714,6 @@ private fun HomeMorphingBrandLockup(
                     },
             ) {
                 AnimatedDiya(size = 22.dp)
-            }
-        }
-        config.replayYear?.let { badge ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = replayBadgeOffsetDp),
-            ) {
-                ReplayYearButton(badge = badge, height = 22.dp)
             }
         }
     }
@@ -840,20 +840,38 @@ private fun ChordPlayPullRefreshIcon(
         }
 
         // Resting / pulling ChordPlay emblem
+        val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
         if (logoAlpha > 0.01f) {
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = "ChordPlay",
-                tint = primaryColor,
-                modifier = Modifier
-                    .size(iconSize)
-                    .graphicsLayer {
-                        alpha = logoAlpha
-                        scaleX = logoScale
-                        scaleY = logoScale
-                        rotationZ = logoRotation
-                    },
-            )
+            if (isWinterTheme) {
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_logo_winter),
+                    contentDescription = "ChordPlay",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(iconSize)
+                        .graphicsLayer {
+                            alpha = logoAlpha
+                            scaleX = logoScale
+                            scaleY = logoScale
+                            rotationZ = logoRotation
+                        }
+                        .clip(RoundedCornerShape(iconSize * 0.24f)),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = "ChordPlay",
+                    tint = primaryColor,
+                    modifier = Modifier
+                        .size(iconSize)
+                        .graphicsLayer {
+                            alpha = logoAlpha
+                            scaleX = logoScale
+                            scaleY = logoScale
+                            rotationZ = logoRotation
+                        },
+                )
+            }
         }
 
         // Active circling Wave emblem
@@ -1088,31 +1106,41 @@ fun TopBarAccountButton(
                 )
             },
     ) {
+        val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
         val photo = account?.thumbnailUrl
-        if (photo != null) {
-            AsyncImage(
-                model = photo,
-                contentDescription = stringResource(R.string.switch_account),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(AVATAR_SIZE)
-                    .clip(CircleShape)
-                    .thumbnailBorder(CircleShape),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(AVATAR_SIZE)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .thumbnailBorder(CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Person,
+        Box(contentAlignment = Alignment.Center) {
+            if (photo != null) {
+                AsyncImage(
+                    model = photo,
                     contentDescription = stringResource(R.string.switch_account),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(AVATAR_SIZE)
+                        .clip(CircleShape)
+                        .thumbnailBorder(CircleShape),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(AVATAR_SIZE)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .thumbnailBorder(CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Person,
+                        contentDescription = stringResource(R.string.switch_account),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            if (isWinterTheme) {
+                MiniSantaHat(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 5.dp, y = (-5).dp),
                 )
             }
         }
