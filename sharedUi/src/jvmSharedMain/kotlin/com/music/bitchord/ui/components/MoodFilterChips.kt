@@ -15,12 +15,8 @@ import org.jetbrains.compose.resources.stringResource
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -62,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -70,7 +67,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -264,7 +260,6 @@ private val REPLAY_PILL_RAINBOW = listOf(
     Color(0xFFC77DFF),
     Color(0xFF4CC9F0),
     Color(0xFF80ED99),
-    Color(0xFFFFD166),
 )
 
 @Composable
@@ -278,56 +273,38 @@ private fun ReplayMoodPill(
     val animate = !reduceAnimation && !disableInfiniteLoops
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    val borderAngle = if (animate) {
-        val infiniteTransition = rememberInfiniteTransition(label = "replayPillBorder")
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "replayPillBorderAngle",
-        ).value
-    } else {
-        28f
-    }
-
-    // Periodic Spotify-Wrapped-style iridescent gradient fill flash across the pill
-    val flashProgress = remember { Animatable(-1f) }
+    // Occasional soft iridescent gradient fade-in and fade-out underneath the pill
+    val glowProgress = remember { Animatable(0f) }
     LaunchedEffect(animate) {
         if (!animate) {
-            flashProgress.snapTo(-1f)
+            glowProgress.snapTo(0.22f)
             return@LaunchedEffect
         }
-        delay(1200L)
+        glowProgress.snapTo(0f)
+        delay(2200L)
         while (true) {
-            flashProgress.snapTo(0f)
-            flashProgress.animateTo(
+            glowProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 900, easing = LinearEasing),
+                animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
             )
-            flashProgress.snapTo(-1f)
-            delay(4800L)
+            delay(500L)
+            glowProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            )
+            delay(6800L)
         }
     }
 
-    val flashPhase = flashProgress.value
-    val flashAlpha = if (flashPhase >= 0f) {
-        // Bell curve 0 -> 0.88 -> 0 across the 900ms sweep
-        kotlin.math.sin(flashPhase * kotlin.math.PI).toFloat().coerceIn(0f, 1f) * 0.88f
-    } else {
-        0f
-    }
-
+    val glowAlpha = glowProgress.value.coerceIn(0f, 1f)
     val baseFill = if (isDarkTheme) {
         Color(0xFF1F1F24).copy(alpha = 0.88f)
     } else {
         MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
     }
     val textColor = when {
-        flashAlpha > 0.35f -> Color.White
         isDarkTheme -> Color.White
+        glowAlpha > 0.45f -> Color(0xFF121216)
         else -> MaterialTheme.colorScheme.onSurface
     }
     val label = remember(badge.year) {
@@ -341,18 +318,13 @@ private fun ReplayMoodPill(
             .clip(CircleShape)
             .background(baseFill)
             .drawWithContent {
-                if (flashAlpha > 0.01f) {
-                    val shift = (flashPhase - 0.5f) * size.width * 0.65f
+                if (glowAlpha > 0.01f) {
+                    val fillAlpha = glowAlpha * 0.72f
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFFFFD166).copy(alpha = flashAlpha),
-                                Color(0xFFFF6B6B).copy(alpha = flashAlpha),
-                                Color(0xFFC77DFF).copy(alpha = flashAlpha),
-                                Color(0xFF4CC9F0).copy(alpha = flashAlpha),
-                            ),
-                            start = Offset(shift, 0f),
-                            end = Offset(size.width + shift, size.height),
+                            colors = REPLAY_PILL_RAINBOW.map { it.copy(alpha = fillAlpha) },
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height),
                         ),
                     )
                 }
@@ -360,15 +332,18 @@ private fun ReplayMoodPill(
                 if (seasonalWinter) {
                     drawMoodSnowCap()
                 }
-                val strokeWidth = 1.4.dp.toPx()
+                val strokeWidth = 1.2.dp.toPx()
                 val corner = size.height / 2f
-                rotate(degrees = borderAngle, pivot = center) {
-                    drawRoundRect(
-                        brush = Brush.sweepGradient(REPLAY_PILL_RAINBOW),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner, corner),
-                        style = Stroke(width = strokeWidth),
-                    )
-                }
+                val borderAlpha = 0.38f + glowAlpha * 0.48f
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = REPLAY_PILL_RAINBOW.map { it.copy(alpha = borderAlpha) },
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height),
+                    ),
+                    cornerRadius = CornerRadius(corner, corner),
+                    style = Stroke(width = strokeWidth),
+                )
             }
             .semantics {
                 contentDescription = badge.contentDescription

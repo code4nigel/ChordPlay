@@ -5372,12 +5372,6 @@ private fun BitChordApp(
                     },
                 )
 
-                if (LocalSeasonalTheme.current == SeasonalTheme.WINTER &&
-                    !showNowPlaying && !showReplay && replayStory == null
-                ) {
-                    WinterSnowOverlay(modifier = Modifier.fillMaxSize())
-                }
-
                 // Drawn before the bars so their own glass reads on top of it.
                 BottomFadeScrim(
                     withMiniPlayer = hasPlayerSong,
@@ -5540,6 +5534,12 @@ private fun BitChordApp(
                         hazeState = hazeState,
                         onTabSelected = { index -> onTabSelected(barPages[index]) },
                     )
+                }
+
+                if (LocalSeasonalTheme.current == SeasonalTheme.WINTER &&
+                    !showNowPlaying && !showReplay && replayStory == null
+                ) {
+                    WinterSnowOverlay(modifier = Modifier.fillMaxSize())
                 }
             }
 

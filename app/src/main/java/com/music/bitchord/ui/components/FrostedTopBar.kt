@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -54,7 +55,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Person
@@ -99,6 +99,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -114,8 +115,6 @@ import kotlinx.coroutines.launch
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.ic_logo
 import com.music.bitchord.ui.launch.LaunchRevealState
 import com.music.bitchord.ui.screens.ReplayYearBadge
 import com.music.bitchord.ui.theme.LocalSeasonalTheme
@@ -123,7 +122,6 @@ import com.music.bitchord.ui.theme.SeasonalTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
-import org.jetbrains.compose.resources.painterResource
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -842,34 +840,36 @@ private fun ChordPlayPullRefreshIcon(
         // Resting / pulling ChordPlay emblem
         val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
         if (logoAlpha > 0.01f) {
-            if (isWinterTheme) {
+            Box(
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer {
+                        alpha = logoAlpha
+                        scaleX = logoScale
+                        scaleY = logoScale
+                        rotationZ = logoRotation
+                    }
+                    .clip(CircleShape),
+            ) {
                 Image(
-                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_logo_winter),
+                    painter = painterResource(
+                        if (isWinterTheme) R.drawable.ic_logo_winter else R.drawable.ic_logo_default,
+                    ),
                     contentDescription = "ChordPlay",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(iconSize)
-                        .graphicsLayer {
-                            alpha = logoAlpha
-                            scaleX = logoScale
-                            scaleY = logoScale
-                            rotationZ = logoRotation
-                        }
-                        .clip(RoundedCornerShape(iconSize * 0.24f)),
-                )
-            } else {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_logo),
-                    contentDescription = "ChordPlay",
-                    tint = primaryColor,
-                    modifier = Modifier
-                        .size(iconSize)
-                        .graphicsLayer {
-                            alpha = logoAlpha
-                            scaleX = logoScale
-                            scaleY = logoScale
-                            rotationZ = logoRotation
-                        },
+                        .fillMaxSize()
+                        .then(
+                            if (isWinterTheme) {
+                                Modifier
+                            } else {
+                                // Zoom slightly past the icon asset's outer corner margin so CircleShape stays edge-to-edge
+                                Modifier.graphicsLayer {
+                                    scaleX = 1.06f
+                                    scaleY = 1.06f
+                                }
+                            },
+                        ),
                 )
             }
         }
