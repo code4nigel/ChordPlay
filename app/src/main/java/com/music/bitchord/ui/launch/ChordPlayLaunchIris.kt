@@ -18,10 +18,12 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -34,6 +36,8 @@ import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.ChordPlayPalette
 import com.music.bitchord.data.settings.ThemeMode
+import com.music.bitchord.ui.theme.SeasonalTheme
+import com.music.bitchord.ui.theme.SeasonalThemeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,15 +145,16 @@ class ChordPlayLaunchIris(
         strokeCap = Paint.Cap.ROUND
     }
 
-    private val splashDrawable: Drawable? = runCatching {
+    private val isWinterTheme = SeasonalThemeState.current.value == SeasonalTheme.WINTER
+    private val activeIconDrawable: Drawable? = runCatching {
+        context.getDrawable(if (isWinterTheme) R.drawable.ic_logo_winter else R.drawable.ic_logo_default)
+    }.getOrNull() ?: runCatching {
         context.getDrawable(R.drawable.ic_launcher_foreground)
     }.getOrNull()
-    private val logoDrawable: Drawable? = runCatching {
-        context.getDrawable(R.drawable.ic_logo)
-    }.getOrNull() ?: splashDrawable
 
-    private val splashBox = Rect()
-    private val logoBox = Rect()
+    private val iconBox = Rect()
+    private val iconRectF = RectF()
+    private val iconClipPath = Path()
 
     private var stage = STAGE_HANDOFF
     private var pulseProgress = 0f
@@ -166,12 +171,12 @@ class ChordPlayLaunchIris(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        if (splashBox.isEmpty || logoBox.isEmpty) {
+        if (iconBox.isEmpty) {
             centreBoxesOn(width / 2, height / 2)
         }
 
-        val cx = logoBox.exactCenterX()
-        val cy = logoBox.exactCenterY()
+        val cx = iconBox.exactCenterX()
+        val cy = iconBox.exactCenterY()
         val density = resources.displayMetrics.density
         val layer = canvas.saveLayer(0f, 0f, w, h, null)
 
@@ -257,27 +262,15 @@ class ChordPlayLaunchIris(
             pulseScale
         }
         val overallAlpha = if (stage == STAGE_IRIS) (1f - dissolveT).coerceIn(0f, 1f) else 1f
+        val iconAlpha = (overallAlpha * 255f).roundToInt().coerceIn(0, 255)
 
-        val logoBlend = if (stage == STAGE_HANDOFF) 0f else (pulseProgress / 0.55f).coerceIn(0f, 1f)
-        val splashAlpha = ((1f - logoBlend) * overallAlpha * 255f).roundToInt().coerceIn(0, 255)
-        val logoAlpha = (logoBlend * overallAlpha * 255f).roundToInt().coerceIn(0, 255)
-
-        if (splashAlpha > 0) {
-            splashDrawable?.let { d ->
-                d.bounds = splashBox
-                d.alpha = splashAlpha
+        if (iconAlpha > 0) {
+            activeIconDrawable?.let { d ->
+                d.bounds = iconBox
+                d.alpha = iconAlpha
                 canvas.save()
                 canvas.scale(scale, scale, cx, cy)
-                d.draw(canvas)
-                canvas.restore()
-            }
-        }
-        if (logoAlpha > 0) {
-            logoDrawable?.let { d ->
-                d.bounds = logoBox
-                d.alpha = logoAlpha
-                canvas.save()
-                canvas.scale(scale, scale, cx, cy)
+                canvas.clipPath(iconClipPath)
                 d.draw(canvas)
                 canvas.restore()
             }
@@ -286,12 +279,12 @@ class ChordPlayLaunchIris(
 
     private fun centreBoxesOn(cx: Int, cy: Int) {
         val density = resources.displayMetrics.density
-        val halfSplash = (SPLASH_BOX_DP * density / 2f).roundToInt()
-        splashBox.set(cx - halfSplash, cy - halfSplash, cx + halfSplash, cy + halfSplash)
-
-        // ic_logo applies 1.75x path scale inside its vector viewport relative to ic_launcher_foreground
-        val halfLogo = ((SPLASH_BOX_DP / IC_LOGO_SCALE_FACTOR) * density / 2f).roundToInt()
-        logoBox.set(cx - halfLogo, cy - halfLogo, cx + halfLogo, cy + halfLogo)
+        val halfIcon = (LAUNCH_ICON_BOX_DP * density / 2f).roundToInt()
+        iconBox.set(cx - halfIcon, cy - halfIcon, cx + halfIcon, cy + halfIcon)
+        iconRectF.set(iconBox)
+        val cornerRadius = iconBox.width() * 0.28f
+        iconClipPath.reset()
+        iconClipPath.addRoundRect(iconRectF, cornerRadius, cornerRadius, Path.Direction.CW)
     }
 
     fun runOver(
@@ -409,7 +402,6 @@ class ChordPlayLaunchIris(
         val SPLASH_BLACK = Color.BLACK
         const val FEATHER_DP = 140f
         const val LOGO_IRIS_END_SCALE = 1.2f
-        const val SPLASH_BOX_DP = 288f
-        const val IC_LOGO_SCALE_FACTOR = 1.75f
+        const val LAUNCH_ICON_BOX_DP = 136f
     }
 }

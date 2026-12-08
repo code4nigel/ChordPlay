@@ -81,6 +81,8 @@ import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConne
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.player.PlayerDock
+import com.music.bitchord.ui.theme.LocalSeasonalTheme
+import com.music.bitchord.ui.theme.SeasonalTheme
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -155,6 +157,7 @@ fun GlassNavBar(
     // A factory, not a value — see the note in FloatingTabBar's header. Each of
     // the three surfaces gets its own glass modifier and so its own shape cache.
     val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape = pillShape) }
+    val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
 
     FloatingTabBar(
         selectedTabKey = selectedIndex,
@@ -165,6 +168,15 @@ fun GlassNavBar(
             .padding(bottom = 2.dp)
             .fillMaxWidth(),
         tabBarContentModifier = glassSurface,
+        tabBarOverlayModifier = {
+            Modifier.winterDockSnowOverlay(isWinterTheme, WinterSnowSurfaceStyle.BOTTOM_DOCK)
+        },
+        standaloneOverlayModifier = {
+            Modifier.winterDockSnowOverlay(isWinterTheme, WinterSnowSurfaceStyle.SEARCH_CIRCLE)
+        },
+        accessoryOverlayModifier = {
+            Modifier.winterDockSnowOverlay(isWinterTheme, WinterSnowSurfaceStyle.MINI_PLAYER)
+        },
         inlineAccessory = song?.let { current ->
             { accessoryModifier, _ ->
                 GlassNowPlaying(
@@ -263,6 +275,8 @@ fun GlassNavBar(
                             contentDescription = tab.label,
                             tint = tint,
                             isSelected = isSelected,
+                            tabIndex = index,
+                            isWinterTheme = isWinterTheme,
                         )
                     },
                     onClick = onClick,
@@ -276,6 +290,8 @@ fun GlassNavBar(
                             contentDescription = tab.label,
                             tint = tint,
                             isSelected = isSelected,
+                            tabIndex = index,
+                            isWinterTheme = isWinterTheme,
                         )
                     },
                     title = {
@@ -338,6 +354,8 @@ private fun GlassNowPlaying(
     val maxSwipeNudgePx = with(LocalDensity.current) { 14.dp.toPx() }
     val designStyle by AppSettings.appDesignStyle.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val playerElasticConfig by AppSettings.playerElasticConfig.collectAsStateWithLifecycle()
+    val elasticButtons = !reduceAnimation && playerElasticConfig.enabled
     val miniplayerAnimationSpeed by AppSettings.miniplayerAnimationSpeed.collectAsStateWithLifecycle()
     val timelineStyle by AppSettings.miniPlayerTimelineStyle.collectAsStateWithLifecycle()
     var skipDirection by remember { mutableIntStateOf(1) }
@@ -628,6 +646,11 @@ private fun GlassNowPlaying(
                     }
                 }
             }
+            val playInteraction = remember { MutableInteractionSource() }
+            val playScale = rememberMiniPlayerElasticScale(
+                interactionSource = playInteraction,
+                enabled = elasticButtons,
+            )
             if (isLoading) {
                 Box(Modifier.size(glyphSlot), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
@@ -643,7 +666,14 @@ private fun GlassNowPlaying(
                         haptics.play(if (isPlaying) Haptic.Pause else Haptic.Resume)
                         onPlayPause()
                     },
-                    modifier = Modifier.size(glyphSlot),
+                    interactionSource = playInteraction,
+                    modifier = Modifier
+                        .size(glyphSlot)
+                        .graphicsLayer {
+                            val s = if (elasticButtons) playScale else 1f
+                            scaleX = s
+                            scaleY = s
+                        },
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -658,15 +688,32 @@ private fun GlassNowPlaying(
             // survive that, not a second transport button.
             if (!isInline) {
                 Spacer(Modifier.width(8.dp))
+                val nextInteraction = remember { MutableInteractionSource() }
+                val nextScale = rememberMiniPlayerElasticScale(
+                    interactionSource = nextInteraction,
+                    enabled = elasticButtons && !controlsLocked,
+                )
+                val (nextKickOffsetPx, triggerNextKick) = rememberMiniPlayerNextKick(
+                    enabled = elasticButtons && !controlsLocked,
+                )
                 IconButton(
                     onClick = {
                         skipDirection = 1
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         haptics.play(Haptic.SkipNext)
+                        triggerNextKick()
                         onNext()
                     },
                     enabled = !controlsLocked,
-                    modifier = Modifier.size(glyphSlot),
+                    interactionSource = nextInteraction,
+                    modifier = Modifier
+                        .size(glyphSlot)
+                        .graphicsLayer {
+                            val s = if (elasticButtons && !controlsLocked) nextScale else 1f
+                            scaleX = s
+                            scaleY = s
+                            translationX = if (elasticButtons && !controlsLocked) nextKickOffsetPx else 0f
+                        },
                 ) {
                     MiniPlayerNextGlyph(
                         tint = contentColor.copy(alpha = if (controlsLocked) 0.3f else 1f),
@@ -683,21 +730,31 @@ private fun GlassTabIcon(
     contentDescription: String?,
     tint: Color,
     isSelected: Boolean,
+    tabIndex: Int,
+    isWinterTheme: Boolean,
 ) {
     val iconScale by animateFloatAsState(
         targetValue = if (isSelected) 1.10f else 1.0f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
         label = "glassTabScale",
     )
-    Icon(
-        imageVector = icon,
-        contentDescription = contentDescription,
-        tint = tint,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(25.dp)
             .graphicsLayer {
                 scaleX = iconScale
                 scaleY = iconScale
             },
-    )
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (isWinterTheme) {
+            WinterIconSnowCap(tabIndex = tabIndex)
+        }
+    }
 }

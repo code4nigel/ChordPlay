@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
@@ -108,6 +109,7 @@ import com.music.bitchord.R
 import com.music.bitchord.data.model.HomeShelfSlot
 import com.music.bitchord.data.model.orderHomeShelfIds
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.NavPage
 import com.music.bitchord.data.settings.OrderedToggle
 import com.music.bitchord.ui.screens.ROW_INSET
 import com.music.bitchord.ui.screens.ReorderDialog
@@ -118,6 +120,7 @@ import com.music.bitchord.ui.screens.SettingsRow
 import com.music.bitchord.ui.screens.SettingsSearchEmpty
 import com.music.bitchord.ui.screens.SettingsSectionDivider
 import com.music.bitchord.ui.screens.SettingsSubPageHeader
+import com.music.bitchord.ui.screens.label
 import com.music.bitchord.ui.screens.matchesSearch
 
 private fun <T> List<T>.moved(from: Int, to: Int): List<T> {
@@ -225,8 +228,10 @@ fun ShelvesSection(
     }
 
     val outerScrollState = rememberScrollState()
+    val navTabs by AppSettings.navTabs.collectAsStateWithLifecycle()
     var showHomeShelvesDialog by remember { mutableStateOf(false) }
     var showPodcastShelvesDialog by remember { mutableStateOf(false) }
+    var showNavTabsDialog by remember { mutableStateOf(false) }
 
     val newEpisodesLabel = stringResource(R.string.podcasts_new_episodes_shelf)
     val forYouLabel = stringResource(R.string.podcasts_for_you_shelf)
@@ -241,15 +246,24 @@ fun ShelvesSection(
     }
     val showHomeCustomizeRow = matchesSearch(
         searchQuery,
+        stringResource(R.string.customize),
         stringResource(R.string.customize_home_shelves),
         stringResource(R.string.arrange_home_shelves),
         "home", "shelves", "customisation", "customization", "reorder", "hide", "show",
     )
     val showPodcastCustomizeRow = matchesSearch(
         searchQuery,
-        "Podcast customisation",
+        stringResource(R.string.customize),
+        stringResource(R.string.customize_podcast_shelves),
         stringResource(R.string.arrange_podcast_shelves),
         "podcast", "podcasts", "customisation", "customization", "shelves", "reorder", "hide", "show",
+    )
+    val showDockCustomizeRow = matchesSearch(
+        searchQuery,
+        stringResource(R.string.customize),
+        stringResource(R.string.nav_bar_tabs),
+        stringResource(R.string.nav_bar_tabs_subtitle),
+        "dock", "navigation", "bar", "tabs", "bottom bar", "reorder", "hide", "customise", "customize",
     )
 
     val leftSwipeCustomized by AppSettings.songSwipeLeftCustomized.collectAsStateWithLifecycle()
@@ -374,7 +388,7 @@ fun ShelvesSection(
             )
         }
 
-        if (searchQuery.isNotBlank() && !showYourSpaceSection && !hasPreferencesToggles && !showSwipeGestures && !showHomeCustomizeRow && !showPodcastCustomizeRow) {
+        if (searchQuery.isNotBlank() && !showYourSpaceSection && !hasPreferencesToggles && !showSwipeGestures && !showHomeCustomizeRow && !showPodcastCustomizeRow && !showDockCustomizeRow) {
             SettingsSearchEmpty(query = searchQuery)
         } else {
             // Single unified SettingsGroup containing all Your Preferences controls
@@ -544,9 +558,9 @@ fun ShelvesSection(
                     hasPreceding = true
                 }
 
-                if (showHomeCustomizeRow || showPodcastCustomizeRow) {
+                if (showHomeCustomizeRow || showPodcastCustomizeRow || showDockCustomizeRow) {
                     if (hasPreceding) {
-                        SettingsSectionDivider(title = stringResource(R.string.arrange_home_shelves))
+                        SettingsSectionDivider(title = stringResource(R.string.customize))
                     }
                     if (showHomeCustomizeRow) {
                         val visibleHomeCount = orderedIds.count { it !in hiddenHomeShelves }
@@ -562,9 +576,18 @@ fun ShelvesSection(
                         val visiblePodcastCount = podcastShelfRows.count { !it.isHidden }
                         SettingsRow(
                             icon = BitChordIcons.Podcasts,
-                            title = "Podcast customisation",
+                            title = stringResource(R.string.customize_podcast_shelves),
                             subtitle = "$visiblePodcastCount of ${podcastShelfRows.size} shelves shown • Tap to show, hide & reorder",
                             onClick = { showPodcastShelvesDialog = true },
+                        )
+                    }
+                    if (showDockCustomizeRow) {
+                        if (showHomeCustomizeRow || showPodcastCustomizeRow) RowDivider()
+                        SettingsRow(
+                            icon = Icons.Rounded.ViewWeek,
+                            title = stringResource(R.string.nav_bar_tabs),
+                            subtitle = stringResource(R.string.nav_bar_tabs_subtitle),
+                            onClick = { showNavTabsDialog = true },
                         )
                     }
                 }
@@ -639,7 +662,7 @@ fun ShelvesSection(
             OrderedToggle(item = entry.id, enabled = !entry.isHidden)
         }
         ReorderDialog(
-            title = "Podcast customisation",
+            title = stringResource(R.string.customize_podcast_shelves),
             note = stringResource(R.string.drag_to_reorder),
             items = podcastToggleItems,
             label = { id -> labelById[id] ?: id },
@@ -650,6 +673,20 @@ fun ShelvesSection(
                 }
             },
             onDismiss = { showPodcastShelvesDialog = false },
+        )
+    }
+
+    if (showNavTabsDialog) {
+        ReorderDialog(
+            title = stringResource(R.string.nav_bar_tabs),
+            note = stringResource(R.string.nav_bar_tabs_note),
+            items = navTabs,
+            label = { it.label() },
+            canDisable = { list, page ->
+                page != NavPage.SEARCH && list.count { it.enabled } > 1
+            },
+            onChange = AppSettings::setNavTabs,
+            onDismiss = { showNavTabsDialog = false },
         )
     }
 }

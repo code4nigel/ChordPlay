@@ -27,7 +27,7 @@ class FrostedGlassDensityTest {
         val iosSwitchKt = Class.forName("com.music.bitchord.ui.components.IosSwitchKt")
         assertTrue(
             "Expected IosSwitch in IosSwitchKt",
-            iosSwitchKt.declaredMethods.any { it.name == "IosSwitch" },
+            iosSwitchKt.declaredMethods.any { it.name == "IosSwitch" || it.name.startsWith("IosSwitch-") },
         )
     }
 

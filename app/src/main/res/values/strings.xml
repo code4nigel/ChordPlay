@@ -135,6 +135,8 @@
     <string name="testing">Testing…</string>
     <string name="connected">Connected</string>
     <string name="account_integrations">Account &amp; integrations</string>
+    <string name="youtube_premium_audio">YouTube Premium audio</string>
+    <string name="youtube_premium_audio_subtitle">I have Premium: stream the higher-quality ~256 kbps Opus instead of the standard 160 kbps</string>
     <string name="spotify">Spotify</string>
     <string name="spotify_connect_subtitle">Sign in to load your playlists. Playback uses YouTube Music.</string>
     <string name="spotify_sign_in">Sign in with Spotify</string>
@@ -742,6 +744,19 @@
     <string name="lyrics_share_description">The lines you picked, laid out on a card with the cover.</string>
     <string name="lyrics_share_story">Make it a story</string>
     <string name="lyrics_share_story_revert">Back to the card</string>
+    <string name="lyrics_share_canvas">Canvas</string>
+    <string name="lyrics_share_video">Video</string>
+    <string name="lyrics_share_image">Image</string>
+    <string name="lyrics_share_saving">Saving…</string>
+    <string name="lyrics_share_gradient">Gradient</string>
+    <string name="lyrics_share_apple_canvas" translatable="false">Apple</string>
+    <string name="lyrics_share_spotify_canvas" translatable="false">Spotify</string>
+    <string name="lyrics_share_show_logo">Show ChordPlay logo</string>
+    <string name="song_share_title">Share track</string>
+    <string name="song_share_description">Save or share the cover card or song link.</string>
+    <string name="song_share_card_cta">Share card</string>
+    <string name="song_share_link_cta">Share link</string>
+    <string name="your_song_card">Your song card</string>
     <string name="listening_shape">Your listening pattern</string>
     <string name="member_since">Member since</string>
     <string name="member_since_value">Member since %1$s</string>
@@ -1807,7 +1822,7 @@
     <string name="cover_provider_tidal_subtitle">Square animated video covers from Tidal</string>
     <string name="cover_provider_community">Community</string>
     <string name="cover_provider_community_subtitle">Community-curated animated covers</string>
-    <string name="nav_bar_tabs">Dock bar customisation</string>
+    <string name="nav_bar_tabs">Customize Dock Bar</string>
     <string name="nav_bar_tabs_subtitle">Choose and reorder the tabs in the dock bar</string>
     <string name="nav_bar_tabs_note">Drag the handles to reorder. Search always sits at the end of the bar.</string>
     <string name="language_and_location">Language &amp; location</string>
@@ -1880,7 +1895,7 @@
     <string name="extra_low_volume">Extra low volume</string>
     <string name="extra_low_volume_subtitle">Cuts output volume by 85% (-16.5 dB) for ultra-quiet listening</string>
     <string name="smooth_pause">Smooth pause</string>
-    <string name="smooth_pause_subtitle">Fades playback smoothly in on play and out on pause</string>
+    <string name="smooth_pause_subtitle">Fades playback out smoothly on pause while starting instantly on play</string>
     <string name="offline_mode">Offline mode</string>
     <string name="offline_mode_desc">Play only downloaded and local music</string>
     <string name="offline_mode_active_error">Offline mode is active</string>
@@ -1900,7 +1915,7 @@
     <string name="arrange_podcast_shelves">Podcast Shelves</string>
     <string name="podcast_shelves_subtitle">Toggle sections shown on the Podcasts tab</string>
     <string name="customize_home_shelves">Customize Home</string>
-    <string name="customize_podcast_shelves">Customize Podcasts</string>
+    <string name="customize_podcast_shelves">Customize Podcast</string>
     <string name="customize">Customize</string>
     <string name="play_along_settings_header">Play Along</string>
     <string name="play_along_neural_model_title">Enhanced Chord Detection (Neural Model)</string>
@@ -1912,5 +1927,12 @@
     <string name="play_along_neural_model_error_subtitle">Download or verification failed (tap to retry)</string>
     <string name="play_along_neural_model_retry">Retry model download</string>
     <string name="play_along_neural_model_delete">Remove downloaded neural model</string>
+    <string name="artist_signatures">Artist signatures</string>
+    <string name="artist_signatures_subtitle">Shows a handwritten signature when Apple Music has no title logo</string>
+    <string name="artist_signatures_url">Signature API URL</string>
+    <string name="artist_signatures_url_hint">https://signatures.example.com</string>
+    <string name="artist_signatures_unconfigured">Not configured — tap to set the API URL</string>
+    <string name="artist_signatures_test_failed">Could not reach the API at that URL</string>
+    <string name="signed_by">Signed by %1$s</string>
     <string name="play_along_neural_model_delete_subtitle">Free %1$s MB of storage &amp; use fast on-device DSP</string>
 </resources>

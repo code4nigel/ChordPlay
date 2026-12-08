@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +60,9 @@ data class LyricsShareLine(
     val text: String,
     val subText: String?,
     val isGap: Boolean = false,
+    val startMs: Long? = null,
+    val endMs: Long? = null,
+    val timing: LyricLine? = null,
 )
 
 /**
@@ -73,6 +77,7 @@ data class LyricsShareRequest(
     /** Resolved sleeve — remote URL or local file, whatever the player found. */
     val artworkUrl: String?,
     val lines: List<LyricsShareLine>,
+    val backdrop: ImageBitmap? = null,
 )
 
 /**
@@ -131,6 +136,8 @@ internal class LyricsPicker(
     val cancel: () -> Unit,
     /** Hands the chosen lines over as a card request. */
     val share: () -> Unit,
+    /** Header share button: enter picking mode, optionally pre-selecting [initialIndex]. */
+    val beginPicking: (Int?) -> Unit,
 )
 
 /**
@@ -227,9 +234,22 @@ internal fun rememberLyricsPicker(
         picks = emptySet()
         overBudget = false
     }
+    val beginPicking: (Int?) -> Unit = { initialIndex ->
+        if (!picking) {
+            haptics.play(Haptic.Select)
+            picking = true
+            picks = emptySet()
+            overBudget = false
+            val line = initialIndex?.let { lines.orEmpty().getOrNull(it) }
+            if (initialIndex != null && line != null && line.text.isNotBlank()) {
+                toggle(initialIndex)
+            }
+        }
+    }
     val share: () -> Unit = {
         val source = lines.orEmpty()
         val chosen = picks.sorted()
+        val synced = source.any { it.timeMs > 0L }
         val picked = buildList {
             chosen.forEachIndexed { position, index ->
                 // A jump over unchosen lines is marked on the card, so the
@@ -240,10 +260,14 @@ internal fun rememberLyricsPicker(
                 }
                 val line = source.getOrNull(index) ?: return@forEachIndexed
                 val sub = subLines?.getOrNull(index)?.text
+                val window = if (synced) singWindow(source, index, chosen.getOrNull(position + 1)) else null
                 add(
                     LyricsShareLine(
                         text = line.text,
                         subText = sub?.takeIf { it.isNotBlank() && it != line.text },
+                        startMs = window?.first,
+                        endMs = window?.second,
+                        timing = line.takeIf { synced },
                     ),
                 )
             }
@@ -264,6 +288,7 @@ internal fun rememberLyricsPicker(
         toggle = toggle,
         cancel = cancel,
         share = share,
+        beginPicking = beginPicking,
     )
 }
 
@@ -381,4 +406,38 @@ private fun RowScope.PickAction(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+internal fun singWindow(lines: List<LyricLine>, index: Int, nextPicked: Int?): Pair<Long, Long>? {
+    val line = lines.getOrNull(index) ?: return null
+    val start = line.timeMs.coerceAtLeast(0L)
+    val nextStamp = lines.getOrNull(index + 1)?.timeMs?.takeIf { it > start }
+    val end = if (nextPicked == index + 1 && nextStamp != null) {
+        nextStamp
+    } else {
+        val tail = line.sungUntilMs?.takeIf { it > start }?.plus(SHARE_TAIL_MS)
+            ?: nextStamp
+            ?: (start + SHARE_LINE_FALLBACK_MS)
+        minOf(tail, nextStamp ?: Long.MAX_VALUE, start + SHARE_LINE_MAX_MS)
+    }
+    return start to end
+}
+
+private const val SHARE_TAIL_MS = 400L
+private const val SHARE_LINE_FALLBACK_MS = 5_000L
+private const val SHARE_LINE_MAX_MS = 9_000L
+
+/** Returns the index of the currently active (or first non-blank) lyric line for [positionMs]. */
+internal fun resolveActiveLyricIndex(lines: List<LyricLine>?, positionMs: Long): Int? {
+    val list = lines ?: return null
+    if (list.isEmpty()) return null
+    val synced = list.any { it.timeMs > 0L }
+    if (!synced) return list.indexOfFirst { it.text.isNotBlank() }.takeIf { it >= 0 }
+    var last = -1
+    list.forEachIndexed { index, line ->
+        if (line.text.isNotBlank() && line.timeMs <= positionMs) {
+            last = index
+        }
+    }
+    return if (last >= 0) last else list.indexOfFirst { it.text.isNotBlank() }.takeIf { it >= 0 }
 }

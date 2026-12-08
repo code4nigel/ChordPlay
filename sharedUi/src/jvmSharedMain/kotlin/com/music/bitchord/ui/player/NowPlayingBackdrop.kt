@@ -56,8 +56,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -104,6 +107,7 @@ internal fun BoxScope.PortraitBackdrop(
     liftFrom: () -> Dp,
     fullArtworkBlur: @Composable (Modifier) -> Unit,
     playerHaze: HazeState,
+    backdropLayer: GraphicsLayer? = null,
 ) {
     val animSpeed by PlayerSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
@@ -128,42 +132,55 @@ internal fun BoxScope.PortraitBackdrop(
     val nocturneAlpha: () -> Float = { (1f - panelProgress()).coerceIn(0f, 1f) }
     val nocturneDrawn by remember { derivedStateOf { nocturneAlpha() > 0.001f } }
 
-    if (legacyMesh && !canvasFirstPortrait && !tablet && !spotifyCanvasPresentation) {
-        LegacyMeshBackdrop(
-            imageUrl = imageUrl,
-            liveFrames = meshLiveFrames,
-            trackKey = trackKey,
-            modifier = if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 0f),
-        )
-    } else if (!tablet && !spotifyCanvasPresentation) {
-        PlayerMeshBackdrop(
-            trackKey = trackKey,
-            imageUrl = imageUrl,
-            artPx = artPx,
-            liveFrames = meshLiveFrames,
-            seam = seam,
-            lift = lift,
-            liftFrom = liftFrom,
-            modifier = if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 0f),
-        )
+    val recordMod = if (backdropLayer == null) {
+        Modifier.fillMaxSize()
+    } else {
+        Modifier
+            .fillMaxSize()
+            .drawWithContent {
+                backdropLayer.record { this@drawWithContent.drawContent() }
+                drawLayer(backdropLayer)
+            }
     }
-    if (blurDrawn || tablet) {
-        fullArtworkBlur(
-            Modifier
-                .fillMaxSize()
-                .then(if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 1f))
-                .graphicsLayer { alpha = if (tablet) 1f else fullArtworkBackdropAlpha() },
-        )
-    }
-    if (isWavePlay && nocturneDrawn && !spotifyCanvasPresentation) {
-        SynesthesiaNocturneOverlay(
-            palette = synesthesiaPalette,
-            isPlaying = isPlaying,
-            reduceAnimation = reduceAnimation || disableInfiniteLoops,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = nocturneAlpha() },
-        )
+
+    Box(modifier = recordMod) {
+        if (legacyMesh && !canvasFirstPortrait && !tablet && !spotifyCanvasPresentation) {
+            LegacyMeshBackdrop(
+                imageUrl = imageUrl,
+                liveFrames = meshLiveFrames,
+                trackKey = trackKey,
+                modifier = if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 0f),
+            )
+        } else if (!tablet && !spotifyCanvasPresentation) {
+            PlayerMeshBackdrop(
+                trackKey = trackKey,
+                imageUrl = imageUrl,
+                artPx = artPx,
+                liveFrames = meshLiveFrames,
+                seam = seam,
+                lift = lift,
+                liftFrom = liftFrom,
+                modifier = if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 0f),
+            )
+        }
+        if (blurDrawn || tablet) {
+            fullArtworkBlur(
+                Modifier
+                    .fillMaxSize()
+                    .then(if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerHaze, zIndex = 1f))
+                    .graphicsLayer { alpha = if (tablet) 1f else fullArtworkBackdropAlpha() },
+            )
+        }
+        if (isWavePlay && nocturneDrawn && !spotifyCanvasPresentation) {
+            SynesthesiaNocturneOverlay(
+                palette = synesthesiaPalette,
+                isPlaying = isPlaying,
+                reduceAnimation = reduceAnimation || disableInfiniteLoops,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = nocturneAlpha() },
+            )
+        }
     }
 }
 

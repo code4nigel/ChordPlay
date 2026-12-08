@@ -233,6 +233,10 @@ object InnerTubeXResolver {
      * [maxKbps] only chooses between its smallest and best rungs, and
      * [requireM4a] asks for its best AAC-in-MP4.
      *
+     * [premium] asks for YouTube Premium's ~256 kbps Opus rung (itag 774) via
+     * signed-in clients instead of stopping at anonymous 160 kbps Opus. Ignored
+     * when M4A is required, live, or the ceiling is under 256 kbps.
+     *
      * @return a stream for [videoId], or null when every client InnerTubeX would
      *   try is refused or [skipClients] has ruled it out.
      * @throws com.metrolist.innertubex.extraction.StreamResolveException with a
@@ -245,24 +249,29 @@ object InnerTubeXResolver {
         requireM4a: Boolean = false,
         allowHls: Boolean = false,
         isLive: Boolean = false,
+        premium: Boolean = false,
     ): Extracted? {
         innerTube.cookie = Innertube.cookie
         innerTube.visitorData = Innertube.ensureVisitorData()
         innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
         val initialAllowHls = allowHls || isLive
+        val premiumOpus = premium && !requireM4a && !isLive && maxKbps >= PREMIUM_OPUS_KBPS
         var stream = extractor.extract(
             videoId = videoId,
             hints = ContentHints(
                 isLive = true.takeIf { isLive },
-            ).withStreamCapabilities(
-                allowHls = initialAllowHls,
-                allowSabr = false,
-                allowBoundedRange = true,
-            ),
+            )
+                .withPremium(premiumOpus)
+                .withStreamCapabilities(
+                    allowHls = initialAllowHls,
+                    allowSabr = false,
+                    allowBoundedRange = true,
+                ),
             excludedClients = excludedFor(videoId) + skipClients,
             audioQuality = when {
                 requireM4a -> AudioQuality.MP4
                 maxKbps <= LOW_KBPS -> AudioQuality.LOW
+                premiumOpus -> AudioQuality.HIGH
                 else -> AudioQuality.AUTO
             },
             clientPlaybackNonce = generateClientPlaybackNonce(),
@@ -589,6 +598,7 @@ object InnerTubeXResolver {
     private const val PLAYER_CONFIG_URL =
         "https://raw.githubusercontent.com/ZemerTeam/zemer-cipher/master/library/src/main/assets/player_configs.json"
     private const val LOW_KBPS = 64
+    private const val PREMIUM_OPUS_KBPS = 256
     private const val EXCLUDE_MS = 10 * 60 * 1000L
     private const val MAX_REMEMBERED = 64
     /** Off the cold-start path; the first tap on a track is rarely sooner. */

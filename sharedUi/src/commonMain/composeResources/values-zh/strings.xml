@@ -423,4 +423,16 @@
     <string name="play_along_reanalyze_hint">仅刷新此曲目的和弦</string>
     <string name="play_along_decrease_cd">减少 %1$s</string>
     <string name="play_along_increase_cd">增加 %1$s</string>
+    <string name="portrait_song_info">Song info</string>
+    <string name="portrait_song_info_album">Album</string>
+    <string name="portrait_song_info_release_date">Release date</string>
+    <string name="portrait_song_info_views">Plays / views</string>
+    <string name="portrait_song_info_likes">Likes</string>
+    <string name="portrait_song_info_comments">Comments</string>
+    <string name="portrait_song_info_unavailable">Not available</string>
+    <string name="portrait_song_info_error">Some information could not be loaded.</string>
+    <string name="portrait_about_artist">About the artist</string>
+    <string name="portrait_follow">Follow</string>
+    <string name="portrait_following">Following</string>
+    <string name="share_lyrics">Share lyrics</string>
 </resources>

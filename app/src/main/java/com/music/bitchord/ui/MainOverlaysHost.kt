@@ -22,6 +22,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,6 +77,7 @@ import com.music.bitchord.auth.SpotifyLoginScreen
 import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.auth.YtMusicLoginScreen
 import com.music.bitchord.data.AppUpdateChecker
+import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SongSort
@@ -98,9 +100,11 @@ import com.music.bitchord.ui.components.TranslationLanguageDialog
 import com.music.bitchord.ui.components.UpdateAvailableDialog
 import com.music.bitchord.ui.components.WebDavConflictAlert
 import com.music.bitchord.ui.components.optimizedHazeEffect
+import com.music.bitchord.ui.player.AndroidSongShareSheet
 import com.music.bitchord.ui.screens.DiscordDialog
 import com.music.bitchord.ui.screens.DiscordDialogHost
 import com.music.bitchord.ui.screens.PartyServerEditor
+import com.music.bitchord.ui.screens.SignatureApiEditor
 import com.music.bitchord.ui.screens.SourceEditorAlert
 import com.music.bitchord.ui.screens.SpotifyCanvasAuthScreen
 import dev.chrisbanes.haze.HazeState
@@ -164,10 +168,14 @@ internal fun MainDialogsHost(
     onDismissDiscordDialog: () -> Unit,
     editingPartyServer: Boolean,
     onDismissPartyServer: () -> Unit,
+    editingSignatureApi: Boolean,
+    onDismissSignatureApi: () -> Unit,
     editingSource: SourceConfig?,
     onDismissEditingSource: () -> Unit,
     confirmJioSaavn: Boolean,
     onDismissConfirmJioSaavn: () -> Unit,
+    shareSongTarget: Song?,
+    onDismissShareSong: () -> Unit,
 ) {
     GlassAlertHost(hazeState = hazeState)
 
@@ -403,6 +411,7 @@ internal fun MainDialogsHost(
     if (showAccountSelector) {
         BackHandler(onBack = onDismissAccountSelector)
     }
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
 
     AnimatedVisibility(
         visible = showAccountSelector,
@@ -423,18 +432,26 @@ internal fun MainDialogsHost(
 
     AnimatedVisibility(
         visible = showAccountSelector,
-        enter = fadeIn(animationSpec = tween(180)) +
-            scaleIn(
-                initialScale = 0.75f,
-                transformOrigin = TransformOrigin(0.88f, 0.05f),
-                animationSpec = tween(250, easing = FastOutSlowInEasing),
-            ),
-        exit = fadeOut(animationSpec = tween(150)) +
-            scaleOut(
-                targetScale = 0.80f,
-                transformOrigin = TransformOrigin(0.88f, 0.05f),
-                animationSpec = tween(180, easing = FastOutLinearInEasing),
-            ),
+        enter = if (reduceAnimation) {
+            fadeIn(animationSpec = tween(140))
+        } else {
+            fadeIn(animationSpec = tween(180)) +
+                scaleIn(
+                    initialScale = 0.84f,
+                    transformOrigin = TransformOrigin(0.88f, 0.05f),
+                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 460f),
+                )
+        },
+        exit = if (reduceAnimation) {
+            fadeOut(animationSpec = tween(120))
+        } else {
+            fadeOut(animationSpec = tween(150)) +
+                scaleOut(
+                    targetScale = 0.80f,
+                    transformOrigin = TransformOrigin(0.88f, 0.05f),
+                    animationSpec = tween(180, easing = FastOutLinearInEasing),
+                )
+        },
     ) {
         AccountProfileSelector(
             accounts = googleAccounts,
@@ -730,6 +747,13 @@ internal fun MainDialogsHost(
         )
     }
 
+    if (editingSignatureApi) {
+        SignatureApiEditor(
+            hazeState = hazeState,
+            onDismiss = onDismissSignatureApi,
+        )
+    }
+
     editingSource?.let { config ->
         SourceEditorAlert(
             hazeState = hazeState,
@@ -757,6 +781,15 @@ internal fun MainDialogsHost(
                 onDismissConfirmJioSaavn()
             },
             onDismiss = onDismissConfirmJioSaavn,
+        )
+    }
+
+    shareSongTarget?.let { target ->
+        BackHandler { onDismissShareSong() }
+        AndroidSongShareSheet(
+            hazeState = hazeState,
+            song = target,
+            onDismiss = onDismissShareSong,
         )
     }
 }

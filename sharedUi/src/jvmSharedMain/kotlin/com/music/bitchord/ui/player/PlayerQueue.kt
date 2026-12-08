@@ -90,6 +90,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
@@ -99,6 +100,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Velocity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.music.bitchord.ui.components.SwipeRubberRowEffect
+import com.music.bitchord.ui.components.swipeRubberNeighbor
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.data.model.QueueTier
@@ -1001,6 +1004,9 @@ private fun InlineQueueRow(
                     shrinkTowards = Alignment.Top,
                 ) + fadeOut(animationSpec = tween(durationMillis = 200)),
             ) {
+                var boxWidth by remember { mutableFloatStateOf(0f) }
+                val rowBounds = remember { floatArrayOf(0f, 0f) }
+                val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
                 val dismissState = rememberSwipeToDismissBoxState(
                     confirmValueChange = { value ->
                         when (value) {
@@ -1018,6 +1024,12 @@ private fun InlineQueueRow(
                     },
                     positionalThreshold = { it * 0.40f },
                 )
+                SwipeRubberRowEffect(
+                    swipeState = dismissState,
+                    boxWidth = boxWidth,
+                    rowBounds = rowBounds,
+                    reduceAnimation = reduceAnimation,
+                )
                 SwipeToDismissBox(
                     state = dismissState,
                     enableDismissFromStartToEnd = onSwipeRight != null,
@@ -1025,7 +1037,9 @@ private fun InlineQueueRow(
                     backgroundContent = {
                         QueueSwipeBackground(dismissState)
                     },
-                    modifier = modifier,
+                    modifier = modifier
+                        .onSizeChanged { boxWidth = it.width.toFloat() }
+                        .swipeRubberNeighbor(rowBounds = rowBounds, reduceAnimation = reduceAnimation),
                 ) {
                     RowContent(contentModifier = Modifier)
                 }

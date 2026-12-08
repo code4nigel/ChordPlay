@@ -223,6 +223,7 @@ fun SettingsScreen(
     onSources: () -> Unit,
     onListenTogether: () -> Unit,
     onSpotifyCanvasAuth: () -> Unit,
+    onEditSignatureApi: () -> Unit = {},
     onAppLanguage: () -> Unit,
     onShowUpdate: () -> Unit = {},
     contentPadding: PaddingValues,
@@ -315,6 +316,7 @@ fun SettingsScreen(
                     pendingSectionSearchQuery = null
                     updateSection(SettingsSection.PLAYER_STYLE)
                 },
+                onEditSignatureApi = onEditSignatureApi,
                 contentPadding = contentPadding,
                 initialSearchQuery = query,
             )
@@ -364,6 +366,7 @@ fun SettingsScreen(
                 initialSearchQuery = query,
             )
             SettingsSection.AUDIO -> AudioSection(
+                signedIn = signedIn,
                 onSources = onSources,
                 onEqualizer = onEqualizer,
                 onBack = { updateSection(null) },
@@ -493,14 +496,14 @@ private fun SettingsHub(
             val q = searchQuery.trim().lowercase()
             SettingsSection.entries.filter { section ->
                 val keywords = when (section) {
-                    SettingsSection.APPEARANCE -> "appearance theme dark light oled black liquid glass dock style dock bar customisation customization navigation bar tabs reorder miniplayer cover player style keep screen on awake timeout sleep display indefinitely"
+                    SettingsSection.APPEARANCE -> "appearance theme dark light oled black liquid glass dock style dock bar customisation customization navigation bar tabs reorder miniplayer cover player style keep screen on awake timeout sleep display indefinitely artist signatures signature api url autograph handwritten"
                     SettingsSection.COVER -> "cover artwork animation fade 3d canvas spotify fullscreen"
                     SettingsSection.MINIPLAYER -> "miniplayer timeline animation og circle aurora wave silk pill progress"
                     SettingsSection.PLAYER_STYLE -> "player style wave progress scrubber og wave aurora silk audio graph"
                     SettingsSection.SHELVES -> "preferences your preferences content shelves home your space speed dial quick picks top picks remixes videos arrangement customize melody replay hide show library square prefer music swipe"
                     SettingsSection.PLAYER -> "playback player queue lyrics miniplayer animation speed expand minimize fast smooth artwork sleeve full bleed canvas spotify mesh gradient volume bar song status seek nerd stats play along chord neural onnx model"
                     SettingsSection.LYRICS -> "lyrics typography font style scale size alignment center left sync syllable source translation"
-                    SettingsSection.AUDIO -> "audio quality streaming wifi cellular crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence smooth pause play resume fade extra low volume quiet 85% hide ai music artificial slop filter"
+                    SettingsSection.AUDIO -> "audio quality streaming wifi cellular premium opus 256 774 crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence smooth pause play resume fade extra low volume quiet 85% hide ai music artificial slop filter"
                     SettingsSection.DOWNLOADS -> "downloads save custom location offline lyrics folder quality wifi"
                     SettingsSection.LOCAL_MUSIC -> "local music folder device audio filter recording wav"
                     SettingsSection.STORAGE -> "storage cache clear limit download offline backup restore export import"
@@ -510,7 +513,7 @@ private fun SettingsHub(
                     SettingsSection.ADVANCED_PERFORMANCE -> "advance advanced experimental performance 120hz refresh rate display smoothness reduce blur reduce animations live previews preview automix cpu nerd stats diagnostics enable logging log crash bug report"
                     SettingsSection.SUPPORT -> "support community reddit r/chordplay subreddit feedback github code4nigel repository developer profile shivanshu yadav extra chordplay message welcome setup onboarding pass"
                     SettingsSection.LANGUAGE -> "language location country region app language locale translate english"
-                    SettingsSection.INTEGRATIONS -> "account sign in out google youtube music scrobble last.fm lastfm listenbrainz listen together discord rpc spotify"
+                    SettingsSection.INTEGRATIONS -> "account sign in out google youtube music premium opus 256 774 scrobble last.fm lastfm listenbrainz listen together discord rpc spotify"
                     SettingsSection.ABOUT -> "miscellaneous about chordplay version updates release notes github developer licenses open source credits notices third party bitchord upstream replay welcome setup onboarding"
                 }
                 keywords.contains(q) || section.name.lowercase().contains(q)
@@ -1251,7 +1254,7 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             section = SettingsSection.APPEARANCE,
             icon = Icons.Rounded.ViewWeek,
             queryTarget = stringResource(R.string.nav_bar_tabs),
-            keywords = listOf("dock bar customisation", "dock bar customization", "navigation", "bar", "tabs", "reorder", "hide", "home", "radio", "library"),
+            keywords = listOf("customize dock bar", "customise dock bar", "dock bar customisation", "dock bar customization", "navigation", "bar", "tabs", "reorder", "hide", "home", "radio", "library"),
         ),
         GlobalSettingItem(
             title = stringResource(R.string.reduce_dynamic_blur),
@@ -1284,6 +1287,22 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             icon = Icons.Rounded.WbSunny,
             queryTarget = stringResource(R.string.keep_screen_on),
             keywords = listOf("keep screen on", "screen", "awake", "timeout", "display", "sleep", "indefinitely"),
+        ),
+        GlobalSettingItem(
+            title = stringResource(R.string.artist_signatures),
+            subtitle = stringResource(R.string.artist_signatures_subtitle),
+            section = SettingsSection.APPEARANCE,
+            icon = Icons.Rounded.AutoAwesome,
+            queryTarget = stringResource(R.string.artist_signatures),
+            keywords = listOf("signature", "signatures", "autograph", "artist", "handwritten", "api"),
+        ),
+        GlobalSettingItem(
+            title = stringResource(R.string.artist_signatures_url),
+            subtitle = stringResource(R.string.artist_signatures),
+            section = SettingsSection.APPEARANCE,
+            icon = Icons.Rounded.Link,
+            queryTarget = stringResource(R.string.artist_signatures_url),
+            keywords = listOf("signature", "signatures", "url", "api", "endpoint", "artist"),
         ),
         GlobalSettingItem(
             title = stringResource(R.string.enable_logging),
@@ -1623,6 +1642,14 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             icon = Icons.Rounded.SignalCellularAlt,
             queryTarget = stringResource(R.string.on_mobile_data),
             keywords = listOf("cellular", "mobile data", "quality", "bitrate"),
+        ),
+        GlobalSettingItem(
+            title = stringResource(R.string.youtube_premium_audio),
+            subtitle = stringResource(R.string.youtube_premium_audio_subtitle),
+            section = SettingsSection.AUDIO,
+            icon = Icons.Rounded.AutoAwesome,
+            queryTarget = stringResource(R.string.youtube_premium_audio),
+            keywords = listOf("youtube", "premium", "opus", "256", "774", "quality", "streaming"),
         ),
         GlobalSettingItem(
             title = stringResource(R.string.dolby_atmos),

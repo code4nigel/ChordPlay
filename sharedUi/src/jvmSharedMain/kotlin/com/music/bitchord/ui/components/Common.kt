@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.data.settings.SongSwipeAction
+import com.music.bitchord.ui.player.PlayerSettings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
@@ -345,6 +346,8 @@ fun SongRow(
     val haptics = rememberHaptics()
     val swipeStateHolder = remember { mutableStateOf<SwipeToDismissBoxState?>(null) }
     var boxWidth by remember { mutableFloatStateOf(0f) }
+    val rowBounds = remember { floatArrayOf(0f, 0f) }
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
 
     val rightAction by AppUi.host.songSwipeRightAction.collectAsStateWithLifecycle()
     val configuredLeftAction by AppUi.host.songSwipeLeftAction.collectAsStateWithLifecycle()
@@ -409,6 +412,12 @@ fun SongRow(
     // *commits* past 45% of the width — so without this the label is a promise
     // the finger can't check. One light tick at the crossing is the whole point:
     // let go now and it queues.
+    SwipeRubberRowEffect(
+        swipeState = swipeState,
+        boxWidth = boxWidth,
+        rowBounds = rowBounds,
+        reduceAnimation = reduceAnimation,
+    )
     LaunchedEffect(swipeState, boxWidth) {
         if (boxWidth <= 0f) return@LaunchedEffect
         val armAt = boxWidth * 0.40f
@@ -431,7 +440,9 @@ fun SongRow(
 
     SwipeToDismissBox(
         state = swipeState,
-        modifier = modifier.onSizeChanged { boxWidth = it.width.toFloat() },
+        modifier = modifier
+            .onSizeChanged { boxWidth = it.width.toFloat() }
+            .swipeRubberNeighbor(rowBounds = rowBounds, reduceAnimation = reduceAnimation),
         enableDismissFromStartToEnd = canSwipeRight,
         enableDismissFromEndToStart = canSwipeLeft,
         backgroundContent = {

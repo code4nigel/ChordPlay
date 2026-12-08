@@ -5,6 +5,8 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.CanvasProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -136,6 +138,34 @@ object CanvasRepository {
             order = AppSettings.canvasProviderOrder.value,
         )
         return synchronized(cache) { cache[key]?.artwork }
+    }
+
+    /**
+     * Resolves Apple and Spotify motion covers for [song] in parallel so the share drawers
+     * can offer all available video/canvas backgrounds alongside the player gradient.
+     */
+    suspend fun shareClipsFor(song: Song): Map<CanvasSource, CanvasArtwork> = coroutineScope {
+        val playing = cached(song)
+        val title = song.title.cleaned()
+        val artist = song.artist.cleaned()
+        if (title.isBlank() || artist.isBlank()) {
+            return@coroutineScope playing?.let { mapOf(it.source to it) }.orEmpty()
+        }
+        val album = song.albumName ?: playing?.album
+        fun CanvasArtwork?.ok() = this?.takeIf { it.matches(title, artist, album) }
+        val apple = async(Dispatchers.IO) {
+            if (playing?.source == CanvasSource.APPLE) playing
+            else runCatching { AppleMusicCanvas.search(title, artist, album) }.getOrNull().ok()
+        }
+        val spotify = async(Dispatchers.IO) {
+            if (playing?.source == CanvasSource.SPOTIFY) playing
+            else runCatching { SpotifyCanvas.search(title, artist, album) }.getOrNull().ok()
+        }
+        buildMap {
+            if (playing?.source == CanvasSource.OTHER) put(CanvasSource.OTHER, playing)
+            apple.await()?.let { put(CanvasSource.APPLE, it) }
+            spotify.await()?.let { put(CanvasSource.SPOTIFY, it) }
+        }
     }
 
     /** Drops cached lookups so changes to credentials or provider settings take effect immediately. */

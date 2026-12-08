@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -122,6 +123,7 @@ fun AppearanceSection(
     onOpenCover: () -> Unit,
     onOpenMiniPlayer: () -> Unit,
     onOpenPlayerStyle: () -> Unit = {},
+    onEditSignatureApi: () -> Unit = {},
     contentPadding: PaddingValues,
     initialSearchQuery: String = "",
     modifier: Modifier = Modifier,
@@ -156,6 +158,8 @@ fun AppearanceSection(
     val navTabs by AppSettings.navTabs.collectAsStateWithLifecycle()
     val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
     val keepScreenOnDuration by AppSettings.keepScreenOnDuration.collectAsStateWithLifecycle()
+    val signatureApiEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
+    val signatureApiUrl by AppSettings.signatureApiUrl.collectAsStateWithLifecycle()
     var showNavTabsDialog by remember { mutableStateOf(false) }
 
     var searchQuery by remember(initialSearchQuery) { mutableStateOf(initialSearchQuery) }
@@ -205,6 +209,15 @@ fun AppearanceSection(
             stringResource(R.string.display_density),
             stringResource(R.string.display_density_subtitle),
             "scale", "density", "compact", "comfortable",
+        )
+        val showArtistSignatures = matchesSearch(
+            searchQuery,
+            stringResource(R.string.artist_signatures),
+            stringResource(R.string.artist_signatures_subtitle),
+            stringResource(R.string.artist_signatures_url),
+            stringResource(R.string.artist_signatures_unconfigured),
+            signatureApiUrl,
+            "signature", "signatures", "autograph", "artist", "handwritten", "api",
         )
         val showDockStyle = matchesSearch(
             searchQuery,
@@ -265,11 +278,11 @@ fun AppearanceSection(
             "elastic", "physics", "play", "quality pill", "shuffle", "repeat", "lyrics", "queue",
         )
         val anyBelowCover = showMiniPlayer || showPlayerStyle || showColorPalette ||
-            showTheme || showTypography || showDisplayScale || showDockSection
+            showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection
         val anyBelowMiniPlayer = showPlayerStyle || showColorPalette ||
-            showTheme || showTypography || showDisplayScale || showDockSection
+            showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection
         val anyBelowPlayerStyle = showColorPalette ||
-            showTheme || showTypography || showDisplayScale || showDockSection
+            showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection
         val anyAppearanceMatch = showCover || anyBelowCover
 
         // Pinned Live Preview (hidden during active search)
@@ -614,9 +627,36 @@ fun AppearanceSection(
                 )
             }
 
+            // Artist Signatures
+            if (showArtistSignatures) {
+                if (showColorPalette || showTheme || showTypography || showDisplayScale) {
+                    SettingsSectionDivider(title = stringResource(R.string.artist_signatures))
+                }
+
+                SettingsRow(
+                    icon = Icons.Rounded.Edit,
+                    title = stringResource(R.string.artist_signatures),
+                    subtitle = stringResource(R.string.artist_signatures_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = signatureApiEnabled,
+                            onCheckedChange = AppSettings::setSignatureApiEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setSignatureApiEnabled(!signatureApiEnabled) },
+                )
+                RowDivider()
+                SettingsRow(
+                    icon = Icons.Rounded.Link,
+                    title = stringResource(R.string.artist_signatures_url),
+                    subtitle = signatureApiUrl.ifBlank { stringResource(R.string.artist_signatures_unconfigured) },
+                    onClick = onEditSignatureApi,
+                )
+            }
+
             // Dock Style, Liquid Glass & Dock Bar Customisation
             if (showDockSection) {
-                if (showColorPalette || showTheme || showTypography || showDisplayScale) {
+                if (showColorPalette || showTheme || showTypography || showDisplayScale || showArtistSignatures) {
                     SettingsSectionDivider(title = stringResource(R.string.dock_style_section))
                 }
 

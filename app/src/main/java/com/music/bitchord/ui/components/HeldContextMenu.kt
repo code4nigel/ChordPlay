@@ -105,6 +105,7 @@ fun <T : Any> HeldContextMenu(
     }
     val reduceMotion = appReduceAnimation || systemAnimationsOff
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val menuTouch = rememberElasticMenuTouch(enabled = !reduceMotion)
 
     val progress = remember { Animatable(0f) }
     LaunchedEffect(open) {
@@ -222,6 +223,7 @@ fun <T : Any> HeldContextMenu(
                 Modifier
                     // Taps between rows land on the menu, not the scrim under it.
                     .pointerInput(Unit) {}
+                    .observeElasticMenuTouch(menuTouch)
                     .clip(menuShape)
                     .background(plate)
                     .border(0.5.dp, hairline, menuShape)
@@ -325,15 +327,23 @@ fun <T : Any> HeldContextMenu(
                 if (!reduceMotion) {
                     // Grows out of the corner nearest the item, and travels
                     // with it.
+                    val pivotX = if (alignEnd) 1f else 0f
+                    val pivotY = if (menuBelow) 0f else 1f
                     transformOrigin = TransformOrigin(
-                        pivotFractionX = if (alignEnd) 1f else 0f,
-                        pivotFractionY = if (menuBelow) 0f else 1f,
+                        pivotFractionX = pivotX,
+                        pivotFractionY = pivotY,
                     )
                     val scale = lerp(0.55f, 1f, p)
                     scaleX = scale
                     scaleY = scale
                     translationX = lerp(fromDx, 0f, p)
                     translationY = lerp(fromDy, 0f, p)
+                    applyElasticMenuTouch(
+                        state = menuTouch,
+                        pivotX = pivotX,
+                        pivotY = pivotY,
+                        baseScale = scale,
+                    )
                 }
             }
         }

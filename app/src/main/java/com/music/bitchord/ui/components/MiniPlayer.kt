@@ -37,6 +37,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,6 +107,8 @@ import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.player.DreamyEaseOutEasing
 import com.music.bitchord.ui.player.PlayerDock
+import com.music.bitchord.ui.theme.LocalSeasonalTheme
+import com.music.bitchord.ui.theme.SeasonalTheme
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -575,6 +581,8 @@ fun MiniPlayer(
     val designStyle by AppSettings.appDesignStyle.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val playerElasticConfig by AppSettings.playerElasticConfig.collectAsStateWithLifecycle()
+    val elasticButtons = !reduceAnimation && playerElasticConfig.enabled
     val disableInfiniteLoops by AppSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val idleAnimationFrameMs by AppSettings.idleAnimationFrameMs.collectAsStateWithLifecycle()
     val miniplayerAnimationSpeed by AppSettings.miniplayerAnimationSpeed.collectAsStateWithLifecycle()
@@ -688,6 +696,10 @@ fun MiniPlayer(
                         suppressExpandUntilNanos = System.nanoTime() + 250_000_000L
                     }
                 },
+            )
+            .winterDockSnowOverlay(
+                enabled = LocalSeasonalTheme.current == SeasonalTheme.WINTER,
+                style = WinterSnowSurfaceStyle.MINI_PLAYER,
             )
             .clip(shape)
             .then(
@@ -842,6 +854,11 @@ fun MiniPlayer(
                     }
                 }
             }
+            val playInteraction = remember { MutableInteractionSource() }
+            val playScale = rememberMiniPlayerElasticScale(
+                interactionSource = playInteraction,
+                enabled = elasticButtons,
+            )
             if (isLoading) {
                 Box(Modifier.size(GLYPH_SLOT), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
@@ -857,7 +874,14 @@ fun MiniPlayer(
                         haptics.play(if (isPlaying) Haptic.Pause else Haptic.Resume)
                         onPlayPause()
                     },
-                    modifier = Modifier.size(GLYPH_SLOT),
+                    interactionSource = playInteraction,
+                    modifier = Modifier
+                        .size(GLYPH_SLOT)
+                        .graphicsLayer {
+                            val s = if (elasticButtons) playScale else 1f
+                            scaleX = s
+                            scaleY = s
+                        },
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -870,15 +894,32 @@ fun MiniPlayer(
             Spacer(Modifier.width(TRANSPORT_GAP))
             // Faded and inert rather than removed while the host holds the
             // controls, so the bar keeps its shape — see [controlsLocked].
+            val nextInteraction = remember { MutableInteractionSource() }
+            val nextScale = rememberMiniPlayerElasticScale(
+                interactionSource = nextInteraction,
+                enabled = elasticButtons && !controlsLocked,
+            )
+            val (nextKickOffsetPx, triggerNextKick) = rememberMiniPlayerNextKick(
+                enabled = elasticButtons && !controlsLocked,
+            )
             IconButton(
                 onClick = {
                     skipDirection = 1
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     haptics.play(Haptic.SkipNext)
+                    triggerNextKick()
                     onNext()
                 },
                 enabled = !controlsLocked,
-                modifier = Modifier.size(GLYPH_SLOT),
+                interactionSource = nextInteraction,
+                modifier = Modifier
+                    .size(GLYPH_SLOT)
+                    .graphicsLayer {
+                        val s = if (elasticButtons && !controlsLocked) nextScale else 1f
+                        scaleX = s
+                        scaleY = s
+                        translationX = if (elasticButtons && !controlsLocked) nextKickOffsetPx else 0f
+                    },
             ) {
                 MiniPlayerNextGlyph(
                     tint = MaterialTheme.colorScheme.onBackground
@@ -992,3 +1033,97 @@ internal fun formatMiniScrubTime(ms: Long): String {
 }
 
 private val NEXT_GLYPH_SIZE = 25.dp
+
+/**
+ * Press-down squash (~0.86x) and spring rebound (~1.06x -> 1x) for miniplayer transport controls.
+ */
+@Composable
+internal fun rememberMiniPlayerElasticScale(
+    interactionSource: InteractionSource,
+    enabled: Boolean,
+): Float {
+    val scale = remember { Animatable(1f) }
+    val activeJob = remember { arrayOfNulls<Job>(1) }
+    LaunchedEffect(interactionSource, enabled) {
+        activeJob[0]?.cancel()
+        if (!enabled) {
+            scale.snapTo(1f)
+            return@LaunchedEffect
+        }
+        interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    activeJob[0]?.cancel()
+                    activeJob[0] = launch {
+                        scale.animateTo(
+                            targetValue = 0.86f,
+                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 900f),
+                        )
+                    }
+                }
+                is PressInteraction.Release -> {
+                    activeJob[0]?.cancel()
+                    activeJob[0] = launch {
+                        if (scale.value > 0.92f) {
+                            scale.animateTo(
+                                targetValue = 0.86f,
+                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 900f),
+                            )
+                        }
+                        scale.animateTo(
+                            targetValue = 1.06f,
+                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 780f),
+                        )
+                        scale.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
+                        )
+                    }
+                }
+                is PressInteraction.Cancel -> {
+                    activeJob[0]?.cancel()
+                    activeJob[0] = launch {
+                        scale.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    return scale.value
+}
+
+/**
+ * Subtle +4.dp rightward spring kick for the miniplayer skip-next button on tap.
+ */
+@Composable
+internal fun rememberMiniPlayerNextKick(enabled: Boolean): Pair<Float, () -> Unit> {
+    val scope = rememberCoroutineScope()
+    val kickPx = remember { Animatable(0f) }
+    val kickTargetPx = with(LocalDensity.current) { 4.dp.toPx() }
+    val kickJob = remember { arrayOfNulls<Job>(1) }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            kickJob[0]?.cancel()
+            kickPx.snapTo(0f)
+        }
+    }
+    val trigger = {
+        if (enabled) {
+            kickJob[0]?.cancel()
+            kickJob[0] = scope.launch {
+                kickPx.animateTo(
+                    targetValue = kickTargetPx,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 850f),
+                )
+                kickPx.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.58f, stiffness = 540f),
+                )
+            }
+        }
+    }
+    return kickPx.value to trigger
+}

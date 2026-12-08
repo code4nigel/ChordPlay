@@ -572,6 +572,7 @@ fun <T : Any> IosMenuPopover(
     val reduceMotion = appReduceAnimation || systemAnimationsOff
 
     val progress = remember { Animatable(0f) }
+    val menuTouch = rememberElasticMenuTouch(enabled = !reduceMotion)
     LaunchedEffect(open) {
         if (open) {
             // The opening frame is the heaviest the menu has: every row
@@ -591,8 +592,7 @@ fun <T : Any> IosMenuPopover(
                 if (reduceMotion) {
                     tween(durationMillis = 120, easing = LinearEasing)
                 } else {
-                    // Critically damped: it settles without overshooting.
-                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f)
+                    spring(dampingRatio = 0.74f, stiffness = 460f)
                 },
             )
         } else {
@@ -645,6 +645,7 @@ fun <T : Any> IosMenuPopover(
                 Modifier
                     // Taps between rows land on the panel, not the scrim under it.
                     .pointerInput(Unit) {}
+                    .observeElasticMenuTouch(menuTouch)
                     .iosMenuPanel(
                         translucent = true,
                         backdrop = backdrop,
@@ -704,10 +705,17 @@ fun <T : Any> IosMenuPopover(
             val p = progress.value
             alpha = (p * 2.5f).coerceIn(0f, 1f)
             if (!reduceMotion) {
-                transformOrigin = TransformOrigin(1f, if (hangsDown) 0f else 1f)
+                val pivotY = if (hangsDown) 0f else 1f
+                transformOrigin = TransformOrigin(1f, pivotY)
                 val scale = lerp(0.3f, 1f, p)
                 scaleX = scale
                 scaleY = scale
+                applyElasticMenuTouch(
+                    state = menuTouch,
+                    pivotX = 1f,
+                    pivotY = pivotY,
+                    baseScale = scale,
+                )
             }
         }
         layout(width, height) {

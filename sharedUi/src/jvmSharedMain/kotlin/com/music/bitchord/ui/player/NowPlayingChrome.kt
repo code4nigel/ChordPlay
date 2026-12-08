@@ -79,6 +79,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_logo
+import com.music.bitchord.ui.components.menuFrost
+import com.music.bitchord.ui.components.optimizedHazeEffect
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -317,6 +319,8 @@ internal fun Modifier.playerTopBarGlassButton(
     accentColor: Color? = null,
     pressed: Boolean = false,
 ): Modifier {
+    val playerHaze = LocalPlayerHazeState.current
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 850f),
@@ -328,30 +332,48 @@ internal fun Modifier.playerTopBarGlassButton(
         showBorder = true,
     )
     val surfaceMod = liquidGlassMod ?: run {
-        val baseFill = if (isTopBright) {
-            Color.Black.copy(alpha = 0.08f)
-        } else {
-            Color.White.copy(alpha = 0.12f)
+        val hazeAvailable = playerHaze != null && !reduceDynamicBlur
+        val hazeTint = if (isTopBright) Color(0xFFF2F3F7) else Color(0xFF14161E)
+        val frostStyle = remember(isTopBright, hazeTint) {
+            menuFrost(hazeTint, alpha = if (isTopBright) 0.26f else 0.28f)
+        }
+        val baseFill = when {
+            hazeAvailable -> Color.Transparent
+            isTopBright -> Color.Black.copy(alpha = 0.16f)
+            else -> Color.Black.copy(alpha = 0.40f)
         }
         val sheen = remember(isTopBright) {
             Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (isTopBright) 0.24f else 0.18f),
-                    Color.White.copy(alpha = 0.04f),
+                    Color.White.copy(alpha = if (isTopBright) 0.28f else 0.20f),
+                    Color.White.copy(alpha = 0.05f),
                     Color.Transparent,
                 ),
             )
         }
         val rimColor = if (isTopBright) {
-            Color.Black.copy(alpha = 0.12f)
+            Color.Black.copy(alpha = 0.16f)
         } else {
-            Color.White.copy(alpha = 0.18f)
+            Color.White.copy(alpha = 0.22f)
         }
         Modifier
+            .shadow(
+                elevation = 4.dp,
+                shape = CircleShape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.28f),
+                spotColor = Color.Black.copy(alpha = 0.34f),
+            )
             .clip(CircleShape)
-            .background(baseFill, CircleShape)
+            .let { mod ->
+                if (playerHaze != null && !reduceDynamicBlur) {
+                    mod.optimizedHazeEffect(state = playerHaze, style = frostStyle)
+                } else {
+                    mod.background(baseFill, CircleShape)
+                }
+            }
             .background(sheen, CircleShape)
-            .border(0.5.dp, rimColor, CircleShape)
+            .border(0.6.dp, rimColor, CircleShape)
     }
     return this
         .graphicsLayer {
@@ -498,6 +520,21 @@ internal fun ChordPlayCanvasToggleButton(
                 .size(stageSize)
                 .drawBehind {
                     val center = Offset(size.width / 2f, size.height / 2f)
+                    val contrastHaloRadius = size.minDimension * 0.62f
+                    val contrastHaloColor = if (isTopBright) {
+                        Color.White.copy(alpha = 0.30f)
+                    } else {
+                        Color.Black.copy(alpha = 0.26f)
+                    }
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(contrastHaloColor, Color.Transparent),
+                            center = center,
+                            radius = contrastHaloRadius,
+                        ),
+                        center = center,
+                        radius = contrastHaloRadius,
+                    )
                     if (activeAura > 0.01f) {
                         val auraRadius = size.minDimension * 0.72f
                         drawCircle(
@@ -526,6 +563,24 @@ internal fun ChordPlayCanvasToggleButton(
                 },
             contentAlignment = Alignment.Center,
         ) {
+            val shadowTint = if (isTopBright) {
+                Color.White.copy(alpha = 0.45f)
+            } else {
+                Color.Black.copy(alpha = 0.55f)
+            }
+            Icon(
+                painter = painterResource(Res.drawable.ic_logo),
+                contentDescription = null,
+                tint = shadowTint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .offset(y = 1.dp)
+                    .graphicsLayer {
+                        scaleX = pulseScale.value
+                        scaleY = pulseScale.value
+                        rotationZ = pulseRotation.value
+                    },
+            )
             Icon(
                 painter = painterResource(Res.drawable.ic_logo),
                 contentDescription = if (animatedCanvas) "Turn off Animated Canvas" else "Turn on Animated Canvas",

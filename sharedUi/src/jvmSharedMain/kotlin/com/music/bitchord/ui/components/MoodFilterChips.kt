@@ -262,6 +262,11 @@ private val REPLAY_PILL_RAINBOW = listOf(
     Color(0xFF80ED99),
 )
 
+private const val REPLAY_PILL_LAUNCH_LOOPS = 3
+
+@kotlin.concurrent.Volatile
+private var replayPillLoopsCompleted = 0
+
 @Composable
 private fun ReplayMoodPill(
     badge: ReplayYearBadge,
@@ -273,16 +278,17 @@ private fun ReplayMoodPill(
     val animate = !reduceAnimation && !disableInfiniteLoops
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    // Occasional soft iridescent gradient fade-in and fade-out underneath the pill
+    // Cycle the soft gradient underneath up to 3 times after launch, then freeze
+    // with only a light gradient outline so it stays distinct without distracting.
     val glowProgress = remember { Animatable(0f) }
     LaunchedEffect(animate) {
-        if (!animate) {
-            glowProgress.snapTo(0.22f)
+        if (!animate || replayPillLoopsCompleted >= REPLAY_PILL_LAUNCH_LOOPS) {
+            glowProgress.snapTo(0f)
             return@LaunchedEffect
         }
         glowProgress.snapTo(0f)
-        delay(2200L)
-        while (true) {
+        while (replayPillLoopsCompleted < REPLAY_PILL_LAUNCH_LOOPS) {
+            delay(if (replayPillLoopsCompleted == 0) 1400L else 2800L)
             glowProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
@@ -292,7 +298,7 @@ private fun ReplayMoodPill(
                 targetValue = 0f,
                 animationSpec = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
             )
-            delay(6800L)
+            replayPillLoopsCompleted++
         }
     }
 

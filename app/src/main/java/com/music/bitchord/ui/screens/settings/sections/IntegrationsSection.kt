@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Groups
@@ -93,6 +94,7 @@ fun IntegrationsSection(
     val discordUsername by AppSettings.discordUsername.collectAsStateWithLifecycle()
     val discordRpcEnabled by AppSettings.discordRpcEnabled.collectAsStateWithLifecycle()
     val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val youtubePremiumAudio by AppSettings.youtubePremiumAudio.collectAsStateWithLifecycle()
 
     var searchQuery by remember(initialSearchQuery) { mutableStateOf(initialSearchQuery) }
 
@@ -118,6 +120,12 @@ fun IntegrationsSection(
             stringResource(R.string.listen_as),
             stringResource(R.string.account_integrations),
             "account", "profile", "google", "youtube", "sign in", "sign out", "channel",
+        )
+        val showPremiumAudio = signedIn && matchesSearch(
+            searchQuery,
+            stringResource(R.string.youtube_premium_audio),
+            stringResource(R.string.youtube_premium_audio_subtitle),
+            "premium", "opus", "256", "774", "youtube", "quality",
         )
         val showSpotify = matchesSearch(
             searchQuery,
@@ -161,7 +169,7 @@ fun IntegrationsSection(
             "timing", "delay", "seconds", "duration",
         )
 
-        val anyIntegrationsMatch = showAccount || showSpotify || showDiscord || showListenTogether ||
+        val anyIntegrationsMatch = showAccount || showPremiumAudio || showSpotify || showDiscord || showListenTogether ||
             showListenBrainz || showLastfm || showScrobbleTiming
 
         if (searchQuery.isNotBlank() && !anyIntegrationsMatch) {
@@ -174,22 +182,41 @@ fun IntegrationsSection(
                 topSpacing = 0.dp,
             ) {
                 var preceding = false
-                if (showAccount) {
-                    AccountCard(
-                        signedIn = signedIn,
-                        account = account,
-                        onSignIn = onSignIn,
-                        onClick = if (signedIn) onSwitchChannel else null,
-                        grouped = true,
-                    )
-                    if (signedIn) {
-                        FullWidthDivider()
-                        SettingsRow(
-                            icon = Icons.Rounded.SwitchAccount,
-                            title = stringResource(R.string.listen_as),
-                            subtitle = channelName ?: stringResource(R.string.default_youtube_profile),
-                            onClick = onSwitchChannel,
+                if (showAccount || showPremiumAudio) {
+                    if (showAccount) {
+                        AccountCard(
+                            signedIn = signedIn,
+                            account = account,
+                            onSignIn = onSignIn,
+                            onClick = if (signedIn) onSwitchChannel else null,
+                            grouped = true,
                         )
+                        if (signedIn) {
+                            FullWidthDivider()
+                            SettingsRow(
+                                icon = Icons.Rounded.SwitchAccount,
+                                title = stringResource(R.string.listen_as),
+                                subtitle = channelName ?: stringResource(R.string.default_youtube_profile),
+                                onClick = onSwitchChannel,
+                            )
+                        }
+                    }
+                    if (showPremiumAudio) {
+                        if (showAccount) RowDivider()
+                        SettingsRow(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = stringResource(R.string.youtube_premium_audio),
+                            subtitle = stringResource(R.string.youtube_premium_audio_subtitle),
+                            trailing = {
+                                IosSwitch(
+                                    checked = youtubePremiumAudio,
+                                    onCheckedChange = AppSettings::setYoutubePremiumAudio,
+                                )
+                            },
+                            onClick = { AppSettings.setYoutubePremiumAudio(!youtubePremiumAudio) },
+                        )
+                    }
+                    if (showAccount && signedIn) {
                         FullWidthDivider()
                         DestructiveRow(label = stringResource(R.string.sign_out), onClick = onSignOut)
                     }

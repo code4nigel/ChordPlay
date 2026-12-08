@@ -942,9 +942,8 @@ private fun MorphingTabSegment(
 @Composable
 private fun PodcastsCustomizeFooterButton(onClick: () -> Unit) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val shape = RoundedCornerShape(16.dp)
-    val bg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.68f else 0.86f)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+    val bg = if (isDark) Color.White else Color(0xFF141418)
+    val contentColor = if (isDark) Color.Black else Color.White
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -953,24 +952,23 @@ private fun PodcastsCustomizeFooterButton(onClick: () -> Unit) {
     ) {
         Row(
             modifier = Modifier
-                .clip(shape)
-                .background(bg, shape)
-                .border(1.dp, borderColor, shape)
+                .clip(CircleShape)
+                .background(bg, CircleShape)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 24.dp, vertical = 14.dp),
+                .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Tune,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground,
+                tint = contentColor,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = stringResource(R.string.customize),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = contentColor,
             )
         }
     }

@@ -11,12 +11,20 @@
  */
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +75,7 @@ import com.music.bitchord.sharedui.resources.add_to_playlist
 import com.music.bitchord.sharedui.resources.like
 import com.music.bitchord.sharedui.resources.more
 import com.music.bitchord.sharedui.resources.remove_from_liked
+import com.music.bitchord.sharedui.resources.share_lyrics
 import com.music.bitchord.ui.components.menuAnchor
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.Haptics
@@ -101,6 +111,10 @@ internal fun PortraitCredits(
     onOpenArtist: (browseId: String?, name: String) -> Unit,
     onDismissBandBottom: (Float) -> Unit,
     onCollapsedTap: (() -> Unit)? = null,
+    lyricsOpen: Boolean = false,
+    canShareLyrics: Boolean = false,
+    onShareLyrics: (() -> Unit)? = null,
+    reduceAnimation: Boolean = false,
 ) {
     Row(
         modifier = Modifier
@@ -239,27 +253,86 @@ internal fun PortraitCredits(
                     )
                 }
             }
-            if (onAddToPlaylist != null && (song.localUri == null || isModernOrVinyl)) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {
-                                haptics.play(Haptic.Tap)
-                                onAddToPlaylist()
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = BitChordIcons.PlaylistAdd,
-                        contentDescription = stringResource(Res.string.add_to_playlist),
-                        tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(21.dp),
-                    )
+            val showShareLyrics = lyricsOpen && canShareLyrics && onShareLyrics != null
+            val showAddToPlaylist = onAddToPlaylist != null && (song.localUri == null || isModernOrVinyl)
+            if (showShareLyrics || showAddToPlaylist) {
+                AnimatedContent(
+                    targetState = showShareLyrics,
+                    transitionSpec = {
+                        if (reduceAnimation) {
+                            fadeIn(snap()) togetherWith fadeOut(snap())
+                        } else {
+                            (fadeIn(tween(180)) + scaleIn(initialScale = 0.84f, animationSpec = tween(180)))
+                                .togetherWith(fadeOut(tween(140)) + scaleOut(targetScale = 0.84f, animationSpec = tween(140)))
+                        }
+                    },
+                    label = "portraitMiddlePillAction",
+                ) { shareLyricsActive ->
+                    if (shareLyricsActive) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {
+                                        haptics.play(Haptic.Select)
+                                        onShareLyrics?.invoke()
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(modifier = Modifier.size(24.dp)) {
+                                Icon(
+                                    imageVector = Icons.Rounded.IosShare,
+                                    contentDescription = stringResource(Res.string.share_lyrics),
+                                    tint = Color.White.copy(alpha = 0.92f),
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .align(Alignment.BottomStart)
+                                        .offset(x = 1.dp, y = (-1).dp),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = BitChordIcons.Lyrics,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(8.5.dp),
+                                    )
+                                }
+                            }
+                        }
+                    } else if (showAddToPlaylist) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {
+                                        haptics.play(Haptic.Tap)
+                                        onAddToPlaylist?.invoke()
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = BitChordIcons.PlaylistAdd,
+                                contentDescription = stringResource(Res.string.add_to_playlist),
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                    }
                 }
             }
             Box(

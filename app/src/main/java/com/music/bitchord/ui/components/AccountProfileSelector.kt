@@ -108,6 +108,7 @@ fun AccountProfileSelector(
 ) {
     var managing by remember { mutableStateOf(false) }
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
     val activeArtworkUrl by AppSettings.activeTrackArtworkUrl.collectAsStateWithLifecycle()
     val customPalettes by AppSettings.customPalettes.collectAsStateWithLifecycle()
@@ -151,6 +152,7 @@ fun AccountProfileSelector(
                 )
                 .widthIn(max = if (isLandscape) 560.dp else 420.dp)
                 .fillMaxWidth()
+                .elasticMenuTouch(enabled = !reduceAnimation)
                 .clip(shape)
                 .then(
                     if (reduceDynamicBlur) {

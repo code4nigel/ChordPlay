@@ -57,6 +57,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.theme.LocalSeasonalTheme
+import com.music.bitchord.ui.theme.SeasonalTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
@@ -216,12 +218,18 @@ fun FloatingBottomBar(
 
     LaunchedEffect(selectedIndex) { dragOffset = 0f }
 
+    val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
+
     Box(
         modifier = modifier
             .windowInsetsPadding(floatingBarInsets)
             .padding(horizontal = BAR_GUTTER)
             .padding(bottom = 2.dp)
             .fillMaxWidth()
+            .winterDockSnowOverlay(
+                enabled = isWinterTheme,
+                style = WinterSnowSurfaceStyle.BOTTOM_DOCK,
+            )
             .clip(pillShape)
             .then(
                 if (reduceDynamicBlur) {
@@ -323,6 +331,8 @@ fun FloatingBottomBar(
                     tab = tab,
                     selected = index == selectedIndex,
                     glassSpec = glassSpec,
+                    tabIndex = index,
+                    isWinterTheme = isWinterTheme,
                     selectedTint = adaptiveTint,
                     unselectedTint = adaptiveTint?.copy(alpha = 0.65f),
                     onClick = { onTabSelected(index) },
@@ -340,6 +350,8 @@ private fun BottomBarItem(
     glassSpec: AnimationSpec<Float>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tabIndex: Int = -1,
+    isWinterTheme: Boolean = false,
     /** Overrides the theme's primary/onSurfaceVariant tint — see the glass branch above. */
     selectedTint: Color? = null,
     unselectedTint: Color? = null,
@@ -377,17 +389,25 @@ private fun BottomBarItem(
             }
             .padding(vertical = TAB_VERTICAL_PADDING),
     ) {
-        Icon(
-            imageVector = if (selected) tab.selectedIcon else tab.icon,
-            contentDescription = tab.label,
-            tint = tint,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(25.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 },
-        )
+        ) {
+            Icon(
+                imageVector = if (selected) tab.selectedIcon else tab.icon,
+                contentDescription = tab.label,
+                tint = tint,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (isWinterTheme) {
+                WinterIconSnowCap(tabIndex = tabIndex)
+            }
+        }
         Spacer(Modifier.height(TAB_ICON_LABEL_GAP))
         Text(
             text = tab.label,

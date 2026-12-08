@@ -48,8 +48,8 @@ internal fun smoothPlayGain(progress: Float): Float {
 }
 
 /**
- * Orchestrates cancellable fade-in on play/resume and fade-out on pause when
- * [isEnabled] is true.
+ * Orchestrates cancellable fade-out on pause when [isEnabled] is true,
+ * while starting or resuming playback instantaneously on [requestPlay].
  *
  * Lives at service scope (not per-[PlaybackService.SessionPlayer] wrapper) so
  * mid-fade handoffs, skips, seeks, or queue replacements cancel cleanly without
@@ -74,10 +74,11 @@ internal class SmoothPauseController(
     private val secondTapThresholdMs: Long = SMOOTH_PAUSE_SECOND_TAP_THRESHOLD_MS,
     private val playBufferTimeoutMs: Long = SMOOTH_PLAY_BUFFER_TIMEOUT_MS,
 ) {
-    private enum class Mode { IDLE, FADING_OUT, FADING_IN }
+    private enum class Mode { IDLE, FADING_OUT }
 
     private var fadeJob: Job? = null
     private var restoreJob: Job? = null
+    private var fadeGeneration: Long = 0L
     private var mode: Mode = Mode.IDLE
     private var fadeStartedAtMs: Long = 0L
     private var startVolume: Float = 1f
@@ -85,102 +86,11 @@ internal class SmoothPauseController(
 
     val isFading: Boolean get() = mode != Mode.IDLE
     val isFadingOut: Boolean get() = mode == Mode.FADING_OUT
-    val isFadingIn: Boolean get() = mode == Mode.FADING_IN
+    val isFadingIn: Boolean get() = false
 
     fun requestPlay(commitPlay: () -> Unit) {
-        restoreJob?.cancel()
-        restoreJob = null
-
-        if (!isEnabled()) {
-            cancel(restoreVolume = isFading)
-            commitPlay()
-            return
-        }
-
-        if (mode == Mode.FADING_IN && fadeJob?.isActive == true) {
-            // Already ramping in (or waiting for buffering to start the ramp).
-            commitPlay()
-            return
-        }
-
-        val interruptingFadeOut = mode == Mode.FADING_OUT && fadeJob?.isActive == true
-        if (!interruptingFadeOut && isPlayWanted()) {
-            // Already actively playing (e.g., queue switch while listening): leave untouched.
-            cancel(restoreVolume = isFading)
-            commitPlay()
-            return
-        }
-
-        fadeJob?.cancel()
-        fadeJob = null
-        val inTransition = isTransitioning()
-        val initialVolume = if (interruptingFadeOut) {
-            currentAppliedGain(inTransition).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
-        mode = Mode.IDLE
-
-        // Apply starting gain before playWhenReady flips true so ExoPlayer's FIFO
-        // processes silence ahead of resuming the audio sink.
-        if (inTransition) {
-            setCrossfadeScale(initialVolume)
-        } else {
-            setPlayerVolume(initialVolume)
-        }
+        cancel(restoreVolume = true)
         commitPlay()
-
-        if (initialVolume >= 1f - SILENT_EPSILON) {
-            restoreLevels(restorePlayerVolume = !isTransitioning())
-            return
-        }
-
-        mode = Mode.FADING_IN
-        startVolume = initialVolume
-        usingCrossfadeScale = inTransition
-        val waitStartedAtMs = nowMs()
-        fadeStartedAtMs = if (isPlayerActiveAndPlaying()) waitStartedAtMs else UNSET_TIME
-
-        fadeJob = scope.launch {
-            try {
-                while (isActive) {
-                    if (!isEnabled() || !isPlayWanted()) {
-                        restoreLevels(restorePlayerVolume = !isTransitioning())
-                        return@launch
-                    }
-
-                    val now = nowMs()
-                    if (fadeStartedAtMs == UNSET_TIME) {
-                        if (isPlayerActiveAndPlaying()) {
-                            fadeStartedAtMs = now
-                        } else {
-                            if ((now - waitStartedAtMs) >= playBufferTimeoutMs) {
-                                restoreLevels(restorePlayerVolume = !isTransitioning())
-                                return@launch
-                            }
-                            applyGain(startVolume)
-                            delay(stepMs)
-                            continue
-                        }
-                    }
-
-                    val elapsed = (now - fadeStartedAtMs).coerceAtLeast(0L)
-                    val progress = (elapsed.toFloat() / playDurationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-                    val gain = (startVolume + (1f - startVolume) * smoothPlayGain(progress)).coerceIn(0f, 1f)
-                    applyGain(gain)
-
-                    if (progress >= 1f) {
-                        restoreLevels(restorePlayerVolume = !isTransitioning())
-                        return@launch
-                    }
-                    delay(stepMs)
-                }
-            } finally {
-                if (mode == Mode.FADING_IN) {
-                    mode = Mode.IDLE
-                }
-            }
-        }
     }
 
     fun requestPause(commitPause: () -> Unit) {
@@ -201,11 +111,8 @@ internal class SmoothPauseController(
             return
         }
 
-        val interruptingFadeIn = mode == Mode.FADING_IN && fadeJob?.isActive == true
         val inTransition = isTransitioning()
-        val initialVolume = if (interruptingFadeIn) {
-            currentAppliedGain(inTransition).coerceIn(0f, 1f)
-        } else if (inTransition) {
+        val initialVolume = if (inTransition) {
             1f
         } else {
             getPlayerVolume().coerceIn(0f, 1f)
@@ -222,6 +129,7 @@ internal class SmoothPauseController(
         }
 
         mode = Mode.FADING_OUT
+        val generation = ++fadeGeneration
         fadeStartedAtMs = nowMs()
         usingCrossfadeScale = inTransition
         startVolume = initialVolume
@@ -263,7 +171,7 @@ internal class SmoothPauseController(
                     }
                 }
             } finally {
-                if (mode == Mode.FADING_OUT) {
+                if (fadeGeneration == generation && mode == Mode.FADING_OUT) {
                     mode = Mode.IDLE
                 }
             }
@@ -278,6 +186,7 @@ internal class SmoothPauseController(
      */
     fun cancel(restoreVolume: Boolean = true) {
         val wasActive = mode != Mode.IDLE || fadeJob?.isActive == true || restoreJob?.isActive == true
+        fadeGeneration++
         fadeJob?.cancel()
         fadeJob = null
         restoreJob?.cancel()
@@ -303,6 +212,7 @@ internal class SmoothPauseController(
     }
 
     private fun finishPauseImmediately(commitPause: () -> Unit) {
+        fadeGeneration++
         fadeJob?.cancel()
         fadeJob = null
         if (usingCrossfadeScale || isTransitioning()) {

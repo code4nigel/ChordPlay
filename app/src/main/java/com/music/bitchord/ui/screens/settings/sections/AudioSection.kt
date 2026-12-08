@@ -88,6 +88,7 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudioSection(
+    signedIn: Boolean = false,
     onSources: () -> Unit,
     onEqualizer: () -> Unit,
     onBack: () -> Unit,
@@ -95,6 +96,7 @@ fun AudioSection(
     initialSearchQuery: String = "",
     modifier: Modifier = Modifier,
 ) {
+    val youtubePremiumAudio by AppSettings.youtubePremiumAudio.collectAsStateWithLifecycle()
     val wifiQuality by AppSettings.audioQualityWifi.collectAsStateWithLifecycle()
     val cellularQuality by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
@@ -157,6 +159,12 @@ fun AudioSection(
             stringResource(R.string.on_mobile_data),
             stringResource(R.string.mobile_data),
             "cellular", "mobile data", "data", "quality", "streaming", "lossless", "high", "medium", "low",
+        )
+        val showPremiumAudio = signedIn && matchesSearch(
+            searchQuery,
+            stringResource(R.string.youtube_premium_audio),
+            stringResource(R.string.youtube_premium_audio_subtitle),
+            "premium", "opus", "256", "774", "youtube", "quality", "streaming",
         )
         val showDolby = matchesSearch(
             searchQuery,
@@ -239,7 +247,7 @@ fun AudioSection(
             "extra low volume", "low volume", "more low", "85%", "-16.5", "quiet", "trim", "volume",
         )
 
-        val anyAudioMatch = showSources || showWifi || showCellular || showDolby ||
+        val anyAudioMatch = showSources || showWifi || showCellular || showPremiumAudio || showDolby ||
             showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf ||
             showSkipSilence || showSmoothPause || showSpatialAudio || showEqualizer ||
             showOutputPrecision || showLoudness || showExtraLowVolume
@@ -285,8 +293,25 @@ fun AudioSection(
                     )
                 }
 
-                if (showDolby) {
+                if (showPremiumAudio) {
                     if (showSources || showWifi || showCellular) RowDivider()
+
+                    SettingsRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = stringResource(R.string.youtube_premium_audio),
+                        subtitle = stringResource(R.string.youtube_premium_audio_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = youtubePremiumAudio,
+                                onCheckedChange = AppSettings::setYoutubePremiumAudio,
+                            )
+                        },
+                        onClick = { AppSettings.setYoutubePremiumAudio(!youtubePremiumAudio) },
+                    )
+                }
+
+                if (showDolby) {
+                    if (showSources || showWifi || showCellular || showPremiumAudio) RowDivider()
 
                     val dolbyAtmosTitle = stringResource(R.string.dolby_atmos)
                     SettingsRow(
@@ -310,7 +335,7 @@ fun AudioSection(
 
                 // Playback Processing & Blending (Seamlessly integrated in the same block)
                 if (showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence || showSmoothPause || showSpatialAudio || showEqualizer) {
-                    if (showSources || showWifi || showCellular || showDolby) {
+                    if (showSources || showWifi || showCellular || showPremiumAudio || showDolby) {
                         SettingsSectionDivider(title = stringResource(R.string.playback))
                     }
 

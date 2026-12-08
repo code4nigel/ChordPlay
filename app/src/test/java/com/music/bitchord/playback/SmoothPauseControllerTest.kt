@@ -132,19 +132,18 @@ class SmoothPauseControllerTest {
     }
 
     @Test
-    fun enabledSmoothPlayWaitsForBufferingBeforeFadingInAndLeavesAlreadyPlayingUntouched() {
+    fun enabledSmoothPauseStartsPlayInstantlyWithoutFadingIn() {
         val scope = TestScope()
         val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val controllerScope = CoroutineScope(dispatcher + SupervisorJob())
         var volume = 1f
         var playWhenReady = false
-        var bufferedReady = false
         var volumeAtCommit = Float.NaN
 
         val controller = SmoothPauseController(
             scope = controllerScope,
             isEnabled = { true },
-            isPlayerActiveAndPlaying = { playWhenReady && bufferedReady },
+            isPlayerActiveAndPlaying = { playWhenReady },
             isPlayWanted = { playWhenReady },
             isTransitioning = { false },
             getCrossfadeScale = { 1f },
@@ -156,28 +155,16 @@ class SmoothPauseControllerTest {
             stepMs = 50L,
         )
 
-        // Start playback from paused state: volume is zeroed *before* commitPlay runs.
+        // Start playback from paused state: volume remains full and commitPlay runs immediately.
         controller.requestPlay {
             volumeAtCommit = volume
             playWhenReady = true
         }
-        assertEquals(0f, volumeAtCommit, 0f)
-        assertTrue(controller.isFadingIn)
-
-        // While buffering (!bufferedReady), volume holds at 0f and ramp clock waits.
-        scope.advanceTimeBy(250L)
-        scope.runCurrent()
-        assertEquals(0f, volume, 0.001f)
-
-        // Buffering finishes -> smooth ramp begins from 0f to 1f over 300ms.
-        bufferedReady = true
-        scope.advanceTimeBy(150L)
-        scope.runCurrent()
-        assertTrue(volume in 0.2f..0.8f)
-
-        scope.advanceUntilIdle()
+        assertEquals(1f, volumeAtCommit, 0f)
+        assertTrue(playWhenReady)
+        assertFalse(controller.isFadingIn)
         assertFalse(controller.isFading)
-        assertEquals(1f, volume, 0.001f)
+        assertEquals(1f, volume, 0f)
 
         // Calling requestPlay again while already actively playing leaves audio untouched.
         var playCommits = 0
@@ -188,7 +175,7 @@ class SmoothPauseControllerTest {
     }
 
     @Test
-    fun interruptingPauseWithPlayAndPlayWithPauseReversesFromLiveGainWithoutJumps() {
+    fun interruptingPauseWithPlayRestoresGainAndCommitsPlayImmediately() {
         val scope = TestScope()
         val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val controllerScope = CoroutineScope(dispatcher + SupervisorJob())
@@ -220,21 +207,20 @@ class SmoothPauseControllerTest {
         val midpointOnPause = volume
         assertTrue(midpointOnPause in 0.4f..0.6f)
 
-        // Hit Play mid-pause: cancels fade-out and blooms up from midpoint (no reset to 0f or jump to 1f).
-        controller.requestPlay { playWhenReady = true }
-        assertTrue(controller.isFadingIn)
-        assertEquals(midpointOnPause, volume, 0.01f)
+        // Hit Play mid-pause: cancels fade-out and restores full volume immediately.
+        var volumeAtCommit = Float.NaN
+        controller.requestPlay {
+            volumeAtCommit = volume
+            playWhenReady = true
+        }
+        assertFalse(controller.isFading)
+        assertEquals(1f, volumeAtCommit, 0.001f)
+        assertEquals(1f, volume, 0.001f)
 
-        scope.advanceTimeBy(150L)
-        scope.runCurrent()
-        val halfwayBackUp = volume
-        assertTrue(halfwayBackUp > midpointOnPause && halfwayBackUp < 1f)
-
-        // Interrupt fade-in again with Pause: fades down smoothly from live gain instead of jumping to 1f.
+        // Subsequent Pause fades down smoothly from 1f again.
         controller.requestPause { playWhenReady = false }
         scope.runCurrent()
         assertTrue(controller.isFadingOut)
-        assertTrue(volume <= halfwayBackUp + 0.001f)
 
         scope.advanceUntilIdle()
         assertFalse(playWhenReady)
@@ -361,15 +347,20 @@ class SmoothPauseControllerTest {
         assertEquals(1f, crossfadeScale, 0.0001f)
         assertEquals(0.7f, playerVolume, 0.0001f)
 
-        // Resuming during a paused crossfade ramps crossfadeScale from 0f back to 1f.
+        // Resuming during a paused crossfade starts immediately at full scale.
         controller.requestPlay { paused = false }
-        assertEquals(0f, crossfadeScale, 0.0001f)
+        assertEquals(1f, crossfadeScale, 0.0001f)
         assertEquals(0.7f, playerVolume, 0.0001f)
-        scope.advanceTimeBy(100L)
+        assertFalse(controller.isFading)
+
+        // Interrupting an in-flight crossfade pause restores crossfadeScale to 1f immediately.
+        controller.requestPause { paused = true }
+        scope.advanceTimeBy(150L)
         scope.runCurrent()
         assertEquals(0.5f, crossfadeScale, 0.05f)
-
-        scope.advanceUntilIdle()
+        controller.requestPlay { paused = false }
         assertEquals(1f, crossfadeScale, 0.0001f)
+        assertEquals(0.7f, playerVolume, 0.0001f)
+        assertFalse(controller.isFading)
     }
 }

@@ -1137,10 +1137,14 @@ fun TopBarAccountButton(
                 }
             }
             if (isWinterTheme) {
-                MiniSantaHat(
+                Image(
+                    painter = painterResource(R.drawable.ic_santa_hat),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
+                        .size(28.dp)
                         .align(Alignment.TopEnd)
-                        .offset(x = 5.dp, y = (-5).dp),
+                        .offset(x = 8.dp, y = (-8).dp),
                 )
             }
         }

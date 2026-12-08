@@ -965,6 +965,7 @@ private fun BitChordApp(
     var editingSource by remember { mutableStateOf<SourceConfig?>(null) }
     var confirmJioSaavn by remember { mutableStateOf(false) }
     var editingPartyServer by remember { mutableStateOf(false) }
+    var editingSignatureApi by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showMelody by rememberSaveable { mutableStateOf(false) }
     var showYourSpaceCustomize by rememberSaveable { mutableStateOf(false) }
@@ -1042,6 +1043,7 @@ private fun BitChordApp(
     // Separate from [songActions] so the menu can close behind it — the picker
     // is the next step, not a second sheet stacked on the first.
     var playlistTarget by remember { mutableStateOf<Song?>(null) }
+    var shareSongTarget by remember { mutableStateOf<Song?>(null) }
     var collectionPlaylistTarget by remember { mutableStateOf<CollectionPlaylistTarget?>(null) }
     var bulkAddProgress by remember { mutableStateOf<BulkAddProgress?>(null) }
     // The picker opened from the Library tab, where there is no track and
@@ -3213,11 +3215,7 @@ private fun BitChordApp(
                 songActions = song
             },
             onShareSong = {
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=${song.videoId}")
-                }
-                context.startActivity(Intent.createChooser(sendIntent, song.title))
+                shareSongTarget = song
             },
             onAddToPlaylist = {
                 viewModel.loadPlaylists()
@@ -3527,6 +3525,7 @@ private fun BitChordApp(
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
         BackHandler(enabled = editingSource != null) { editingSource = null }
         BackHandler(enabled = editingPartyServer) { editingPartyServer = false }
+        BackHandler(enabled = editingSignatureApi) { editingSignatureApi = false }
         BackHandler(enabled = showHistory) { showHistory = false }
         // Disabled while a detail page is open over the grid: that one's own
         // BackHandler below has to close first, or back would skip past it
@@ -4002,6 +4001,7 @@ private fun BitChordApp(
                                 showListenTogether = true
                             },
                             onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
+                            onEditSignatureApi = { editingSignatureApi = true },
                             onAppLanguage = { showAppLanguage = true },
                             onShowUpdate = { showUpdateDialog = true },
                             contentPadding = listPadding,
@@ -5554,12 +5554,8 @@ private fun BitChordApp(
             // tablet the player is visible whatever the menu was opened from.
             val fromPlayer = menuFromPlayer
             val share: () -> Unit = {
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=${song.videoId}")
-                }
-                context.startActivity(Intent.createChooser(sendIntent, song.title))
                 songActions = null
+                shareSongTarget = song
             }
             // Navigating has to take the player down with the sheet, or the
             // page it opens lands behind a still-covering player.
@@ -6042,7 +6038,7 @@ private fun BitChordApp(
                     menuAnchor = songMenuAnchor,
                     onDismissMenu = { songActions = null },
                     songMenuBody = songMenuBody,
-                    extraOverlaysActive = playlistTarget != null || creatingPlaylist,
+                    extraOverlaysActive = playlistTarget != null || creatingPlaylist || shareSongTarget != null,
                     renderExtraOverlays = renderPlaylistOverlays,
                     nowPlaying = nowPlaying,
                     onDismiss = { showNowPlaying = false },
@@ -6709,10 +6705,14 @@ private fun BitChordApp(
         onDismissDiscordDialog = { discordDialog = null },
         editingPartyServer = editingPartyServer,
         onDismissPartyServer = { editingPartyServer = false },
+        editingSignatureApi = editingSignatureApi,
+        onDismissSignatureApi = { editingSignatureApi = false },
         editingSource = editingSource,
         onDismissEditingSource = { editingSource = null },
         confirmJioSaavn = confirmJioSaavn,
         onDismissConfirmJioSaavn = { confirmJioSaavn = false },
+        shareSongTarget = shareSongTarget,
+        onDismissShareSong = { shareSongTarget = null },
     )
     }
 
