@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-build-${{ github.ref }}-${{ inputs.variant }}
+  group: android-build-v2-${{ github.ref }}-${{ inputs.variant }}
   cancel-in-progress: true
 
 jobs:
