@@ -2039,4 +2039,18 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="podcasts_no_results">Aucun résultat pour le moment</string>
     <string name="podcasts_recommended_shows">Émissions recommandées</string>
     <string name="podcasts_search_hint">Rechercher des émissions ou des épisodes</string>
+    <string name="select_songs">Sélectionner des titres</string>
+    <string name="n_selected">%d sélectionnés</string>
+    <string name="deselect_all">Tout désélectionner</string>
+    <string name="confirm_remove_playlist_songs">Supprimer %d titres de cette playlist ?</string>
+    <string name="songs_removed_from_playlist">%d titres supprimés de la playlist</string>
+    <string name="downloading_n_songs">Téléchargement de %d titres</string>
+    <string name="csv_import_title">Import CSV playlist</string>
+    <string name="csv_import_tracks_summary">%1$d songs found in this CSV file.</string>
+    <string name="csv_import_save_to">Save to</string>
+    <string name="csv_import_dest_local">Local playlist</string>
+    <string name="csv_import_dest_ytm">YouTube Music</string>
+    <string name="csv_import_ytm_requires_signin">Sign in to YouTube Music to create a cloud playlist.</string>
+    <string name="csv_import_no_songs">No valid songs were found in this CSV file.</string>
+    <string name="csv_import_failed">Couldn\'t import the CSV: %1$s</string>
 </resources>

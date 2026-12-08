@@ -195,31 +195,34 @@ private fun ChannelRow(channel: AccountChannel, selected: Boolean, onClick: () -
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (channel.thumbnailUrl != null) {
-            AsyncImage(
-                model = channel.thumbnailUrl,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .thumbnailBorder(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Person,
+        Box(contentAlignment = Alignment.Center) {
+            if (channel.thumbnailUrl != null) {
+                AsyncImage(
+                    model = channel.thumbnailUrl,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .thumbnailBorder(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
             }
+            WinterSantaHatOverlay(avatarSize = 30.dp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

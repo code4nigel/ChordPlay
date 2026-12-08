@@ -39,6 +39,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1106,7 +1107,6 @@ fun TopBarAccountButton(
                 )
             },
     ) {
-        val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
         val photo = account?.thumbnailUrl
         Box(contentAlignment = Alignment.Center) {
             if (photo != null) {
@@ -1136,19 +1136,24 @@ fun TopBarAccountButton(
                     )
                 }
             }
-            if (isWinterTheme) {
-                Image(
-                    painter = painterResource(R.drawable.ic_santa_hat),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .align(Alignment.TopEnd)
-                        .offset(x = 8.dp, y = (-8).dp),
-                )
-            }
+            WinterSantaHatOverlay(avatarSize = AVATAR_SIZE)
         }
     }
+}
+
+@Composable
+fun BoxScope.WinterSantaHatOverlay(avatarSize: Dp) {
+    if (LocalSeasonalTheme.current != SeasonalTheme.WINTER) return
+    val scale = avatarSize / 28.dp
+    Image(
+        painter = painterResource(R.drawable.ic_santa_hat),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .size(avatarSize)
+            .align(Alignment.TopEnd)
+            .offset(x = 8.dp * scale, y = (-8).dp * scale),
+    )
 }
 
 /**

@@ -117,43 +117,12 @@ internal fun PlayAlongCard(
     val playerAnimationSpeed by PlayerSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
     val animSpeed = playerAnimationSpeed.coerceIn(0.5f, 2.0f)
 
-    val tintedBase = remember(accents.primary) {
-        lerpColor(Color(0xFF14161E), accents.primary, 0.14f)
-    }
-    val surfaceGradient = remember(accents.primary, accents.secondary, tintedBase) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.14f),
-                accents.primary.copy(alpha = 0.10f),
-                tintedBase.copy(alpha = 0.34f),
-            ),
-        )
-    }
-    val rimBrush = remember(accents.primary, reduceDynamicBlur, hazeState) {
-        val opaque = reduceDynamicBlur || hazeState == null
-        Brush.verticalGradient(
-            listOf(
-                if (opaque) accents.primary.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.34f),
-                accents.secondary.copy(alpha = 0.12f),
-                Color.White.copy(alpha = 0.08f),
-            ),
-        )
-    }
-
-    val surfaceModifier = if (reduceDynamicBlur || hazeState == null) {
-        Modifier
-            .clip(PLAY_ALONG_CARD_SHAPE)
-            .background(tintedBase.copy(alpha = 0.90f), PLAY_ALONG_CARD_SHAPE)
-            .background(surfaceGradient, PLAY_ALONG_CARD_SHAPE)
-            .border(0.9.dp, rimBrush, PLAY_ALONG_CARD_SHAPE)
-    } else {
-        val frost = remember(tintedBase) { menuFrost(tintedBase, alpha = 0.16f) }
-        Modifier
-            .clip(PLAY_ALONG_CARD_SHAPE)
-            .optimizedHazeEffect(state = hazeState, style = frost)
-            .background(surfaceGradient, PLAY_ALONG_CARD_SHAPE)
-            .border(1.dp, rimBrush, PLAY_ALONG_CARD_SHAPE)
-    }
+    val (tintedBase, surfaceModifier) = rememberPortraitCardSurface(
+        accents = accents,
+        hazeState = hazeState,
+        reduceDynamicBlur = reduceDynamicBlur,
+        shape = PLAY_ALONG_CARD_SHAPE,
+    )
 
     val openCardCd = stringResource(Res.string.play_along_open_cta)
 

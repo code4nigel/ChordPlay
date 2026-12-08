@@ -12,6 +12,7 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.components.ChordPlaySlider
+import com.music.bitchord.ui.components.WinterSantaHatOverlay
 
 import android.content.Intent
 import android.net.Uri
@@ -605,29 +606,32 @@ private fun SettingsHub(
                         .padding(horizontal = 16.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (signedIn && account != null && !account.thumbnailUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = account.thumbnailUrl,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape),
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountCircle,
+                    Box(contentAlignment = Alignment.Center) {
+                        if (signedIn && account != null && !account.thumbnailUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = account.thumbnailUrl,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape),
                             )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccountCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
+                        WinterSantaHatOverlay(avatarSize = 38.dp)
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {

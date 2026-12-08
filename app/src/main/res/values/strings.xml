@@ -1935,4 +1935,18 @@
     <string name="artist_signatures_test_failed">Could not reach the API at that URL</string>
     <string name="signed_by">Signed by %1$s</string>
     <string name="play_along_neural_model_delete_subtitle">Free %1$s MB of storage &amp; use fast on-device DSP</string>
+    <string name="select_songs">Select songs</string>
+    <string name="n_selected">%d selected</string>
+    <string name="deselect_all">Deselect all</string>
+    <string name="confirm_remove_playlist_songs">Remove %d songs from this playlist?</string>
+    <string name="songs_removed_from_playlist">Removed %d songs from playlist</string>
+    <string name="downloading_n_songs">Downloading %d songs</string>
+    <string name="csv_import_title">Import CSV playlist</string>
+    <string name="csv_import_tracks_summary">%1$d songs found in this CSV file.</string>
+    <string name="csv_import_save_to">Save to</string>
+    <string name="csv_import_dest_local">Local playlist</string>
+    <string name="csv_import_dest_ytm">YouTube Music</string>
+    <string name="csv_import_ytm_requires_signin">Sign in to YouTube Music to create a cloud playlist.</string>
+    <string name="csv_import_no_songs">No valid songs were found in this CSV file.</string>
+    <string name="csv_import_failed">Couldn\'t import the CSV: %1$s</string>
 </resources>

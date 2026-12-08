@@ -1854,6 +1854,99 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Removes multiple selected occurrences from an editable playlist in one pass. */
+    fun removeSongsFromPlaylist(browseId: String, songs: List<Song>, onResult: (Int, Int) -> Unit = { _, _ -> }) {
+        if (songs.isEmpty() || !canRemovePlaylistTrack(browseId)) {
+            onResult(0, songs.size)
+            return
+        }
+        val cleanId = browseId.removePrefix("VL")
+        val local = com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
+        if (local != null) {
+            val store = com.music.bitchord.data.spotify.LocalPlaylistStore
+            var removedCount = 0
+            for (song in songs) {
+                if (store.removeOccurrence(local.id, song)) removedCount++
+            }
+            if (removedCount > 0) {
+                val remaining = store.getPlaylist(local.id)?.songs.orEmpty()
+                for (song in songs) {
+                    if (remaining.none { it.videoId == song.videoId }) {
+                        for (id in setOf(browseId, local.browseId, local.id)) PlaylistMembershipCache.remove(id, song.videoId)
+                    }
+                }
+                _detailStack.update { pages ->
+                    pages.map { if (it.browseId == browseId) it.copy(songs = UiState.Success(remaining)) else it }
+                }
+            }
+            onResult(removedCount, songs.size)
+            return
+        }
+        val writeProfile = authStore.queueMixProfile()
+        if (writeProfile == null) {
+            onResult(0, songs.size)
+            return
+        }
+        val canWrite = { authStore.queueMixProfile() == writeProfile && canRemovePlaylistTrack(browseId) }
+        viewModelScope.launch {
+            val tracks = YtMusicRepository.completePlaylistTracks("VL$cleanId", canWrite).getOrNull().orEmpty()
+            val usedSetIds = mutableSetOf<String>()
+            val pairs = mutableListOf<Pair<String, String>>()
+            for (song in songs) {
+                val matches = tracks.filter { it.videoId == song.videoId }
+                val row = if (song.setVideoId == null) {
+                    matches.firstOrNull { it.setVideoId != null && it.setVideoId !in usedSetIds }
+                } else {
+                    matches.firstOrNull { it.setVideoId == song.setVideoId && it.setVideoId !in usedSetIds }
+                }
+                val rowId = row?.setVideoId
+                if (rowId != null) {
+                    usedSetIds.add(rowId)
+                    pairs.add(rowId to song.videoId)
+                }
+            }
+            if (pairs.isEmpty() || !canWrite()) {
+                onResult(0, songs.size)
+                return@launch
+            }
+            val removed = YtMusicRepository.removeFromPlaylist(cleanId, pairs, canWrite)
+            if (removed.isFailure || !canWrite()) {
+                onResult(0, songs.size)
+                return@launch
+            }
+            libraryStale = true
+            val removedIds = pairs.map { it.first }.toSet()
+            pendingPlaylistAdditions[cleanId]?.let { pending ->
+                pendingPlaylistAdditions[cleanId] = pending.filterNot { it.setVideoId in removedIds }
+            }
+            val remainingTracks = tracks.filterNot { it.setVideoId in removedIds }
+            for ((_, videoId) in pairs) {
+                val other = remainingTracks.firstOrNull { it.videoId == videoId }
+                if (other == null) pickerMembership.removed(writeProfile, videoId, cleanId)
+                else pickerMembership.added(writeProfile, videoId, cleanId, other.setVideoId)
+                for (id in setOf(cleanId, browseId, "VL$cleanId")) {
+                    if (other == null) PlaylistMembershipCache.remove(id, videoId)
+                    else PlaylistMembershipCache.add(id, videoId, other.setVideoId)
+                }
+            }
+            _detailStack.update { pages ->
+                pages.map { page ->
+                    val pageSongs = (page.songs as? UiState.Success)?.data
+                    if (page.browseId != browseId || pageSongs == null) return@map page
+                    val nextSongs = pageSongs.toMutableList()
+                    for ((rowId, videoId) in pairs) {
+                        val idx = nextSongs.indexOfFirst { it.setVideoId == rowId }
+                            .takeIf { it >= 0 }
+                            ?: nextSongs.indexOfFirst { it.videoId == videoId }
+                        if (idx >= 0) nextSongs.removeAt(idx)
+                    }
+                    page.copy(songs = UiState.Success(nextSongs))
+                }
+            }
+            onResult(pairs.size, songs.size)
+        }
+    }
+
     /**
      * Adds one of [DetailPage.suggestedSongs] to the playlist it was suggested
      * for: out of that section, and into the track list above it.

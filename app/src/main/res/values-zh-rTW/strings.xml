@@ -2017,4 +2017,18 @@
     <string name="podcasts_no_results">尚無相符結果</string>
     <string name="podcasts_recommended_shows">推薦節目</string>
     <string name="podcasts_search_hint">搜尋節目或集數</string>
+    <string name="select_songs">選取歌曲</string>
+    <string name="n_selected">已選取 %d 首</string>
+    <string name="deselect_all">取消全選</string>
+    <string name="confirm_remove_playlist_songs">要從此播放清單移除 %d 首歌曲嗎？</string>
+    <string name="songs_removed_from_playlist">已從播放清單移除 %d 首歌曲</string>
+    <string name="downloading_n_songs">正在下載 %d 首歌曲</string>
+    <string name="csv_import_title">Import CSV playlist</string>
+    <string name="csv_import_tracks_summary">%1$d songs found in this CSV file.</string>
+    <string name="csv_import_save_to">Save to</string>
+    <string name="csv_import_dest_local">Local playlist</string>
+    <string name="csv_import_dest_ytm">YouTube Music</string>
+    <string name="csv_import_ytm_requires_signin">Sign in to YouTube Music to create a cloud playlist.</string>
+    <string name="csv_import_no_songs">No valid songs were found in this CSV file.</string>
+    <string name="csv_import_failed">Couldn\'t import the CSV: %1$s</string>
 </resources>

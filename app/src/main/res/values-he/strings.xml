@@ -2042,4 +2042,18 @@
     <string name="podcasts_no_results">עדיין לא נמצא דבר</string>
     <string name="podcasts_recommended_shows">תוכניות מומלצות</string>
     <string name="podcasts_search_hint">חפש תוכניות או פרקים</string>
+    <string name="select_songs">בחר שירים</string>
+    <string name="n_selected">%d נבחרו</string>
+    <string name="deselect_all">בטל בחירת הכל</string>
+    <string name="confirm_remove_playlist_songs">להסיר %d שירים מרשימת ההשמעה הזו?</string>
+    <string name="songs_removed_from_playlist">%d שירים הוסרו מרשימת ההשמעה</string>
+    <string name="downloading_n_songs">מוריד %d שירים</string>
+    <string name="csv_import_title">Import CSV playlist</string>
+    <string name="csv_import_tracks_summary">%1$d songs found in this CSV file.</string>
+    <string name="csv_import_save_to">Save to</string>
+    <string name="csv_import_dest_local">Local playlist</string>
+    <string name="csv_import_dest_ytm">YouTube Music</string>
+    <string name="csv_import_ytm_requires_signin">Sign in to YouTube Music to create a cloud playlist.</string>
+    <string name="csv_import_no_songs">No valid songs were found in this CSV file.</string>
+    <string name="csv_import_failed">Couldn\'t import the CSV: %1$s</string>
 </resources>

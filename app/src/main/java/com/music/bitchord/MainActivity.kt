@@ -116,9 +116,15 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.SelectAll
 
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Sort
@@ -215,6 +221,9 @@ import com.music.bitchord.data.settings.LibraryViewMode
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.ui.components.AddSongToPlaylistSheet
 import com.music.bitchord.ui.components.AccountProfileSelector
+import com.music.bitchord.data.spotify.CsvPlaylistParser
+import com.music.bitchord.ui.components.CsvImportAlert
+import com.music.bitchord.ui.components.CsvImportDraft
 import com.music.bitchord.ui.components.SpotifyImportAlert
 import com.music.bitchord.ui.screens.AccountAndScrobblingScreen
 import com.music.bitchord.ui.screens.DiscordDialog
@@ -295,6 +304,7 @@ import com.music.bitchord.ui.components.ReorderPlaylistSheet
 import com.music.bitchord.ui.components.LongPressOrigin
 import com.music.bitchord.ui.components.MenuAnchor
 import com.music.bitchord.ui.components.IosMenuPopover
+import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.components.iosMenuPanel
 import com.music.bitchord.ui.components.backdrop.backdrops.SnapshotBackdrop
 import com.music.bitchord.ui.theme.rememberArtworkPalette
@@ -1006,6 +1016,9 @@ private fun BitChordApp(
     var songActions by remember { mutableStateOf<Song?>(null) }
     var playlistSongMenu by remember { mutableStateOf<PlaylistTrackTarget?>(null) }
     var confirmPlaylistRemoval by remember { mutableStateOf<PlaylistTrackTarget?>(null) }
+    var detailSelectionMode by remember { mutableStateOf(false) }
+    var selectedDetailSongs by remember { mutableStateOf<Map<String, Song>>(emptyMap()) }
+    var confirmBulkPlaylistRemoval by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
     var showLyricsOffset by remember { mutableStateOf(false) }
     /**
      * Whether the track menu that is up was opened from the player.
@@ -1050,6 +1063,7 @@ private fun BitChordApp(
     // creating the playlist is the whole errand.
     var creatingPlaylist by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
+    var csvImportDraft by remember { mutableStateOf<CsvImportDraft?>(null) }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it — the shelves on
     // three tabs, the search rows, the artist page's carousels, the release
@@ -1243,6 +1257,14 @@ private fun BitChordApp(
     val detailStack by viewModel.detailStack.collectAsStateWithLifecycle()
     val releaseLibrary by viewModel.releaseLibrary.collectAsStateWithLifecycle()
     val detail = detailStack.lastOrNull()
+    LaunchedEffect(detail?.browseId) {
+        detailSelectionMode = false
+        selectedDetailSongs = emptyMap()
+    }
+    BackHandler(enabled = detailSelectionMode && detail != null) {
+        detailSelectionMode = false
+        selectedDetailSongs = emptyMap()
+    }
     val playlistOwnership by viewModel.playlistOwned.collectAsStateWithLifecycle()
     val leftSwipeCustomized by AppSettings.songSwipeLeftCustomized.collectAsStateWithLifecycle()
     // Local Music has no artwork to wash the top inset in, so it renders with
@@ -2628,6 +2650,48 @@ private fun BitChordApp(
         }
     }
     val audioImportState by AudioImportLink.state.collectAsStateWithLifecycle()
+
+    val csvImportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val displayName = context.contentResolver.query(
+                        uri,
+                        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }?.takeIf { it.isNotBlank() }
+                        ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                        ?: "Imported Playlist.csv"
+                    val raw = context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        .orEmpty()
+                    val parsed = CsvPlaylistParser.parse(raw)
+                    Triple(displayName, displayName.substringBeforeLast('.').ifBlank { displayName }, parsed)
+                }
+            }
+            result.onSuccess { (fileName, defaultTitle, parsed) ->
+                if (parsed.tracks.isEmpty()) {
+                    showQueueNotice(context.getString(R.string.csv_import_no_songs))
+                } else {
+                    csvImportDraft = CsvImportDraft(
+                        fileName = fileName,
+                        defaultTitle = defaultTitle,
+                        parsed = parsed,
+                    )
+                }
+            }.onFailure { err ->
+                showQueueNotice(context.getString(R.string.csv_import_failed, err.message.orEmpty()))
+            }
+        }
+    }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -4150,8 +4214,16 @@ private fun BitChordApp(
                                     SongSwipeAction.OPEN_MENU -> openRowMenu(song)
                                     SongSwipeAction.REMOVE_FROM_PLAYLIST -> {
                                         val removal = if (isEditable) target(song) else null
-                                        if (removal != null) confirmPlaylistRemoval = removal
-                                        else executeSongSwipeAction(action, song)
+                                        if (removal != null) {
+                                            if (removal.accountId == activeAccountId && removal.profileId == activeProfileId) {
+                                                viewModel.removeFromPlaylist(removal.browseId, removal.song) { removed ->
+                                                    val message = if (removed) R.string.song_removed_from_playlist else R.string.playlist_song_remove_failed
+                                                    showQueueNotice(context.getString(message))
+                                                }
+                                            }
+                                        } else {
+                                            executeSongSwipeAction(action, song)
+                                        }
                                     }
                                     else -> executeSongSwipeAction(action, song)
                                 }
@@ -4252,6 +4324,15 @@ private fun BitChordApp(
                                     null
                                 },
                                 songSort = songSort,
+                                selectionMode = detailSelectionMode,
+                                selectedSongKeys = selectedDetailSongs.keys,
+                                onToggleSongSelection = { key, song ->
+                                    selectedDetailSongs = if (key in selectedDetailSongs) {
+                                        selectedDetailSongs - key
+                                    } else {
+                                        selectedDetailSongs + (key to song)
+                                    }
+                                },
                                 liveStations = (liveStationsState as? UiState.Success)?.data.orEmpty(),
                                 onLiveStationClick = { stations, idx ->
                                     startLiveStations(
@@ -4814,6 +4895,17 @@ private fun BitChordApp(
                             onShelfItemLongPress = onBrowseLongPress,
                             onNewPlaylist = { creatingPlaylist = true },
                             onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
+                            onImportCsvPlaylist = {
+                                csvImportPicker.launch(
+                                    arrayOf(
+                                        "text/csv",
+                                        "text/comma-separated-values",
+                                        "application/csv",
+                                        "text/plain",
+                                        "*/*",
+                                    ),
+                                )
+                            },
                             onOpenSpotify = { showSpotify = true },
                             onShowAll = { shelf -> libraryShowAll = shelf },
                             replay = {
@@ -5056,6 +5148,7 @@ private fun BitChordApp(
                         showEqualizer -> stringResource(R.string.equalizer)
                         showSettings -> stringResource(R.string.settings)
                         showReplay -> stringResource(R.string.replay)
+                        detail != null && detailSelectionMode -> stringResource(R.string.n_selected, selectedDetailSongs.size)
                         detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
                         detail != null -> detail.title
                         selectedMoodGenre != null -> selectedMoodGenre?.title.orEmpty()
@@ -5082,6 +5175,7 @@ private fun BitChordApp(
                         // The page leads with its own large "Replay", so the bar
                         // stays out of the way until that has been scrolled off.
                         showReplay -> replayScrolled
+                        detail != null && detailSelectionMode -> true
                         detail != null -> detailScrolled
                         else -> scrolled || selectedTab == TAB_SEARCH
                     },
@@ -5114,6 +5208,10 @@ private fun BitChordApp(
                         })
                         showReplay -> ({ showReplay = false })
                         detailActiveShelf != null -> ({ detailActiveShelf = null })
+                        detail != null && detailSelectionMode -> ({
+                            detailSelectionMode = false
+                            selectedDetailSongs = emptyMap()
+                        })
                         detail != null -> ({ viewModel.closeDetail(); Unit })
                         selectedMoodGenre != null -> ({ viewModel.closeMoodGenre(); Unit })
                         else -> null
@@ -5316,16 +5414,62 @@ private fun BitChordApp(
                             // carry this same control themselves (see
                             // `LocalSearchField`).
                             if (detail != null && !isLocalDetail && detail.type != BrowseType.ARTIST) {
-                                // The menu itself is [FrostedSortMenu], composed
-                                // with the app's other frosted overlays further
-                                // down — in the main hierarchy, where the haze
-                                // can see the content it blurs.
-                                IconButton(onClick = { songSortMenuOpen = true }) {
-                                    Icon(
-                                        Icons.Rounded.Sort,
-                                        contentDescription = stringResource(R.string.sort_songs),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
+                                if (detailSelectionMode) {
+                                    val allSongs = (detail.songs as? UiState.Success)?.data.orEmpty()
+                                    val allSelected = allSongs.isNotEmpty() && selectedDetailSongs.size >= allSongs.size
+                                    IconButton(
+                                        onClick = {
+                                            selectedDetailSongs = if (allSelected) {
+                                                emptyMap()
+                                            } else {
+                                                allSongs.mapIndexed { index, song -> "${index}_${song.videoId}" to song }.toMap()
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = if (allSelected) Icons.Rounded.DoneAll else Icons.Rounded.SelectAll,
+                                            contentDescription = stringResource(if (allSelected) R.string.deselect_all else R.string.select_all),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            detailSelectionMode = false
+                                            selectedDetailSongs = emptyMap()
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.cancel),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                } else {
+                                    if (detail.type == BrowseType.PLAYLIST || detail.type == BrowseType.ALBUM) {
+                                        IconButton(
+                                            onClick = {
+                                                selectedDetailSongs = emptyMap()
+                                                detailSelectionMode = true
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Checklist,
+                                                contentDescription = stringResource(R.string.select_songs),
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                    // The menu itself is [FrostedSortMenu], composed
+                                    // with the app's other frosted overlays further
+                                    // down — in the main hierarchy, where the haze
+                                    // can see the content it blurs.
+                                    IconButton(onClick = { songSortMenuOpen = true }) {
+                                        Icon(
+                                            Icons.Rounded.Sort,
+                                            contentDescription = stringResource(R.string.sort_songs),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
                                 }
                             }
                             // Left of the account photo, on an artist page: iOS's
@@ -5426,6 +5570,96 @@ private fun BitChordApp(
                     if (index == TAB_SEARCH) {
                         viewModel.onQueryChange("")
                         searchFocusRequested = true
+                    }
+                }
+
+                val bottomBarOffset = with(LocalDensity.current) { floatingBarsHeight.intValue.toDp() }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = detailSelectionMode && detail != null && !pageCoveredByPlayer,
+                    enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+                    exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 2 },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = bottomBarOffset + 10.dp),
+                ) {
+                    val activeDetail = detail
+                    val selectedSongs = selectedDetailSongs.values.toList()
+                    val canRemoveFromPlaylist = activeDetail != null && viewModel.canRemovePlaylistTrack(activeDetail.browseId)
+                    val hasSelection = selectedSongs.isNotEmpty()
+                    Surface(
+                        color = Color.Transparent,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .widthIn(max = FLOATING_BAR_MAX_WIDTH)
+                            .fillMaxWidth()
+                            .then(artworkPageSurface(CircleShape, hazeState)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                enabled = hasSelection,
+                                onClick = {
+                                    if (activeDetail != null && hasSelection) {
+                                        collectionPlaylistTarget = CollectionPlaylistTarget(
+                                            title = activeDetail.title,
+                                            subtitle = activeDetail.subtitle,
+                                            thumbnailUrl = activeDetail.thumbnailUrl,
+                                            sourceBrowseId = activeDetail.browseId,
+                                            songs = selectedSongs,
+                                        )
+                                        detailSelectionMode = false
+                                        selectedDetailSongs = emptyMap()
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.add_to_playlist), maxLines = 1)
+                            }
+                            TextButton(
+                                enabled = hasSelection,
+                                onClick = {
+                                    if (activeDetail != null && hasSelection) {
+                                        selectedSongs.forEach { Downloads.enqueue(context, it, activeDetail.title) }
+                                        showQueueNotice(context.getString(R.string.downloading_n_songs, selectedSongs.size))
+                                        detailSelectionMode = false
+                                        selectedDetailSongs = emptyMap()
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.download), maxLines = 1)
+                            }
+                            if (canRemoveFromPlaylist) {
+                                TextButton(
+                                    enabled = hasSelection,
+                                    onClick = {
+                                        if (activeDetail != null && hasSelection) {
+                                            confirmBulkPlaylistRemoval = activeDetail.browseId to selectedSongs
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = if (hasSelection) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        stringResource(R.string.remove),
+                                        color = if (hasSelection) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -6172,6 +6406,29 @@ private fun BitChordApp(
             )
         }
 
+        confirmBulkPlaylistRemoval?.let { (browseId, songs) ->
+            ConfirmationAlert(
+                hazeState = hazeState,
+                title = stringResource(R.string.remove_from_playlist),
+                description = stringResource(R.string.confirm_remove_playlist_songs, songs.size),
+                confirmLabel = stringResource(R.string.action_remove_from_playlist),
+                onDismiss = { confirmBulkPlaylistRemoval = null },
+                onConfirm = {
+                    confirmBulkPlaylistRemoval = null
+                    viewModel.removeSongsFromPlaylist(browseId, songs) { removedCount, _ ->
+                        val message = if (removedCount > 0) {
+                            context.getString(R.string.songs_removed_from_playlist, removedCount)
+                        } else {
+                            context.getString(R.string.playlist_song_remove_failed)
+                        }
+                        showQueueNotice(message)
+                    }
+                    detailSelectionMode = false
+                    selectedDetailSongs = emptyMap()
+                },
+            )
+        }
+
         // ---- Download manager ----
         // The batch view of what the top-bar indicator is counting. Dismissing
         // it is what marks the batch seen, and marking it on the way *out*
@@ -6240,6 +6497,53 @@ private fun BitChordApp(
                     }
                 },
                 onDismiss = { showSpotifyImportDialog = false },
+            )
+        }
+
+        csvImportDraft?.let { draft ->
+            BackHandler { csvImportDraft = null }
+            CsvImportAlert(
+                draft = draft,
+                hazeState = hazeState,
+                signedIn = signedIn,
+                onImportLocal = { title, songs ->
+                    val local = com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(title, songs)
+                    AppSettings.addChordplayPlaylistId(local.browseId)
+                    showQueueNotice(context.getString(R.string.spotify_import_done, local.title))
+                    viewModel.openDetail(
+                        browseId = local.browseId,
+                        title = local.title,
+                        subtitle = context.getString(R.string.local_playlist_subtitle, songs.size),
+                        thumbnailUrl = songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                    )
+                },
+                onImportYtm = { title, privacy, songs ->
+                    val videoIds = songs.map { it.videoId }.filter { it.isNotBlank() && !it.startsWith("local:") }
+                    viewModel.createPlaylistWithVideoIds(
+                        title = title,
+                        privacy = privacy,
+                        videoIds = videoIds,
+                        songs = songs,
+                        onProgress = { p -> bulkAddProgress = p },
+                    ) { browseId, pTitle, savedLocally ->
+                        showQueueNotice(
+                            context.getString(
+                                if (savedLocally && signedIn) R.string.spotify_import_local_fallback
+                                else R.string.spotify_import_done,
+                                pTitle,
+                            ),
+                        )
+                        browseId?.let { id ->
+                            viewModel.openDetail(
+                                browseId = id,
+                                title = pTitle,
+                                subtitle = "${songs.size} songs",
+                                thumbnailUrl = songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                            )
+                        }
+                    }
+                },
+                onDismiss = { csvImportDraft = null },
             )
         }
 
@@ -6342,6 +6646,16 @@ private fun BitChordApp(
                 // What the target carries that the tracks don't is the
                 // release's own name and cover, which is exactly what the
                 // record wants.
+                onSelectSongs = if (!target.fromCard &&
+                    (target.type == BrowseType.PLAYLIST || target.type == BrowseType.ALBUM) &&
+                    target.songs.isNotEmpty()
+                ) {
+                    {
+                        browseActions = null
+                        selectedDetailSongs = emptyMap()
+                        detailSelectionMode = true
+                    }
+                } else null,
                 onDownloadAll = act { songs ->
                     startDownload(
                         songs,
@@ -6500,7 +6814,12 @@ private fun BitChordApp(
             onDismiss = { browseActions = null },
         ) { target ->
             key(target.browseId) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Column(
+                    Modifier
+                        .elasticMenuTouch(enabled = !reducePlayerMotion)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
                     browseMenuBody(target, SongActionsPresentation.Sheet)
                 }
             }
@@ -6510,7 +6829,9 @@ private fun BitChordApp(
                 onDismissRequest = { browseActions = null },
                 containerColor = MaterialTheme.colorScheme.background,
             ) {
-                browseMenuBody(target, SongActionsPresentation.Sheet)
+                Box(Modifier.elasticMenuTouch(enabled = !reducePlayerMotion)) {
+                    browseMenuBody(target, SongActionsPresentation.Sheet)
+                }
             }
         }
         HeldContextMenu(

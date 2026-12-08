@@ -210,9 +210,9 @@ internal fun PortraitArtistCard(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.Black.copy(alpha = 0.30f),
+                                Color.Black.copy(alpha = 0.24f),
                                 Color.Transparent,
-                                tintedBase.copy(alpha = 0.88f),
+                                tintedBase.copy(alpha = 0.56f),
                             ),
                         ),
                     ),

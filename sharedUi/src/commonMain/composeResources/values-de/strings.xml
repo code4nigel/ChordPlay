@@ -435,4 +435,6 @@
     <string name="portrait_follow">Follow</string>
     <string name="portrait_following">Following</string>
     <string name="share_lyrics">Share lyrics</string>
+    <string name="import_csv">Import CSV</string>
+    <string name="import_csv_subtitle">From Metrolist or CSV file</string>
 </resources>

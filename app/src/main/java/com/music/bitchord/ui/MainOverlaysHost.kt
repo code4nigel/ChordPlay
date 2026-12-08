@@ -31,6 +31,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.music.bitchord.ui.components.elasticMenuTouch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -437,9 +438,9 @@ internal fun MainDialogsHost(
         } else {
             fadeIn(animationSpec = tween(180)) +
                 scaleIn(
-                    initialScale = 0.84f,
+                    initialScale = 0.82f,
                     transformOrigin = TransformOrigin(0.88f, 0.05f),
-                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 460f),
+                    animationSpec = spring(dampingRatio = 0.64f, stiffness = 460f),
                 )
         },
         exit = if (reduceAnimation) {
@@ -804,6 +805,7 @@ internal fun FrostedSortMenu(
     onDismiss: () -> Unit,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val shape = MaterialTheme.shapes.extraLarge
     Box(
         Modifier
@@ -819,6 +821,7 @@ internal fun FrostedSortMenu(
             modifier = Modifier
                 .padding(top = 56.dp, end = 20.dp)
                 .width(IntrinsicSize.Max)
+                .elasticMenuTouch(enabled = !reduceAnimation)
                 .clip(shape)
                 .then(
                     if (reduceDynamicBlur) {

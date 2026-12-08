@@ -72,6 +72,13 @@ class ElasticMenuTouchState internal constructor(
 
     internal fun begin(localPos: Offset) {
         downWindow = toWindow(localPos)
+        if (!enabled) return
+        val pressSpec = spring<Float>(dampingRatio = FOLLOW_DAMPING, stiffness = FOLLOW_STIFFNESS)
+        activeAnimJob?.cancel()
+        activeAnimJob = scope.launch {
+            launch { stretchX.animateTo(PRESS_SCALE, pressSpec) }
+            launch { stretchY.animateTo(PRESS_SCALE, pressSpec) }
+        }
     }
 
     internal fun move(localPos: Offset, deadZonePx: Float, maxShiftPx: Float) {
@@ -123,13 +130,14 @@ class ElasticMenuTouchState internal constructor(
     }
 
     private companion object {
-        const val SHIFT_GAIN = 0.04f
-        const val STRETCH_GAIN = 0.12f
-        const val MAX_STRETCH = 0.025f
-        const val FOLLOW_DAMPING = 0.72f
+        const val SHIFT_GAIN = 0.068f
+        const val STRETCH_GAIN = 0.20f
+        const val MAX_STRETCH = 0.042f
+        const val PRESS_SCALE = 0.985f
+        const val FOLLOW_DAMPING = 0.64f
         const val FOLLOW_STIFFNESS = 580f
-        const val SETTLE_DAMPING = 0.60f
-        const val SETTLE_STIFFNESS = 420f
+        const val SETTLE_DAMPING = 0.48f
+        const val SETTLE_STIFFNESS = 380f
     }
 }
 
@@ -152,8 +160,8 @@ fun rememberElasticMenuTouch(enabled: Boolean = true): ElasticMenuTouchState {
 fun Modifier.observeElasticMenuTouch(state: ElasticMenuTouchState): Modifier = this
     .onGloballyPositioned { state.attach(it) }
     .pointerInput(state) {
-        val deadZonePx = 8.dp.toPx()
-        val maxShiftPx = 6.dp.toPx()
+        val deadZonePx = 4.dp.toPx()
+        val maxShiftPx = 10.dp.toPx()
         awaitEachGesture {
             val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             state.begin(first.position)

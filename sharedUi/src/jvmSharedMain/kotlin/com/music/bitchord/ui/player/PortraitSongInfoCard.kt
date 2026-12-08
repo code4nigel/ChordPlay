@@ -69,8 +69,9 @@ import com.music.bitchord.sharedui.resources.portrait_song_info_release_date
 import com.music.bitchord.sharedui.resources.portrait_song_info_unavailable
 import com.music.bitchord.sharedui.resources.portrait_song_info_views
 import com.music.bitchord.sharedui.resources.retry
-import com.music.bitchord.ui.components.menuFrost
 import com.music.bitchord.ui.components.optimizedHazeEffect
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
@@ -110,9 +111,9 @@ internal fun rememberPortraitCardSurface(
     val surfaceGradient = remember(accents.primary, accents.secondary, tintedBase) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.14f),
-                accents.primary.copy(alpha = 0.10f),
-                tintedBase.copy(alpha = 0.34f),
+                Color.White.copy(alpha = 0.12f),
+                accents.primary.copy(alpha = 0.08f),
+                tintedBase.copy(alpha = 0.22f),
             ),
         )
     }
@@ -133,7 +134,15 @@ internal fun rememberPortraitCardSurface(
             .background(surfaceGradient, shape)
             .border(0.9.dp, rimBrush, shape)
     } else {
-        val frost = remember(tintedBase) { menuFrost(tintedBase, alpha = 0.16f) }
+        val frost = remember(tintedBase) {
+            HazeStyle(
+                backgroundColor = tintedBase,
+                tints = listOf(HazeTint(tintedBase.copy(alpha = 0.14f))),
+                blurRadius = 32.dp,
+                noiseFactor = 0f,
+                fallbackTint = HazeTint(tintedBase),
+            )
+        }
         Modifier
             .clip(shape)
             .optimizedHazeEffect(state = hazeState, style = frost)

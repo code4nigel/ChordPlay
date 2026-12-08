@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -335,8 +336,9 @@ fun SongRow(
     activeTint: Color = MaterialTheme.colorScheme.primary,
     /** Search results use artwork bars instead of the usual current-song icon. */
     searchPlayingStyle: Boolean = false,
-    /** True while a Downloads row belongs to the current multi-selection. */
+    /** True while a Downloads or detail row belongs to the current multi-selection. */
     selected: Boolean = false,
+    selectionMode: Boolean = false,
     showSourceQuality: Boolean = false,
     badge: (@Composable () -> Unit)? = null,
     leftSwipeAction: SongSwipeAction? = null,
@@ -400,6 +402,7 @@ fun SongRow(
             activeTint = activeTint,
             searchPlayingStyle = searchPlayingStyle,
             selected = selected,
+            selectionMode = selectionMode,
             showSourceQuality = showSourceQuality,
             badge = badge,
             episodePlayedPercent = episodePlayedPercent,
@@ -467,6 +470,7 @@ fun SongRow(
             activeTint = activeTint,
             searchPlayingStyle = searchPlayingStyle,
             selected = selected,
+            selectionMode = selectionMode,
             showSourceQuality = showSourceQuality,
             badge = badge,
             episodePlayedPercent = episodePlayedPercent,
@@ -554,6 +558,7 @@ private fun SongRowContent(
     activeTint: Color = MaterialTheme.colorScheme.primary,
     searchPlayingStyle: Boolean = false,
     selected: Boolean = false,
+    selectionMode: Boolean = false,
     showSourceQuality: Boolean = false,
     badge: (@Composable () -> Unit)? = null,
     episodePlayedPercent: Int = 0,
@@ -581,6 +586,15 @@ private fun SongRowContent(
             .padding(horizontal = PAGE_GUTTER, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selectionMode) {
+            Icon(
+                imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                contentDescription = if (selected) stringResource(Res.string.selected) else null,
+                tint = if (selected) activeTint else subtitleColor.copy(alpha = 0.72f),
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
         if (trackNumber != null) {
             // Centred between the screen edge and the title (see
             // [TRACK_NUMBER_WIDTH]). Same height as the artwork, so rows stay
@@ -704,7 +718,7 @@ private fun SongRowContent(
         if (downloadedTint != null) {
             DownloadedBadge(song.videoId, downloadedTint)
         }
-        if (selected) {
+        if (selected && !selectionMode) {
             Spacer(Modifier.width(8.dp))
             Icon(
                 Icons.Rounded.CheckCircle,

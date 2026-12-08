@@ -353,6 +353,9 @@ fun DetailScreen(
      * photo, not in this header.
      */
     songSort: SongSort = SongSort.DEFAULT,
+    selectionMode: Boolean = false,
+    selectedSongKeys: Set<String> = emptySet(),
+    onToggleSongSelection: ((String, Song) -> Unit)? = null,
     liveStations: List<ShelfItem> = emptyList(),
     onLiveStationClick: ((List<ShelfItem>, Int) -> Unit)? = null,
 ) {
@@ -804,6 +807,8 @@ fun DetailScreen(
                         contentType = { _, _ -> LazyContent.SONG_ROW },
                     ) { position, entry ->
                         val song = entry.value
+                        val rowKey = "${entry.index}_${song.videoId}"
+                        val isSelected = selectionMode && rowKey in selectedSongKeys
                         val isCurrent = song.isSameTrackAs(currentSong)
                         val rowSong = remember(song, numbered, page.thumbnailUrl) {
                             if (numbered || song.thumbnailUrl != null) {
@@ -830,13 +835,18 @@ fun DetailScreen(
                         SongRow(
                             song = rowSong,
                             onClick = {
-                                onSongClick(queue, position)
+                                if (selectionMode) {
+                                    onToggleSongSelection?.invoke(rowKey, song)
+                                } else {
+                                    onSongClick(queue, position)
+                                }
                             },
-                            onLongPress = { onSongLongPress(song) },
-                            onSwipeRight = { (onSongSwipeRight ?: onSongSwipe).invoke(song) },
-                            onSwipeLeft = { (onSongSwipeLeft ?: onSongSwipe).invoke(song) },
-                            onSwipeToQueue = { onSongSwipe(song) },
-                            leftSwipeAction = leftSwipeAction,
+                            onLongPress = if (selectionMode) null else ({ onSongLongPress(song) }),
+                            onMore = if (selectionMode) null else ({ onSongLongPress(song) }),
+                            onSwipeRight = if (selectionMode) null else ({ (onSongSwipeRight ?: onSongSwipe).invoke(song) }),
+                            onSwipeLeft = if (selectionMode) null else ({ (onSongSwipeLeft ?: onSongSwipe).invoke(song) }),
+                            onSwipeToQueue = if (selectionMode) null else ({ onSongSwipe(song) }),
+                            leftSwipeAction = if (selectionMode) null else leftSwipeAction,
                             rowBackground = Color.Transparent,
                             // The track's place on the release, not its place in
                             // what the filter — or a sort — left standing.
@@ -847,6 +857,8 @@ fun DetailScreen(
                             isPlaying = isCurrent && isPlaying,
                             activeTint = palette.accent,
                             searchPlayingStyle = true,
+                            selected = isSelected,
+                            selectionMode = selectionMode,
                             episodePlayedPercent = epPlayedPercent,
                             episodeRemainingText = epRemainingText,
                         )

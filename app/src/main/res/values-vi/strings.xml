@@ -1954,4 +1954,18 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="podcasts_no_results">Chưa tìm thấy kết quả nào</string>
     <string name="podcasts_recommended_shows">Chương trình đề xuất</string>
     <string name="podcasts_search_hint">Tìm chương trình hoặc tập</string>
+    <string name="select_songs">Chọn bài hát</string>
+    <string name="n_selected">Đã chọn %d</string>
+    <string name="deselect_all">Bỏ chọn tất cả</string>
+    <string name="confirm_remove_playlist_songs">Xóa %d bài hát khỏi danh sách phát này?</string>
+    <string name="songs_removed_from_playlist">Đã xóa %d bài hát khỏi danh sách phát</string>
+    <string name="downloading_n_songs">Đang tải xuống %d bài hát</string>
+    <string name="csv_import_title">Import CSV playlist</string>
+    <string name="csv_import_tracks_summary">%1$d songs found in this CSV file.</string>
+    <string name="csv_import_save_to">Save to</string>
+    <string name="csv_import_dest_local">Local playlist</string>
+    <string name="csv_import_dest_ytm">YouTube Music</string>
+    <string name="csv_import_ytm_requires_signin">Sign in to YouTube Music to create a cloud playlist.</string>
+    <string name="csv_import_no_songs">No valid songs were found in this CSV file.</string>
+    <string name="csv_import_failed">Couldn\'t import the CSV: %1$s</string>
 </resources>

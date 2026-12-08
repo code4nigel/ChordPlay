@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
@@ -144,6 +145,7 @@ fun BrowseActionsSheet(
     onShuffle: (() -> Unit)? = null,
     /** Null where the sheet was opened from the page it would navigate to. */
     onOpen: (() -> Unit)? = null,
+    onSelectSongs: (() -> Unit)? = null,
     onDownloadAll: (() -> Unit)? = null,
     /**
      * Shares the release's own YouTube Music link — the album/playlist
@@ -303,6 +305,13 @@ fun BrowseActionsSheet(
                 ActionRow(
                     BitChordIcons.Pin,
                     if (isPinned) "Unpin from Library" else "Pin to Library",
+                    onClick = it,
+                )
+            }
+            onSelectSongs?.let {
+                ActionRow(
+                    Icons.Rounded.Checklist,
+                    stringResource(R.string.select_songs),
                     onClick = it,
                 )
             }
