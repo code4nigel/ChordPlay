@@ -2056,4 +2056,10 @@
     <string name="csv_import_ytm_requires_signin">Sign in to YouTube Music to create a cloud playlist.</string>
     <string name="csv_import_no_songs">No valid songs were found in this CSV file.</string>
     <string name="csv_import_failed">Couldn\'t import the CSV: %1$s</string>
+    <string name="customize_player_ui">התאם ממשק נגן</string>
+    <string name="player_card_lyrics">מילים</string>
+    <string name="player_card_play_along">Play Along</string>
+    <string name="player_card_song_info">פרטי שיר</string>
+    <string name="player_card_artist">על האמן</string>
+    <string name="playlist_short">רשימה</string>
 </resources>

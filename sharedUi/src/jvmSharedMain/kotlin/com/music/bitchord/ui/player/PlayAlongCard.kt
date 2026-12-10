@@ -85,7 +85,7 @@ import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
-internal val PLAY_ALONG_PEEK_LIP_HEIGHT = 44.dp
+internal val PLAY_ALONG_PEEK_LIP_HEIGHT = 24.dp
 private val PLAY_ALONG_CARD_SHAPE = RoundedCornerShape(26.dp)
 
 /**

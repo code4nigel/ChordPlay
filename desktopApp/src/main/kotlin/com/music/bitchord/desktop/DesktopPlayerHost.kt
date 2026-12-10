@@ -222,6 +222,8 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
     override val appDesignStyle = MutableStateFlow(AppDesignStyle.CHORDPLAY)
     override val playerLayoutMode = MutableStateFlow(PlayerLayoutMode.MODERN_AMBIENT)
     override val playerWaveStyle = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
+    override val playerCardOrder = MutableStateFlow(com.music.bitchord.ui.player.PlayerCardSlot.DEFAULT_ORDER)
+    override val hiddenPlayerCards = MutableStateFlow<Set<String>>(emptySet())
     override val fullscreenArtworkLyricsStyle = MutableStateFlow(FullscreenArtworkLyricsStyle.FLOATING_CAPSULE)
 
     override fun setPlayerWaveStyle(value: PlayerWaveStyle) {

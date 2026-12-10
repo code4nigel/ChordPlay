@@ -144,6 +144,8 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override fun setPlayerInterfaceStyle(value: com.music.bitchord.data.settings.PlayerInterfaceStyle) = AppSettings.setPlayerInterfaceStyle(value)
         override val playerWaveStyle get() = AppSettings.playerWaveStyle
         override fun setPlayerWaveStyle(value: com.music.bitchord.data.settings.PlayerWaveStyle) = AppSettings.setPlayerWaveStyle(value)
+        override val playerCardOrder get() = AppSettings.playerCardOrder
+        override val hiddenPlayerCards get() = AppSettings.hiddenPlayerCards
         override val playerElasticConfig get() = AppSettings.playerElasticConfig
         override fun setPlayerElasticConfig(value: com.music.bitchord.data.settings.PlayerElasticConfig) = AppSettings.setPlayerElasticConfig(value)
         override val activeTrackWaveform get() = AppSettings.activeTrackWaveform

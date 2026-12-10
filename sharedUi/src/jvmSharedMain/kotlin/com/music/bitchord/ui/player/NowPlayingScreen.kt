@@ -29,9 +29,11 @@ import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -41,9 +43,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.lerp as lerpColor
+import org.jetbrains.compose.resources.stringResource
+import com.music.bitchord.sharedui.resources.customize
+import com.music.bitchord.ui.components.optimizedHazeEffect
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -241,6 +261,7 @@ fun NowPlayingScreen(
     lyricsOffsetOpen: Boolean,
     onDismissLyricsOffset: () -> Unit,
     openPlayAlongNonce: Int = 0,
+    onCustomizePlayerCards: (() -> Unit)? = null,
     windowWidth: Dp,
     windowHeight: Dp,
     modifier: Modifier = Modifier,
@@ -1233,14 +1254,21 @@ fun NowPlayingScreen(
 
             SpotifyCanvasDeckScrim(visible = spotifyCanvasPresentation && clipState.spotifyControlsOpen)
 
+            val playerCardOrder by PlayerSettings.playerCardOrder.collectAsStateWithLifecycle()
+            val hiddenPlayerCards by PlayerSettings.hiddenPlayerCards.collectAsStateWithLifecycle()
+            val orderedCardSlots = remember(playerCardOrder) { orderPlayerCardIds(playerCardOrder) }
             val musicInfoEligible = !effectiveIsLive && !song.isSpokenWord &&
                 song.localUri == null && song.videoId.isNotBlank()
+            val lyricsCardEligible = !effectiveIsLive && !song.isSpokenWord &&
+                syncedLyricsEnabled && !lyricsUnavailable
             val restingDeckOpen = !panels.lyricsOpen && !panels.queueOpen && !panels.playAlongOpen &&
                 !panels.queueDragging && !videoMode &&
                 (!spotifyCanvasPresentation || clipState.spotifyControlsOpen)
-            val playAlongCardVisible = playAlongEligible && restingDeckOpen
-            val musicCardsVisible = musicInfoEligible && restingDeckOpen
-            val restingCardsScrollable = playAlongCardVisible || musicCardsVisible
+            val lyricsCardVisible = lyricsCardEligible && restingDeckOpen && (PlayerCardSlot.LYRICS !in hiddenPlayerCards)
+            val playAlongCardVisible = playAlongEligible && restingDeckOpen && (PlayerCardSlot.PLAY_ALONG !in hiddenPlayerCards)
+            val songInfoCardVisible = musicInfoEligible && restingDeckOpen && (PlayerCardSlot.SONG_INFO !in hiddenPlayerCards)
+            val artistCardVisible = musicInfoEligible && restingDeckOpen && (PlayerCardSlot.ARTIST !in hiddenPlayerCards)
+            val restingCardsScrollable = lyricsCardVisible || playAlongCardVisible || songInfoCardVisible || artistCardVisible
             val playAlongPeekReveal by animateFloatAsState(
                 targetValue = if (restingCardsScrollable) 1f else 0f,
                 animationSpec = if (reduceAnimation) {
@@ -1253,7 +1281,10 @@ fun NowPlayingScreen(
                 },
                 label = "playAlongPeekReveal",
             )
-            val playAlongCardMounted = playAlongCardVisible || playAlongPeekReveal > 0.005f
+            val playAlongCardMounted = playAlongCardVisible || (playAlongEligible && PlayerCardSlot.PLAY_ALONG !in hiddenPlayerCards && playAlongPeekReveal > 0.005f)
+            val lyricsCardMounted = lyricsCardVisible || (lyricsCardEligible && PlayerCardSlot.LYRICS !in hiddenPlayerCards && playAlongPeekReveal > 0.005f)
+            val songInfoCardMounted = songInfoCardVisible || (musicInfoEligible && PlayerCardSlot.SONG_INFO !in hiddenPlayerCards && playAlongPeekReveal > 0.005f)
+            val artistCardMounted = artistCardVisible || (musicInfoEligible && PlayerCardSlot.ARTIST !in hiddenPlayerCards && playAlongPeekReveal > 0.005f)
             LaunchedEffect(restingCardsScrollable) {
                 if (!restingCardsScrollable && playAlongScrollState.value != 0) {
                     playAlongScrollState.scrollTo(0)
@@ -1324,7 +1355,7 @@ fun NowPlayingScreen(
                     } else {
                         viewportHeight + statusBarTop + topStrip
                     }
-                    val fullPeekLipHeight = if ((playAlongEligible || musicInfoEligible) && !videoMode && fullHeightEstimate >= 520.dp) {
+                    val fullPeekLipHeight = if (restingCardsScrollable && !videoMode && fullHeightEstimate >= 520.dp) {
                         PLAY_ALONG_PEEK_LIP_HEIGHT
                     } else {
                         0.dp
@@ -1745,64 +1776,134 @@ fun NowPlayingScreen(
                         }
 
                         val cardSlidePx = with(density) { (PLAY_ALONG_PEEK_LIP_HEIGHT + 36.dp).toPx() }
-                        if (playAlongCardMounted) {
-                            PlayAlongCard(
-                                analysisState = playAlongState,
-                                session = playAlongSession,
-                                tuning = playAlongTuning,
-                                position = position,
-                                palette = synesthesiaPalette,
-                                hazeState = playerHaze,
-                                onAnalyze = { playAlongSource.requestAnalysis(song, durationMs) },
-                                onRetry = { playAlongSource.retry(song, durationMs) },
-                                onOpenPanel = panels.openPlayAlong,
-                                onImportAudio = importAudioTrigger,
-                                interactive = playAlongCardVisible,
+                        val cardRevealMod = Modifier
+                            .padding(horizontal = PLAYER_GUTTER)
+                            .widthIn(max = PLAYER_MAX_WIDTH)
+                            .graphicsLayer {
+                                val reveal = playAlongPeekReveal
+                                translationY = (1f - reveal) * cardSlidePx
+                                alpha = reveal.coerceIn(0f, 1f)
+                                val scale = 0.94f + 0.06f * reveal.coerceIn(0f, 1.05f)
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                        val mountedCards = orderedCardSlots.filter { slot ->
+                            when (slot) {
+                                PlayerCardSlot.LYRICS -> lyricsCardMounted
+                                PlayerCardSlot.PLAY_ALONG -> playAlongCardMounted
+                                PlayerCardSlot.SONG_INFO -> songInfoCardMounted
+                                PlayerCardSlot.ARTIST -> artistCardMounted
+                                else -> false
+                            }
+                        }
+                        mountedCards.forEachIndexed { index, slot ->
+                            val topPad = if (index == 0) 4.dp else 0.dp
+                            val bottomPad = if (index == mountedCards.lastIndex && onCustomizePlayerCards == null) 28.dp else 14.dp
+                            when (slot) {
+                                PlayerCardSlot.LYRICS -> PortraitLyricsCard(
+                                    song = song,
+                                    lyrics = lyricsTranslation.displayedLyrics,
+                                    lyricsPlayhead = lyricsPlayhead,
+                                    isPlaying = isPlaying,
+                                    lyricsSourceLabel = lyricsSource?.label,
+                                    palette = synesthesiaPalette,
+                                    hazeState = playerHaze,
+                                    interactive = lyricsCardVisible,
+                                    onOpenLyrics = panels.openLyrics,
+                                    modifier = cardRevealMod.padding(top = topPad, bottom = bottomPad),
+                                )
+                                PlayerCardSlot.PLAY_ALONG -> PlayAlongCard(
+                                    analysisState = playAlongState,
+                                    session = playAlongSession,
+                                    tuning = playAlongTuning,
+                                    position = position,
+                                    palette = synesthesiaPalette,
+                                    hazeState = playerHaze,
+                                    onAnalyze = { playAlongSource.requestAnalysis(song, durationMs) },
+                                    onRetry = { playAlongSource.retry(song, durationMs) },
+                                    onOpenPanel = panels.openPlayAlong,
+                                    onImportAudio = importAudioTrigger,
+                                    interactive = playAlongCardVisible,
+                                    modifier = cardRevealMod.padding(top = topPad, bottom = bottomPad),
+                                )
+                                PlayerCardSlot.SONG_INFO -> PortraitSongInfoCard(
+                                    song = song,
+                                    palette = synesthesiaPalette,
+                                    hazeState = playerHaze,
+                                    onOpenAlbum = onOpenAlbum,
+                                    interactive = songInfoCardVisible,
+                                    modifier = cardRevealMod.padding(top = topPad, bottom = bottomPad),
+                                )
+                                PlayerCardSlot.ARTIST -> PortraitArtistCard(
+                                    song = song,
+                                    signedIn = signedIn,
+                                    palette = synesthesiaPalette,
+                                    hazeState = playerHaze,
+                                    onOpenArtist = onOpenArtist,
+                                    interactive = artistCardVisible,
+                                    modifier = cardRevealMod.padding(top = topPad, bottom = bottomPad),
+                                )
+                            }
+                        }
+                        if (restingCardsScrollable && onCustomizePlayerCards != null) {
+                            PlayerCustomizeFooterButton(
+                                onClick = {
+                                    haptics.play(Haptic.Tap)
+                                    onCustomizePlayerCards()
+                                },
                                 modifier = Modifier
                                     .padding(horizontal = PLAYER_GUTTER)
-                                    .widthIn(max = PLAYER_MAX_WIDTH)
-                                    .padding(top = 4.dp, bottom = if (musicCardsVisible) 14.dp else 24.dp)
-                                    .graphicsLayer {
-                                        val reveal = playAlongPeekReveal
-                                        translationY = (1f - reveal) * cardSlidePx
-                                        alpha = reveal.coerceIn(0f, 1f)
-                                        val scale = 0.94f + 0.06f * reveal.coerceIn(0f, 1.05f)
-                                        scaleX = scale
-                                        scaleY = scale
-                                    },
+                                    .padding(top = 4.dp, bottom = 28.dp)
+                                    .graphicsLayer { alpha = playAlongPeekReveal.coerceIn(0f, 1f) },
                             )
                         }
+                    }
 
-                        if (musicCardsVisible || (musicInfoEligible && playAlongPeekReveal > 0.005f)) {
-                            val cardRevealMod = Modifier
-                                .padding(horizontal = PLAYER_GUTTER)
-                                .widthIn(max = PLAYER_MAX_WIDTH)
-                                .graphicsLayer {
-                                    val reveal = playAlongPeekReveal
-                                    translationY = (1f - reveal) * cardSlidePx
-                                    alpha = reveal.coerceIn(0f, 1f)
-                                    val scale = 0.94f + 0.06f * reveal.coerceIn(0f, 1.05f)
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                            PortraitSongInfoCard(
-                                song = song,
-                                palette = synesthesiaPalette,
-                                hazeState = playerHaze,
-                                onOpenAlbum = onOpenAlbum,
-                                interactive = musicCardsVisible,
-                                modifier = cardRevealMod.padding(bottom = 14.dp),
-                            )
-                            PortraitArtistCard(
-                                song = song,
-                                signedIn = signedIn,
-                                palette = synesthesiaPalette,
-                                hazeState = playerHaze,
-                                onOpenArtist = onOpenArtist,
-                                interactive = musicCardsVisible,
-                                modifier = cardRevealMod.padding(bottom = 28.dp),
-                            )
+                    // Bottom immersion veil so the resting peek card melts gently into the lower
+                    // edge instead of showing a hard rectangular cut, fading away on scroll.
+                    val fadeOutPx = with(density) { 64.dp.toPx() }
+                    val immersionAlpha by remember(fadeOutPx) {
+                        derivedStateOf {
+                            val scrollProgress = if (fadeOutPx > 0f) {
+                                (playAlongScrollState.value / fadeOutPx).coerceIn(0f, 1f)
+                            } else 1f
+                            (1f - scrollProgress) * playAlongPeekReveal.coerceIn(0f, 1f)
                         }
+                    }
+                    if (restingCardsScrollable && immersionAlpha > 0.01f) {
+                        val baseScrim = synesthesiaPalette.colors.lastOrNull() ?: Color(0xFF0D0E12)
+                        val veilTint = remember(baseScrim) {
+                            lerpColor(Color(0xFF0A0B0F), baseScrim, 0.22f)
+                        }
+                        val veilModifier = if (reduceDynamicBlur) {
+                            Modifier
+                        } else {
+                            val frostStyle = remember(veilTint) {
+                                HazeStyle(
+                                    backgroundColor = veilTint,
+                                    tints = listOf(HazeTint(veilTint.copy(alpha = 0.28f))),
+                                    blurRadius = 20.dp,
+                                    noiseFactor = 0f,
+                                    fallbackTint = HazeTint(veilTint),
+                                )
+                            }
+                            Modifier.optimizedHazeEffect(state = playerHaze, style = frostStyle)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .graphicsLayer { alpha = immersionAlpha }
+                                .then(veilModifier)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to Color.Transparent,
+                                        0.45f to veilTint.copy(alpha = 0.42f),
+                                        1.0f to veilTint.copy(alpha = 0.84f),
+                                    ),
+                                ),
+                        )
                     }
                 }
             }
@@ -1842,6 +1943,40 @@ fun NowPlayingScreen(
             playerOverlays()
         }
     }
+    }
+}
+
+@Composable
+private fun PlayerCustomizeFooterButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.94f), CircleShape)
+                .semantics { role = Role.Button }
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = null,
+                tint = Color.Black,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(Res.string.customize),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = Color.Black,
+            )
+        }
     }
 }
 

@@ -356,6 +356,7 @@ fun DetailScreen(
     selectionMode: Boolean = false,
     selectedSongKeys: Set<String> = emptySet(),
     onToggleSongSelection: ((String, Song) -> Unit)? = null,
+    onVisibleSelectionItemsChanged: ((List<Pair<String, Song>>) -> Unit)? = null,
     liveStations: List<ShelfItem> = emptyList(),
     onLiveStationClick: ((List<ShelfItem>, Int) -> Unit)? = null,
 ) {
@@ -363,7 +364,9 @@ fun DetailScreen(
     val episodePlayed by EpisodeProgress.played.collectAsStateWithLifecycle()
     val episodePositions by EpisodeProgress.positions.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { EpisodeProgress.load() }
-    val songs = remember(rawSongs, songSort) { rawSongs.sortedForDetail(songSort) }
+    val keyedRawSongs = remember(rawSongs) { assignDetailSongKeys(rawSongs) }
+    val keyedSongs = remember(keyedRawSongs, songSort) { keyedRawSongs.sortedForDetailKeyed(songSort) }
+    val songs = remember(keyedSongs) { keyedSongs.map { it.song } }
     // What a numbered row shows regardless of [songSort] — an album's track
     // numbers are the sleeve's own and must not relabel themselves to match
     // wherever a sort put the row.
@@ -460,11 +463,16 @@ fun DetailScreen(
     // Each surviving row still knows where it sat in the full running order, so
     // an album's track numbers stay the album's rather than becoming positions
     // in the filtered list.
-    val matches = remember(songs, query) { songs.matching(query) }
+    val matches = remember(keyedSongs, query) { keyedSongs.matchingKeyed(query) }
+    LaunchedEffect(matches, selectionMode) {
+        if (selectionMode) {
+            onVisibleSelectionItemsChanged?.invoke(matches.map { it.value.key to it.value.song })
+        }
+    }
     // What a tap plays: the filtered set of tracks currently standing in the
     // list. When no filter is active, matches contains the full running order
     // and plays the complete release/playlist from the tapped position.
-    val queue = remember(matches) { matches.map { it.value } }
+    val queue = remember(matches) { matches.map { it.value.song } }
     val suggested = remember(page.suggestedSongs, query) {
         page.suggestedSongs.matching(query).map { it.value }
     }
@@ -555,12 +563,13 @@ fun DetailScreen(
                     contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    val effectiveBottomPad = contentPadding.calculateBottomPadding() + if (selectionMode) 96.dp else 0.dp
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         // Both artist photos and release artwork run edge-to-edge up under
                         // the glass bar — the image is the top of the page, not a card on it.
-                        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                        contentPadding = PaddingValues(bottom = effectiveBottomPad),
                     ) {
             item(key = "header") {
                 if (isArtist) {
@@ -803,11 +812,11 @@ fun DetailScreen(
                     }
                     itemsIndexed(
                         items = matches,
-                        key = { _, entry -> "${entry.index}_${entry.value.videoId}" },
+                        key = { _, entry -> entry.value.key },
                         contentType = { _, _ -> LazyContent.SONG_ROW },
                     ) { position, entry ->
-                        val song = entry.value
-                        val rowKey = "${entry.index}_${song.videoId}"
+                        val song = entry.value.song
+                        val rowKey = entry.value.key
                         val isSelected = selectionMode && rowKey in selectedSongKeys
                         val isCurrent = song.isSameTrackAs(currentSong)
                         val rowSong = remember(song, numbered, page.thumbnailUrl) {
@@ -1313,6 +1322,54 @@ private fun DetailSearchField(
                 modifier = Modifier.size(17.dp),
             )
         }
+    }
+}
+
+internal data class KeyedDetailSong(val key: String, val song: Song)
+
+internal fun assignDetailSongKeys(rawSongs: List<Song>): List<KeyedDetailSong> {
+    val counts = HashMap<String, Int>(rawSongs.size)
+    return rawSongs.map { song ->
+        val setId = song.setVideoId?.takeIf { it.isNotBlank() }
+        val key = if (setId != null) {
+            "set:$setId"
+        } else {
+            val occ = counts.getOrDefault(song.videoId, 0)
+            counts[song.videoId] = occ + 1
+            "${song.videoId}#$occ"
+        }
+        KeyedDetailSong(key, song)
+    }
+}
+
+private fun List<KeyedDetailSong>.sortedForDetailKeyed(sort: SongSort): List<KeyedDetailSong> = when (sort) {
+    SongSort.DEFAULT -> this
+    SongSort.TITLE_ASC -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.song.title })
+    SongSort.TITLE_DESC -> sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.song.title })
+    SongSort.DATE_ADDED_ASC -> withIndex()
+        .sortedWith(
+            compareBy<IndexedValue<KeyedDetailSong>> { (_, entry) ->
+                entry.song.localDateAddedSeconds ?: Long.MAX_VALUE
+            }.thenBy { (position, _) -> position },
+        )
+        .map { it.value }
+    SongSort.DATE_ADDED_DESC -> withIndex()
+        .sortedWith(
+            compareByDescending<IndexedValue<KeyedDetailSong>> { (_, entry) ->
+                entry.song.localDateAddedSeconds ?: Long.MIN_VALUE
+            }.thenByDescending { (position, _) -> position },
+        )
+        .map { it.value }
+}
+
+private fun List<KeyedDetailSong>.matchingKeyed(query: String): List<IndexedValue<KeyedDetailSong>> {
+    val all = withIndex().toList()
+    if (query.isBlank()) return all
+    return all.filter { (_, entry) ->
+        val song = entry.song
+        song.title.contains(query, ignoreCase = true) ||
+            song.artist.contains(query, ignoreCase = true) ||
+            song.albumName?.contains(query, ignoreCase = true) == true
     }
 }
 

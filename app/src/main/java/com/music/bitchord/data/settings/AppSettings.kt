@@ -956,6 +956,10 @@ object AppSettings {
     val podcastShelfOrder = MutableStateFlow<List<String>>(emptyList())
     /** Podcast sections hidden by title or [PodcastShelfSlot] token. */
     val hiddenPodcastShelves = MutableStateFlow<Set<String>>(emptySet())
+    /** Below-the-fold portrait player cards order by [com.music.bitchord.ui.player.PlayerCardSlot] token. */
+    val playerCardOrder = MutableStateFlow(com.music.bitchord.ui.player.PlayerCardSlot.DEFAULT_ORDER)
+    /** Below-the-fold portrait player cards hidden by [com.music.bitchord.ui.player.PlayerCardSlot] token. */
+    val hiddenPlayerCards = MutableStateFlow<Set<String>>(emptySet())
     /** Whether the ChordPlay Melody entry card is shown on Home. */
     val homeMelodyVisible = MutableStateFlow(true)
     /** Whether the Replay entry card is shown on Home. */
@@ -1623,6 +1627,15 @@ object AppSettings {
             }
         }
         hiddenHomeShelves.value = resolvedHidden
+        val savedPlayerCardOrder = prefs.getString(KEY_PLAYER_CARD_ORDER, null)
+        playerCardOrder.value = if (savedPlayerCardOrder.isNullOrEmpty()) {
+            com.music.bitchord.ui.player.PlayerCardSlot.DEFAULT_ORDER
+        } else {
+            com.music.bitchord.ui.player.orderPlayerCardIds(
+                savedPlayerCardOrder.split("\u001F").map { it.trim() }.filter { it.isNotEmpty() },
+            )
+        }
+        hiddenPlayerCards.value = prefs.getStringSet(KEY_HIDDEN_PLAYER_CARDS, null)?.toSet().orEmpty()
         val savedPodcastOrder = prefs.getString(KEY_PODCAST_SHELF_ORDER, null)
         podcastShelfOrder.value = if (savedPodcastOrder.isNullOrEmpty()) {
             emptyList()
@@ -3321,6 +3334,41 @@ object AppSettings {
         }
     }
 
+    fun setPlayerCardOrder(ids: List<String>) {
+        val clean = com.music.bitchord.ui.player.orderPlayerCardIds(ids)
+        playerCardOrder.value = clean
+        if (this::prefs.isInitialized) {
+            prefs.edit().putString(KEY_PLAYER_CARD_ORDER, clean.joinToString("\u001F")).apply()
+        }
+    }
+
+    fun setPlayerCardHidden(id: String, hidden: Boolean) {
+        val current = hiddenPlayerCards.value.toMutableSet()
+        if (hidden) current.add(id) else current.remove(id)
+        hiddenPlayerCards.value = current
+        if (this::prefs.isInitialized) {
+            prefs.edit().putStringSet(KEY_HIDDEN_PLAYER_CARDS, current).apply()
+        }
+    }
+
+    fun showAllPlayerCards() {
+        hiddenPlayerCards.value = emptySet()
+        if (this::prefs.isInitialized) {
+            prefs.edit().putStringSet(KEY_HIDDEN_PLAYER_CARDS, emptySet()).apply()
+        }
+    }
+
+    fun resetPlayerCards() {
+        playerCardOrder.value = com.music.bitchord.ui.player.PlayerCardSlot.DEFAULT_ORDER
+        hiddenPlayerCards.value = emptySet()
+        if (this::prefs.isInitialized) {
+            prefs.edit()
+                .remove(KEY_PLAYER_CARD_ORDER)
+                .remove(KEY_HIDDEN_PLAYER_CARDS)
+                .apply()
+        }
+    }
+
     fun resetPodcastShelves() {
         podcastShelfOrder.value = emptyList()
         hiddenPodcastShelves.value = emptySet()
@@ -4055,6 +4103,8 @@ object AppSettings {
     private const val KEY_HIDDEN_HOME_SHELVES = "hidden_home_shelf_titles"
     private const val KEY_PODCAST_SHELF_ORDER = "podcast_shelf_title_order"
     private const val KEY_HIDDEN_PODCAST_SHELVES = "hidden_podcast_shelves"
+    private const val KEY_PLAYER_CARD_ORDER = "player_card_order"
+    private const val KEY_HIDDEN_PLAYER_CARDS = "hidden_player_cards"
     private const val KEY_HOME_MELODY_VISIBLE = "home_melody_visible"
     private const val KEY_HOME_REPLAY_VISIBLE = "home_replay_visible"
     private const val KEY_LIBRARY_REPLAY_VISIBLE = "library_replay_visible"

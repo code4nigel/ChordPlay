@@ -7830,11 +7830,14 @@ class PlaybackService : MediaLibraryService() {
                         .setAvailableSessionCommands(SessionCommands.EMPTY)
                         .build()
                 }
-                TrackLog.w(
+                TrackLog.d(
                     "BitChord",
-                    "Rejected untrusted MediaSession controller: pkg=${controller.packageName} uid=${controller.uid}",
+                    "Accepted external MediaSession controller with basic transport: pkg=${controller.packageName} uid=${controller.uid}",
                 )
-                return MediaSession.ConnectionResult.reject()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailablePlayerCommands(BASIC_EXTERNAL_PLAYER_COMMANDS)
+                    .setAvailableSessionCommands(SessionCommands.EMPTY)
+                    .build()
             }
 
             val commandsBuilder = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
@@ -8806,6 +8809,30 @@ class PlaybackService : MediaLibraryService() {
         private const val BLUETOOTH_UID = 1002
         private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
         private const val PLAY_STORE_PACKAGE = "com.android.vending"
+
+        internal val BASIC_EXTERNAL_PLAYER_COMMAND_IDS: Set<Int> = setOf(
+            Player.COMMAND_PLAY_PAUSE,
+            Player.COMMAND_STOP,
+            Player.COMMAND_SEEK_TO_PREVIOUS,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_NEXT,
+            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_BACK,
+            Player.COMMAND_SEEK_FORWARD,
+            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+            Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+            Player.COMMAND_GET_METADATA,
+            Player.COMMAND_GET_TIMELINE,
+            Player.COMMAND_GET_AUDIO_ATTRIBUTES,
+            Player.COMMAND_GET_VOLUME,
+            Player.COMMAND_GET_DEVICE_VOLUME,
+            Player.COMMAND_GET_TRACKS,
+        )
+
+        internal val BASIC_EXTERNAL_PLAYER_COMMANDS: Player.Commands = Player.Commands.Builder()
+            .apply { BASIC_EXTERNAL_PLAYER_COMMAND_IDS.forEach { add(it) } }
+            .build()
 
         val ROOT_CHILDREN: List<String> = listOf(
             MEDIA_QUICK_PICKS_ID,

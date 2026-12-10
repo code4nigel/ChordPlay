@@ -390,6 +390,8 @@ interface PlayerSettingsSource {
     val playAlongShowFingerNumbers: StateFlow<Boolean> get() = DEFAULT_PLAY_ALONG_FINGER_NUMBERS
     val playAlongLeftHanded: StateFlow<Boolean> get() = DEFAULT_PLAY_ALONG_LEFT_HANDED
     val playAlongNeuralModelEnabled: StateFlow<Boolean> get() = DEFAULT_PLAY_ALONG_NEURAL_MODEL
+    val playerCardOrder: StateFlow<List<String>> get() = DEFAULT_PLAYER_CARD_ORDER
+    val hiddenPlayerCards: StateFlow<Set<String>> get() = DEFAULT_HIDDEN_PLAYER_CARDS
 
     fun setPlayAlongTuning(value: GuitarTuning) {}
     fun setPlayAlongShowFingerNumbers(value: Boolean) {}
@@ -401,6 +403,8 @@ private val DEFAULT_PLAY_ALONG_TUNING = MutableStateFlow(GuitarTuning.STANDARD)
 private val DEFAULT_PLAY_ALONG_FINGER_NUMBERS = MutableStateFlow(true)
 private val DEFAULT_PLAY_ALONG_LEFT_HANDED = MutableStateFlow(false)
 private val DEFAULT_PLAY_ALONG_NEURAL_MODEL = MutableStateFlow(false)
+private val DEFAULT_PLAYER_CARD_ORDER = MutableStateFlow(PlayerCardSlot.DEFAULT_ORDER)
+private val DEFAULT_HIDDEN_PLAYER_CARDS = MutableStateFlow<Set<String>>(emptySet())
 
 private val DEFAULT_PLAYER_ANIMATION_SPEED = MutableStateFlow(1.0f)
 private val DEFAULT_LIQUID_GLASS = MutableStateFlow(false)

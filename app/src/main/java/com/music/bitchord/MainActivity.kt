@@ -406,12 +406,20 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.layout.onSizeChanged
 import com.music.bitchord.ui.player.LocalPlayerDock
 import com.music.bitchord.ui.player.PlayerDock
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import com.music.bitchord.ui.screens.assignDetailSongKeys
 import com.music.bitchord.ui.screens.DetailScreen
 import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.LocalMusicScreen
 import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.data.podcasts.PodcastsDial
 import com.music.bitchord.ui.screens.settings.sections.HomeShelvesCustomizeSheet
+import com.music.bitchord.ui.screens.settings.sections.PlayerCardsCustomizeDialog
 import com.music.bitchord.ui.screens.settings.sections.PodcastShelvesCustomizeSheet
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
@@ -1018,6 +1026,7 @@ private fun BitChordApp(
     var confirmPlaylistRemoval by remember { mutableStateOf<PlaylistTrackTarget?>(null) }
     var detailSelectionMode by remember { mutableStateOf(false) }
     var selectedDetailSongs by remember { mutableStateOf<Map<String, Song>>(emptyMap()) }
+    var visibleDetailSelectionItems by remember { mutableStateOf<List<Pair<String, Song>>>(emptyList()) }
     var confirmBulkPlaylistRemoval by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
     var showLyricsOffset by remember { mutableStateOf(false) }
     /**
@@ -1086,6 +1095,7 @@ private fun BitChordApp(
         browseActions = target
     }
     var showHomeCustomizeSheet by rememberSaveable { mutableStateOf(false) }
+    var showPlayerCardsCustomizeDialog by rememberSaveable { mutableStateOf(false) }
     var showPodcastCustomizeSheet by rememberSaveable { mutableStateOf(false) }
     val autoplay by AppSettings.autoplay.collectAsStateWithLifecycle()
     val homeShelfTitles by viewModel.homeShelfTitles.collectAsStateWithLifecycle()
@@ -1260,10 +1270,12 @@ private fun BitChordApp(
     LaunchedEffect(detail?.browseId) {
         detailSelectionMode = false
         selectedDetailSongs = emptyMap()
+        visibleDetailSelectionItems = emptyList()
     }
     BackHandler(enabled = detailSelectionMode && detail != null) {
         detailSelectionMode = false
         selectedDetailSongs = emptyMap()
+        visibleDetailSelectionItems = emptyList()
     }
     val playlistOwnership by viewModel.playlistOwned.collectAsStateWithLifecycle()
     val leftSwipeCustomized by AppSettings.songSwipeLeftCustomized.collectAsStateWithLifecycle()
@@ -3407,6 +3419,7 @@ private fun BitChordApp(
             lyricsOffsetOpen = showLyricsOffset,
             onDismissLyricsOffset = { showLyricsOffset = false },
             openPlayAlongNonce = openPlayAlongNonce,
+            onCustomizePlayerCards = { showPlayerCardsCustomizeDialog = true },
             onListenTogether = {
                 // The player is a sheet over the page, so it has to come down
                 // for the page to be read at all.
@@ -4333,6 +4346,7 @@ private fun BitChordApp(
                                         selectedDetailSongs + (key to song)
                                     }
                                 },
+                                onVisibleSelectionItemsChanged = { visibleDetailSelectionItems = it },
                                 liveStations = (liveStationsState as? UiState.Success)?.data.orEmpty(),
                                 onLiveStationClick = { stations, idx ->
                                     startLiveStations(
@@ -5416,13 +5430,17 @@ private fun BitChordApp(
                             if (detail != null && !isLocalDetail && detail.type != BrowseType.ARTIST) {
                                 if (detailSelectionMode) {
                                     val allSongs = (detail.songs as? UiState.Success)?.data.orEmpty()
-                                    val allSelected = allSongs.isNotEmpty() && selectedDetailSongs.size >= allSongs.size
+                                    val targetItems = visibleDetailSelectionItems.ifEmpty {
+                                        assignDetailSongKeys(allSongs).map { it.key to it.song }
+                                    }
+                                    val allSelected = targetItems.isNotEmpty() &&
+                                        targetItems.all { (key, _) -> key in selectedDetailSongs }
                                     IconButton(
                                         onClick = {
                                             selectedDetailSongs = if (allSelected) {
-                                                emptyMap()
+                                                selectedDetailSongs - targetItems.map { it.first }.toSet()
                                             } else {
-                                                allSongs.mapIndexed { index, song -> "${index}_${song.videoId}" to song }.toMap()
+                                                selectedDetailSongs + targetItems.toMap()
                                             }
                                         },
                                     ) {
@@ -5436,6 +5454,7 @@ private fun BitChordApp(
                                         onClick = {
                                             detailSelectionMode = false
                                             selectedDetailSongs = emptyMap()
+                                            visibleDetailSelectionItems = emptyList()
                                         },
                                     ) {
                                         Icon(
@@ -5573,37 +5592,48 @@ private fun BitChordApp(
                     }
                 }
 
-                val bottomBarOffset = with(LocalDensity.current) { floatingBarsHeight.intValue.toDp() }
+                val hideBottomDockForSelection = detailSelectionMode && detail != null && !pageCoveredByPlayer
+                LaunchedEffect(hideBottomDockForSelection) {
+                    if (hideBottomDockForSelection) {
+                        floatingBarsHeight.intValue = 0
+                    }
+                }
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = detailSelectionMode && detail != null && !pageCoveredByPlayer,
+                    visible = hideBottomDockForSelection,
                     enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
                     exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 2 },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = bottomBarOffset + 10.dp),
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     val activeDetail = detail
                     val selectedSongs = selectedDetailSongs.values.toList()
                     val canRemoveFromPlaylist = activeDetail != null && viewModel.canRemovePlaylistTrack(activeDetail.browseId)
                     val hasSelection = selectedSongs.isNotEmpty()
+                    val barShape = RoundedCornerShape(28.dp)
                     Surface(
                         color = Color.Transparent,
-                        shape = CircleShape,
+                        shape = barShape,
                         modifier = Modifier
                             .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                             .fillMaxWidth()
-                            .then(artworkPageSurface(CircleShape, hazeState)),
+                            .then(artworkPageSurface(barShape, hazeState))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), barShape),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TextButton(
+                            SelectionDockAction(
+                                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                label = stringResource(R.string.playlist_short),
+                                contentDescription = stringResource(R.string.add_to_playlist),
                                 enabled = hasSelection,
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 onClick = {
                                     if (activeDetail != null && hasSelection) {
                                         collectionPlaylistTarget = CollectionPlaylistTarget(
@@ -5615,57 +5645,55 @@ private fun BitChordApp(
                                         )
                                         detailSelectionMode = false
                                         selectedDetailSongs = emptyMap()
+                                        visibleDetailSelectionItems = emptyList()
                                     }
                                 },
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.add_to_playlist), maxLines = 1)
-                            }
-                            TextButton(
+                                modifier = Modifier.weight(1f),
+                            )
+                            SelectionDockAction(
+                                icon = Icons.Rounded.Download,
+                                label = stringResource(R.string.download),
+                                contentDescription = stringResource(R.string.download),
                                 enabled = hasSelection,
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 onClick = {
                                     if (activeDetail != null && hasSelection) {
                                         selectedSongs.forEach { Downloads.enqueue(context, it, activeDetail.title) }
                                         showQueueNotice(context.getString(R.string.downloading_n_songs, selectedSongs.size))
                                         detailSelectionMode = false
                                         selectedDetailSongs = emptyMap()
+                                        visibleDetailSelectionItems = emptyList()
                                     }
                                 },
-                            ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.download), maxLines = 1)
-                            }
+                                modifier = Modifier.weight(1f),
+                            )
                             if (canRemoveFromPlaylist) {
-                                TextButton(
+                                SelectionDockAction(
+                                    icon = Icons.Rounded.DeleteOutline,
+                                    label = stringResource(R.string.remove),
+                                    contentDescription = stringResource(R.string.remove),
                                     enabled = hasSelection,
+                                    tint = MaterialTheme.colorScheme.error,
                                     onClick = {
                                         if (activeDetail != null && hasSelection) {
                                             confirmBulkPlaylistRemoval = activeDetail.browseId to selectedSongs
                                         }
                                     },
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.DeleteOutline,
-                                        contentDescription = null,
-                                        tint = if (hasSelection) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        stringResource(R.string.remove),
-                                        color = if (hasSelection) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                                        maxLines = 1,
-                                    )
-                                }
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
                 }
 
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !hideBottomDockForSelection,
+                    enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+                    exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 2 },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
                 if (useIntegratedDock) Column(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                         .fillMaxWidth()
                         .onSizeChanged { floatingBarsHeight.intValue = it.height },
@@ -5713,7 +5741,6 @@ private fun BitChordApp(
                     }
                 } else Column(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                         .fillMaxWidth()
                         .onSizeChanged { floatingBarsHeight.intValue = it.height },
@@ -5768,6 +5795,7 @@ private fun BitChordApp(
                         hazeState = hazeState,
                         onTabSelected = { index -> onTabSelected(barPages[index]) },
                     )
+                }
                 }
 
                 if (LocalSeasonalTheme.current == SeasonalTheme.WINTER &&
@@ -6316,6 +6344,11 @@ private fun BitChordApp(
             visible = showPodcastCustomizeSheet,
             podcastShelfTitles = podcastShelfTitles,
             onDismiss = { showPodcastCustomizeSheet = false },
+        )
+
+        PlayerCardsCustomizeDialog(
+            visible = showPlayerCardsCustomizeDialog,
+            onDismiss = { showPlayerCardsCustomizeDialog = false },
         )
 
         // ---- Share the Replay ----
@@ -7480,3 +7513,47 @@ private fun <T : Any> AnimatedPlaylistOverlaySheet(
 /** Gives its body an independent recomposition scope. */
 @Composable
 private fun IsolatedScope(content: @Composable () -> Unit) = content()
+
+@Composable
+private fun SelectionDockAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    contentDescription: String,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeTint = if (enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.36f)
+    Column(
+        modifier = modifier
+            .defaultMinSize(minHeight = 52.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .semantics {
+                role = Role.Button
+                this.contentDescription = contentDescription
+            }
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = activeTint,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = activeTint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

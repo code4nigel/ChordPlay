@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.SwipeRight
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.AlertRule
 import com.music.bitchord.ui.components.GlassAlert
+import com.music.bitchord.ui.player.PlayerCardSlot
+import com.music.bitchord.ui.player.orderPlayerCardIds
 import com.music.bitchord.ui.screens.settings.localizedLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -208,6 +210,8 @@ fun ShelvesSection(
     val hiddenHomeShelves by AppSettings.hiddenHomeShelves.collectAsStateWithLifecycle()
     val podcastShelfOrder by AppSettings.podcastShelfOrder.collectAsStateWithLifecycle()
     val hiddenPodcastShelves by AppSettings.hiddenPodcastShelves.collectAsStateWithLifecycle()
+    val playerCardOrder by AppSettings.playerCardOrder.collectAsStateWithLifecycle()
+    val hiddenPlayerCards by AppSettings.hiddenPlayerCards.collectAsStateWithLifecycle()
     val libraryReplayVisible by AppSettings.libraryReplayVisible.collectAsStateWithLifecycle()
     val replayDurationFormat by AppSettings.replayDurationFormat.collectAsStateWithLifecycle()
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
@@ -231,7 +235,9 @@ fun ShelvesSection(
     val navTabs by AppSettings.navTabs.collectAsStateWithLifecycle()
     var showHomeShelvesDialog by remember { mutableStateOf(false) }
     var showPodcastShelvesDialog by remember { mutableStateOf(false) }
+    var showPlayerCardsDialog by remember { mutableStateOf(false) }
     var showNavTabsDialog by remember { mutableStateOf(false) }
+    val orderedPlayerCards = remember(playerCardOrder) { orderPlayerCardIds(playerCardOrder) }
 
     val newEpisodesLabel = stringResource(R.string.podcasts_new_episodes_shelf)
     val forYouLabel = stringResource(R.string.podcasts_for_you_shelf)
@@ -257,6 +263,14 @@ fun ShelvesSection(
         stringResource(R.string.customize_podcast_shelves),
         stringResource(R.string.arrange_podcast_shelves),
         "podcast", "podcasts", "customisation", "customization", "shelves", "reorder", "hide", "show",
+    )
+    val showPlayerCustomizeRow = matchesSearch(
+        searchQuery,
+        stringResource(R.string.customize),
+        stringResource(R.string.customize_player_ui),
+        stringResource(R.string.player_card_lyrics),
+        stringResource(R.string.player_card_play_along),
+        "player", "lyrics", "play along", "song info", "artist", "cards", "customisation", "customization", "reorder", "hide", "show",
     )
     val showDockCustomizeRow = matchesSearch(
         searchQuery,
@@ -558,7 +572,7 @@ fun ShelvesSection(
                     hasPreceding = true
                 }
 
-                if (showHomeCustomizeRow || showPodcastCustomizeRow || showDockCustomizeRow) {
+                if (showHomeCustomizeRow || showPodcastCustomizeRow || showPlayerCustomizeRow || showDockCustomizeRow) {
                     if (hasPreceding) {
                         SettingsSectionDivider(title = stringResource(R.string.customize))
                     }
@@ -581,8 +595,18 @@ fun ShelvesSection(
                             onClick = { showPodcastShelvesDialog = true },
                         )
                     }
-                    if (showDockCustomizeRow) {
+                    if (showPlayerCustomizeRow) {
                         if (showHomeCustomizeRow || showPodcastCustomizeRow) RowDivider()
+                        val visiblePlayerCount = orderedPlayerCards.count { it !in hiddenPlayerCards }
+                        SettingsRow(
+                            icon = Icons.Rounded.Tune,
+                            title = stringResource(R.string.customize_player_ui),
+                            subtitle = "$visiblePlayerCount of ${orderedPlayerCards.size} cards shown • Tap to show, hide & reorder",
+                            onClick = { showPlayerCardsDialog = true },
+                        )
+                    }
+                    if (showDockCustomizeRow) {
+                        if (showHomeCustomizeRow || showPodcastCustomizeRow || showPlayerCustomizeRow) RowDivider()
                         SettingsRow(
                             icon = Icons.Rounded.ViewWeek,
                             title = stringResource(R.string.nav_bar_tabs),
@@ -602,11 +626,12 @@ fun ShelvesSection(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (hiddenHomeShelves.isNotEmpty() || hiddenPodcastShelves.isNotEmpty()) {
+                if (hiddenHomeShelves.isNotEmpty() || hiddenPodcastShelves.isNotEmpty() || hiddenPlayerCards.isNotEmpty()) {
                     TextButton(
                         onClick = {
                             AppSettings.showAllHomeShelves()
                             AppSettings.showAllPodcastShelves()
+                            AppSettings.showAllPlayerCards()
                         },
                     ) {
                         Icon(
@@ -622,6 +647,7 @@ fun ShelvesSection(
                     onClick = {
                         AppSettings.resetHomeShelves()
                         AppSettings.resetPodcastShelves()
+                        AppSettings.resetPlayerCards()
                     },
                     shape = RoundedCornerShape(12.dp),
                 ) {
@@ -675,6 +701,11 @@ fun ShelvesSection(
             onDismiss = { showPodcastShelvesDialog = false },
         )
     }
+
+    PlayerCardsCustomizeDialog(
+        visible = showPlayerCardsDialog,
+        onDismiss = { showPlayerCardsDialog = false },
+    )
 
     if (showNavTabsDialog) {
         ReorderDialog(
@@ -894,6 +925,47 @@ fun PodcastShelvesCustomizeSheet(
             }
         }
     }
+}
+
+/**
+ * Popup dialog opened from Settings -> Your Preferences -> Customize Player UI or the
+ * bottom "Customize" button inside the Player UI.
+ */
+@Composable
+fun PlayerCardsCustomizeDialog(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+) {
+    if (!visible) return
+    val playerCardOrder by AppSettings.playerCardOrder.collectAsStateWithLifecycle()
+    val hiddenPlayerCards by AppSettings.hiddenPlayerCards.collectAsStateWithLifecycle()
+    val orderedCards = remember(playerCardOrder) { orderPlayerCardIds(playerCardOrder) }
+    val lyricsLabel = stringResource(R.string.player_card_lyrics)
+    val playAlongLabel = stringResource(R.string.player_card_play_along)
+    val songInfoLabel = stringResource(R.string.player_card_song_info)
+    val artistLabel = stringResource(R.string.player_card_artist)
+    val labelForId: @Composable (String) -> String = { id ->
+        when (id) {
+            PlayerCardSlot.LYRICS -> lyricsLabel
+            PlayerCardSlot.PLAY_ALONG -> playAlongLabel
+            PlayerCardSlot.SONG_INFO -> songInfoLabel
+            PlayerCardSlot.ARTIST -> artistLabel
+            else -> id
+        }
+    }
+    ReorderDialog(
+        title = stringResource(R.string.customize_player_ui),
+        note = stringResource(R.string.drag_to_reorder),
+        items = orderedCards.map { id -> OrderedToggle(item = id, enabled = id !in hiddenPlayerCards) },
+        label = labelForId,
+        onChange = { updated ->
+            AppSettings.setPlayerCardOrder(updated.map { it.item })
+            updated.forEach { entry ->
+                AppSettings.setPlayerCardHidden(entry.item, !entry.enabled)
+            }
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
