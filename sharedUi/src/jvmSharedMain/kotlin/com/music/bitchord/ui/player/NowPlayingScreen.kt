@@ -58,15 +58,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.lerp as lerpColor
 import org.jetbrains.compose.resources.stringResource
 import com.music.bitchord.sharedui.resources.customize
-import com.music.bitchord.ui.components.optimizedHazeEffect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import dev.chrisbanes.haze.HazeProgressive
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -1379,8 +1374,8 @@ fun NowPlayingScreen(
                     // Resting portrait vertical scroll (ADR-0001): dragging down at scroll 0
                     // flows via NestedScrollConnection to PlayerPanel's playerPullDown to dismiss,
                     // while scrolling up scrolls the top bar + artwork upward and reveals cards below.
-                    // At rest, dissolve the bottom 72dp of the scrollable viewport cleanly via DstOut
-                    // so the peeking card melts into the progressive bottom blur without a hard cut.
+                    // At rest, dissolve the bottom 36dp of the scrollable viewport cleanly via DstOut
+                    // so the peeking card melts into the artwork backdrop below the OPUS pill row.
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1395,14 +1390,14 @@ fun NowPlayingScreen(
                                 drawContent()
                                 val alphaFade = immersionAlpha
                                 if (restingCardsScrollable && alphaFade > 0.01f && size.height > 0f) {
-                                    val dissolvePx = 72.dp.toPx().coerceAtMost(size.height * 0.22f)
+                                    val dissolvePx = 36.dp.toPx().coerceAtMost(size.height * 0.12f)
                                     val startY = (size.height - dissolvePx).coerceAtLeast(0f)
                                     drawRect(
                                         brush = Brush.verticalGradient(
                                             0.0f to Color.Transparent,
-                                            0.38f to Color.Black.copy(alpha = 0.28f * alphaFade),
-                                            0.74f to Color.Black.copy(alpha = 0.70f * alphaFade),
-                                            1.0f to Color.Black.copy(alpha = 0.96f * alphaFade),
+                                            0.40f to Color.Black.copy(alpha = 0.35f * alphaFade),
+                                            0.80f to Color.Black.copy(alpha = 0.78f * alphaFade),
+                                            1.0f to Color.Black.copy(alpha = 0.98f * alphaFade),
                                             startY = startY,
                                             endY = size.height,
                                         ),
@@ -1904,51 +1899,6 @@ fun NowPlayingScreen(
                             )
                         }
                     }
-                    }
-
-                    // Progressive bottom immersion edge: blur and gradient both start at 0%
-                    // so there is never a hard horizontal box cut, and lift smoothly on scroll.
-                    if (restingCardsScrollable && immersionAlpha > 0.01f) {
-                        val baseScrim = synesthesiaPalette.colors.lastOrNull() ?: Color(0xFF0D0E12)
-                        val veilTint = remember(baseScrim) {
-                            lerpColor(Color(0xFF0A0B0F), baseScrim, 0.24f)
-                        }
-                        val veilModifier = if (reduceDynamicBlur) {
-                            Modifier
-                        } else {
-                            val progressiveStyle = remember(veilTint) {
-                                HazeStyle(
-                                    backgroundColor = veilTint,
-                                    tints = listOf(HazeTint(Color.Transparent)),
-                                    blurRadius = 18.dp,
-                                    noiseFactor = 0f,
-                                    fallbackTint = HazeTint(Color.Transparent),
-                                )
-                            }
-                            Modifier.optimizedHazeEffect(state = playerHaze, style = progressiveStyle) {
-                                progressive = HazeProgressive.verticalGradient(
-                                    startIntensity = 0f,
-                                    endIntensity = 1f,
-                                    preferPerformance = true,
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(88.dp)
-                                .graphicsLayer { alpha = immersionAlpha }
-                                .then(veilModifier)
-                                .background(
-                                    Brush.verticalGradient(
-                                        0.0f to Color.Transparent,
-                                        0.35f to Color.Transparent,
-                                        0.72f to veilTint.copy(alpha = 0.28f),
-                                        1.0f to veilTint.copy(alpha = 0.62f),
-                                    ),
-                                ),
-                        )
                     }
                 }
             }
