@@ -329,7 +329,7 @@ internal fun PlayAlongCard(
 }
 
 @Composable
-private fun PlayAlongWhiteActionPill(
+internal fun PlayAlongWhiteActionPill(
     label: String,
     enabled: Boolean,
     onClick: () -> Unit,
