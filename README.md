@@ -209,6 +209,8 @@ ChordPlay is licensed under the **GNU General Public License v3.0 (GPLv3)**.
 
 - **ChordPlay**: Copyright (C) 2026 Shivanshu (code4nigel).
 - **BitChord (Upstream)**: Copyright (C) 2024-2026 Kushagra Singh and BitChord contributors.
+- **Redistribution & Attribution**: Any fork or derivative reusing ChordPlay's code or UI must remain open-source under GPLv3, preserve all copyright and attribution notices, and clearly mark modifications.
+- **Branding & Trademarks (GPLv3 §7e)**: The **ChordPlay** name, logo (`Logo.png`), banners, and app branding are not granted under GPLv3 and may not be reused to distribute modified versions or impersonate ChordPlay.
 
 See [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [LICENSES/](LICENSES/) for full license texts and third-party notices.
 
