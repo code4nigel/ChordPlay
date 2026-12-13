@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="Logo.png" alt="ChordPlay Logo" width="160" />
+<img src="https://github.com/code4nigel/ChordPlay/blob/main/Images%2FIcons%2FLogo.png" alt="ChordPlay Logo" width="160" />
 
 # ChordPlay
 
