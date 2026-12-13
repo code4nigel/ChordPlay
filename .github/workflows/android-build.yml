@@ -24,6 +24,17 @@ on:
           - "7"
           - "14"
           - "30"
+      abi:
+        description: "Target ABI to build (all builds every split + universal)"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - arm64-v8a
+          - armeabi-v7a
+          - x86_64
+          - universal
 
 permissions:
   contents: read
@@ -135,6 +146,7 @@ jobs:
       - name: Build APK (${{ inputs.variant }})
         env:
           TASK: ${{ steps.target.outputs.task }}
+          ABI: ${{ inputs.abi }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -142,23 +154,63 @@ jobs:
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
         run: |
           chmod +x gradlew
+          GRADLE_ARGS=()
+          if [ -n "$ABI" ] && [ "$ABI" != "all" ]; then
+            GRADLE_ARGS+=("-PabiFilter=$ABI")
+          fi
           ./gradlew "$TASK" \
+            "${GRADLE_ARGS[@]}" \
             --parallel \
             --build-cache \
             --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -Dfile.encoding=UTF-8" \
             -Dkotlin.daemon.jvm.options="-Xmx3072m"
 
-      - name: List built APKs
+      - name: Rename and stage APKs
+        id: stage
         env:
           APK_DIR: ${{ steps.target.outputs.apk_dir }}
           VARIANT: ${{ inputs.variant }}
         run: |
+          VERSION_CODE=$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n1)
+          VERSION_NAME=$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          if [ -z "$VERSION_CODE" ] || [ -z "$VERSION_NAME" ]; then
+            echo "::error::Failed to parse versionCode/versionName from app/build.gradle.kts" >&2
+            exit 1
+          fi
+
+          STAGED_DIR="$RUNNER_TEMP/apks"
+          rm -rf "$STAGED_DIR"
+          mkdir -p "$STAGED_DIR"
+
+          shopt -s nullglob
+          for apk in "$APK_DIR"/*.apk; do
+            filename=$(basename "$apk")
+            classifier=""
+            if [[ "$filename" =~ ^app-(dev|prod)-(.+)-(debug|release|benchmark)\.apk$ ]]; then
+              classifier="-${BASH_REMATCH[2]}"
+            elif [[ "$filename" =~ ^app-(dev|prod)-(debug|release|benchmark)\.apk$ ]]; then
+              classifier=""
+            else
+              classifier="-${filename%.apk}"
+            fi
+
+            dest_name="ChordPlay-v${VERSION_NAME}-vc${VERSION_CODE}-${VARIANT}${classifier}.apk"
+            cp "$apk" "$STAGED_DIR/$dest_name"
+          done
+
+          echo "staged_dir=$STAGED_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: List built APKs
+        env:
+          STAGED_DIR: ${{ steps.stage.outputs.staged_dir }}
+          VARIANT: ${{ inputs.variant }}
+        run: |
           echo "### Built APKs ($VARIANT)" >> "$GITHUB_STEP_SUMMARY"
-          ls -lh "$APK_DIR"/*.apk
+          ls -lh "$STAGED_DIR"/*.apk
           {
             echo '```'
-            ls -lh "$APK_DIR"/*.apk
+            ls -lh "$STAGED_DIR"/*.apk
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -166,6 +218,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.target.outputs.artifact_name }}
-          path: ${{ steps.target.outputs.apk_dir }}/*.apk
+          path: ${{ steps.stage.outputs.staged_dir }}/*.apk
           if-no-files-found: error
           retention-days: ${{ fromJSON(inputs.retention_days) }}
