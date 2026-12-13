@@ -15,7 +15,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -51,7 +52,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -67,6 +70,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.tanh
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -99,7 +103,7 @@ internal object SwipeRubber {
         val pull = tanh(offsetPx / (boxWidthPx * DIVISOR_FRACTION))
         releaseJob?.cancel()
         followJob?.cancel()
-        followJob = scope.launch {
+        followJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             near.snapTo(pull * boxWidthPx * NEAR_RATIO)
             far.snapTo(pull * boxWidthPx * FAR_RATIO)
         }
@@ -222,92 +226,135 @@ internal fun ElasticSwipeRow(
             .swipeRubberNeighbor(rowBounds = rowBounds, reduceAnimation = reduceAnimation)
             .pointerInput(rightEnabled, leftEnabled) {
                 if (!rightEnabled && !leftEnabled) return@pointerInput
-                var rawDrag = 0f
-                var armed = false
-                var armedDir = 0
+                val horizontalSlop = viewConfiguration.touchSlop * 0.45f
+                val verticalSlop = viewConfiguration.touchSlop * 0.85f
 
-                fun finishDrag(commit: Boolean) {
-                    if (commit && armed) {
-                        haptics.play(Haptic.Select)
-                        if (armedDir > 0) currentOnRight?.invoke()
-                        else if (armedDir < 0) currentOnLeft?.invoke()
-                    }
-                    rawDrag = 0f
-                    armed = false
-                    armedDir = 0
-                    if (draggingFlag[0]) {
-                        draggingFlag[0] = false
-                        if (currentReduce) {
-                            scope.launch { SwipeRubber.snapZero() }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var totalX = 0f
+                    var totalY = 0f
+                    var lockedHorizontal = false
+                    var rawDrag = 0f
+                    var armed = false
+                    var armedDir = 0
+                    var finishedByUp = false
+
+                    fun applyDragDelta(deltaX: Float) {
+                        rawDrag += deltaX
+                        if (!currentCanRight && rawDrag > 0f) rawDrag = 0f
+                        if (!currentCanLeft && rawDrag < 0f) rawDrag = 0f
+
+                        val width = boxWidth.coerceAtLeast(1f)
+                        val threshold = min(armMaxPx, width * 0.24f).coerceAtLeast(1f)
+                        val absDrag = abs(rawDrag)
+                        val extraRange = (maxTravelPx - threshold).coerceAtLeast(1f)
+                        val visualAbs = if (absDrag <= threshold) {
+                            absDrag
                         } else {
-                            SwipeRubber.release(scope)
+                            threshold + extraRange * tanh((absDrag - threshold) / extraRange)
                         }
-                    }
-                    activeJob?.cancel()
-                    activeJob = scope.launch {
-                        if (currentReduce) {
-                            offsetX.animateTo(0f, tween(durationMillis = 120))
-                        } else {
-                            offsetX.animateTo(
-                                0f,
-                                spring(dampingRatio = 0.56f, stiffness = 420f),
-                            )
+                        val visualOffset = visualAbs * sign(rawDrag)
+
+                        activeJob?.cancel()
+                        activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            offsetX.snapTo(visualOffset)
                         }
-                    }
-                }
 
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        rawDrag = 0f
-                        armed = false
-                        armedDir = 0
-                        draggingFlag[0] = true
-                        SwipeRubber.sourceTop = rowBounds[0]
-                        SwipeRubber.sourceHeight = rowBounds[1]
-                    },
-                    onDragEnd = { finishDrag(commit = true) },
-                    onDragCancel = { finishDrag(commit = false) },
-                ) { change, dragAmount ->
-                    change.consume()
-                    rawDrag += dragAmount
-                    if (!currentCanRight && rawDrag > 0f) rawDrag = 0f
-                    if (!currentCanLeft && rawDrag < 0f) rawDrag = 0f
-
-                    val width = boxWidth.coerceAtLeast(1f)
-                    val threshold = min(armMaxPx, width * 0.24f).coerceAtLeast(1f)
-                    val absDrag = abs(rawDrag)
-                    val extraRange = (maxTravelPx - threshold).coerceAtLeast(1f)
-                    val visualAbs = if (absDrag <= threshold) {
-                        absDrag
-                    } else {
-                        threshold + extraRange * tanh((absDrag - threshold) / extraRange)
-                    }
-                    val visualOffset = visualAbs * sign(rawDrag)
-
-                    activeJob?.cancel()
-                    activeJob = scope.launch { offsetX.snapTo(visualOffset) }
-
-                    if (!currentReduce) {
-                        SwipeRubber.followPull(visualOffset, width, scope)
-                    }
-
-                    if (!armed && absDrag >= threshold && rawDrag != 0f) {
-                        armed = true
-                        armedDir = if (rawDrag > 0f) 1 else -1
-                        haptics.play(Haptic.Tick)
                         if (!currentReduce) {
-                            popJob?.cancel()
-                            popJob = scope.launch {
-                                badgePop.snapTo(1.18f)
-                                badgePop.animateTo(
-                                    1f,
-                                    spring(dampingRatio = 0.45f, stiffness = 520f),
+                            SwipeRubber.followPull(visualOffset, width, scope)
+                        }
+
+                        val curDir = when {
+                            rawDrag > 0f -> 1
+                            rawDrag < 0f -> -1
+                            else -> 0
+                        }
+                        if (absDrag >= threshold && curDir != 0) {
+                            if (!armed || armedDir != curDir) {
+                                armed = true
+                                armedDir = curDir
+                                haptics.play(Haptic.Tick)
+                                if (!currentReduce) {
+                                    popJob?.cancel()
+                                    popJob = scope.launch {
+                                        badgePop.snapTo(1.18f)
+                                        badgePop.animateTo(
+                                            1f,
+                                            spring(dampingRatio = 0.45f, stiffness = 520f),
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (armed && absDrag < threshold * 0.82f) {
+                            armed = false
+                            armedDir = 0
+                        }
+                    }
+
+                    fun finishDrag(commit: Boolean) {
+                        if (commit && armed) {
+                            haptics.play(Haptic.Select)
+                            if (armedDir > 0) currentOnRight?.invoke()
+                            else if (armedDir < 0) currentOnLeft?.invoke()
+                        }
+                        if (draggingFlag[0]) {
+                            draggingFlag[0] = false
+                            if (currentReduce) {
+                                scope.launch { SwipeRubber.snapZero() }
+                            } else {
+                                SwipeRubber.release(scope)
+                            }
+                        }
+                        activeJob?.cancel()
+                        activeJob = scope.launch {
+                            if (currentReduce) {
+                                offsetX.animateTo(0f, tween(durationMillis = 120))
+                            } else {
+                                offsetX.animateTo(
+                                    0f,
+                                    spring(dampingRatio = 0.56f, stiffness = 420f),
                                 )
                             }
                         }
-                    } else if (armed && absDrag < threshold * 0.82f) {
-                        armed = false
-                        armedDir = 0
+                    }
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.changedToUpIgnoreConsumed() || !change.pressed) {
+                            finishedByUp = true
+                            break
+                        }
+                        if (change.isConsumed && !lockedHorizontal) {
+                            break
+                        }
+                        val delta = change.positionChange()
+                        if (!lockedHorizontal) {
+                            totalX += delta.x
+                            totalY += delta.y
+                            if (abs(totalX) >= horizontalSlop && abs(totalX) >= abs(totalY) * 0.75f) {
+                                val canLock = (totalX > 0f && currentCanRight) || (totalX < 0f && currentCanLeft)
+                                if (canLock) {
+                                    lockedHorizontal = true
+                                    draggingFlag[0] = true
+                                    SwipeRubber.sourceTop = rowBounds[0]
+                                    SwipeRubber.sourceHeight = rowBounds[1]
+                                    change.consume()
+                                    applyDragDelta(totalX)
+                                } else {
+                                    break
+                                }
+                            } else if (abs(totalY) >= verticalSlop && abs(totalY) > abs(totalX) * 1.35f) {
+                                break
+                            }
+                        } else {
+                            change.consume()
+                            applyDragDelta(delta.x)
+                        }
+                    }
+
+                    if (lockedHorizontal) {
+                        finishDrag(commit = finishedByUp)
                     }
                 }
             },

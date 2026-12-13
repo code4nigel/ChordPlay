@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -211,20 +213,22 @@ internal fun PortraitLyricsCard(
                     }
                 }
             }
+
+            PlayAlongWhiteActionPill(
+                label = openLabel,
+                contentDescription = title,
+                enabled = interactive,
+                onClick = {
+                    haptics.play(Haptic.Expand)
+                    onOpenLyrics()
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 2.dp)
+                    .widthIn(min = 104.dp)
+                    .shadow(10.dp, CircleShape),
+            )
         }
-
-        Spacer(Modifier.height(12.dp))
-
-        PlayAlongWhiteActionPill(
-            label = openLabel,
-            contentDescription = title,
-            enabled = interactive,
-            onClick = {
-                haptics.play(Haptic.Expand)
-                onOpenLyrics()
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
@@ -257,7 +261,7 @@ private fun SyncedLyricsPreviewLines(
 
     val listState = rememberLazyListState()
     val density = LocalDensity.current
-    val targetAnchorPx = with(density) { 26.dp.roundToPx() }
+    val targetAnchorPx = with(density) { 42.dp.roundToPx() }
     var hasPlaced by remember(trackKey, visibleLines.size) { mutableStateOf(false) }
 
     LaunchedEffect(activePos, reduceAnimation) {
@@ -285,8 +289,8 @@ private fun SyncedLyricsPreviewLines(
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.15f to Color.Black,
-                        0.83f to Color.Black,
+                        0.12f to Color.Black,
+                        0.66f to Color.Black,
                         1.0f to Color.Transparent,
                     ),
                     blendMode = BlendMode.DstIn,
@@ -296,8 +300,8 @@ private fun SyncedLyricsPreviewLines(
         LazyColumn(
             state = listState,
             userScrollEnabled = false,
-            contentPadding = PaddingValues(vertical = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(top = 24.dp, bottom = 72.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(
@@ -309,14 +313,14 @@ private fun SyncedLyricsPreviewLines(
 
                 val targetAlpha = when {
                     isActive -> 1f
-                    distance == 1 -> 0.72f
-                    else -> 0.48f
+                    distance == 1 -> 0.42f
+                    else -> 0.25f
                 }
-                val targetScale = if (isActive) 1.0f else 0.94f
+                val targetScale = if (isActive) 1.0f else 0.92f
                 val targetBlur = when {
                     reduceDynamicBlur || reduceAnimation || isActive -> 0.dp
-                    distance == 1 -> 0.8.dp
-                    else -> 1.8.dp
+                    distance == 1 -> 1.0.dp
+                    else -> 2.0.dp
                 }
 
                 val lineAlpha by animateFloatAsState(
@@ -336,9 +340,9 @@ private fun SyncedLyricsPreviewLines(
                 )
 
                 val lineStyle = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = if (isActive) 18.sp else 16.sp,
-                    lineHeight = if (isActive) 23.sp else 21.sp,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = if (isActive) 21.sp else 15.5.sp,
+                    lineHeight = if (isActive) 27.sp else 20.sp,
+                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
                 )
 
                 val rowModifier = Modifier
@@ -400,7 +404,7 @@ private fun PlainLyricsPreviewLines(
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Black,
-                        0.78f to Color.Black,
+                        0.68f to Color.Black,
                         1.0f to Color.Transparent,
                     ),
                     blendMode = BlendMode.DstIn,
@@ -410,7 +414,7 @@ private fun PlainLyricsPreviewLines(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 4.dp),
+                .padding(top = 4.dp, bottom = 64.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             preview.forEachIndexed { index, text ->

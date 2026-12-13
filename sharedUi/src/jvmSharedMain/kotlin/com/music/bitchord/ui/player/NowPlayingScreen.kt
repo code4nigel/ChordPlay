@@ -1266,14 +1266,16 @@ fun NowPlayingScreen(
             val playAlongCardVisible = playAlongEligible && restingDeckOpen && (PlayerCardSlot.PLAY_ALONG !in hiddenPlayerCards)
             val songInfoCardVisible = musicInfoEligible && restingDeckOpen && (PlayerCardSlot.SONG_INFO !in hiddenPlayerCards)
             val artistCardVisible = musicInfoEligible && restingDeckOpen && (PlayerCardSlot.ARTIST !in hiddenPlayerCards)
-            val restingCardsScrollable = lyricsCardVisible || playAlongCardVisible || songInfoCardVisible || artistCardVisible
+            val hasVisibleCards = lyricsCardVisible || playAlongCardVisible || songInfoCardVisible || artistCardVisible
+            val hasHiddenCustomizeOnly = !hasVisibleCards && restingDeckOpen && onCustomizePlayerCards != null
+            val restingCardsScrollable = hasVisibleCards || hasHiddenCustomizeOnly
             val playAlongPeekReveal by animateFloatAsState(
-                targetValue = if (restingCardsScrollable) 1f else 0f,
+                targetValue = if (hasVisibleCards) 1f else 0f,
                 animationSpec = if (reduceAnimation) {
                     snap()
                 } else {
                     spring(
-                        dampingRatio = if (restingCardsScrollable) 0.72f else 0.82f,
+                        dampingRatio = if (hasVisibleCards) 0.72f else 0.82f,
                         stiffness = (260f * animSpeed * animSpeed).coerceIn(65f, 1200f),
                     )
                 },
@@ -1286,6 +1288,39 @@ fun NowPlayingScreen(
             LaunchedEffect(restingCardsScrollable) {
                 if (!restingCardsScrollable && playAlongScrollState.value != 0) {
                     playAlongScrollState.scrollTo(0)
+                }
+            }
+            LaunchedEffect(hasHiddenCustomizeOnly, playAlongScrollState.isScrollInProgress, reduceAnimation) {
+                if (hasHiddenCustomizeOnly && !playAlongScrollState.isScrollInProgress && playAlongScrollState.value > 0) {
+                    val maxScroll = playAlongScrollState.maxValue
+                    if (maxScroll > 0 && playAlongScrollState.value >= (maxScroll * 0.45f).roundToInt()) {
+                        playAlongScrollState.animateScrollTo(
+                            value = maxScroll,
+                            animationSpec = if (reduceAnimation) {
+                                snap()
+                            } else {
+                                spring(dampingRatio = 0.78f, stiffness = 360f)
+                            },
+                        )
+                        delay(2800L)
+                        playAlongScrollState.animateScrollTo(
+                            value = 0,
+                            animationSpec = if (reduceAnimation) {
+                                snap()
+                            } else {
+                                spring(dampingRatio = 0.78f, stiffness = 320f)
+                            },
+                        )
+                    } else {
+                        playAlongScrollState.animateScrollTo(
+                            value = 0,
+                            animationSpec = if (reduceAnimation) {
+                                snap()
+                            } else {
+                                spring(dampingRatio = 0.72f, stiffness = 420f)
+                            },
+                        )
+                    }
                 }
             }
 
@@ -1353,7 +1388,7 @@ fun NowPlayingScreen(
                     } else {
                         viewportHeight + statusBarTop + topStrip
                     }
-                    val fullPeekLipHeight = if (restingCardsScrollable && !videoMode && fullHeightEstimate >= 520.dp) {
+                    val fullPeekLipHeight = if (hasVisibleCards && !videoMode && fullHeightEstimate >= 520.dp) {
                         PLAY_ALONG_PEEK_LIP_HEIGHT
                     } else {
                         0.dp
@@ -1380,7 +1415,7 @@ fun NowPlayingScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                compositingStrategy = if (restingCardsScrollable && immersionAlpha > 0.01f) {
+                                compositingStrategy = if (hasVisibleCards && immersionAlpha > 0.01f) {
                                     CompositingStrategy.Offscreen
                                 } else {
                                     CompositingStrategy.Auto
@@ -1389,7 +1424,7 @@ fun NowPlayingScreen(
                             .drawWithContent {
                                 drawContent()
                                 val alphaFade = immersionAlpha
-                                if (restingCardsScrollable && alphaFade > 0.01f && size.height > 0f) {
+                                if (hasVisibleCards && alphaFade > 0.01f && size.height > 0f) {
                                     val dissolvePx = 36.dp.toPx().coerceAtMost(size.height * 0.12f)
                                     val startY = (size.height - dissolvePx).coerceAtLeast(0f)
                                     drawRect(
@@ -1897,15 +1932,32 @@ fun NowPlayingScreen(
                             }
                         }
                         if (restingCardsScrollable && onCustomizePlayerCards != null) {
+                            val customizeRevealFadePx = with(density) { 44.dp.toPx() }
+                            val customizeScope = rememberCoroutineScope()
                             PlayerCustomizeFooterButton(
                                 onClick = {
                                     haptics.play(Haptic.Tap)
                                     onCustomizePlayerCards()
+                                    if (hasHiddenCustomizeOnly) {
+                                        customizeScope.launch {
+                                            playAlongScrollState.animateScrollTo(0)
+                                        }
+                                    }
                                 },
                                 modifier = Modifier
                                     .padding(horizontal = PLAYER_GUTTER)
                                     .padding(top = 4.dp, bottom = 28.dp)
-                                    .graphicsLayer { alpha = playAlongPeekReveal.coerceIn(0f, 1f) },
+                                    .graphicsLayer {
+                                        if (hasVisibleCards) {
+                                            alpha = playAlongPeekReveal.coerceIn(0f, 1f)
+                                        } else {
+                                            val t = (playAlongScrollState.value / customizeRevealFadePx).coerceIn(0f, 1f)
+                                            alpha = t
+                                            val s = 0.92f + 0.08f * t
+                                            scaleX = s
+                                            scaleY = s
+                                        }
+                                    },
                             )
                         }
                     }

@@ -31,9 +31,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.sign
 import kotlin.math.tanh
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -42,8 +45,8 @@ import kotlinx.coroutines.launch
  *
  * Observes pointer movement in [PointerEventPass.Initial] without consuming events so
  * scrolling, row taps, drag-across highlights, and nested sliders keep working unchanged.
- * Uses soft-clamped `tanh` translation, volume-preserving squash-and-stretch, and subtle
- * 3D perspective tilt with a springy settle bounce on release.
+ * Tracks touch 1:1 in both axes during active drag via direct `snapTo` updates with
+ * symmetric 2D stretch, and finishes with a bouncy spring settle on release.
  */
 @Stable
 class ElasticMenuTouchState internal constructor(
@@ -77,7 +80,7 @@ class ElasticMenuTouchState internal constructor(
     internal fun begin(localPos: Offset) {
         downWindow = toWindow(localPos)
         if (!enabled) return
-        val pressSpec = spring<Float>(dampingRatio = FOLLOW_DAMPING, stiffness = FOLLOW_STIFFNESS)
+        val pressSpec = spring<Float>(dampingRatio = PRESS_DAMPING, stiffness = PRESS_STIFFNESS)
         activeAnimJob?.cancel()
         activeAnimJob = scope.launch {
             launch { stretchX.animateTo(PRESS_SCALE, pressSpec) }
@@ -85,7 +88,12 @@ class ElasticMenuTouchState internal constructor(
         }
     }
 
-    internal fun move(localPos: Offset, deadZonePx: Float, maxShiftPx: Float) {
+    internal fun move(
+        localPos: Offset,
+        deadZonePx: Float,
+        maxShiftPx: Float,
+        refSpanMinPx: Float,
+    ) {
         if (!enabled) return
         val windowPos = toWindow(localPos)
         fun softDelta(delta: Float): Float =
@@ -93,30 +101,32 @@ class ElasticMenuTouchState internal constructor(
 
         val dx = softDelta(windowPos.x - downWindow.x)
         val dy = softDelta(windowPos.y - downWindow.y)
-        val w = widthPx.coerceAtLeast(1f)
-        val h = heightPx.coerceAtLeast(1f)
+        val refSpan = min(widthPx, heightPx).coerceAtLeast(refSpanMinPx)
 
         val safeMaxShift = maxShiftPx.coerceAtLeast(1f)
         val targetX = tanh((dx * SHIFT_GAIN) / safeMaxShift) * safeMaxShift
         val targetY = tanh((dy * SHIFT_GAIN) / safeMaxShift) * safeMaxShift
 
-        val ax = (abs(dx) / w * STRETCH_GAIN).coerceAtMost(MAX_STRETCH)
-        val ay = (abs(dy) / h * STRETCH_GAIN).coerceAtMost(MAX_STRETCH)
-        val targetScaleX = 1f + ax - ay * 0.45f
-        val targetScaleY = 1f + ay - ax * 0.45f
+        val dragDist = hypot(dx, dy)
+        val dragNorm = (dragDist / (refSpan * 0.25f)).coerceIn(0f, 1f)
+        val basePress = PRESS_SCALE + (1f - PRESS_SCALE) * dragNorm
 
-        val targetTiltY = tanh((dx / w) * 2.2f) * MAX_TILT_DEG
-        val targetTiltX = -tanh((dy / h) * 2.2f) * MAX_TILT_DEG
+        val ax = tanh((abs(dx) / refSpan) * STRETCH_GAIN) * MAX_STRETCH
+        val ay = tanh((abs(dy) / refSpan) * STRETCH_GAIN) * MAX_STRETCH
+        val targetScaleX = basePress + ax - ay * 0.42f
+        val targetScaleY = basePress + ay - ax * 0.42f
 
-        val followSpec = spring<Float>(dampingRatio = FOLLOW_DAMPING, stiffness = FOLLOW_STIFFNESS)
+        val targetTiltY = tanh((dx / refSpan) * 1.8f) * MAX_TILT_DEG
+        val targetTiltX = -tanh((dy / refSpan) * 1.8f) * MAX_TILT_DEG
+
         activeAnimJob?.cancel()
-        activeAnimJob = scope.launch {
-            launch { shiftX.animateTo(targetX, followSpec) }
-            launch { shiftY.animateTo(targetY, followSpec) }
-            launch { stretchX.animateTo(targetScaleX, followSpec) }
-            launch { stretchY.animateTo(targetScaleY, followSpec) }
-            launch { tiltX.animateTo(targetTiltX, followSpec) }
-            launch { tiltY.animateTo(targetTiltY, followSpec) }
+        activeAnimJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            shiftX.snapTo(targetX)
+            shiftY.snapTo(targetY)
+            stretchX.snapTo(targetScaleX)
+            stretchY.snapTo(targetScaleY)
+            tiltX.snapTo(targetTiltX)
+            tiltY.snapTo(targetTiltY)
         }
     }
 
@@ -136,6 +146,7 @@ class ElasticMenuTouchState internal constructor(
 
     internal suspend fun snapReset() {
         activeAnimJob?.cancel()
+        activeAnimJob = null
         shiftX.snapTo(0f)
         shiftY.snapTo(0f)
         stretchX.snapTo(1f)
@@ -145,15 +156,15 @@ class ElasticMenuTouchState internal constructor(
     }
 
     private companion object {
-        const val SHIFT_GAIN = 0.135f
-        const val STRETCH_GAIN = 0.36f
+        const val SHIFT_GAIN = 0.16f
+        const val STRETCH_GAIN = 1.45f
         const val MAX_STRETCH = 0.085f
-        const val PRESS_SCALE = 0.975f
-        const val MAX_TILT_DEG = 2.2f
-        const val FOLLOW_DAMPING = 0.54f
-        const val FOLLOW_STIFFNESS = 520f
-        const val SETTLE_DAMPING = 0.38f
-        const val SETTLE_STIFFNESS = 340f
+        const val PRESS_SCALE = 0.985f
+        const val MAX_TILT_DEG = 2.0f
+        const val PRESS_DAMPING = 0.72f
+        const val PRESS_STIFFNESS = 700f
+        const val SETTLE_DAMPING = 0.40f
+        const val SETTLE_STIFFNESS = 360f
     }
 }
 
@@ -176,8 +187,9 @@ fun rememberElasticMenuTouch(enabled: Boolean = true): ElasticMenuTouchState {
 fun Modifier.observeElasticMenuTouch(state: ElasticMenuTouchState): Modifier = this
     .onGloballyPositioned { state.attach(it) }
     .pointerInput(state) {
-        val deadZonePx = 3.dp.toPx()
+        val deadZonePx = 1.5.dp.toPx()
         val maxShiftPx = 18.dp.toPx()
+        val refSpanMinPx = 180.dp.toPx()
         awaitEachGesture {
             val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             state.begin(first.position)
@@ -185,7 +197,7 @@ fun Modifier.observeElasticMenuTouch(state: ElasticMenuTouchState): Modifier = t
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == first.id } ?: break
                 if (change.changedToUpIgnoreConsumed() || !change.pressed) break
-                state.move(change.position, deadZonePx, maxShiftPx)
+                state.move(change.position, deadZonePx, maxShiftPx, refSpanMinPx)
             }
             state.finish()
         }
