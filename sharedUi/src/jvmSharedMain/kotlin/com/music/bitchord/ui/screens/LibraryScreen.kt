@@ -330,8 +330,8 @@ fun LibraryScreen(
                     if (reduceAnimation) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
-                        fadeIn(tween(160, easing = FastOutSlowInEasing)) togetherWith
-                            ExitTransition.KeepUntilTransitionsFinished
+                        fadeIn(tween(150, delayMillis = 60, easing = FastOutSlowInEasing)) togetherWith
+                            fadeOut(tween(90, easing = FastOutSlowInEasing))
                     }
                 },
                 label = "library_view_mode_morph",
@@ -353,14 +353,30 @@ fun LibraryScreen(
                                     text = stringResource(Res.string.library),
                                     style = MaterialTheme.typography.displayLarge,
                                     color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .sharedElement(
+                                            rememberSharedContentState(key = "lib_header_title"),
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                        )
+                                        .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
                                 )
                             }
                         }
 
                         // 1. Preserved Replay / Stats header card on top (when not actively searching)
                         if (searchQuery.isBlank()) {
-                            item(key = "replay", contentType = LazyContent.HEADER) { replay() }
+                            item(key = "replay", contentType = LazyContent.HEADER) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .sharedElement(
+                                            rememberSharedContentState(key = "lib_header_replay"),
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                        ),
+                                ) {
+                                    replay()
+                                }
+                            }
                         }
 
                         // 2. Search Bar with real-time text filtering, view mode switcher, and sorting
@@ -378,6 +394,10 @@ fun LibraryScreen(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .sharedElement(
+                                        rememberSharedContentState(key = "lib_header_search"),
+                                        animatedVisibilityScope = this@AnimatedContent,
+                                    )
                                     .padding(bottom = 6.dp),
                             )
                         }
@@ -392,6 +412,10 @@ fun LibraryScreen(
                                 onPlaylistSourceSelect = { playlistSourceFilter = it },
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .sharedElement(
+                                        rememberSharedContentState(key = "lib_header_chips"),
+                                        animatedVisibilityScope = this@AnimatedContent,
+                                    )
                                     .padding(bottom = 6.dp),
                             )
                         }
@@ -2372,8 +2396,8 @@ fun LibraryGridPage(
                 if (reduceAnimation) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    fadeIn(tween(160, easing = FastOutSlowInEasing)) togetherWith
-                        ExitTransition.KeepUntilTransitionsFinished
+                    fadeIn(tween(150, delayMillis = 60, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(90, easing = FastOutSlowInEasing))
                 }
             },
             label = "library_grid_page_morph",
