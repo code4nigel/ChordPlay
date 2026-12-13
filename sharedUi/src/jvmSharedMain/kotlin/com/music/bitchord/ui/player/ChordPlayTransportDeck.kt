@@ -101,6 +101,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.PlayerElasticConfig
+import com.music.bitchord.ui.components.cluelessOpticalGlass
 import com.music.bitchord.data.settings.PlayerWaveStyle
 import com.music.bitchord.data.settings.TrackAudioWaveform
 import com.music.bitchord.sharedui.resources.Res
@@ -290,6 +291,8 @@ fun SynesthesiaWaveformScrubber(
     var isDragging by remember { mutableStateOf(false) }
     var lastScrubSec by remember { mutableLongStateOf(-1L) }
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
     val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val idleFrameMs by PlayerSettings.idleAnimationFrameMs.collectAsStateWithLifecycle()
     val stopInfinite = reduceAnimation || disableInfiniteLoops
@@ -1229,6 +1232,8 @@ fun ChordPlayTransportDeck(
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
     val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val persistedElastic by PlayerSettings.playerElasticConfig.collectAsStateWithLifecycle()
     val elastic = elasticOverride ?: persistedElastic
@@ -1571,15 +1576,29 @@ fun ChordPlayTransportDeck(
                             scaleX = shuffleScaleX
                             scaleY = shuffleScaleY
                         }
-                        .clip(CircleShape)
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = dropletIdleAlpha + 0.22f * shuffleActiveGlow),
-                                    accentColor.copy(alpha = 0.28f * shuffleActiveGlow),
-                                    Color.White.copy(alpha = 0.025f + 0.08f * shuffleActiveGlow),
-                                ),
-                            ),
+                        .then(
+                            if (isClueless) {
+                                Modifier.cluelessOpticalGlass(
+                                    shape = CircleShape,
+                                    accentColor = accentColor,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    isActive = shuffleEnabled,
+                                    darkTheme = true,
+                                    causticGlow = true,
+                                )
+                            } else {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = dropletIdleAlpha + 0.22f * shuffleActiveGlow),
+                                                accentColor.copy(alpha = 0.28f * shuffleActiveGlow),
+                                                Color.White.copy(alpha = 0.025f + 0.08f * shuffleActiveGlow),
+                                            ),
+                                        ),
+                                    )
+                            },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2024,15 +2043,29 @@ fun ChordPlayTransportDeck(
                             scaleX = repeatScaleX
                             scaleY = repeatScaleY
                         }
-                        .clip(CircleShape)
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = dropletIdleAlpha + 0.22f * repeatActiveGlow),
-                                    accentColor.copy(alpha = 0.28f * repeatActiveGlow),
-                                    Color.White.copy(alpha = 0.025f + 0.08f * repeatActiveGlow),
-                                ),
-                            ),
+                        .then(
+                            if (isClueless) {
+                                Modifier.cluelessOpticalGlass(
+                                    shape = CircleShape,
+                                    accentColor = accentColor,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    isActive = repeatMode != RepeatModes.OFF,
+                                    darkTheme = true,
+                                    causticGlow = true,
+                                )
+                            } else {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = dropletIdleAlpha + 0.22f * repeatActiveGlow),
+                                                accentColor.copy(alpha = 0.28f * repeatActiveGlow),
+                                                Color.White.copy(alpha = 0.025f + 0.08f * repeatActiveGlow),
+                                            ),
+                                        ),
+                                    )
+                            },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2100,6 +2133,7 @@ fun ChordPlayPipelineBottomPill(
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
     val hazeState = LocalPlayerHazeState.current
     val nerdStats by NerdStats.current.collectAsStateWithLifecycle()
     val racingLossless by NerdStats.racingLossless.collectAsStateWithLifecycle()
@@ -2171,24 +2205,40 @@ fun ChordPlayPipelineBottomPill(
     } else {
         Modifier
     }
-    val surfaceModifier = if (liquidGlassSurface != null) {
-        Modifier
-            .clip(CircleShape)
-            .then(hazeMod)
-            .then(liquidGlassSurface)
-            .background(accentColor.copy(alpha = (0.06f + 0.06f * highlightBoost).coerceAtMost(0.16f)))
-    } else {
-        Modifier
-            .clip(CircleShape)
-            .then(
-                if (!reduceDynamicBlur && hazeState != null) {
-                    hazeMod
-                } else {
-                    Modifier.background(Color.Black.copy(alpha = 0.30f))
-                },
-            )
-            .background(accentColor.copy(alpha = (0.12f + 0.08f * highlightBoost).coerceAtMost(0.22f)))
-            .background(pillSheen)
+    val surfaceModifier = when {
+        isClueless -> {
+            Modifier
+                .clip(CircleShape)
+                .then(hazeMod)
+                .cluelessOpticalGlass(
+                    shape = CircleShape,
+                    accentColor = accentColor,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    isActive = highlightBoost > 0.25f,
+                    darkTheme = true,
+                    causticGlow = true,
+                )
+        }
+        liquidGlassSurface != null -> {
+            Modifier
+                .clip(CircleShape)
+                .then(hazeMod)
+                .then(liquidGlassSurface)
+                .background(accentColor.copy(alpha = (0.06f + 0.06f * highlightBoost).coerceAtMost(0.16f)))
+        }
+        else -> {
+            Modifier
+                .clip(CircleShape)
+                .then(
+                    if (!reduceDynamicBlur && hazeState != null) {
+                        hazeMod
+                    } else {
+                        Modifier.background(Color.Black.copy(alpha = 0.30f))
+                    },
+                )
+                .background(accentColor.copy(alpha = (0.12f + 0.08f * highlightBoost).coerceAtMost(0.22f)))
+                .background(pillSheen)
+        }
     }
 
     Row(

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.player.PlayerSettings
@@ -173,6 +175,7 @@ fun MoodFilterChips(
     accentColors: List<Color> = emptyList(),
     replayYear: ReplayYearBadge? = null,
     seasonalWinter: Boolean = false,
+    isClueless: Boolean = AppUi.host.appDesignStyle.collectAsStateWithLifecycle().value.isClueless,
 ) {
     val rowState = rememberLazyListState()
     val haptics = rememberHaptics()
@@ -221,6 +224,7 @@ fun MoodFilterChips(
                 isSelected = HomeMood.ALL == selectedMood,
                 accentColors = accentColors,
                 seasonalWinter = seasonalWinter,
+                isClueless = isClueless,
                 onClick = {
                     if (HomeMood.ALL != selectedMood) {
                         haptics.play(Haptic.Tap)
@@ -243,6 +247,7 @@ fun MoodFilterChips(
                 isSelected = mood == selectedMood,
                 accentColors = accentColors,
                 seasonalWinter = seasonalWinter,
+                isClueless = isClueless,
                 onClick = {
                     if (mood != selectedMood) {
                         haptics.play(Haptic.Tap)
@@ -413,9 +418,11 @@ private fun MoodChip(
     isSelected: Boolean,
     accentColors: List<Color>,
     seasonalWinter: Boolean = false,
+    isClueless: Boolean = false,
     onClick: () -> Unit,
 ) {
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = accentColors.getOrNull(1)
         ?: accentColors.firstOrNull()?.let { lerp(primaryColor, it, 0.45f) }
@@ -483,6 +490,60 @@ private fun MoodChip(
 
     val interactionSource = remember { MutableInteractionSource() }
     val chipLabel = mood.localizedLabel()
+
+    if (isClueless) {
+        val cluelessContentColor = if (isDarkTheme || isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .cluelessOpticalGlass(
+                    shape = CircleShape,
+                    accentColor = activeStart,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    isActive = isSelected,
+                    darkTheme = isDarkTheme,
+                    causticGlow = isSelected,
+                    fallbackContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    fallbackBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                )
+                .drawWithContent {
+                    drawContent()
+                    if (seasonalWinter) {
+                        drawMoodSnowCap()
+                    }
+                }
+                .semantics {
+                    selected = isSelected
+                }
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Tab,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = mood.icon(),
+                    contentDescription = null,
+                    tint = cluelessContentColor.copy(alpha = if (isSelected) 0.98f else 0.80f),
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = chipLabel,
+                    color = cluelessContentColor,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    letterSpacing = 0.15.sp,
+                    maxLines = 1,
+                )
+            }
+        }
+        return
+    }
 
     Box(
         modifier = Modifier

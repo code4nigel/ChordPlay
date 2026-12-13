@@ -95,6 +95,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -1046,7 +1047,35 @@ internal fun artworkPageSurface(
 ): Modifier {
     val container = MaterialTheme.colorScheme.surface
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val designStyle by AppSettings.appDesignStyle.collectAsStateWithLifecycle()
     val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+    if (designStyle.isClueless) {
+        return Modifier
+            .then(
+                if (!reduceDynamicBlur && hazeState != null) {
+                    Modifier
+                        .clip(shape)
+                        .optimizedHazeEffect(
+                            state = hazeState,
+                            style = HazeMaterials.regular(container),
+                        )
+                } else {
+                    Modifier
+                },
+            )
+            .cluelessOpticalGlass(
+                shape = shape,
+                accentColor = MaterialTheme.colorScheme.primary,
+                reduceDynamicBlur = reduceDynamicBlur,
+                isActive = false,
+                darkTheme = isDark,
+                causticGlow = true,
+                fallbackContainerColor = container,
+                fallbackBorderColor = GLASS_EDGE_COLOR,
+            )
+    }
 
     return Modifier
         .clip(shape)

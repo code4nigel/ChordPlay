@@ -44,6 +44,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -53,6 +54,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
 import com.music.bitchord.data.model.formatEpisodeRemainingText
 import com.music.bitchord.data.model.isSpokenWord
+import com.music.bitchord.ui.components.cluelessOpticalGlass
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -805,6 +807,9 @@ private fun InlineQueueRow(
     onDragEnd: () -> Unit = {},
 ) {
     val enableSwipe = !locked && !lifted && !isCurrent
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val queueAccent = MaterialTheme.colorScheme.primary
     val episodePlayedMap by PlayerPlatform.host.episodePlayedPercent.collectAsStateWithLifecycle()
     val episodePosMap by PlayerPlatform.host.episodePositionMs.collectAsStateWithLifecycle()
     val isEpisodeItem = song.isSpokenWord || (episodePlayedMap[song.videoId] ?: 0) > 0
@@ -823,28 +828,48 @@ private fun InlineQueueRow(
 
     @Composable
     fun RowContent(contentModifier: Modifier) {
+        val rowShape = if (isClueless) CircleShape else RoundedCornerShape(8.dp)
         Row(
             modifier = contentModifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (lifted) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+                .then(
+                    if (isClueless) {
+                        Modifier
+                            .padding(vertical = 4.dp)
+                            .cluelessOpticalGlass(
+                                shape = rowShape,
+                                accentColor = queueAccent,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                isActive = isCurrent || lifted,
+                                darkTheme = true,
+                                causticGlow = isCurrent,
+                            )
+                    } else {
+                        Modifier
+                            .clip(rowShape)
+                            .background(if (lifted) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+                    },
+                )
                 // Disabled rather than ignored: a tap that ripples and then does
                 // nothing reads as the app having missed it.
                 .clickable(enabled = !locked, onClick = onClick)
-                .padding(vertical = 6.dp),
+                .padding(
+                    horizontal = if (isClueless) 12.dp else 0.dp,
+                    vertical = if (isClueless) 10.dp else 6.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(6.dp)),
+                    .clip(if (isClueless) CircleShape else RoundedCornerShape(6.dp)),
             ) {
                 AsyncImage(
                     model = rememberRemoteArtworkUrl(song),
                     contentDescription = null,
                     modifier = Modifier
                         .matchParentSize()
-                        .thumbnailBorder(RoundedCornerShape(6.dp))
+                        .thumbnailBorder(if (isClueless) CircleShape else RoundedCornerShape(6.dp))
                         .background(Color.White.copy(alpha = 0.08f)),
                 )
                 if (playedPct > 0) {

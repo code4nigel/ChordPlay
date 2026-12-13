@@ -72,6 +72,7 @@ import com.music.bitchord.sharedui.resources.retry
 import com.music.bitchord.ui.components.optimizedHazeEffect
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
+import com.music.bitchord.ui.components.cluelessFrostedAcrylic
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
@@ -105,6 +106,7 @@ internal fun rememberPortraitCardSurface(
     reduceDynamicBlur: Boolean,
     shape: Shape = PORTRAIT_CARD_SHAPE,
 ): Pair<Color, Modifier> {
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
     val tintedBase = remember(accents.primary) {
         lerpColor(Color(0xFF14161E), accents.primary, 0.14f)
     }
@@ -127,27 +129,57 @@ internal fun rememberPortraitCardSurface(
             ),
         )
     }
-    val modifier = if (reduceDynamicBlur || hazeState == null) {
-        Modifier
-            .clip(shape)
-            .background(tintedBase.copy(alpha = 0.90f), shape)
-            .background(surfaceGradient, shape)
-            .border(0.9.dp, rimBrush, shape)
-    } else {
-        val frost = remember(tintedBase) {
-            HazeStyle(
-                backgroundColor = tintedBase,
-                tints = listOf(HazeTint(tintedBase.copy(alpha = 0.14f))),
-                blurRadius = 32.dp,
-                noiseFactor = 0f,
-                fallbackTint = HazeTint(tintedBase),
+    val modifier = when {
+        isClueless -> {
+            val hazePart = if (!reduceDynamicBlur && hazeState != null) {
+                val frost = remember(tintedBase) {
+                    HazeStyle(
+                        backgroundColor = tintedBase,
+                        tints = listOf(HazeTint(tintedBase.copy(alpha = 0.12f))),
+                        blurRadius = 32.dp,
+                        noiseFactor = 0f,
+                        fallbackTint = HazeTint(tintedBase),
+                    )
+                }
+                Modifier
+                    .clip(shape)
+                    .optimizedHazeEffect(state = hazeState, style = frost)
+            } else {
+                Modifier
+            }
+            hazePart.cluelessFrostedAcrylic(
+                shape = shape,
+                causticColor = accents.primary,
+                reduceDynamicBlur = reduceDynamicBlur,
+                isElevated = false,
+                darkTheme = true,
+                fallbackContainerColor = tintedBase,
+                fallbackBorderColor = accents.primary.copy(alpha = 0.30f),
             )
         }
-        Modifier
-            .clip(shape)
-            .optimizedHazeEffect(state = hazeState, style = frost)
-            .background(surfaceGradient, shape)
-            .border(1.dp, rimBrush, shape)
+        reduceDynamicBlur || hazeState == null -> {
+            Modifier
+                .clip(shape)
+                .background(tintedBase.copy(alpha = 0.90f), shape)
+                .background(surfaceGradient, shape)
+                .border(0.9.dp, rimBrush, shape)
+        }
+        else -> {
+            val frost = remember(tintedBase) {
+                HazeStyle(
+                    backgroundColor = tintedBase,
+                    tints = listOf(HazeTint(tintedBase.copy(alpha = 0.14f))),
+                    blurRadius = 32.dp,
+                    noiseFactor = 0f,
+                    fallbackTint = HazeTint(tintedBase),
+                )
+            }
+            Modifier
+                .clip(shape)
+                .optimizedHazeEffect(state = hazeState, style = frost)
+                .background(surfaceGradient, shape)
+                .border(1.dp, rimBrush, shape)
+        }
     }
     return tintedBase to modifier
 }

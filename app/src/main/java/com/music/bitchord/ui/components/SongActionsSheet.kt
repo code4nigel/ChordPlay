@@ -368,7 +368,7 @@ fun SongActionsSheet(
                     )
                 },
             )
-            if (AppSettings.appDesignStyle.collectAsStateWithLifecycle().value == com.music.bitchord.data.settings.AppDesignStyle.CHORDPLAY) {
+            if (AppSettings.appDesignStyle.collectAsStateWithLifecycle().value.isModern) {
                 val songShelfItem = remember(song) {
                     com.music.bitchord.data.model.ShelfItem(
                         title = song.title,

@@ -4375,7 +4375,7 @@ private fun BitChordApp(
                                 title = stringResource(R.string.listen_now),
                                 replayYear = replayYearBadge,
                                 userName = homeUserName,
-                                externalBrandLockup = appDesignStyle == AppDesignStyle.CHORDPLAY,
+                                externalBrandLockup = appDesignStyle.isModern,
                                 brandCollapseProgress = homeBrandCollapse,
                                 signedIn = signedIn,
                                 onSignIn = { webSession = WebSessionMode.SIGN_IN },
@@ -5100,7 +5100,7 @@ private fun BitChordApp(
                 val artistListState = detail
                     ?.takeIf { isDetailVisible && it.type == BrowseType.ARTIST }
                     ?.let { detailListStates.getOrPut(it.browseId) { LazyListState() } }
-                val isHomeChordPlayHero = appDesignStyle == AppDesignStyle.CHORDPLAY &&
+                val isHomeChordPlayHero = appDesignStyle.isModern &&
                     selectedTab == TAB_HOME &&
                     detail == null &&
                     !showSettings && !showAccountScrobbling && !showSources && !showListenTogether &&

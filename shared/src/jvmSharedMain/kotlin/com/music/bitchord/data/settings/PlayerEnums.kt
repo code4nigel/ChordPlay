@@ -46,9 +46,16 @@ enum class LastPlayerScreen {
     QUEUE,
 }
 
-/** Global design style aesthetic: ChordPlay Modern is the unified design system. */
+/** Global design style aesthetic: WavePlay (v1) or Clueless (v2 Optical Liquid Glass). */
 enum class AppDesignStyle(val label: String, val detail: String) {
-    CHORDPLAY("ChordPlay Modern", "Atmospheric glowing glass, vibrant palettes, tactile controls, and dynamic discovery"),
+    CHORDPLAY("WavePlay", "Atmospheric glowing glass, vibrant palettes, tactile controls, and dynamic discovery"),
+    CLUELESS("Clueless", "Optical Liquid Glass & Luminous Frosted Acrylic with specular rims, caustic glows, bento cards, and chromatic pill rows");
+
+    val isModern: Boolean
+        get() = this == CHORDPLAY || this == CLUELESS
+
+    val isClueless: Boolean
+        get() = this == CLUELESS
 }
 
 /** Player screen visual layout and audio stage presentation. */

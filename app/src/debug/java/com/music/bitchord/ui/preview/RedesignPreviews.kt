@@ -86,7 +86,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private object PreviewAppUiHost : AppUiHost {
-    override val appDesignStyle: StateFlow<AppDesignStyle> = MutableStateFlow(AppDesignStyle.CHORDPLAY)
+    override val appDesignStyle: MutableStateFlow<AppDesignStyle> = MutableStateFlow(AppDesignStyle.CHORDPLAY)
     override val isDynamicTheme: StateFlow<Boolean> = MutableStateFlow(true)
     override val swipeToPlayNext: StateFlow<Boolean> = MutableStateFlow(true)
     override val homeRecentsViewType: StateFlow<LibraryViewType> = MutableStateFlow(LibraryViewType.LIST)
@@ -174,7 +174,12 @@ private object PreviewPlayerHost : PlayerHost {
 }
 
 @Composable
-private fun PreviewHostWrapper(content: @Composable (HazeState) -> Unit) {
+private fun PreviewHostWrapper(
+    designStyle: AppDesignStyle = AppDesignStyle.CHORDPLAY,
+    content: @Composable (HazeState) -> Unit,
+) {
+    PreviewAppUiHost.appDesignStyle.value = designStyle
+    PreviewPlayerSettings.appDesignStyle.value = designStyle
     remember {
         if (runCatching { AppUi.host }.isFailure) {
             AppUi.install(PreviewAppUiHost)
@@ -448,6 +453,105 @@ private fun PlayerModalSurfacesPreview() {
                     )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(
+    name = "Home · Clueless v2",
+    device = "id:pixel_8",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun CluelessHomeRedesignPreview() {
+    PreviewHostWrapper(designStyle = AppDesignStyle.CLUELESS) {
+        val sampleShelves = listOf(
+            HomeShelf(
+                title = "Top Picks for You",
+                items = listOf(
+                    ShelfItem("Midnight Radio", "Made for You • Ambient Synth", null, null, "VL_top1"),
+                    ShelfItem("Late Night Echoes", "Album • The Midnight", null, null, "MPREb_top2"),
+                ),
+            ),
+            HomeShelf(
+                title = "Quick picks",
+                items = listOf(
+                    ShelfItem("Somebody You Hate", "MICO", null, "vid1", null),
+                    ShelfItem("lofi hip hop radio", "Lofi Girl • 18K watching", null, "vidLive1", null, isVideo = true, isLive = true),
+                    ShelfItem("Leave You (Never)", "ELIO", null, "vid2", null),
+                    ShelfItem("Outside", "Mike Demero", null, "vid3", null),
+                ),
+            ),
+        )
+        val speedDial = listOf(
+            ShelfItem("lofi hip hop radio", "Lofi Girl • 18K watching", null, "vidLive1", null, isVideo = true, isLive = true),
+            ShelfItem("Chill Mix 1", "Made for You", null, null, "VL_mix1"),
+            ShelfItem("Tame Impala", "Artist", null, null, "UC_artist1"),
+            ShelfItem("Midnight Memories", "Album", null, null, "MPREb_a1"),
+        )
+        HomeScreen(
+            state = UiState.Success(sampleShelves),
+            listState = rememberLazyListState(),
+            currentSong = Song("vidLive1", "lofi hip hop radio", "Lofi Girl", thumbnailUrl = null, isLive = true, isVideo = true),
+            isPlaying = true,
+            onItemClick = { _, _ -> },
+            onRetry = {},
+            refreshing = false,
+            onRefresh = {},
+            pullState = rememberPullToRefreshState(),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
+            title = "Listen now",
+            precomputedSpeedDialBase = speedDial,
+            replayYear = ReplayYearBadge(
+                year = 2026,
+                artworkUrl = null,
+                contentDescription = "Open your Replay 2026",
+                onOpen = {},
+            ),
+            onFindMoodClick = {},
+            onFindMoodShowAll = {},
+        )
+    }
+}
+
+@Preview(
+    name = "Player · Clueless v2 Deck & Pill",
+    widthDp = 380,
+    heightDp = 220,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun CluelessPlayerDeckPreview() {
+    PreviewHostWrapper(designStyle = AppDesignStyle.CLUELESS) { haze ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF14232B))
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            com.music.bitchord.ui.player.ChordPlayTransportDeck(
+                isPlaying = true,
+                isLoading = false,
+                previousEnabled = true,
+                nextEnabled = true,
+                onPrevious = {},
+                onPlayPause = {},
+                onNext = {},
+                shuffleEnabled = true,
+                repeatMode = 2,
+                hazeState = haze,
+            )
+            ChordPlayPipelineBottomPill(
+                song = Song("vid1", "Midnight City", "M83", thumbnailUrl = null),
+                isLoading = false,
+                onOpenPipeline = {},
+                onOpenOutput = {},
+            )
         }
     }
 }

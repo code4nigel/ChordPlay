@@ -96,6 +96,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.settings.AppDesignStyle
 import com.music.bitchord.data.settings.AppFontChoice
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.ChordPlayPalette
@@ -130,9 +131,11 @@ fun AppearanceSection(
 ) {
     val haptics = LocalHapticFeedback.current
 
+    val appDesignStyle by AppSettings.appDesignStyle.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val amoledDarkMode by AppSettings.amoledDarkMode.collectAsStateWithLifecycle()
     val seasonalThemeEnabled by AppSettings.seasonalThemeEnabled.collectAsStateWithLifecycle()
+    val seasonalThemeAvailable by AppSettings.seasonalThemeAvailable.collectAsStateWithLifecycle()
     val appFontChoice by AppSettings.appFontChoice.collectAsStateWithLifecycle()
     val colorPalette by AppSettings.colorPalette.collectAsStateWithLifecycle()
     val customPalettes by AppSettings.customPalettes.collectAsStateWithLifecycle()
@@ -180,6 +183,14 @@ fun AppearanceSection(
         )
 
         // Matching flags for filtering within Appearance settings
+        val showDesign = matchesSearch(
+            searchQuery,
+            stringResource(R.string.design_style),
+            stringResource(R.string.design_style_subtitle),
+            AppDesignStyle.CHORDPLAY.localizedLabel(),
+            AppDesignStyle.CLUELESS.localizedLabel(),
+            "design", "waveplay", "clueless", "liquid glass", "acrylic",
+        )
         val showColorPalette = matchesSearch(
             searchQuery,
             stringResource(R.string.color_palette),
@@ -277,13 +288,15 @@ fun AppearanceSection(
             "player style", "wave", "scrubber", "aurora", "silk", "audio", "graph",
             "elastic", "physics", "play", "quality pill", "shuffle", "repeat", "lyrics", "queue",
         )
+        val anyBelowDesign = showCover || showMiniPlayer || showPlayerStyle || showColorPalette ||
+            showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection
         val anyBelowCover = showMiniPlayer || showPlayerStyle || showColorPalette ||
             showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection
         val anyBelowMiniPlayer = showPlayerStyle || showColorPalette ||
             showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection
         val anyBelowPlayerStyle = showColorPalette ||
             showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection
-        val anyAppearanceMatch = showCover || anyBelowCover
+        val anyAppearanceMatch = showDesign || showCover || anyBelowCover
 
         // Pinned Live Preview (hidden during active search)
         if (searchQuery.isBlank()) {
@@ -295,6 +308,22 @@ fun AppearanceSection(
         } else {
             // Single Unified Big Block for all Appearance Settings (duplicate small header removed)
             SettingsGroup(header = null, topSpacing = 14.dp) {
+                if (showDesign) {
+                    SettingsRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = stringResource(R.string.design_style),
+                        subtitle = appDesignStyle.localizedDetail(),
+                    )
+                    SegmentedControl(
+                        options = AppDesignStyle.entries.map { it.localizedLabel() },
+                        selectedIndex = AppDesignStyle.entries.indexOf(appDesignStyle).coerceAtLeast(0),
+                        onSelect = { AppSettings.setAppDesignStyle(AppDesignStyle.entries[it]) },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
+                    if (anyBelowDesign) {
+                        RowDivider()
+                    }
+                }
                 if (showCover) {
                     SettingsRow(
                         icon = com.music.bitchord.ui.screens.settings.SettingsSection.COVER.icon,
@@ -579,18 +608,20 @@ fun AppearanceSection(
                     },
                     onClick = { AppSettings.setAmoledDarkMode(!amoledDarkMode) },
                 )
-                SettingsRow(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = stringResource(R.string.seasonal_theme),
-                    subtitle = stringResource(R.string.seasonal_theme_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = seasonalThemeEnabled,
-                            onCheckedChange = AppSettings::setSeasonalThemeEnabled,
-                        )
-                    },
-                    onClick = { AppSettings.setSeasonalThemeEnabled(!seasonalThemeEnabled) },
-                )
+                if (seasonalThemeAvailable) {
+                    SettingsRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = stringResource(R.string.seasonal_theme),
+                        subtitle = stringResource(R.string.seasonal_theme_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = seasonalThemeEnabled,
+                                onCheckedChange = AppSettings::setSeasonalThemeEnabled,
+                            )
+                        },
+                        onClick = { AppSettings.setSeasonalThemeEnabled(!seasonalThemeEnabled) },
+                    )
+                }
             }
 
             // System Typography

@@ -271,7 +271,7 @@ fun BrowseActionsSheet(
                     )
                 },
             )
-            if (AppSettings.appDesignStyle.collectAsStateWithLifecycle().value == com.music.bitchord.data.settings.AppDesignStyle.CHORDPLAY) {
+            if (AppSettings.appDesignStyle.collectAsStateWithLifecycle().value.isModern) {
                 val browseShelfItem = remember(target.browseId, target.title, target.subtitle, target.thumbnailUrl) {
                     com.music.bitchord.data.model.ShelfItem(
                         title = target.title,

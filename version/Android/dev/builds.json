@@ -1,5 +1,15 @@
 [
   {
+    "timestamp": "2026-12-13 18:21:32",
+    "versionCode": 175,
+    "versionName": "2.3.5",
+    "variant": "devRelease",
+    "files": {
+      "FileName": "ChordPlay-v2.3.5-vc175-devRelease-arm64-v8a.apk",
+      "SizeMB": 37.94
+    }
+  },
+  {
     "timestamp": "2026-12-13 17:47:47",
     "versionCode": 174,
     "versionName": "2.3.5",

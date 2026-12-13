@@ -23,6 +23,7 @@ import com.music.bitchord.auth.sessionId
 import com.music.bitchord.auth.adjacentProfile
 import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.FestivalRemoteConfig
+import com.music.bitchord.data.SeasonalRemoteConfig
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.YtMusicRepository
@@ -719,7 +720,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         },
     ) { (shelves, style, pinned), inputs ->
         val effectiveSource = inputs.source.effective(AppSettings.spotifySpdcToken.value.isNotBlank())
-        if (style == com.music.bitchord.data.settings.AppDesignStyle.CHORDPLAY &&
+        if (style.isModern &&
             (shelves.isNotEmpty() || pinned.isNotEmpty() || inputs.historySongs.isNotEmpty() || inputs.spotifyMixes.isNotEmpty())
         ) {
             com.music.bitchord.ui.screens.computeSpeedDialBaseItems(
@@ -2352,6 +2353,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             AppUpdateChecker.clearCache(getApplication())
             AppUpdateChecker.check()
             FestivalRemoteConfig.check()
+            SeasonalRemoteConfig.check()
         }
     }
 

@@ -84,6 +84,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.components.cluelessFrostedAcrylic
+import com.music.bitchord.ui.components.cluelessOpticalGlass
 import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.components.menuFrost
 import com.music.bitchord.ui.components.optimizedHazeEffect
@@ -110,6 +112,31 @@ internal fun playerModalSurfaceModifier(
     reduceDynamicBlur: Boolean,
     freezeGeometry: () -> Boolean = { false },
 ): Modifier {
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
+    if (isClueless) {
+        val effectiveAccent = accentColor ?: Color(0xFF4F5D8A)
+        val tintedDarkBase = remember(effectiveAccent) {
+            lerpColor(Color(0xFF14151B), effectiveAccent, 0.16f)
+        }
+        val hazePart = if (!reduceDynamicBlur && hazeState != null) {
+            val frostStyle = remember(tintedDarkBase) { menuFrost(tintedDarkBase, alpha = 0.16f) }
+            Modifier
+                .clip(shape)
+                .optimizedHazeEffect(state = hazeState, style = frostStyle)
+        } else {
+            Modifier
+        }
+        return hazePart.cluelessFrostedAcrylic(
+            shape = shape,
+            causticColor = effectiveAccent,
+            reduceDynamicBlur = reduceDynamicBlur,
+            isElevated = true,
+            darkTheme = true,
+            fallbackContainerColor = tintedDarkBase,
+            fallbackBorderColor = effectiveAccent.copy(alpha = 0.28f),
+        )
+    }
+
     val liquidGlassModifier = if (!reduceDynamicBlur && hazeState != null && shape is CornerBasedShape) {
         PlayerPlatform.host.playerModalGlassModifier(
             shape = shape,
@@ -407,6 +434,18 @@ private fun Modifier.audioSheetCardSurface(
     opaque: Boolean,
     accentColor: Color?,
 ): Modifier {
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
+    if (isClueless) {
+        return cluelessOpticalGlass(
+            shape = shape,
+            accentColor = accentColor ?: MaterialTheme.colorScheme.primary,
+            reduceDynamicBlur = opaque,
+            isActive = highlighted,
+            darkTheme = true,
+            causticGlow = highlighted,
+        )
+    }
+
     val baseFill by animateColorAsState(
         targetValue = when {
             opaque && highlighted -> Color.White.copy(alpha = 0.14f)

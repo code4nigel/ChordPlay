@@ -102,6 +102,7 @@ import com.music.bitchord.data.settings.MiniPlayerTimelineStyle
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.Res as SharedRes
 import com.music.bitchord.sharedui.resources.ic_player_next
+import com.music.bitchord.ui.components.cluelessOpticalGlass
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -712,7 +713,22 @@ fun MiniPlayer(
                     )
                 },
             )
-            .border(0.5.dp, Color.White.copy(alpha = 0.08f), shape)
+            .then(
+                if (designStyle.isClueless) {
+                    Modifier.cluelessOpticalGlass(
+                        shape = shape,
+                        accentColor = glowColor,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        isActive = isPlaying,
+                        darkTheme = isDark,
+                        causticGlow = true,
+                        fallbackContainerColor = MaterialTheme.colorScheme.surface,
+                        fallbackBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                } else {
+                    Modifier.border(0.5.dp, Color.White.copy(alpha = 0.08f), shape)
+                },
+            )
             .drawWithContent {
                 val activeScrub = scrubFraction
                 val currentMs = playbackPosition?.positionMs ?: 0L

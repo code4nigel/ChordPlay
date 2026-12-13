@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.VideoQuality
+import com.music.bitchord.ui.components.cluelessOpticalGlass
 import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -295,6 +296,9 @@ private fun VideoQualityOptionRow(
         label = "qualityRowBorder",
     )
 
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -302,9 +306,23 @@ private fun VideoQualityOptionRow(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(QualityRowShape)
-            .background(bgColor)
-            .border(0.75.dp, borderColor, QualityRowShape)
+            .then(
+                if (isClueless) {
+                    Modifier.cluelessOpticalGlass(
+                        shape = QualityRowShape,
+                        accentColor = accent,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        isActive = selected,
+                        darkTheme = true,
+                        causticGlow = selected,
+                    )
+                } else {
+                    Modifier
+                        .clip(QualityRowShape)
+                        .background(bgColor)
+                        .border(0.75.dp, borderColor, QualityRowShape)
+                },
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,

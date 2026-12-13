@@ -64,11 +64,13 @@ fun HomeShelfKey.localizedSubtitle(): String = when (this) {
 @Composable
 fun AppDesignStyle.localizedLabel(): String = when (this) {
     AppDesignStyle.CHORDPLAY -> stringResource(R.string.design_style_chordplay)
+    AppDesignStyle.CLUELESS -> stringResource(R.string.design_style_clueless)
 }
 
 @Composable
 fun AppDesignStyle.localizedDetail(): String = when (this) {
     AppDesignStyle.CHORDPLAY -> stringResource(R.string.design_style_chordplay_desc)
+    AppDesignStyle.CLUELESS -> stringResource(R.string.design_style_clueless_desc)
 }
 
 @Composable

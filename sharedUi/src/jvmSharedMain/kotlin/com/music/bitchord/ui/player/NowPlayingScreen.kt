@@ -112,6 +112,7 @@ import com.music.bitchord.data.model.isEpisode
 import com.music.bitchord.data.model.isSpokenWord
 import com.music.bitchord.data.model.playerArtPx
 import com.music.bitchord.data.settings.AppDesignStyle
+import com.music.bitchord.ui.components.cluelessOpticalGlass
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.data.settings.PlayerInterfaceStyle
 import com.music.bitchord.data.settings.PlayerLayoutMode
@@ -301,7 +302,8 @@ fun NowPlayingScreen(
     val playerLayoutMode by PlayerSettings.playerLayoutMode.collectAsStateWithLifecycle()
     val enableBreathingAura by PlayerSettings.enableBreathingAura.collectAsStateWithLifecycle()
     val fullscreenLyricsStyle by PlayerSettings.fullscreenArtworkLyricsStyle.collectAsStateWithLifecycle()
-    val isChordPlay = appDesignStyle == AppDesignStyle.CHORDPLAY
+    val isChordPlay = appDesignStyle.isModern
+    val isClueless = appDesignStyle.isClueless
     val isModernAmbient = isChordPlay && playerLayoutMode == PlayerLayoutMode.MODERN_AMBIENT
     val isVinylRecord = isChordPlay && playerLayoutMode == PlayerLayoutMode.VINYL_RECORD
     // Both supported ChordPlay layouts (Modern Ambient and Vinyl Turntable) use
@@ -2008,14 +2010,31 @@ private fun PlayerCustomizeFooterButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val contentColor = if (isClueless) Color.White else Color.Black
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.94f), CircleShape)
+                .then(
+                    if (isClueless) {
+                        Modifier.cluelessOpticalGlass(
+                            shape = CircleShape,
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            isActive = false,
+                            darkTheme = true,
+                            causticGlow = true,
+                        )
+                    } else {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.94f), CircleShape)
+                    },
+                )
                 .semantics { role = Role.Button }
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
@@ -2025,13 +2044,13 @@ private fun PlayerCustomizeFooterButton(
             Icon(
                 imageVector = Icons.Rounded.Tune,
                 contentDescription = null,
-                tint = Color.Black,
+                tint = contentColor,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = stringResource(Res.string.customize),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.Black,
+                color = contentColor,
             )
         }
     }

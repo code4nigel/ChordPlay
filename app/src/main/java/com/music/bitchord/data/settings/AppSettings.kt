@@ -358,6 +358,18 @@ object AppSettings {
     val festivalLogoDecorationUrl = MutableStateFlow<String?>(null)
     val festivalQuote = MutableStateFlow("")
 
+    /** Persistent remote seasonal theme configuration cached on disk (controlled by seasonal.json). */
+    private var seasonalRemoteActive: Boolean = true
+    private var seasonalRemoteSeason: String = "winter"
+    private var seasonalRemoteEndDate: String? =
+        com.music.bitchord.data.SeasonalRemoteConfig.DEFAULT_END_DATE
+    val seasonalThemeAvailable = MutableStateFlow(
+        com.music.bitchord.data.SeasonalRemoteConfig.isSeasonAvailable(
+            active = true,
+            endDate = com.music.bitchord.data.SeasonalRemoteConfig.DEFAULT_END_DATE,
+        ),
+    )
+
     /** Only for the Discord, WebDAV and SMB secrets — everything else on here is plain prefs. */
     private lateinit var authStore: AuthStore
 
@@ -1597,10 +1609,13 @@ object AppSettings {
         amoledDarkMode.value = prefs.getBoolean("amoled_dark_mode", false)
         val seasonalEnabled = prefs.getBoolean("seasonal_theme_enabled", true)
         seasonalThemeEnabled.value = seasonalEnabled
-        com.music.bitchord.ui.theme.SeasonalThemeState.setEnabled(seasonalEnabled)
-        if (::appContext.isInitialized) {
-            com.music.bitchord.ui.theme.SeasonalIconManager.apply(appContext, seasonalEnabled)
-        }
+        seasonalRemoteActive = prefs.getBoolean(KEY_SEASONAL_REMOTE_ACTIVE, true)
+        seasonalRemoteSeason = prefs.getString(KEY_SEASONAL_REMOTE_SEASON, "winter") ?: "winter"
+        seasonalRemoteEndDate = prefs.getString(
+            KEY_SEASONAL_REMOTE_END_DATE,
+            com.music.bitchord.data.SeasonalRemoteConfig.DEFAULT_END_DATE,
+        )
+        syncSeasonalThemeState()
         appFontChoice.value = prefs.getString("app_font_choice", null)
             ?.let { s -> AppFontChoice.entries.firstOrNull { it.name == s } } ?: AppFontChoice.APPLE_SF_PRO
         videoQuality.value = prefs.getString("video_quality", null)
@@ -2234,9 +2249,39 @@ object AppSettings {
     fun setSeasonalThemeEnabled(enabled: Boolean) {
         seasonalThemeEnabled.value = enabled
         prefs.edit().putBoolean("seasonal_theme_enabled", enabled).apply()
-        com.music.bitchord.ui.theme.SeasonalThemeState.setEnabled(enabled)
+        syncSeasonalThemeState()
+    }
+
+    /**
+     * Updates persistent remote seasonal theme configuration on disk and synchronizes
+     * [seasonalThemeAvailable], [com.music.bitchord.ui.theme.SeasonalThemeState], and the launcher icon.
+     */
+    fun setSeasonalRemoteConfig(
+        active: Boolean,
+        season: String,
+        endDate: String?,
+    ) {
+        seasonalRemoteActive = active
+        seasonalRemoteSeason = season
+        seasonalRemoteEndDate = endDate
+        prefs.edit()
+            .putBoolean(KEY_SEASONAL_REMOTE_ACTIVE, active)
+            .putString(KEY_SEASONAL_REMOTE_SEASON, season)
+            .putString(KEY_SEASONAL_REMOTE_END_DATE, endDate)
+            .apply()
+        syncSeasonalThemeState()
+    }
+
+    private fun syncSeasonalThemeState() {
+        val available = com.music.bitchord.data.SeasonalRemoteConfig.isSeasonAvailable(
+            active = seasonalRemoteActive,
+            endDate = seasonalRemoteEndDate,
+        )
+        seasonalThemeAvailable.value = available
+        val effectiveEnabled = available && seasonalThemeEnabled.value
+        com.music.bitchord.ui.theme.SeasonalThemeState.setEnabled(effectiveEnabled)
         if (::appContext.isInitialized) {
-            com.music.bitchord.ui.theme.SeasonalIconManager.apply(appContext, enabled)
+            com.music.bitchord.ui.theme.SeasonalIconManager.apply(appContext, effectiveEnabled)
         }
     }
 
@@ -4164,6 +4209,9 @@ object AppSettings {
     private const val KEY_FESTIVAL_THEME_TYPE = "festival_theme_type"
     private const val KEY_FESTIVAL_LOGO_DECORATION_URL = "festival_logo_decoration_url"
     private const val KEY_FESTIVAL_QUOTE = "festival_quote"
+    private const val KEY_SEASONAL_REMOTE_ACTIVE = "seasonal_remote_active"
+    private const val KEY_SEASONAL_REMOTE_SEASON = "seasonal_remote_season"
+    private const val KEY_SEASONAL_REMOTE_END_DATE = "seasonal_remote_end_date"
 }
 
 

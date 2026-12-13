@@ -328,7 +328,7 @@ fun SongActionsMenu(
                     )
                 },
             )
-            if (AppSettings.appDesignStyle.collectAsStateWithLifecycle().value == com.music.bitchord.data.settings.AppDesignStyle.CHORDPLAY) {
+            if (AppSettings.appDesignStyle.collectAsStateWithLifecycle().value.isModern) {
                 val songShelfItem = remember(song) {
                     ShelfItem(
                         title = song.title,

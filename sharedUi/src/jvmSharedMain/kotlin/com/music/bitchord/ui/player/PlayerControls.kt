@@ -92,6 +92,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import com.music.bitchord.ui.components.cluelessOpticalGlass
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -1349,6 +1350,7 @@ private fun Pill(
 ) {
     val secondary = secondaryAccent ?: accentColor
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
     val hazeState = LocalPlayerHazeState.current
     val pillSheen = remember(accentColor, secondary) {
         if (accentColor != null) {
@@ -1382,24 +1384,40 @@ private fun Pill(
     } else {
         Modifier
     }
-    val surfaceModifier = if (liquidGlassSurface != null) {
-        Modifier
-            .clip(CircleShape)
-            .then(hazeMod)
-            .then(liquidGlassSurface)
-            .background(accentColor?.copy(alpha = 0.08f) ?: Color.White.copy(alpha = 0.05f))
-    } else {
-        Modifier
-            .clip(CircleShape)
-            .then(
-                if (!reduceDynamicBlur && hazeState != null) {
-                    hazeMod
-                } else {
-                    Modifier.background(Color.Black.copy(alpha = 0.28f))
-                },
-            )
-            .background(accentColor?.copy(alpha = 0.13f) ?: Color.White.copy(alpha = 0.09f))
-            .background(pillSheen)
+    val surfaceModifier = when {
+        isClueless -> {
+            Modifier
+                .clip(CircleShape)
+                .then(hazeMod)
+                .cluelessOpticalGlass(
+                    shape = CircleShape,
+                    accentColor = accentColor ?: Color(0xFF56B89A),
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    isActive = false,
+                    darkTheme = true,
+                    causticGlow = true,
+                )
+        }
+        liquidGlassSurface != null -> {
+            Modifier
+                .clip(CircleShape)
+                .then(hazeMod)
+                .then(liquidGlassSurface)
+                .background(accentColor?.copy(alpha = 0.08f) ?: Color.White.copy(alpha = 0.05f))
+        }
+        else -> {
+            Modifier
+                .clip(CircleShape)
+                .then(
+                    if (!reduceDynamicBlur && hazeState != null) {
+                        hazeMod
+                    } else {
+                        Modifier.background(Color.Black.copy(alpha = 0.28f))
+                    },
+                )
+                .background(accentColor?.copy(alpha = 0.13f) ?: Color.White.copy(alpha = 0.09f))
+                .background(pillSheen)
+        }
     }
     Row(
         modifier = modifier
@@ -1511,6 +1529,8 @@ private fun PillSegment(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val haptics = rememberHaptics()
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val lastTap = remember { mutableLongStateOf(-tapWindowMs) }
     val highlightState = rememberArtworkHighlightState(
         highlighted = highlighted,
@@ -1742,6 +1762,8 @@ private fun BottomGlyph(
     reduceAnimation: Boolean = false,
 ) {
     val haptics = rememberHaptics()
+    val isClueless = PlayerSettings.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val lastTap = remember { mutableLongStateOf(-tapWindowMs) }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressGlow by animateFloatAsState(
@@ -1830,15 +1852,29 @@ private fun BottomGlyph(
                     scaleX = dropletScaleX
                     scaleY = dropletScaleY
                 }
-                .clip(CircleShape)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = (dropletIdleAlpha + 0.23f * dropletGlow).coerceIn(0f, 0.44f)),
-                            primaryGlow.copy(alpha = (0.04f + 0.32f * dropletGlow).coerceIn(0f, 0.48f)),
-                            Color.White.copy(alpha = (0.025f + 0.09f * dropletGlow).coerceIn(0f, 0.22f)),
-                        ),
-                    ),
+                .then(
+                    if (isClueless) {
+                        Modifier.cluelessOpticalGlass(
+                            shape = CircleShape,
+                            accentColor = primaryGlow,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            isActive = highlighted,
+                            darkTheme = true,
+                            causticGlow = true,
+                        )
+                    } else {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = (dropletIdleAlpha + 0.23f * dropletGlow).coerceIn(0f, 0.44f)),
+                                        primaryGlow.copy(alpha = (0.04f + 0.32f * dropletGlow).coerceIn(0f, 0.48f)),
+                                        Color.White.copy(alpha = (0.025f + 0.09f * dropletGlow).coerceIn(0f, 0.22f)),
+                                    ),
+                                ),
+                            )
+                    },
                 ),
             contentAlignment = Alignment.Center,
         ) {

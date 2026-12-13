@@ -332,8 +332,8 @@
     <string name="eq_preset_custom">Custom</string>
     <string name="show_nerd_stats">Show stats for nerds</string>
     <string name="show_nerd_stats_subtitle">Codec, bitrate and sample rate on the player</string>
-    <string name="design_style">Design Style</string>
-    <string name="design_style_subtitle">Switch between modern ChordPlay and classic style</string>
+    <string name="design_style">Design</string>
+    <string name="design_style_subtitle">Choose between WavePlay and Clueless UI</string>
     <string name="color_palette">Color Palette</string>
     <string name="color_palette_subtitle">Curated atmospheric themes with glowing accents</string>
     <string name="palette_electric_violet">Electric Violet</string>
@@ -1342,8 +1342,10 @@
     <string name="shelf_other_desc">Genre spotlights, moods &amp; other discoveries</string>
 
     <!-- Settings: Appearance & Design Style -->
-    <string name="design_style_chordplay">ChordPlay Modern</string>
+    <string name="design_style_chordplay">WavePlay</string>
     <string name="design_style_chordplay_desc">Atmospheric glowing glass, vibrant palettes, tactile controls, and dynamic discovery</string>
+    <string name="design_style_clueless">Clueless</string>
+    <string name="design_style_clueless_desc">Optical Liquid Glass &amp; Luminous Frosted Acrylic with specular rims, caustic glows, bento cards, and chromatic pill rows</string>
     <string name="design_style_classic">Classic</string>
     <string name="design_style_classic_desc">Original Apple Music-inspired monochrome dark UI, standard player, and default shelves</string>
 

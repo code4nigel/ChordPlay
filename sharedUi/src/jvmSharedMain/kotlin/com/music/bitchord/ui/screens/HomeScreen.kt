@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -110,9 +112,11 @@ import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.rounded.Cached
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Storage
@@ -137,6 +141,9 @@ import com.music.bitchord.data.settings.HomeShelfKey
 import com.music.bitchord.data.settings.SpeedDialSource
 import com.music.bitchord.data.settings.YourSpaceDialTab
 import com.music.bitchord.data.settings.speedDialStableId
+import com.music.bitchord.ui.components.CluelessBentoCard
+import com.music.bitchord.ui.components.CluelessChromaticPillRow
+import com.music.bitchord.ui.components.CluelessGlassTokens
 import com.music.bitchord.ui.components.HERO_CARD_RATIO
 import com.music.bitchord.ui.components.LazyContent
 import com.music.bitchord.ui.components.MessageState
@@ -147,6 +154,8 @@ import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.SearchPlayingBars
 import com.music.bitchord.ui.components.SignInBanner
+import com.music.bitchord.ui.components.cluelessFrostedAcrylic
+import com.music.bitchord.ui.components.cluelessOpticalGlass
 import com.music.bitchord.ui.components.feedMoreSkeleton
 import com.music.bitchord.ui.components.feedSkeleton
 import com.music.bitchord.ui.components.recentlyPlayedSkeleton
@@ -160,7 +169,9 @@ import com.music.bitchord.ui.player.LiveBadge
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
 import com.music.bitchord.ui.player.PlayerPlatform
+import com.music.bitchord.ui.player.PlayerSettings
 import com.music.bitchord.ui.player.rememberArtworkColors
+import com.music.bitchord.ui.player.rememberLiftedArtworkAccents
 
 /** How far the Listen now heading and feed sit above the shared top inset. */
 private val HOME_TITLE_LIFT = 28.dp
@@ -299,7 +310,7 @@ fun HomeScreen(
         speedDialSource,
         hiddenSpeedDialIds,
     ) {
-        if (designStyle == AppDesignStyle.CHORDPLAY && state is UiState.Success) {
+        if (designStyle.isModern && state is UiState.Success) {
             computeSpeedDialBaseItems(
                 shelves = state.data,
                 pinnedSpeedDial = pinnedSpeedDial,
@@ -312,14 +323,14 @@ fun HomeScreen(
     }
 
     val speedDialItems = remember(baseSpeedDialItems, designStyle, selectedMood, pinnedSpeedDial) {
-        if (designStyle == AppDesignStyle.CHORDPLAY) {
+        if (designStyle.isModern) {
             filterSpeedDialItems(baseSpeedDialItems, selectedMood, pinnedSpeedDial)
         } else {
             emptyList()
         }
     }
 
-    val showSpeedDial = (speedDialItems.isNotEmpty() || (designStyle == AppDesignStyle.CHORDPLAY && (speedDialShowMixes || speedDialShowArtists))) &&
+    val showSpeedDial = (speedDialItems.isNotEmpty() || (designStyle.isModern && (speedDialShowMixes || speedDialShowArtists))) &&
         HomeShelfSlot.SPEED_DIAL !in hiddenHomeShelves
     val showMelodyCard = melodyItem != null && onMelodyClick != null &&
         homeMelodyVisible && HomeShelfSlot.MELODY !in hiddenHomeShelves
@@ -343,7 +354,7 @@ fun HomeScreen(
         } else {
             // MainViewModel already orders & filters raw shelves by user preference;
             // only apply local mood chip filtering, video suppression, and interleave synthetic cards here.
-            val moodFiltered = if (designStyle == AppDesignStyle.CHORDPLAY && selectedMood != HomeMood.ALL) {
+            val moodFiltered = if (designStyle.isModern && selectedMood != HomeMood.ALL) {
                 selectedMood.filterShelves(state.data)
             } else {
                 state.data
@@ -379,8 +390,16 @@ fun HomeScreen(
     }
 
     val artworkPalette = rememberArtworkColors(currentSong?.thumbnailUrl)
+    val liftedAccents = rememberLiftedArtworkAccents(artworkPalette)
     val primaryColor = MaterialTheme.colorScheme.primary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val isClueless = designStyle.isClueless
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val cluelessAccent = if (currentSong?.thumbnailUrl != null && artworkPalette.colors.isNotEmpty()) {
+        liftedAccents.primary
+    } else {
+        primaryColor
+    }
     val chipAccents = remember(currentSong?.thumbnailUrl, artworkPalette.colors, primaryColor, tertiaryColor) {
         if (currentSong?.thumbnailUrl != null && artworkPalette.colors.isNotEmpty()) {
             artworkPalette.colors
@@ -390,7 +409,7 @@ fun HomeScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (designStyle == AppDesignStyle.CHORDPLAY) {
+        if (designStyle.isModern) {
             HomeTopAmbientAura(
                 paletteColors = chipAccents,
                 topInset = contentPadding.calculateTopPadding(),
@@ -412,7 +431,7 @@ fun HomeScreen(
                 // The heading sits higher than the other tabs' first row: pull the
                 // whole feed up to align with the floating top-bar safe zone.
                 contentPadding = if (title != null) {
-                    val lift = if (designStyle == AppDesignStyle.CHORDPLAY) HOME_CHORDPLAY_HERO_LIFT else HOME_TITLE_LIFT
+                    val lift = if (designStyle.isModern) HOME_CHORDPLAY_HERO_LIFT else HOME_TITLE_LIFT
                     PaddingValues(
                         top = (contentPadding.calculateTopPadding() - lift).coerceAtLeast(0.dp),
                         bottom = contentPadding.calculateBottomPadding(),
@@ -422,7 +441,7 @@ fun HomeScreen(
                 },
             ) {
                 if (title != null) {
-                    if (designStyle == AppDesignStyle.CHORDPLAY) {
+                    if (designStyle.isModern) {
                         item(key = "chordplay_header", contentType = LazyContent.HEADER) {
                             ChordPlayHomeHeader(
                                 userName = userName,
@@ -437,7 +456,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                if (designStyle == AppDesignStyle.CHORDPLAY) {
+                if (designStyle.isModern) {
                     item(key = "mood_chips", contentType = "mood-chips") {
                         MoodFilterChips(
                             selectedMood = selectedMood,
@@ -510,11 +529,19 @@ fun HomeScreen(
                         enableTilt = !reduceAnimation && !disableInfiniteLoops,
                         onFindMoodClick = onFindMoodClick,
                         onFindMoodShowAll = onFindMoodShowAll,
+                        isClueless = isClueless,
+                        cluelessAccent = cluelessAccent,
+                        reduceDynamicBlur = reduceDynamicBlur,
                     )
                     if (loadingMore) feedMoreSkeleton()
                     if (!loadingMore && onCustomize != null) {
                         item(key = "home:customize_footer", contentType = "customize-footer") {
-                            HomeCustomizeFooterButton(onClick = onCustomize)
+                            HomeCustomizeFooterButton(
+                                onClick = onCustomize,
+                                isClueless = isClueless,
+                                accentColor = cluelessAccent,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                            )
                         }
                     }
                 }
@@ -544,10 +571,19 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeCustomizeFooterButton(onClick: () -> Unit) {
+private fun HomeCustomizeFooterButton(
+    onClick: () -> Unit,
+    isClueless: Boolean = false,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    reduceDynamicBlur: Boolean = false,
+) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val bg = if (isDark) Color.White else Color(0xFF141418)
-    val contentColor = if (isDark) Color.Black else Color.White
+    val contentColor = when {
+        isClueless && isDark -> Color.White
+        isClueless -> MaterialTheme.colorScheme.onSurface
+        else -> if (isDark) Color.Black else Color.White
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -556,8 +592,24 @@ private fun HomeCustomizeFooterButton(onClick: () -> Unit) {
     ) {
         Row(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(bg, CircleShape)
+                .then(
+                    if (isClueless) {
+                        Modifier.cluelessOpticalGlass(
+                            shape = CircleShape,
+                            accentColor = accentColor,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            isActive = false,
+                            darkTheme = isDark,
+                            causticGlow = true,
+                            fallbackContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            fallbackBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                    } else {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(bg, CircleShape)
+                    },
+                )
                 .clickable(onClick = onClick)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -611,6 +663,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsHomeEntries(
     enableTilt: Boolean = true,
     onFindMoodClick: ((MoodGenre) -> Unit)? = null,
     onFindMoodShowAll: (() -> Unit)? = null,
+    isClueless: Boolean = false,
+    cluelessAccent: Color = Color(0xFF56B89A),
+    reduceDynamicBlur: Boolean = false,
 ) {
     val keyCounts = mutableMapOf<String, Int>()
     entries.forEachIndexed { index, entry ->
@@ -624,6 +679,37 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsHomeEntries(
                         },
                         onOpenCustomize = onOpenYourSpaceCustomize,
                     )
+                }
+                if (isClueless && speedDialItems.size >= 2) {
+                    item(key = "clueless_home_bento_hero", contentType = "clueless-bento-hero") {
+                        CluelessHomeBentoGrid(
+                            items = speedDialItems,
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                            accentColor = cluelessAccent,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            onItemClick = { item ->
+                                val sourceLabel = when (activeDialTab) {
+                                    YourSpaceDialTab.SPACE -> "Your Space"
+                                    YourSpaceDialTab.MIXES -> "Mixes Dial"
+                                    YourSpaceDialTab.ARTISTS -> "Artist Dial"
+                                }
+                                onItemClick(item, sourceLabel)
+                            },
+                            onLuckyClick = {
+                                if (onLuckyDialClick != null) {
+                                    onLuckyDialClick()
+                                } else {
+                                    val candidate = (speedDialItems.filter { it.videoId != null }.shuffled().firstOrNull()
+                                        ?: speedDialItems.shuffled().firstOrNull())
+                                    if (candidate != null) {
+                                        onItemClick(candidate, "Chord Wave")
+                                    }
+                                }
+                            },
+                            modifier = Modifier.padding(bottom = 14.dp),
+                        )
+                    }
                 }
                 item(key = "home_speed_dial", contentType = "speed-dial") {
                     HomeSpeedDial(
@@ -728,6 +814,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsHomeEntries(
                             currentSong = currentSong,
                             isPlaying = isPlaying,
                             enableTilt = enableTilt,
+                            isClueless = isClueless,
+                            cluelessAccent = cluelessAccent,
+                            reduceDynamicBlur = reduceDynamicBlur,
                         )
                         isRecents -> RecentShelf(
                             shelf = shelf,
@@ -737,6 +826,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsHomeEntries(
                             isPlaying = isPlaying,
                             viewType = recentsViewType,
                             onViewTypeToggle = onRecentsViewTypeToggle,
+                            isClueless = isClueless,
+                            cluelessAccent = cluelessAccent,
+                            reduceDynamicBlur = reduceDynamicBlur,
                         )
                         isTrackColumnShelf -> TrackColumnShelf(
                             shelf = shelf,
@@ -744,6 +836,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsHomeEntries(
                             onItemLongPress = onItemLongPress,
                             currentSong = currentSong,
                             isPlaying = isPlaying,
+                            isClueless = isClueless,
+                            cluelessAccent = cluelessAccent,
+                            reduceDynamicBlur = reduceDynamicBlur,
                         )
                         else -> Shelf(
                             shelf = shelf,
@@ -771,6 +866,9 @@ private fun RecentShelf(
     isPlaying: Boolean,
     viewType: LibraryViewType,
     onViewTypeToggle: () -> Unit,
+    isClueless: Boolean = false,
+    cluelessAccent: Color = Color(0xFF56B89A),
+    reduceDynamicBlur: Boolean = false,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
         RecentSectionHeader(
@@ -783,25 +881,48 @@ private fun RecentShelf(
             val columns = remember(shelf.items) { shelf.items.chunked(RECENT_TRACKS_PER_COLUMN) }
             val columnKeys = remember(columns) { uniqueKeys(columns) { it.first().lazyKey() } }
             BoxWithConstraints {
-                val columnWidth = trackColumnWidth(maxWidth)
+                val columnWidth = if (isClueless) {
+                    (maxWidth - PAGE_GUTTER * 2).coerceIn(260.dp, 380.dp)
+                } else {
+                    trackColumnWidth(maxWidth)
+                }
                 ShelfRow(
                     contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isClueless) 14.dp else 12.dp),
                 ) {
                     itemsIndexed(
                         columns,
                         key = { index, _ -> columnKeys[index] },
                         contentType = { _, _ -> LazyContent.TRACK_COLUMN },
                     ) { _, column ->
-                        Column(Modifier.width(columnWidth)) {
+                        Column(
+                            modifier = Modifier.width(columnWidth),
+                            verticalArrangement = if (isClueless) Arrangement.spacedBy(9.dp) else Arrangement.Top,
+                        ) {
                             column.forEach { item ->
-                                RecentTrackRow(
-                                    item = item,
-                                    onClick = { onItemClick(item) },
-                                    onLongPress = onItemLongPress?.let { { it(item) } },
-                                    isCurrent = item.matchesCurrentlyPlaying(currentSong),
-                                    isPlaying = item.matchesCurrentlyPlaying(currentSong) && isPlaying,
-                                )
+                                val itemCurrent = item.matchesCurrentlyPlaying(currentSong)
+                                val itemPlaying = itemCurrent && isPlaying
+                                if (isClueless) {
+                                    CluelessChromaticPillRow(
+                                        title = item.title,
+                                        subtitle = localizeCardSubtitle(item.subtitle),
+                                        thumbnailUrl = item.thumbnailUrl,
+                                        isActive = itemCurrent,
+                                        isPlaying = itemPlaying,
+                                        accentColor = cluelessAccent,
+                                        reduceDynamicBlur = reduceDynamicBlur,
+                                        onClick = { onItemClick(item) },
+                                        onMoreClick = onItemLongPress?.let { { it(item) } },
+                                    )
+                                } else {
+                                    RecentTrackRow(
+                                        item = item,
+                                        onClick = { onItemClick(item) },
+                                        onLongPress = onItemLongPress?.let { { it(item) } },
+                                        isCurrent = itemCurrent,
+                                        isPlaying = itemPlaying,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1879,6 +2000,203 @@ private fun HeroShelf(
 }
 
 /** Big card: artwork with the caption laid over a scrim, as on Listen Now. */
+@Composable
+private fun CluelessHomeBentoGrid(
+    items: List<ShelfItem>,
+    currentSong: Song?,
+    isPlaying: Boolean,
+    accentColor: Color,
+    reduceDynamicBlur: Boolean,
+    onItemClick: (ShelfItem) -> Unit,
+    onLuckyClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val featured = items.firstOrNull() ?: return
+    val quickPick = items.getOrNull(1) ?: featured
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val featuredCurrent = featured.matchesCurrentlyPlaying(currentSong)
+    val quickCurrent = quickPick.matchesCurrentlyPlaying(currentSong)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER)
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // Left column: two stacked Luminous Frosted Acrylic utility/quick-pick bento cards
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Top-left bento card: Quick Pick + circular glass play medallion
+            CluelessBentoCard(
+                onClick = { onItemClick(quickPick) },
+                causticColor = accentColor,
+                reduceDynamicBlur = reduceDynamicBlur,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 104.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (quickCurrent && isPlaying) "Now playing" else "Quick pick",
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                            color = if (isDark) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = quickPick.title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = if (quickCurrent) PlayingAccent else if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .cluelessOpticalGlass(
+                                shape = CircleShape,
+                                accentColor = accentColor,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                isActive = quickCurrent,
+                                darkTheme = isDark,
+                                causticGlow = true,
+                                fallbackContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                fallbackBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Play ${quickPick.title}",
+                            tint = if (isDark || quickCurrent) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+
+            // Bottom-left bento card: Chord Wave / Lucky Roll with nested glass pill button
+            CluelessBentoCard(
+                onClick = onLuckyClick,
+                causticColor = accentColor,
+                reduceDynamicBlur = reduceDynamicBlur,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 104.dp),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Chord Wave",
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                        color = if (isDark) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                            .cluelessOpticalGlass(
+                                shape = CircleShape,
+                                accentColor = accentColor,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                isActive = true,
+                                darkTheme = isDark,
+                                causticGlow = true,
+                                fallbackContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                fallbackBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Casino,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Roll mix",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Right column: tall 2-row Featured Artwork Bento Card (`4.jpg` Moon Garden pattern)
+        CluelessBentoCard(
+            onClick = { onItemClick(featured) },
+            thumbnailUrl = featured.thumbnailUrl,
+            causticColor = accentColor,
+            reduceDynamicBlur = reduceDynamicBlur,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .heightIn(min = 222.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text(
+                        text = featured.title,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = if (featuredCurrent) PlayingAccent else Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val sub = localizeCardSubtitle(featured.subtitle)
+                    if (sub.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = sub,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (featuredCurrent && isPlaying) {
+                    SearchPlayingBars(Modifier.align(Alignment.Start))
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HeroCard(
@@ -1889,13 +2207,35 @@ private fun HeroCard(
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
 ) {
+    val isClueless = AppUi.host.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val heroShape = RoundedCornerShape(
+        when {
+            isClueless -> CluelessGlassTokens.BentoCornerRadius
+            AppUi.host.appDesignStyle.value.isModern -> 20.dp
+            else -> 18.dp
+        },
+    )
     Box(
         modifier = modifier
             .aspectRatio(HERO_CARD_RATIO)
-
-            .clip(RoundedCornerShape(if (AppUi.host.appDesignStyle.value == AppDesignStyle.CHORDPLAY) 20.dp else 18.dp))
-            .thumbnailBorder(RoundedCornerShape(if (AppUi.host.appDesignStyle.value == AppDesignStyle.CHORDPLAY) 20.dp else 18.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clip(heroShape)
+            .then(
+                if (isClueless) {
+                    Modifier.cluelessFrostedAcrylic(
+                        shape = heroShape,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        darkTheme = isDark,
+                        fallbackContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        fallbackBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                } else {
+                    Modifier
+                        .thumbnailBorder(heroShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                },
+            )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
@@ -2179,6 +2519,9 @@ internal fun ShelfCard(
     titleModifier: Modifier = Modifier,
 ) {
     val squareVideoThumbnails by AppUi.host.squareVideoThumbnails.collectAsStateWithLifecycle()
+    val isClueless = AppUi.host.appDesignStyle.collectAsStateWithLifecycle().value.isClueless
+    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val specialTile = if (artwork == null) libraryTileStyle(item) else null
     Column(
         modifier = modifier
@@ -2205,8 +2548,21 @@ internal fun ShelfCard(
                         .fillMaxWidth()
                         .aspectRatio(if (wideCard) 16f / 9f else 1f)
                         .clip(cardShape)
-                        .thumbnailBorder(cardShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .then(
+                            if (isClueless) {
+                                Modifier.cluelessFrostedAcrylic(
+                                    shape = cardShape,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    darkTheme = isDark,
+                                    fallbackContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    fallbackBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                            } else {
+                                Modifier
+                                    .thumbnailBorder(cardShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                            },
+                        ),
                 ) {
                     AsyncImage(
                         model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
@@ -2608,6 +2964,9 @@ private fun TopPicksHeroShelf(
     currentSong: Song? = null,
     isPlaying: Boolean = false,
     enableTilt: Boolean = true,
+    isClueless: Boolean = false,
+    cluelessAccent: Color = Color(0xFF56B89A),
+    reduceDynamicBlur: Boolean = false,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader(shelf.title, shelf.subtitle, showSubtitle = false)
@@ -2631,6 +2990,9 @@ private fun TopPicksHeroShelf(
                         isCurrent = item.matchesCurrentlyPlaying(currentSong),
                         isPlaying = item.matchesCurrentlyPlaying(currentSong) && isPlaying,
                         enableTilt = enableTilt,
+                        isClueless = isClueless,
+                        cluelessAccent = cluelessAccent,
+                        reduceDynamicBlur = reduceDynamicBlur,
                     )
                 }
             }
@@ -2648,6 +3010,9 @@ private fun TopPicksHeroCard(
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
     enableTilt: Boolean = true,
+    isClueless: Boolean = false,
+    cluelessAccent: Color = Color(0xFF56B89A),
+    reduceDynamicBlur: Boolean = false,
 ) {
     val shape = SmoothCornerShape(16.dp)
     val artUrl = item.thumbnailUrl.artworkAt(HEADER_ART_PX)
@@ -2666,8 +3031,23 @@ private fun TopPicksHeroCard(
         modifier = modifier
             .aspectRatio(0.75f)
             .clip(shape)
-            .thumbnailBorder(shape)
-            .background(Color(0xFF121318))
+            .then(
+                if (isClueless) {
+                    Modifier.cluelessFrostedAcrylic(
+                        shape = shape,
+                        causticColor = cluelessAccent,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        isElevated = isCurrent,
+                        darkTheme = true,
+                        fallbackContainerColor = Color(0xFF121318),
+                        fallbackBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                } else {
+                    Modifier
+                        .thumbnailBorder(shape)
+                        .background(Color(0xFF121318))
+                },
+            )
             .press3D(enabled = enableTilt)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
@@ -2767,32 +3147,56 @@ private fun TrackColumnShelf(
     onItemLongPress: ((ShelfItem) -> Unit)? = null,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
+    isClueless: Boolean = false,
+    cluelessAccent: Color = Color(0xFF56B89A),
+    reduceDynamicBlur: Boolean = false,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader(shelf.title, shelf.subtitle, showSubtitle = false)
         val columns = remember(shelf.items) { shelf.items.chunked(RECENT_TRACKS_PER_COLUMN) }
         val columnKeys = remember(columns) { uniqueKeys(columns) { it.first().lazyKey() } }
         BoxWithConstraints {
-            val columnWidth = trackColumnWidth(maxWidth)
+            val columnWidth = if (isClueless) {
+                (maxWidth - PAGE_GUTTER * 2).coerceIn(260.dp, 380.dp)
+            } else {
+                trackColumnWidth(maxWidth)
+            }
             ShelfRow(
                 contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isClueless) 14.dp else 12.dp),
             ) {
                 itemsIndexed(
                     columns,
                     key = { index, _ -> columnKeys[index] },
                     contentType = { _, _ -> LazyContent.TRACK_COLUMN },
                 ) { _, column ->
-                    Column(Modifier.width(columnWidth)) {
+                    Column(
+                        modifier = Modifier.width(columnWidth),
+                        verticalArrangement = if (isClueless) Arrangement.spacedBy(9.dp) else Arrangement.Top,
+                    ) {
                         column.forEach { item ->
                             val current = item.matchesCurrentlyPlaying(currentSong)
-                            RecentTrackRow(
-                                item = item,
-                                onClick = { onItemClick(item) },
-                                onLongPress = onItemLongPress?.let { { it(item) } },
-                                isCurrent = current,
-                                isPlaying = current && isPlaying,
-                            )
+                            if (isClueless) {
+                                CluelessChromaticPillRow(
+                                    title = item.title,
+                                    subtitle = localizeCardSubtitle(item.subtitle),
+                                    thumbnailUrl = item.thumbnailUrl,
+                                    isActive = current,
+                                    isPlaying = current && isPlaying,
+                                    accentColor = cluelessAccent,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    onClick = { onItemClick(item) },
+                                    onMoreClick = onItemLongPress?.let { { it(item) } },
+                                )
+                            } else {
+                                RecentTrackRow(
+                                    item = item,
+                                    onClick = { onItemClick(item) },
+                                    onLongPress = onItemLongPress?.let { { it(item) } },
+                                    isCurrent = current,
+                                    isPlaying = current && isPlaying,
+                                )
+                            }
                         }
                     }
                 }
