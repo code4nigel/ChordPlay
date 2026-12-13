@@ -719,6 +719,10 @@ internal fun LandscapeAndVideoNowPlaying(
                                 shareEnabled = lyricPicker.picks.isNotEmpty() && !lyricPicker.overBudget,
                                 onCancel = lyricPicker.cancel,
                                 onShare = lyricPicker.share,
+                                hazeState = playerHaze,
+                                palette = synesthesiaPalette,
+                                reduceAnimation = reduceAnimation,
+                                reduceDynamicBlur = reduceDynamicBlur,
                             )
                         },
                         showingRomanization = lyricsTranslation.showingRomanization,

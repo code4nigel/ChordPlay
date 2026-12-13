@@ -1411,9 +1411,15 @@ fun NowPlayingScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(
-                                state = playAlongScrollState,
-                                enabled = restingCardsScrollable && !overlays.audioPipeline && !overlays.cast && !panelScrolling,
+                            .then(
+                                if (restingCardsScrollable) {
+                                    Modifier.verticalScroll(
+                                        state = playAlongScrollState,
+                                        enabled = !overlays.audioPipeline && !overlays.cast && !panelScrolling,
+                                    )
+                                } else {
+                                    Modifier
+                                },
                             ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -1680,6 +1686,10 @@ fun NowPlayingScreen(
                                 onSeekToLine = seekToLyric,
                                 canPick = lyricsShareEnabled,
                                 lyricPicker = lyricPicker,
+                                hazeState = playerHaze,
+                                palette = synesthesiaPalette,
+                                reduceAnimation = reduceAnimation,
+                                reduceDynamicBlur = reduceDynamicBlur,
                             )
                         }
 

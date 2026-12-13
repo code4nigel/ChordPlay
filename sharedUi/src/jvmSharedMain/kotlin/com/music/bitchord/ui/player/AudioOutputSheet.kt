@@ -83,6 +83,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.components.menuFrost
 import com.music.bitchord.ui.components.optimizedHazeEffect
 import com.music.bitchord.ui.haptics.Haptic
@@ -284,6 +285,7 @@ internal fun AudioOutputSheet(
                         scaleY = s
                     }
                 }
+                .elasticMenuTouch(enabled = !reduceAnimation)
                 .shadow(elevation = 24.dp, shape = AUDIO_SHEET_SHAPE, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
                 .then(surfaceModifier)
                 .clickable(

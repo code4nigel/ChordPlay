@@ -283,32 +283,12 @@ internal fun PortraitCredits(
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Box(modifier = Modifier.size(24.dp)) {
-                                Icon(
-                                    imageVector = Icons.Rounded.IosShare,
-                                    contentDescription = stringResource(Res.string.share_lyrics),
-                                    tint = Color.White.copy(alpha = 0.92f),
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .align(Alignment.BottomStart)
-                                        .offset(x = 1.dp, y = (-1).dp),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.22f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = BitChordIcons.Lyrics,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(8.5.dp),
-                                    )
-                                }
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.IosShare,
+                                contentDescription = stringResource(Res.string.share_lyrics),
+                                tint = Color.White.copy(alpha = 0.90f),
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     } else if (showAddToPlaylist) {
                         Box(

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -106,6 +107,7 @@ fun <T : Any> HeldContextMenu(
     val reduceMotion = appReduceAnimation || systemAnimationsOff
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val menuTouch = rememberElasticMenuTouch(enabled = !reduceMotion)
+    val dragHover = rememberIosMenuDragHover(reduceMotion = reduceMotion)
 
     val progress = remember { Animatable(0f) }
     LaunchedEffect(open) {
@@ -219,7 +221,7 @@ fun <T : Any> HeldContextMenu(
                     )
                 }
             }
-            Column(
+            Box(
                 Modifier
                     // Taps between rows land on the menu, not the scrim under it.
                     .pointerInput(Unit) {}
@@ -227,9 +229,13 @@ fun <T : Any> HeldContextMenu(
                     .clip(menuShape)
                     .background(plate)
                     .border(0.5.dp, hairline, menuShape)
-                    .padding(vertical = 8.dp),
+                    .iosMenuDragHoverContainer(dragHover),
             ) {
-                actions(menuItem)
+                CompositionLocalProvider(LocalIosMenuDragHover provides dragHover) {
+                    Column(Modifier.padding(vertical = 8.dp)) {
+                        actions(menuItem)
+                    }
+                }
             }
         },
     ) { measurables, constraints ->

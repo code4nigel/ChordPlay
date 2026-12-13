@@ -11,6 +11,15 @@
  */
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -42,6 +51,7 @@ import com.music.bitchord.data.playalong.ChordAnalysisState
 import com.music.bitchord.data.playalong.GuitarTuning
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.playback.PlaybackPosition
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 
 /**
@@ -147,6 +157,10 @@ internal fun BoxScope.PortraitLyricsPane(
     onSeekToLine: (Long) -> Unit,
     canPick: Boolean,
     lyricPicker: LyricsPicker,
+    hazeState: HazeState? = null,
+    palette: MeshPalette? = null,
+    reduceAnimation: Boolean = false,
+    reduceDynamicBlur: Boolean = false,
 ) {
     LyricsTranslationMotion(
         trigger = lyricsTranslation.transition,
@@ -182,12 +196,40 @@ internal fun BoxScope.PortraitLyricsPane(
         )
     }
 
-    if (panels.lyricsOpen && lyricPicker.picking) {
+    AnimatedVisibility(
+        visible = panels.lyricsOpen && lyricPicker.picking,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        enter = if (reduceAnimation) {
+            fadeIn(tween(120))
+        } else {
+            slideInVertically(
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+                initialOffsetY = { it / 2 },
+            ) + fadeIn(tween(160)) + scaleIn(
+                initialScale = 0.94f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+            )
+        },
+        exit = if (reduceAnimation) {
+            fadeOut(tween(100))
+        } else {
+            slideOutVertically(
+                animationSpec = tween(160),
+                targetOffsetY = { it / 2 },
+            ) + fadeOut(tween(140)) + scaleOut(
+                targetScale = 0.94f,
+                animationSpec = tween(140),
+            )
+        },
+    ) {
         LyricsPickBar(
             shareEnabled = lyricPicker.picks.isNotEmpty() && !lyricPicker.overBudget,
             onCancel = lyricPicker.cancel,
             onShare = lyricPicker.share,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            hazeState = hazeState,
+            palette = palette,
+            reduceAnimation = reduceAnimation,
+            reduceDynamicBlur = reduceDynamicBlur,
         )
     }
 }
