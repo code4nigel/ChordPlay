@@ -1996,6 +1996,11 @@
     <string name="lyrics_share_saving">שומר…</string>
     <string name="lyrics_share_gradient">מעבר צבע</string>
     <string name="lyrics_share_show_logo">הצגת הלוגו של ChordPlay</string>
+    <string name="share_show_chordplay">הצג ChordPlay</string>
+    <string name="share_format_story">סטורי</string>
+    <string name="share_format_card">כרטיס</string>
+    <string name="share_copy_link">העתק קישור</string>
+    <string name="share_link_copied">הקישור הועתק</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

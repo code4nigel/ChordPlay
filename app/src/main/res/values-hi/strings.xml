@@ -2036,6 +2036,11 @@
     <string name="lyrics_share_saving">सेव हो रहा है…</string>
     <string name="lyrics_share_gradient">ग्रेडिएंट</string>
     <string name="lyrics_share_show_logo">ChordPlay लोगो दिखाएँ</string>
+    <string name="share_show_chordplay">ChordPlay दिखाएँ</string>
+    <string name="share_format_story">स्टोरी</string>
+    <string name="share_format_card">कार्ड</string>
+    <string name="share_copy_link">लिंक कॉपी करें</string>
+    <string name="share_link_copied">लिंक कॉपी हुआ</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

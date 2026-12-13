@@ -12,6 +12,7 @@
 package com.music.bitchord.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -20,10 +21,14 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -103,7 +108,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -322,8 +330,8 @@ fun LibraryScreen(
                     if (reduceAnimation) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
-                        fadeIn(tween(240, easing = FastOutSlowInEasing)) togetherWith
-                            fadeOut(tween(180, easing = FastOutSlowInEasing))
+                        fadeIn(tween(160, easing = FastOutSlowInEasing)) togetherWith
+                            ExitTransition.KeepUntilTransitionsFinished
                     }
                 },
                 label = "library_view_mode_morph",
@@ -1495,7 +1503,7 @@ private fun LibraryFilterChips(
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = PAGE_GUTTER),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -1524,57 +1532,133 @@ private fun LibraryFilterChips(
                     }
                 }
 
-                LibraryNestedPill(
-                    label = playlistsLabel,
-                    selected = true,
-                    mutedWhenSubSelected = playlistSourceFilter != PlaylistSourceFilter.ALL,
-                    activeColor = activeAccent,
-                    activeLabelColor = activeLabelColor,
-                    trackFill = chipTrackFill,
-                    onClick = {
-                        if (playlistSourceFilter != PlaylistSourceFilter.ALL) {
-                            onPlaylistSourceSelect(PlaylistSourceFilter.ALL)
-                        } else {
-                            onFilterSelect(LibraryFilter.ALL)
+                val isCombined = playlistSourceFilter != PlaylistSourceFilter.ALL
+                val combineGap by animateDpAsState(
+                    targetValue = if (isCombined) (-14).dp else 8.dp,
+                    animationSpec = if (reduceAnimation) tween(0) else tween(220, easing = FastOutSlowInEasing),
+                    label = "library_pill_combine_gap",
+                )
+                val seamAlpha by animateFloatAsState(
+                    targetValue = if (isCombined) 1f else 0f,
+                    animationSpec = if (reduceAnimation) tween(0) else tween(180, easing = FastOutSlowInEasing),
+                    label = "library_pill_seam_alpha",
+                )
+                val sourceEnter = if (reduceAnimation) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                        expandHorizontally(tween(220, easing = FastOutSlowInEasing), expandFrom = Alignment.Start)
+                }
+                val sourceExit = if (reduceAnimation) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                        shrinkHorizontally(tween(220, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Start)
+                }
+
+                // Custom Row placement so collapsing an unselected sibling smoothly pulls the
+                // active source pill underneath Playlists into a connected dual-pill with a seam.
+                Layout(
+                    content = {
+                        LibraryNestedPill(
+                            label = playlistsLabel,
+                            selected = true,
+                            activeColor = activeAccent,
+                            activeLabelColor = activeLabelColor,
+                            trackFill = chipTrackFill,
+                            seamColor = if (seamAlpha > 0.01f) scheme.background.copy(alpha = seamAlpha) else null,
+                            extraStartPadding = 0.dp,
+                            modifier = Modifier.zIndex(1f),
+                            onClick = {
+                                if (isCombined) {
+                                    onPlaylistSourceSelect(PlaylistSourceFilter.ALL)
+                                } else {
+                                    onFilterSelect(LibraryFilter.ALL)
+                                }
+                            },
+                        )
+
+                        AnimatedVisibility(
+                            visible = playlistSourceFilter == PlaylistSourceFilter.ALL ||
+                                playlistSourceFilter == PlaylistSourceFilter.YOUTUBE,
+                            enter = sourceEnter,
+                            exit = sourceExit,
+                        ) {
+                            val selected = playlistSourceFilter == PlaylistSourceFilter.YOUTUBE
+                            val extraStart by animateDpAsState(
+                                targetValue = if (selected) 10.dp else 0.dp,
+                                animationSpec = if (reduceAnimation) tween(0) else tween(220, easing = FastOutSlowInEasing),
+                                label = "yt_pill_start_pad",
+                            )
+                            LibraryNestedPill(
+                                label = PlaylistSourceFilter.YOUTUBE.label,
+                                selected = selected,
+                                activeColor = activeAccent,
+                                activeLabelColor = activeLabelColor,
+                                trackFill = chipTrackFill,
+                                seamColor = null,
+                                extraStartPadding = extraStart,
+                                onClick = {
+                                    onPlaylistSourceSelect(
+                                        if (selected) PlaylistSourceFilter.ALL else PlaylistSourceFilter.YOUTUBE,
+                                    )
+                                },
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = playlistSourceFilter == PlaylistSourceFilter.ALL ||
+                                playlistSourceFilter == PlaylistSourceFilter.SPOTIFY,
+                            enter = sourceEnter,
+                            exit = sourceExit,
+                        ) {
+                            val selected = playlistSourceFilter == PlaylistSourceFilter.SPOTIFY
+                            val extraStart by animateDpAsState(
+                                targetValue = if (selected) 10.dp else 0.dp,
+                                animationSpec = if (reduceAnimation) tween(0) else tween(220, easing = FastOutSlowInEasing),
+                                label = "spotify_pill_start_pad",
+                            )
+                            LibraryNestedPill(
+                                label = PlaylistSourceFilter.SPOTIFY.label,
+                                selected = selected,
+                                activeColor = activeAccent,
+                                activeLabelColor = activeLabelColor,
+                                trackFill = chipTrackFill,
+                                seamColor = null,
+                                extraStartPadding = extraStart,
+                                onClick = {
+                                    onPlaylistSourceSelect(
+                                        if (selected) PlaylistSourceFilter.ALL else PlaylistSourceFilter.SPOTIFY,
+                                    )
+                                },
+                            )
                         }
                     },
-                )
+                ) { measurables, constraints ->
+                    val loose = constraints.copy(minWidth = 0)
+                    val placeables = measurables.map { it.measure(loose) }
+                    val playlistsPlaceable = placeables[0]
+                    val visibleSources = placeables.drop(1).filter { it.width > 0 }
+                    val gapPx = combineGap.toPx().roundToInt()
+                    val allGapPx = 8.dp.roundToPx()
+                    val height = placeables.maxOfOrNull { it.height } ?: 0
 
-                LibraryNestedPill(
-                    label = PlaylistSourceFilter.YOUTUBE.label,
-                    selected = playlistSourceFilter == PlaylistSourceFilter.YOUTUBE,
-                    mutedWhenSubSelected = false,
-                    activeColor = activeAccent,
-                    activeLabelColor = activeLabelColor,
-                    trackFill = chipTrackFill,
-                    onClick = {
-                        onPlaylistSourceSelect(
-                            if (playlistSourceFilter == PlaylistSourceFilter.YOUTUBE) {
-                                PlaylistSourceFilter.ALL
-                            } else {
-                                PlaylistSourceFilter.YOUTUBE
-                            },
-                        )
-                    },
-                )
-
-                LibraryNestedPill(
-                    label = PlaylistSourceFilter.SPOTIFY.label,
-                    selected = playlistSourceFilter == PlaylistSourceFilter.SPOTIFY,
-                    mutedWhenSubSelected = false,
-                    activeColor = activeAccent,
-                    activeLabelColor = activeLabelColor,
-                    trackFill = chipTrackFill,
-                    onClick = {
-                        onPlaylistSourceSelect(
-                            if (playlistSourceFilter == PlaylistSourceFilter.SPOTIFY) {
-                                PlaylistSourceFilter.ALL
-                            } else {
-                                PlaylistSourceFilter.SPOTIFY
-                            },
-                        )
-                    },
-                )
+                    var cursorX = playlistsPlaceable.width
+                    val sourceX = ArrayList<Int>(visibleSources.size)
+                    visibleSources.forEachIndexed { idx, p ->
+                        val spacing = if (idx == 0) gapPx else allGapPx
+                        cursorX += spacing
+                        sourceX += cursorX
+                        cursorX += p.width
+                    }
+                    val totalW = cursorX.coerceIn(constraints.minWidth, constraints.maxWidth)
+                    layout(totalW, height) {
+                        playlistsPlaceable.placeRelative(0, (height - playlistsPlaceable.height) / 2, zIndex = 1f)
+                        visibleSources.forEachIndexed { idx, p ->
+                            p.placeRelative(sourceX[idx], (height - p.height) / 2, zIndex = 0f)
+                        }
+                    }
+                }
             }
         }
     }
@@ -1584,35 +1668,37 @@ private fun LibraryFilterChips(
 private fun LibraryNestedPill(
     label: String,
     selected: Boolean,
-    mutedWhenSubSelected: Boolean,
     activeColor: Color,
     activeLabelColor: Color,
     trackFill: Color,
+    seamColor: Color?,
+    extraStartPadding: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val bg = when {
-        selected && mutedWhenSubSelected -> activeColor.copy(alpha = 0.24f)
-        selected -> activeColor
-        else -> trackFill
-    }
-    val fg = when {
-        selected && mutedWhenSubSelected -> MaterialTheme.colorScheme.onBackground
-        selected -> activeLabelColor
-        else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.84f)
-    }
+    val bg = if (selected) activeColor else trackFill
+    val fg = if (selected) activeLabelColor else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.84f)
+    val pillShape = SquirclePillShape()
     Box(
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(SquirclePillShape())
+            .clip(pillShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .height(36.dp)
-                .clip(SquirclePillShape())
+                .clip(pillShape)
                 .background(bg)
-                .padding(horizontal = 16.dp),
+                .then(
+                    if (seamColor != null) {
+                        Modifier.border(width = 1.5.dp, color = seamColor, shape = pillShape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(start = 16.dp + extraStartPadding, end = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -2286,8 +2372,8 @@ fun LibraryGridPage(
                 if (reduceAnimation) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    fadeIn(tween(240, easing = FastOutSlowInEasing)) togetherWith
-                        fadeOut(tween(180, easing = FastOutSlowInEasing))
+                    fadeIn(tween(160, easing = FastOutSlowInEasing)) togetherWith
+                        ExitTransition.KeepUntilTransitionsFinished
                 }
             },
             label = "library_grid_page_morph",

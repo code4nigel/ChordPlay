@@ -1969,6 +1969,11 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="lyrics_share_saving">Menyimpan…</string>
     <string name="lyrics_share_gradient">Gradien</string>
     <string name="lyrics_share_show_logo">Tampilkan logo ChordPlay</string>
+    <string name="share_show_chordplay">Tampilkan ChordPlay</string>
+    <string name="share_format_story">Story</string>
+    <string name="share_format_card">Kartu</string>
+    <string name="share_copy_link">Salin tautan</string>
+    <string name="share_link_copied">Tautan disalin</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

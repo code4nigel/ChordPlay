@@ -1908,6 +1908,11 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="lyrics_share_saving">Đang lưu…</string>
     <string name="lyrics_share_gradient">Chuyển màu</string>
     <string name="lyrics_share_show_logo">Hiện logo ChordPlay</string>
+    <string name="share_show_chordplay">Hiện ChordPlay</string>
+    <string name="share_format_story">Tin</string>
+    <string name="share_format_card">Thẻ</string>
+    <string name="share_copy_link">Sao chép liên kết</string>
+    <string name="share_link_copied">Đã sao chép liên kết</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

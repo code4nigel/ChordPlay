@@ -1993,6 +1993,11 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="lyrics_share_saving">Enregistrement…</string>
     <string name="lyrics_share_gradient">Dégradé</string>
     <string name="lyrics_share_show_logo">Afficher le logo ChordPlay</string>
+    <string name="share_show_chordplay">Afficher ChordPlay</string>
+    <string name="share_format_story">Story</string>
+    <string name="share_format_card">Carte</string>
+    <string name="share_copy_link">Copier le lien</string>
+    <string name="share_link_copied">Lien copié</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

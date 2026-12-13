@@ -10,6 +10,7 @@
  */
 package com.music.bitchord.ui.components
 
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -99,5 +100,23 @@ class GesturePhysicsTest {
         val overLeft = computeElasticSwipeOffset(-400f, threshold, maxTravel)
         assertEquals(overRight, -overLeft, 1e-4f)
         assertTrue(overRight > threshold && overRight < maxTravel)
+    }
+
+    @Test
+    fun swipeRubberSourceMetricsTriggerSnapshotReadObservers() {
+        val observed = mutableSetOf<Any>()
+        val snapshot = Snapshot.takeSnapshot { value -> observed.add(value) }
+        try {
+            snapshot.enter {
+                // Reading sourceTop and sourceHeight in graphicsLayer must subscribe to state reads.
+                val top = SwipeRubber.sourceTop
+                val height = SwipeRubber.sourceHeight
+                assertTrue(top >= 0f || top < 0f)
+                assertTrue(height >= 0f || height < 0f)
+            }
+        } finally {
+            snapshot.dispose()
+        }
+        assertEquals(2, observed.size)
     }
 }

@@ -19,15 +19,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -65,7 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -433,26 +428,8 @@ internal fun MainDialogsHost(
 
     AnimatedVisibility(
         visible = showAccountSelector,
-        enter = if (reduceAnimation) {
-            fadeIn(animationSpec = tween(140))
-        } else {
-            fadeIn(animationSpec = tween(180)) +
-                scaleIn(
-                    initialScale = 0.82f,
-                    transformOrigin = TransformOrigin(0.88f, 0.05f),
-                    animationSpec = spring(dampingRatio = 0.64f, stiffness = 460f),
-                )
-        },
-        exit = if (reduceAnimation) {
-            fadeOut(animationSpec = tween(120))
-        } else {
-            fadeOut(animationSpec = tween(150)) +
-                scaleOut(
-                    targetScale = 0.80f,
-                    transformOrigin = TransformOrigin(0.88f, 0.05f),
-                    animationSpec = tween(180, easing = FastOutLinearInEasing),
-                )
-        },
+        enter = fadeIn(animationSpec = tween(if (reduceAnimation) 0 else 140)),
+        exit = fadeOut(animationSpec = tween(if (reduceAnimation) 0 else 120)),
     ) {
         AccountProfileSelector(
             accounts = googleAccounts,

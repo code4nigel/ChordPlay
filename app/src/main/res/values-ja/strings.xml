@@ -1970,6 +1970,11 @@
     <string name="lyrics_share_saving">保存中…</string>
     <string name="lyrics_share_gradient">グラデーション</string>
     <string name="lyrics_share_show_logo">ChordPlayのロゴを表示</string>
+    <string name="share_show_chordplay">ChordPlayを表示</string>
+    <string name="share_format_story">ストーリー</string>
+    <string name="share_format_card">カード</string>
+    <string name="share_copy_link">リンクをコピー</string>
+    <string name="share_link_copied">リンクをコピーしました</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

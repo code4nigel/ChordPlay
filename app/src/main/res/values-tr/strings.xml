@@ -1949,6 +1949,11 @@ Bu seçeneği etkinleştirerek bu koşulları kabul etmiş olursunuz.</string>
     <string name="lyrics_share_saving">Kaydediliyor…</string>
     <string name="lyrics_share_gradient">Gradyan</string>
     <string name="lyrics_share_show_logo">ChordPlay logosunu göster</string>
+    <string name="share_show_chordplay">ChordPlay’i göster</string>
+    <string name="share_format_story">Hikaye</string>
+    <string name="share_format_card">Kart</string>
+    <string name="share_copy_link">Bağlantıyı kopyala</string>
+    <string name="share_link_copied">Bağlantı kopyalandı</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

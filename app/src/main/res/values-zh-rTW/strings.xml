@@ -1971,6 +1971,11 @@
     <string name="lyrics_share_saving">正在儲存…</string>
     <string name="lyrics_share_gradient">漸層</string>
     <string name="lyrics_share_show_logo">顯示 ChordPlay 標誌</string>
+    <string name="share_show_chordplay">顯示 ChordPlay</string>
+    <string name="share_format_story">限時動態</string>
+    <string name="share_format_card">卡片</string>
+    <string name="share_copy_link">複製連結</string>
+    <string name="share_link_copied">已複製連結</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

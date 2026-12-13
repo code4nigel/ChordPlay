@@ -52,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -198,6 +199,7 @@ internal fun AudioOutputSheet(
 
     var dragY by remember { mutableFloatStateOf(0f) }
     var sheetHeight by remember { mutableIntStateOf(0) }
+    var isVolumeInteracting by remember { mutableStateOf(false) }
     val animatedDragY by animateFloatAsState(
         targetValue = dragY,
         animationSpec = spring(
@@ -285,7 +287,7 @@ internal fun AudioOutputSheet(
                         scaleY = s
                     }
                 }
-                .elasticMenuTouch(enabled = !reduceAnimation)
+                .elasticMenuTouch(enabled = !reduceAnimation && !isVolumeInteracting)
                 .shadow(elevation = 24.dp, shape = AUDIO_SHEET_SHAPE, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
                 .then(surfaceModifier)
                 .clickable(
@@ -349,6 +351,7 @@ internal fun AudioOutputSheet(
                 opaque = reduceDynamicBlur,
                 liquidGlass = useLiquidGlassSurface,
                 accentColor = accentColor,
+                onInteractingChange = { isVolumeInteracting = it },
             )
 
             Spacer(Modifier.height(10.dp))
@@ -878,6 +881,7 @@ private fun VolumeRow(
     opaque: Boolean,
     liquidGlass: Boolean,
     accentColor: Color?,
+    onInteractingChange: (Boolean) -> Unit,
 ) {
     val system = PlayerPlatform.host.volume
     val haptics = rememberHaptics()
@@ -886,6 +890,13 @@ private fun VolumeRow(
     var pressed by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     val active = pressed || dragging
+
+    LaunchedEffect(active) {
+        onInteractingChange(active)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onInteractingChange(false) }
+    }
 
     LaunchedEffect(systemLevel) {
         if (!dragging) level = systemLevel
