@@ -109,6 +109,7 @@ import com.music.bitchord.sharedui.resources.play
 import com.music.bitchord.sharedui.resources.up_next
 import com.music.bitchord.sharedui.resources.widget_next
 import com.music.bitchord.sharedui.resources.widget_previous
+import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.components.optimizedHazeEffect
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -1624,6 +1625,7 @@ internal fun PodcastSpeedStrip(
     Row(
         modifier = modifier
             .height(44.dp)
+            .elasticMenuTouch(enabled = motionEnabled)
             .then(pillSurface)
             .pointerInput(playbackSpeed) {
                 awaitEachGesture {

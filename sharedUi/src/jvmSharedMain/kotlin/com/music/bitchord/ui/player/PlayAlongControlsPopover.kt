@@ -73,6 +73,7 @@ import com.music.bitchord.data.playalong.UnsupportedSourceReason
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.PillSegmentedControl
+import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.utils.containSheetGestures
@@ -175,6 +176,7 @@ internal fun PlayAlongControlsPopover(
                     alpha = p
                     translationY = (1f - p) * slideOffsetPx
                 }
+                .elasticMenuTouch(enabled = !reduceAnimation)
                 .then(surfaceModifier)
                 .containSheetGestures()
                 .clickable(

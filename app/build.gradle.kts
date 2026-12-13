@@ -81,8 +81,8 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = 170
-        versionName = "2.3.4"
+        versionCode = 175
+        versionName = "2.3.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -97,11 +97,23 @@ android {
     }
 
     splits {
+        val abiFilterProp = (findProperty("abiFilter") as? String)?.trim()?.lowercase().orEmpty()
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86_64")
-            isUniversalApk = true
+            when (abiFilterProp) {
+                "arm64-v8a", "armeabi-v7a", "x86_64" -> {
+                    include(abiFilterProp)
+                    isUniversalApk = false
+                }
+                "universal" -> {
+                    isUniversalApk = true
+                }
+                else -> {
+                    include("armeabi-v7a", "arm64-v8a", "x86_64")
+                    isUniversalApk = true
+                }
+            }
         }
     }
 

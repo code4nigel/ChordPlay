@@ -85,6 +85,7 @@ internal fun AudioPopupCard(
     val density = LocalDensity.current
     val slideOffsetPx = with(density) { 36.dp.toPx() }
     val enterProgress = remember { Animatable(0f) }
+    val elasticTouch = rememberElasticMenuTouch(enabled = !reduceAnimation)
     var dismissing by remember { mutableStateOf(false) }
     val speed = animationSpeed.coerceIn(0.5f, 2.0f)
 
@@ -177,14 +178,16 @@ internal fun AudioPopupCard(
         Column(
             modifier = Modifier
                 .width(POPUP_WIDTH)
+                .observeElasticMenuTouch(elasticTouch)
                 .graphicsLayer {
                     alpha = p
-                    if (!reduceAnimation) {
+                    val s = if (reduceAnimation) {
+                        1f
+                    } else {
                         translationY = (1f - p) * slideOffsetPx
-                        val s = lerp(0.94f, 1f, p)
-                        scaleX = s
-                        scaleY = s
+                        lerp(0.94f, 1f, p)
                     }
+                    applyElasticMenuTouch(elasticTouch, baseScale = s)
                 }
                 .shadow(
                     elevation = 24.dp,

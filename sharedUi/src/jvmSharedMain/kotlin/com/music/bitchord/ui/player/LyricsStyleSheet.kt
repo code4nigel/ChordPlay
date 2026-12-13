@@ -117,6 +117,7 @@ import com.music.bitchord.sharedui.resources.text_alignment
 import com.music.bitchord.sharedui.resources.text_size
 import com.music.bitchord.sharedui.resources.upload_custom_font
 import com.music.bitchord.ui.components.PillSegmentedControl
+import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.utils.containSheetGestures
@@ -334,6 +335,7 @@ internal fun LyricsStyleSheet(
                         scaleY = s
                     }
                 }
+                .elasticMenuTouch(enabled = !reduceAnimation)
                 .then(
                     if (isDraggingAnySlider) {
                         Modifier

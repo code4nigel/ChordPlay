@@ -1996,6 +1996,11 @@ Ao ativar esta opção, você concorda com estes termos.</string>
     <string name="lyrics_share_saving">Salvando…</string>
     <string name="lyrics_share_gradient">Gradiente</string>
     <string name="lyrics_share_show_logo">Mostrar logo do ChordPlay</string>
+    <string name="share_show_chordplay">Mostrar ChordPlay</string>
+    <string name="share_format_story">Story</string>
+    <string name="share_format_card">Cartão</string>
+    <string name="share_copy_link">Copiar link</string>
+    <string name="share_link_copied">Link copiado</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

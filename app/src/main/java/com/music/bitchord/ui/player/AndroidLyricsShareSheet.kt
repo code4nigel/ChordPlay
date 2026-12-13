@@ -27,11 +27,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -53,12 +51,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -69,7 +64,6 @@ import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.replay.ShareAction
@@ -152,58 +146,23 @@ internal fun AndroidLyricsShareSheet(
         title = stringResource(R.string.lyrics_share_title),
         onDismiss = onDismiss,
         modifier = modifier,
-        titleGap = 2.dp,
+        titleGap = 8.dp,
         maxHeight = (LocalConfiguration.current.screenHeightDp * DRAWER_SCREEN_SHARE).dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = stringResource(R.string.lyrics_share_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.7f),
-                textAlign = TextAlign.Start,
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
-            )
-
-            SegmentedControl(
-                options = listOf(
-                    stringResource(R.string.lyrics_share_video),
-                    stringResource(R.string.lyrics_share_image),
-                ),
-                selectedIndex = if (asVideo && videoPossible) 0 else 1,
-                onSelect = {
-                    haptics.play(Haptic.Tap)
-                    asVideo = it == 0
-                },
-                disabled = if (videoPossible) emptySet() else setOf(0),
-            )
-
-            if (asVideo && videoPossible) {
-                val choices = ShareBackground.entries.filter {
-                    it != ShareBackground.OTHER || CanvasSource.OTHER in clips
-                }
-                SegmentedControl(
-                    options = choices.map { stringResource(it.label) },
-                    selectedIndex = choices.indexOf(background).coerceAtLeast(0),
-                    onSelect = { background = choices[it] },
-                    disabled = choices.withIndex()
-                        .filter { (_, choice) -> choice.source != null && choice.source !in clips }
-                        .mapTo(HashSet()) { it.index },
-                )
-            }
-
             val bitmap = image
             val ratio = bitmap?.let { it.width.toFloat() / it.height } ?: (9f / 16f)
             val previewH = (LocalConfiguration.current.screenHeightDp * PREVIEW_SCREEN_SHARE).dp
             val preview = Modifier
-                .fillMaxWidth(0.92f)
+                .fillMaxWidth(0.94f)
                 .wrapContentWidth()
                 .height(previewH)
                 .aspectRatio(ratio, matchHeightConstraintsFirst = true)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(20.dp))
             if (bitmap == null) {
                 Box(
                     modifier = preview.background(Color.White.copy(alpha = 0.06f)),
@@ -243,43 +202,46 @@ internal fun AndroidLyricsShareSheet(
                 }
             }
 
-            ShareAction(
-                label = stringResource(if (story) R.string.lyrics_share_story_revert else R.string.lyrics_share_story),
-                icon = if (story) Icons.Rounded.Image else ImageVector.vectorResource(R.drawable.ic_instagram),
-                accent = false,
-                enabled = image != null,
-                plainFill = PlainFill,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
+            SegmentedControl(
+                options = listOf(
+                    stringResource(R.string.lyrics_share_video),
+                    stringResource(R.string.lyrics_share_image),
+                ),
+                selectedIndex = if (asVideo && videoPossible) 0 else 1,
+                onSelect = {
+                    haptics.play(Haptic.Tap)
+                    asVideo = it == 0
+                },
+                disabled = if (videoPossible) emptySet() else setOf(0),
+            )
+
+            if (asVideo && videoPossible) {
+                val choices = ShareBackground.entries.filter {
+                    it != ShareBackground.OTHER || CanvasSource.OTHER in clips
+                }
+                SegmentedControl(
+                    options = choices.map { stringResource(it.label) },
+                    selectedIndex = choices.indexOf(background).coerceAtLeast(0),
+                    onSelect = { background = choices[it] },
+                    disabled = choices.withIndex()
+                        .filter { (_, choice) -> choice.source != null && choice.source !in clips }
+                        .mapTo(HashSet()) { it.index },
+                )
+            }
+
+            ShareCardOptionsRow(
+                showLogo = showLogo,
+                onToggleLogo = {
+                    haptics.play(Haptic.Tap)
+                    AppSettings.setLyricsCardLogo(it)
+                },
+                story = story,
+                formatToggleEnabled = image != null,
+                onToggleFormat = {
                     haptics.play(Haptic.Tap)
                     story = !story
                 },
             )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(PlainFill)
-                    .toggleable(
-                        value = showLogo,
-                        role = Role.Switch,
-                        onValueChange = {
-                            haptics.play(Haptic.Tap)
-                            AppSettings.setLyricsCardLogo(it)
-                        },
-                    )
-                    .padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.lyrics_share_show_logo),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f),
-                )
-                IosSwitch(checked = showLogo, onCheckedChange = null)
-            }
 
             if (failed) {
                 Text(
@@ -292,7 +254,7 @@ internal fun AndroidLyricsShareSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ShareAction(
                     label = stringResource(R.string.save),
@@ -422,7 +384,7 @@ private fun CardPreview(
 }
 
 private const val DRAWER_SCREEN_SHARE = 0.92f
-private const val PREVIEW_SCREEN_SHARE = 0.3f
+private const val PREVIEW_SCREEN_SHARE = 0.44f
 private const val PREVIEW_REST_MS = 1_200L
 private const val CLIP_SCRIM = 0.4f
 private val PREVIEW_BLUR = 10.dp

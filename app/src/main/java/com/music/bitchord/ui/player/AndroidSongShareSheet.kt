@@ -10,29 +10,42 @@
  */
 package com.music.bitchord.ui.player
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +67,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,7 +78,6 @@ import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.rememberRemoteArtworkUrl
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -72,6 +87,7 @@ import com.music.bitchord.ui.replay.saveToGallery
 import com.music.bitchord.ui.replay.sendIntent
 import com.music.bitchord.ui.screens.SegmentedControl
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -128,50 +144,36 @@ internal fun AndroidSongShareSheet(
             .onFailure { failed = true }
     }
 
+    var copied by remember(song.videoId) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1_800L)
+            copied = false
+        }
+    }
+
     PlayerDrawer(
         hazeState = hazeState,
         title = stringResource(R.string.song_share_title),
         onDismiss = onDismiss,
         modifier = modifier,
-        titleGap = 2.dp,
+        titleGap = 8.dp,
         maxHeight = (LocalConfiguration.current.screenHeightDp * DRAWER_SCREEN_SHARE).dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = stringResource(R.string.song_share_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.7f),
-                textAlign = TextAlign.Start,
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
-            )
-
-            if (clips.isNotEmpty()) {
-                val choices = SongShareBackground.entries.filter {
-                    it != SongShareBackground.OTHER || CanvasSource.OTHER in clips
-                }
-                SegmentedControl(
-                    options = choices.map { stringResource(it.label) },
-                    selectedIndex = choices.indexOf(background).coerceAtLeast(0),
-                    onSelect = { background = choices[it] },
-                    disabled = choices.withIndex()
-                        .filter { (_, choice) -> choice.source != null && choice.source !in clips }
-                        .mapTo(HashSet()) { it.index },
-                )
-            }
-
             val bitmap = image
             val ratio = bitmap?.let { it.width.toFloat() / it.height } ?: (9f / 16f)
             val previewH = (LocalConfiguration.current.screenHeightDp * PREVIEW_SCREEN_SHARE).dp
             val previewMod = Modifier
-                .fillMaxWidth(0.92f)
+                .fillMaxWidth(0.94f)
                 .wrapContentWidth()
                 .height(previewH)
                 .aspectRatio(ratio, matchHeightConstraintsFirst = true)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(20.dp))
 
             if (bitmap == null) {
                 Box(
@@ -206,43 +208,33 @@ internal fun AndroidSongShareSheet(
                 )
             }
 
-            ShareAction(
-                label = stringResource(if (story) R.string.lyrics_share_story_revert else R.string.lyrics_share_story),
-                icon = if (story) Icons.Rounded.Image else ImageVector.vectorResource(R.drawable.ic_instagram),
-                accent = false,
-                enabled = image != null,
-                plainFill = PlainFill,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
+            if (clips.isNotEmpty()) {
+                val choices = SongShareBackground.entries.filter {
+                    it != SongShareBackground.OTHER || CanvasSource.OTHER in clips
+                }
+                SegmentedControl(
+                    options = choices.map { stringResource(it.label) },
+                    selectedIndex = choices.indexOf(background).coerceAtLeast(0),
+                    onSelect = { background = choices[it] },
+                    disabled = choices.withIndex()
+                        .filter { (_, choice) -> choice.source != null && choice.source !in clips }
+                        .mapTo(HashSet()) { it.index },
+                )
+            }
+
+            ShareCardOptionsRow(
+                showLogo = showLogo,
+                onToggleLogo = {
+                    haptics.play(Haptic.Tap)
+                    AppSettings.setLyricsCardLogo(it)
+                },
+                story = story,
+                formatToggleEnabled = image != null,
+                onToggleFormat = {
                     haptics.play(Haptic.Tap)
                     story = !story
                 },
             )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(PlainFill)
-                    .toggleable(
-                        value = showLogo,
-                        role = Role.Switch,
-                        onValueChange = {
-                            haptics.play(Haptic.Tap)
-                            AppSettings.setLyricsCardLogo(it)
-                        },
-                    )
-                    .padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.lyrics_share_show_logo),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f),
-                )
-                IosSwitch(checked = showLogo, onCheckedChange = null)
-            }
 
             if (failed) {
                 Text(
@@ -254,8 +246,11 @@ internal fun AndroidSongShareSheet(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 ShareAction(
                     label = stringResource(R.string.save),
@@ -263,7 +258,7 @@ internal fun AndroidSongShareSheet(
                     accent = false,
                     enabled = image != null && !saving,
                     plainFill = PlainFill,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(0.9f),
                     saved = saved,
                     savedLabel = stringResource(R.string.saved_bang),
                     busy = saving,
@@ -299,11 +294,11 @@ internal fun AndroidSongShareSheet(
                     },
                 )
                 ShareAction(
-                    label = stringResource(R.string.song_share_card_cta),
+                    label = stringResource(R.string.share),
                     icon = Icons.Rounded.IosShare,
                     accent = true,
                     enabled = image != null && !saving,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1.15f),
                     onClick = {
                         val drawn = image ?: return@ShareAction
                         haptics.play(Haptic.Tap)
@@ -334,25 +329,145 @@ internal fun AndroidSongShareSheet(
                         }
                     },
                 )
+                if (ChordPlayShareLinks.hasShareableTrackUrl(song)) {
+                    val copyDesc = stringResource(
+                        if (copied) R.string.share_link_copied else R.string.share_copy_link,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(52.dp)
+                            .fillMaxHeight()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(PlainFill)
+                            .semantics { contentDescription = copyDesc }
+                            .clickable {
+                                haptics.play(Haptic.Tap)
+                                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                clipboard?.setPrimaryClip(
+                                    ClipData.newPlainText(song.title, ChordPlayShareLinks.songUrl(song)),
+                                )
+                                copied = true
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Crossfade(targetState = copied, label = "copyLinkIcon") { isCopied ->
+                            Icon(
+                                imageVector = if (isCopied) Icons.Rounded.Check else Icons.Rounded.Link,
+                                contentDescription = null,
+                                tint = if (isCopied) Color.White else Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
             }
+        }
+    }
+}
 
-            if (ChordPlayShareLinks.hasShareableTrackUrl(song)) {
-                ShareAction(
-                    label = stringResource(R.string.song_share_link_cta),
-                    icon = Icons.Rounded.Link,
-                    accent = false,
-                    enabled = true,
-                    plainFill = PlainFill,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        haptics.play(Haptic.Tap)
-                        context.startActivity(
-                            Intent.createChooser(
-                                ChordPlayShareLinks.shareLinkIntent(song),
-                                song.title,
-                            ),
-                        )
+/**
+ * Shared low-emphasis options row placed below the share preview & filters:
+ * left holds a subtle fine-line `Show ChordPlay` tick toggle, right holds a compact Story / Card pill.
+ */
+@Composable
+internal fun ShareCardOptionsRow(
+    showLogo: Boolean,
+    onToggleLogo: (Boolean) -> Unit,
+    story: Boolean,
+    formatToggleEnabled: Boolean,
+    onToggleFormat: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val formatLabel = stringResource(if (story) R.string.share_format_story else R.string.share_format_card)
+    val formatDesc = stringResource(if (story) R.string.lyrics_share_story_revert else R.string.lyrics_share_story)
+    val tickShape = RoundedCornerShape(5.dp)
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .toggleable(
+                    value = showLogo,
+                    role = Role.Checkbox,
+                    onValueChange = onToggleLogo,
+                )
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(17.dp)
+                    .clip(tickShape)
+                    .background(if (showLogo) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = if (showLogo) 0.56f else 0.28f),
+                        shape = tickShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (showLogo) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.share_show_chordplay),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = if (showLogo) 0.72f else 0.46f),
+                maxLines = 1,
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(CircleShape)
+                .semantics { contentDescription = formatDesc }
+                .clickable(enabled = formatToggleEnabled, onClick = onToggleFormat)
+                .padding(horizontal = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = if (formatToggleEnabled) 0.10f else 0.05f))
+                    .border(
+                        width = 0.75.dp,
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = CircleShape,
+                    )
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = if (story) {
+                        ImageVector.vectorResource(R.drawable.ic_instagram)
+                    } else {
+                        Icons.Rounded.Image
                     },
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = if (formatToggleEnabled) 0.86f else 0.40f),
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = formatLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = if (formatToggleEnabled) 0.88f else 0.40f),
+                    maxLines = 1,
                 )
             }
         }
@@ -369,7 +484,7 @@ private enum class SongShareBackground(@param:StringRes val label: Int, val sour
 private const val SONG_FILE_NAME = "song.png"
 private const val SONG_FILE_PREFIX = "chordplay-song"
 private const val DRAWER_SCREEN_SHARE = 0.92f
-private const val PREVIEW_SCREEN_SHARE = 0.30f
+private const val PREVIEW_SCREEN_SHARE = 0.44f
 private const val CLIP_SCRIM = 0.4f
 private val PREVIEW_BLUR = 10.dp
 private val PlainFill = Color.White.copy(alpha = 0.10f)

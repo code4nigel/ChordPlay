@@ -143,7 +143,7 @@ if ($isInteractive) {
         }
     }
 
-    $abiInput = Read-Host "Download ABI filter (e.g. x8a, v7a, x64) [optional, Enter for all]"
+    $abiInput = Read-Host "Target ABI — [1] arm64-v8a (x8a), [2] armeabi-v7a (v7a), [3] x86_64 (x64), [4] universal (Enter for all)"
     if (-not [string]::IsNullOrWhiteSpace($abiInput)) {
         $Abi = $abiInput.Trim()
     }
@@ -162,10 +162,11 @@ if ($isInteractive) {
 $resolvedAbiFilter = ""
 if ($Abi) {
     $resolvedAbiFilter = switch -Regex ($Abi.ToLower().Trim()) {
-        "^(x8a|arm64|arm64-v8a|aarch64)$" { "arm64-v8a" }
-        "^(v7a|arm|armeabi-v7a|armv7)$"    { "armeabi-v7a" }
-        "^(x64|x86_64|amd64)$"             { "x86_64" }
-        "^(uni|universal)$"                { "universal" }
+        "^(1|x8a|arm64|arm64-v8a|aarch64)$" { "arm64-v8a" }
+        "^(2|v7a|arm|armeabi-v7a|armv7)$"    { "armeabi-v7a" }
+        "^(3|x64|x86_64|amd64)$"             { "x86_64" }
+        "^(4|uni|universal)$"                { "universal" }
+        "^(all)$"                            { "" }
         default                            { $Abi.Trim() }
     }
 }
@@ -211,7 +212,9 @@ Write-Host "  Variant      : $Variant" -ForegroundColor Green
 Write-Host "  versionCode  : $newVersionCode $(if ($newVersionCode -ne $currentVersionCode) { '(BUMPED)' } else { '(Unchanged)' })" -ForegroundColor Green
 Write-Host "  versionName  : $newVersionName $(if ($newVersionName -ne $currentVersionName) { '(BUMPED)' } else { '(Unchanged)' })" -ForegroundColor Green
 if ($resolvedAbiFilter) {
-    Write-Host "  ABI Archive  : $resolvedAbiFilter only (cloud still builds variant splits)" -ForegroundColor Green
+    Write-Host "  Target ABI   : $resolvedAbiFilter only (cloud builds & uploads only this ABI)" -ForegroundColor Green
+} else {
+    Write-Host "  Target ABI   : all (arm64-v8a, armeabi-v7a, x86_64, universal)" -ForegroundColor Green
 }
 
 # --------------------------------------------------------------------------
@@ -312,8 +315,9 @@ try {
     }
 } catch { }
 
-Write-Host "`nTriggering GitHub Actions: gh workflow run android-build.yml --ref $Branch -f variant=$Variant -f retention_days=$RetentionDays" -ForegroundColor Cyan
-& gh workflow run android-build.yml --ref $Branch -f "variant=$Variant" -f "retention_days=$RetentionDays"
+$workflowAbi = if ($resolvedAbiFilter) { $resolvedAbiFilter } else { "all" }
+Write-Host "`nTriggering GitHub Actions: gh workflow run android-build.yml --ref $Branch -f variant=$Variant -f abi=$workflowAbi -f retention_days=$RetentionDays" -ForegroundColor Cyan
+& gh workflow run android-build.yml --ref $Branch -f "variant=$Variant" -f "abi=$workflowAbi" -f "retention_days=$RetentionDays"
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Failed to trigger workflow on branch '$Branch'. Make sure .github/workflows/android-build.yml exists on both 'main' and '$Branch'."
     exit 1
@@ -414,15 +418,22 @@ Write-Host "`nArchiving APKs to: $targetDir" -ForegroundColor Cyan
 $copiedFiles = @()
 foreach ($apk in $downloadedApks) {
     $classifier = ""
-    if ($apk.Name -match "app-(?:dev|prod)-(.+)-(?:debug|release|benchmark)\.apk") {
-        $classifier = "-$($matches[1])"
-    } elseif ($apk.Name -match "app-(?:dev|prod)-(?:debug|release|benchmark)\.apk") {
-        $classifier = ""
+    if ($apk.Name -like "ChordPlay-*.apk") {
+        $destFileName = $apk.Name
+        if ($apk.Name -match "-(arm64-v8a|armeabi-v7a|x86_64|universal)\.apk$") {
+            $classifier = "-$($matches[1])"
+        }
     } else {
-        $classifier = "-$($apk.BaseName)"
+        if ($apk.Name -match "app-(?:dev|prod)-(.+)-(?:debug|release|benchmark)\.apk") {
+            $classifier = "-$($matches[1])"
+        } elseif ($apk.Name -match "app-(?:dev|prod)-(?:debug|release|benchmark)\.apk") {
+            $classifier = ""
+        } else {
+            $classifier = "-$($apk.BaseName)"
+        }
+        $destFileName = "ChordPlay-v${newVersionName}-vc${newVersionCode}-${Variant}${classifier}.apk"
     }
 
-    $destFileName = "ChordPlay-v${newVersionName}-vc${newVersionCode}-${Variant}${classifier}.apk"
     $destPath = Join-Path $targetDir $destFileName
 
     Copy-Item -Path $apk.FullName -Destination $destPath -Force

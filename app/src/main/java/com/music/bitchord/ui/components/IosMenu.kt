@@ -24,6 +24,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,9 +49,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.zIndex
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.ui.haptics.Haptic
+import com.music.bitchord.ui.haptics.Haptics
+import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.theme.ArtworkPalette
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -57,12 +65,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -72,6 +87,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -80,11 +96,15 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -94,7 +114,10 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
@@ -338,6 +361,253 @@ private const val MENU_BACKDROP_SCALE = 0.25f
 /** The longest a menu waits for its frost's still before growing without it. */
 private const val STILL_WAIT_MS = 150L
 
+private class RegisteredMenuItem(
+    var coords: LayoutCoordinates,
+    var cornerRadiusPx: Float,
+    var enabled: Boolean,
+    var onClick: () -> Unit,
+)
+
+/**
+ * Tracks finger drags across menu items ([IosMenuRow] / [IosMenuQuickAction]) and animates a
+ * sliding frosted highlight pill from item to item with tick haptics.
+ */
+@Stable
+internal class IosMenuDragHoverState(
+    private val scope: CoroutineScope,
+    private val haptics: Haptics,
+) {
+    internal var reduceMotion: Boolean = false
+    internal var containerCoords: LayoutCoordinates? = null
+
+    private val items = linkedMapOf<Any, RegisteredMenuItem>()
+
+    internal var isHoverDragging by mutableStateOf(false)
+        private set
+    internal var suppressRowClick by mutableStateOf(false)
+        private set
+    private var hoveredId: Any? = null
+    private var downLocal = Offset.Zero
+    private var downId: Any? = null
+    private var hasSnappedInitialPill = false
+    private var rectJob: Job? = null
+    private var alphaJob: Job? = null
+
+    internal val pillAlpha = Animatable(0f)
+    internal val pillLeft = Animatable(0f)
+    internal val pillTop = Animatable(0f)
+    internal val pillWidth = Animatable(0f)
+    internal val pillHeight = Animatable(0f)
+    internal var pillCornerPx by mutableFloatStateOf(0f)
+        private set
+
+    internal fun register(
+        key: Any,
+        coords: LayoutCoordinates,
+        cornerRadiusPx: Float,
+        enabled: Boolean,
+        onClick: () -> Unit,
+    ) {
+        val existing = items[key]
+        if (existing != null) {
+            existing.coords = coords
+            existing.cornerRadiusPx = cornerRadiusPx
+            existing.enabled = enabled
+            existing.onClick = onClick
+        } else {
+            items[key] = RegisteredMenuItem(coords, cornerRadiusPx, enabled, onClick)
+        }
+    }
+
+    internal fun unregister(key: Any) {
+        items.remove(key)
+        if (hoveredId == key) hoveredId = null
+        if (downId == key) downId = null
+    }
+
+    private fun localBoundsOf(item: RegisteredMenuItem): Rect? {
+        val root = containerCoords?.takeIf { it.isAttached } ?: return null
+        val target = item.coords.takeIf { it.isAttached } ?: return null
+        return runCatching { root.localBoundingBoxOf(target, clipBounds = false) }.getOrNull()
+    }
+
+    private fun hitTest(localPos: Offset): Pair<Any, Rect>? {
+        for ((key, item) in items) {
+            if (!item.enabled) continue
+            val rect = localBoundsOf(item) ?: continue
+            if (rect.contains(localPos)) return key to rect
+        }
+        return null
+    }
+
+    internal fun begin(localPos: Offset) {
+        downLocal = localPos
+        downId = hitTest(localPos)?.first
+        isHoverDragging = false
+        suppressRowClick = false
+        hoveredId = null
+        hasSnappedInitialPill = false
+    }
+
+    internal fun move(localPos: Offset, touchSlopPx: Float) {
+        val hit = hitTest(localPos)
+        if (!isHoverDragging) {
+            val movedEnough = (localPos - downLocal).getDistance() > touchSlopPx
+            val crossedItem = hit != null && hit.first != downId
+            if (!movedEnough && !crossedItem) return
+            isHoverDragging = true
+        }
+        if (hit == null) {
+            if (hoveredId != null) {
+                hoveredId = null
+                alphaJob?.cancel()
+                alphaJob = scope.launch {
+                    pillAlpha.animateTo(0f, tween(durationMillis = if (reduceMotion) 60 else 110))
+                }
+            }
+            return
+        }
+        val (hitKey, rect) = hit
+        if (hitKey != hoveredId) {
+            val hadPrevious = hoveredId != null
+            hoveredId = hitKey
+            if (hadPrevious || hitKey != downId) {
+                haptics.play(Haptic.Tick)
+            }
+            val item = items[hitKey] ?: return
+            pillCornerPx = item.cornerRadiusPx
+            rectJob?.cancel()
+            if (!hasSnappedInitialPill || reduceMotion) {
+                hasSnappedInitialPill = true
+                rectJob = scope.launch {
+                    pillLeft.snapTo(rect.left)
+                    pillTop.snapTo(rect.top)
+                    pillWidth.snapTo(rect.width)
+                    pillHeight.snapTo(rect.height)
+                }
+            } else {
+                val spec = spring<Float>(dampingRatio = 0.72f, stiffness = 620f)
+                rectJob = scope.launch {
+                    launch { pillLeft.animateTo(rect.left, spec) }
+                    launch { pillTop.animateTo(rect.top, spec) }
+                    launch { pillWidth.animateTo(rect.width, spec) }
+                    launch { pillHeight.animateTo(rect.height, spec) }
+                }
+            }
+            alphaJob?.cancel()
+            alphaJob = scope.launch {
+                pillAlpha.animateTo(1f, tween(durationMillis = if (reduceMotion) 40 else 80))
+            }
+        }
+    }
+
+    internal fun finish(localPos: Offset): Boolean {
+        if (!isHoverDragging) {
+            cancel()
+            return false
+        }
+        val hitKey = hitTest(localPos)?.first ?: hoveredId
+        val target = hitKey?.let { items[it] }?.takeIf { it.enabled }
+        suppressRowClick = true
+        isHoverDragging = false
+        hoveredId = null
+        downId = null
+        hasSnappedInitialPill = false
+        alphaJob?.cancel()
+        alphaJob = scope.launch {
+            pillAlpha.animateTo(0f, tween(durationMillis = if (reduceMotion) 40 else 100))
+        }
+        target?.onClick?.invoke()
+        return true
+    }
+
+    internal fun cancel() {
+        isHoverDragging = false
+        hoveredId = null
+        downId = null
+        hasSnappedInitialPill = false
+        if (pillAlpha.value > 0f) {
+            alphaJob?.cancel()
+            alphaJob = scope.launch {
+                pillAlpha.animateTo(0f, tween(durationMillis = 80))
+            }
+        }
+    }
+}
+
+internal val LocalIosMenuDragHover = compositionLocalOf<IosMenuDragHoverState?> { null }
+
+@Composable
+internal fun rememberIosMenuDragHover(reduceMotion: Boolean): IosMenuDragHoverState {
+    val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
+    val state = remember(scope, haptics) { IosMenuDragHoverState(scope, haptics) }
+    state.reduceMotion = reduceMotion
+    return state
+}
+
+@Composable
+internal fun Modifier.iosMenuDragHoverContainer(
+    state: IosMenuDragHoverState,
+    colors: IosMenuColors = iosMenuColors(),
+): Modifier {
+    val fill = colors.pressed.copy(alpha = (colors.pressed.alpha * 1.4f).coerceAtMost(0.22f))
+    val rim = Color.White.copy(alpha = if (colors.dark) 0.14f else 0.10f)
+    return this
+        .onGloballyPositioned { state.containerCoords = it }
+        .drawBehind {
+            val a = state.pillAlpha.value
+            val w = state.pillWidth.value
+            val h = state.pillHeight.value
+            if (a > 0.005f && w > 0f && h > 0f) {
+                val topLeft = Offset(state.pillLeft.value, state.pillTop.value)
+                val size = Size(w, h)
+                val radius = CornerRadius(state.pillCornerPx, state.pillCornerPx)
+                drawRoundRect(
+                    color = fill.copy(alpha = fill.alpha * a),
+                    topLeft = topLeft,
+                    size = size,
+                    cornerRadius = radius,
+                )
+                drawRoundRect(
+                    color = rim.copy(alpha = rim.alpha * a),
+                    topLeft = topLeft,
+                    size = size,
+                    cornerRadius = radius,
+                    style = Stroke(width = 0.75.dp.toPx()),
+                )
+            }
+        }
+        .pointerInput(state) {
+            val slopPx = 6.dp.toPx()
+            awaitEachGesture {
+                val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                state.begin(first.position)
+                while (true) {
+                    val initialEvent = awaitPointerEvent(PointerEventPass.Initial)
+                    val initialChange = initialEvent.changes.firstOrNull { it.id == first.id } ?: break
+                    if (initialChange.changedToUpIgnoreConsumed() || !initialChange.pressed) {
+                        if (state.finish(initialChange.position)) {
+                            initialChange.consume()
+                        }
+                        break
+                    }
+                    val finalEvent = awaitPointerEvent(PointerEventPass.Final)
+                    val finalChange = finalEvent.changes.firstOrNull { it.id == first.id } ?: break
+                    if (finalChange.changedToUpIgnoreConsumed() || !finalChange.pressed) {
+                        state.finish(finalChange.position)
+                        break
+                    }
+                    if (finalChange.isConsumed) {
+                        state.cancel()
+                    } else {
+                        state.move(finalChange.position, slopPx)
+                    }
+                }
+            }
+        }
+}
+
 /** The break between groups: a hairline inset from the panel's edges, with air either side. */
 @Composable
 fun IosMenuSeparator(colors: IosMenuColors = iosMenuColors()) {
@@ -380,21 +650,40 @@ fun RowScope.IosMenuQuickAction(
     onClick: () -> Unit,
 ) {
     val colors = iosMenuColors()
+    val dragHover = LocalIosMenuDragHover.current
+    val itemKey = remember { Any() }
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentEnabled by rememberUpdatedState(enabled)
+    val cornerPx = with(LocalDensity.current) { 16.dp.toPx() }
+    DisposableEffect(dragHover) {
+        onDispose { dragHover?.unregister(itemKey) }
+    }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val showPressed = pressed && dragHover?.isHoverDragging != true
     val color = if (enabled) colors.label else colors.secondaryLabel
     Column(
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
+            .onGloballyPositioned {
+                dragHover?.register(itemKey, it, cornerPx, currentEnabled) { currentOnClick() }
+            }
             .clip(RoundedCornerShape(16.dp))
-            .background(if (pressed) colors.pressed else Color.White.copy(alpha = if (colors.dark) 0.08f else 0.12f))
+            .background(if (showPressed) colors.pressed else Color.White.copy(alpha = if (colors.dark) 0.08f else 0.12f))
             .border(
                 0.5.dp,
                 Color.White.copy(alpha = if (colors.dark) 0.09f else 0.06f),
                 RoundedCornerShape(16.dp),
             )
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = {
+                    if (dragHover?.suppressRowClick != true) onClick()
+                },
+            )
             .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -441,23 +730,37 @@ fun IosMenuRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = iosMenuColors()
+    val dragHover = LocalIosMenuDragHover.current
+    val itemKey = remember { Any() }
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentEnabled by rememberUpdatedState(enabled && onClick != null)
+    val cornerPx = with(LocalDensity.current) { 14.dp.toPx() }
+    DisposableEffect(dragHover) {
+        onDispose { dragHover?.unregister(itemKey) }
+    }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val showPressed = pressed && dragHover?.isHoverDragging != true
     val alpha = if (enabled) 1f else 0.4f
     val foreground = labelColor ?: colors.label
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
+            .onGloballyPositioned {
+                dragHover?.register(itemKey, it, cornerPx, currentEnabled) { currentOnClick?.invoke() }
+            }
             .clip(RoundedCornerShape(14.dp))
-            .background(if (pressed) colors.pressed else Color.Transparent)
+            .background(if (showPressed) colors.pressed else Color.Transparent)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
                         interactionSource = interaction,
                         indication = null,
                         enabled = enabled,
-                        onClick = onClick,
+                        onClick = {
+                            if (dragHover?.suppressRowClick != true) onClick()
+                        },
                     )
                 } else {
                     Modifier
@@ -573,6 +876,7 @@ fun <T : Any> IosMenuPopover(
 
     val progress = remember { Animatable(0f) }
     val menuTouch = rememberElasticMenuTouch(enabled = !reduceMotion)
+    val dragHover = rememberIosMenuDragHover(reduceMotion = reduceMotion)
     LaunchedEffect(open) {
         if (open) {
             // The opening frame is the heaviest the menu has: every row
@@ -592,7 +896,7 @@ fun <T : Any> IosMenuPopover(
                 if (reduceMotion) {
                     tween(durationMillis = 120, easing = LinearEasing)
                 } else {
-                    spring(dampingRatio = 0.74f, stiffness = 460f)
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f)
                 },
             )
         } else {
@@ -665,18 +969,24 @@ fun <T : Any> IosMenuPopover(
                 // and only scaled. On a dark panel that layer is the blend's
                 // own, added onto the frost; on a light one it would wash the
                 // dark labels out, so it stays plain.
-                Column(
-                    Modifier
-                        .then(
-                            if (dark && !plain) {
-                                Modifier.additiveChrome(true)
-                            } else {
-                                Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            },
-                        )
-                        .padding(vertical = 8.dp),
+                Box(
+                    Modifier.iosMenuDragHoverContainer(dragHover),
                 ) {
-                    content(menuItem)
+                    CompositionLocalProvider(LocalIosMenuDragHover provides dragHover) {
+                        Column(
+                            Modifier
+                                .then(
+                                    if (dark && !plain) {
+                                        Modifier.additiveChrome(true)
+                                    } else {
+                                        Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                    },
+                                )
+                                .padding(vertical = 8.dp),
+                        ) {
+                            content(menuItem)
+                        }
+                    }
                 }
             }
         },

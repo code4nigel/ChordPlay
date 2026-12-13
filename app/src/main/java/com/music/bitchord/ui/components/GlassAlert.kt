@@ -93,6 +93,7 @@ fun GlassAlert(
 fun GlassAlertHost(hazeState: HazeState) {
     val entry = shownGlassAlert ?: return
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
     BackHandler { entry.onDismiss() }
     val shape = RoundedCornerShape(ALERT_CORNER)
@@ -111,6 +112,7 @@ fun GlassAlertHost(hazeState: HazeState) {
         Column(
             modifier = Modifier
                 .width(GLASS_ALERT_WIDTH)
+                .elasticMenuTouch(enabled = !reduceAnimation)
                 .clip(shape)
                 .then(
                     when {

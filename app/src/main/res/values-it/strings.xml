@@ -1931,6 +1931,11 @@ Abilitando questa opzione accetti questi termini.</string>
     <string name="lyrics_share_saving">Salvataggio…</string>
     <string name="lyrics_share_gradient">Sfumatura</string>
     <string name="lyrics_share_show_logo">Mostra logo ChordPlay</string>
+    <string name="share_show_chordplay">Mostra ChordPlay</string>
+    <string name="share_format_story">Storia</string>
+    <string name="share_format_card">Scheda</string>
+    <string name="share_copy_link">Copia link</string>
+    <string name="share_link_copied">Link copiato</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

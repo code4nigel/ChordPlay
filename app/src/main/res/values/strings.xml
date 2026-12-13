@@ -752,6 +752,11 @@
     <string name="lyrics_share_apple_canvas" translatable="false">Apple</string>
     <string name="lyrics_share_spotify_canvas" translatable="false">Spotify</string>
     <string name="lyrics_share_show_logo">Show ChordPlay logo</string>
+    <string name="share_show_chordplay">Show ChordPlay</string>
+    <string name="share_format_story">Story</string>
+    <string name="share_format_card">Card</string>
+    <string name="share_copy_link">Copy link</string>
+    <string name="share_link_copied">Link copied</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

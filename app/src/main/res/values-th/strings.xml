@@ -1975,6 +1975,11 @@
     <string name="lyrics_share_saving">กำลังบันทึก…</string>
     <string name="lyrics_share_gradient">ไล่สี</string>
     <string name="lyrics_share_show_logo">แสดงโลโก้ ChordPlay</string>
+    <string name="share_show_chordplay">แสดง ChordPlay</string>
+    <string name="share_format_story">สตอรี่</string>
+    <string name="share_format_card">การ์ด</string>
+    <string name="share_copy_link">คัดลอกลิงก์</string>
+    <string name="share_link_copied">คัดลอกลิงก์แล้ว</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

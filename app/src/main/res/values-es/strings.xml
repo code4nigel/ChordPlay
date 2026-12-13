@@ -2008,6 +2008,11 @@
     <string name="lyrics_share_saving">Guardando…</string>
     <string name="lyrics_share_gradient">Degradado</string>
     <string name="lyrics_share_show_logo">Mostrar logo de ChordPlay</string>
+    <string name="share_show_chordplay">Mostrar ChordPlay</string>
+    <string name="share_format_story">Historia</string>
+    <string name="share_format_card">Tarjeta</string>
+    <string name="share_copy_link">Copiar enlace</string>
+    <string name="share_link_copied">Enlace copiado</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

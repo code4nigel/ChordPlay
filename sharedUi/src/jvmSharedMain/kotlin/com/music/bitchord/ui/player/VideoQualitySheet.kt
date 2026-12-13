@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.VideoQuality
+import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.utils.containSheetGestures
@@ -164,6 +165,7 @@ fun VideoQualitySheet(
                         scaleY = s
                     }
                 }
+                .elasticMenuTouch(enabled = !reduceAnimation)
                 .shadow(
                     elevation = 24.dp,
                     shape = QualityCardShape,

@@ -1992,6 +1992,11 @@ Durch das Aktivieren stimmst du diesen Bedingungen zu.</string>
     <string name="lyrics_share_saving">Wird gespeichert…</string>
     <string name="lyrics_share_gradient">Verlauf</string>
     <string name="lyrics_share_show_logo">ChordPlay-Logo anzeigen</string>
+    <string name="share_show_chordplay">ChordPlay anzeigen</string>
+    <string name="share_format_story">Story</string>
+    <string name="share_format_card">Karte</string>
+    <string name="share_copy_link">Link kopieren</string>
+    <string name="share_link_copied">Link kopiert</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>

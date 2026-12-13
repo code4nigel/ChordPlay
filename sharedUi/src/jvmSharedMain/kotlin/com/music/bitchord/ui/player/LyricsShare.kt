@@ -1,17 +1,26 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.IosShare
@@ -27,8 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,9 +50,11 @@ import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.cancel
 import com.music.bitchord.sharedui.resources.lyrics_share_pick_limit
 import com.music.bitchord.sharedui.resources.share
+import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.Haptics
 import com.music.bitchord.ui.haptics.rememberHaptics
+import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -314,22 +327,41 @@ internal fun LyricsPickBar(
     onCancel: () -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
+    palette: MeshPalette? = null,
+    reduceAnimation: Boolean = false,
+    reduceDynamicBlur: Boolean = false,
 ) {
     val haptics = rememberHaptics()
+    val accents = palette?.let { rememberLiftedArtworkAccents(it) }
+    val surfaceModifier = playerModalSurfaceModifier(
+        shape = CircleShape,
+        hazeState = hazeState,
+        accentColor = accents?.primary,
+        reduceDynamicBlur = reduceDynamicBlur,
+    )
     Row(
         modifier = modifier
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF141414).copy(alpha = 0.92f))
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .elasticMenuTouch(enabled = !reduceAnimation)
+            .shadow(
+                elevation = 16.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = 0.36f),
+                spotColor = Color.Black.copy(alpha = 0.36f),
+            )
+            .then(surfaceModifier)
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         PickAction(
             label = stringResource(Res.string.cancel),
             icon = Icons.Rounded.Close,
             accent = false,
             enabled = true,
+            reduceAnimation = reduceAnimation,
             modifier = Modifier.weight(1f),
             onClick = {
                 haptics.play(Haptic.Tap)
@@ -341,6 +373,7 @@ internal fun LyricsPickBar(
             icon = Icons.Rounded.IosShare,
             accent = true,
             enabled = shareEnabled,
+            reduceAnimation = reduceAnimation,
             modifier = Modifier.weight(1f),
             onClick = {
                 haptics.play(Haptic.Select)
@@ -351,13 +384,11 @@ internal fun LyricsPickBar(
 }
 
 /**
- * One button of [LyricsPickBar], in the player's own colours.
+ * One button of [LyricsPickBar], in ChordPlay's frosted capsule language.
  *
- * White alphas rather than the theme's, because that is what every other
- * control in this player is drawn with — see [AudioOutputSheet] — and a bar
- * picked out of a different palette reads as a sheet borrowed from another app.
- * Share is the solid one: it is the only thing the whole mode is for, and it
- * should be the thing the eye lands on.
+ * Cancel stays translucent frosted glass on the outer capsule; Share is a
+ * crisp solid white pill (softly dimmed when no lines are selected) so the
+ * primary action pops cleanly without fighting the lyric sheet behind it.
  */
 @Composable
 private fun RowScope.PickAction(
@@ -366,27 +397,60 @@ private fun RowScope.PickAction(
     /** The one that sends it, which is the one that should be reached for. */
     accent: Boolean,
     enabled: Boolean,
+    reduceAnimation: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val background = if (accent) {
-        Color.White.copy(alpha = if (enabled) 1f else 0.3f)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && enabled && !reduceAnimation) 0.96f else 1f,
+        animationSpec = if (reduceAnimation) snap() else spring(dampingRatio = 0.65f, stiffness = 560f),
+        label = "lyricsPickActionScale",
+    )
+    val targetBackground = if (accent) {
+        Color.White.copy(alpha = if (enabled) 1f else 0.22f)
     } else {
-        Color.White.copy(alpha = if (enabled) 0.10f else 0.05f)
+        Color.White.copy(alpha = if (pressed) 0.18f else 0.12f)
     }
-    // The drawer's own base colour, so the label on the solid button reads as
-    // cut out of it rather than as black paint laid over white.
-    val foreground = if (accent) {
-        Color(0xFF121212).copy(alpha = if (enabled) 1f else 0.4f)
+    val background by animateColorAsState(
+        targetValue = targetBackground,
+        animationSpec = if (reduceAnimation) snap() else tween(durationMillis = 160),
+        label = "lyricsPickActionBg",
+    )
+    val targetForeground = if (accent) {
+        if (enabled) Color(0xFF121212) else Color.White.copy(alpha = 0.45f)
     } else {
-        Color.White.copy(alpha = if (enabled) 0.85f else 0.4f)
+        Color.White.copy(alpha = 0.92f)
     }
+    val foreground by animateColorAsState(
+        targetValue = targetForeground,
+        animationSpec = if (reduceAnimation) snap() else tween(durationMillis = 160),
+        label = "lyricsPickActionFg",
+    )
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 48.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(CircleShape)
             .background(background)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 15.dp),
+            .then(
+                if (!accent) {
+                    Modifier.border(0.5.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -394,9 +458,9 @@ private fun RowScope.PickAction(
             imageVector = icon,
             contentDescription = null,
             tint = foreground,
-            modifier = Modifier.size(19.dp),
+            modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.titleMedium,

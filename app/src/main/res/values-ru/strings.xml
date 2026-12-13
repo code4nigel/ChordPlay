@@ -2024,6 +2024,11 @@
     <string name="lyrics_share_saving">Сохранение…</string>
     <string name="lyrics_share_gradient">Градиент</string>
     <string name="lyrics_share_show_logo">Показывать логотип ChordPlay</string>
+    <string name="share_show_chordplay">Показывать ChordPlay</string>
+    <string name="share_format_story">История</string>
+    <string name="share_format_card">Карточка</string>
+    <string name="share_copy_link">Копировать ссылку</string>
+    <string name="share_link_copied">Ссылка скопирована</string>
     <string name="song_share_title">Share track</string>
     <string name="song_share_description">Save or share the cover card or song link.</string>
     <string name="song_share_card_cta">Share card</string>
