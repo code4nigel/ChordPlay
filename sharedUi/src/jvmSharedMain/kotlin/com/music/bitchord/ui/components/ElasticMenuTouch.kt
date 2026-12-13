@@ -40,6 +40,63 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+private const val ELASTIC_SHIFT_GAIN = 0.16f
+private const val ELASTIC_STRETCH_GAIN = 1.45f
+private const val ELASTIC_MAX_STRETCH = 0.085f
+private const val ELASTIC_PRESS_SCALE = 0.985f
+private const val ELASTIC_MAX_TILT_DEG = 2.0f
+
+internal data class ElasticMenuTransform(
+    val shiftX: Float,
+    val shiftY: Float,
+    val scaleX: Float,
+    val scaleY: Float,
+    val tiltX: Float,
+    val tiltY: Float,
+)
+
+internal fun computeElasticMenuTransform(
+    rawDx: Float,
+    rawDy: Float,
+    widthPx: Float,
+    heightPx: Float,
+    deadZonePx: Float,
+    maxShiftPx: Float,
+    refSpanMinPx: Float,
+): ElasticMenuTransform {
+    fun softDelta(delta: Float): Float =
+        if (abs(delta) <= deadZonePx) 0f else (abs(delta) - deadZonePx) * sign(delta)
+
+    val dx = softDelta(rawDx)
+    val dy = softDelta(rawDy)
+    val refSpan = min(widthPx.coerceAtLeast(1f), heightPx.coerceAtLeast(1f)).coerceAtLeast(refSpanMinPx)
+
+    val safeMaxShift = maxShiftPx.coerceAtLeast(1f)
+    val targetX = tanh((dx * ELASTIC_SHIFT_GAIN) / safeMaxShift) * safeMaxShift
+    val targetY = tanh((dy * ELASTIC_SHIFT_GAIN) / safeMaxShift) * safeMaxShift
+
+    val dragDist = hypot(dx, dy)
+    val dragNorm = (dragDist / (refSpan * 0.25f)).coerceIn(0f, 1f)
+    val basePress = ELASTIC_PRESS_SCALE + (1f - ELASTIC_PRESS_SCALE) * dragNorm
+
+    val ax = tanh((abs(dx) / refSpan) * ELASTIC_STRETCH_GAIN) * ELASTIC_MAX_STRETCH
+    val ay = tanh((abs(dy) / refSpan) * ELASTIC_STRETCH_GAIN) * ELASTIC_MAX_STRETCH
+    val targetScaleX = basePress + ax - ay * 0.42f
+    val targetScaleY = basePress + ay - ax * 0.42f
+
+    val targetTiltY = tanh((dx / refSpan) * 1.8f) * ELASTIC_MAX_TILT_DEG
+    val targetTiltX = -tanh((dy / refSpan) * 1.8f) * ELASTIC_MAX_TILT_DEG
+
+    return ElasticMenuTransform(
+        shiftX = targetX,
+        shiftY = targetY,
+        scaleX = targetScaleX,
+        scaleY = targetScaleY,
+        tiltX = targetTiltX,
+        tiltY = targetTiltY,
+    )
+}
+
 /**
  * Lively elastic drag-to-jelly physics for floating popover menus, sheets, alerts, and cards.
  *
@@ -83,8 +140,8 @@ class ElasticMenuTouchState internal constructor(
         val pressSpec = spring<Float>(dampingRatio = PRESS_DAMPING, stiffness = PRESS_STIFFNESS)
         activeAnimJob?.cancel()
         activeAnimJob = scope.launch {
-            launch { stretchX.animateTo(PRESS_SCALE, pressSpec) }
-            launch { stretchY.animateTo(PRESS_SCALE, pressSpec) }
+            launch { stretchX.animateTo(ELASTIC_PRESS_SCALE, pressSpec) }
+            launch { stretchY.animateTo(ELASTIC_PRESS_SCALE, pressSpec) }
         }
     }
 
@@ -96,37 +153,24 @@ class ElasticMenuTouchState internal constructor(
     ) {
         if (!enabled) return
         val windowPos = toWindow(localPos)
-        fun softDelta(delta: Float): Float =
-            if (abs(delta) <= deadZonePx) 0f else (abs(delta) - deadZonePx) * sign(delta)
-
-        val dx = softDelta(windowPos.x - downWindow.x)
-        val dy = softDelta(windowPos.y - downWindow.y)
-        val refSpan = min(widthPx, heightPx).coerceAtLeast(refSpanMinPx)
-
-        val safeMaxShift = maxShiftPx.coerceAtLeast(1f)
-        val targetX = tanh((dx * SHIFT_GAIN) / safeMaxShift) * safeMaxShift
-        val targetY = tanh((dy * SHIFT_GAIN) / safeMaxShift) * safeMaxShift
-
-        val dragDist = hypot(dx, dy)
-        val dragNorm = (dragDist / (refSpan * 0.25f)).coerceIn(0f, 1f)
-        val basePress = PRESS_SCALE + (1f - PRESS_SCALE) * dragNorm
-
-        val ax = tanh((abs(dx) / refSpan) * STRETCH_GAIN) * MAX_STRETCH
-        val ay = tanh((abs(dy) / refSpan) * STRETCH_GAIN) * MAX_STRETCH
-        val targetScaleX = basePress + ax - ay * 0.42f
-        val targetScaleY = basePress + ay - ax * 0.42f
-
-        val targetTiltY = tanh((dx / refSpan) * 1.8f) * MAX_TILT_DEG
-        val targetTiltX = -tanh((dy / refSpan) * 1.8f) * MAX_TILT_DEG
+        val transform = computeElasticMenuTransform(
+            rawDx = windowPos.x - downWindow.x,
+            rawDy = windowPos.y - downWindow.y,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            deadZonePx = deadZonePx,
+            maxShiftPx = maxShiftPx,
+            refSpanMinPx = refSpanMinPx,
+        )
 
         activeAnimJob?.cancel()
         activeAnimJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            shiftX.snapTo(targetX)
-            shiftY.snapTo(targetY)
-            stretchX.snapTo(targetScaleX)
-            stretchY.snapTo(targetScaleY)
-            tiltX.snapTo(targetTiltX)
-            tiltY.snapTo(targetTiltY)
+            shiftX.snapTo(transform.shiftX)
+            shiftY.snapTo(transform.shiftY)
+            stretchX.snapTo(transform.scaleX)
+            stretchY.snapTo(transform.scaleY)
+            tiltX.snapTo(transform.tiltX)
+            tiltY.snapTo(transform.tiltY)
         }
     }
 
@@ -156,11 +200,6 @@ class ElasticMenuTouchState internal constructor(
     }
 
     private companion object {
-        const val SHIFT_GAIN = 0.16f
-        const val STRETCH_GAIN = 1.45f
-        const val MAX_STRETCH = 0.085f
-        const val PRESS_SCALE = 0.985f
-        const val MAX_TILT_DEG = 2.0f
         const val PRESS_DAMPING = 0.72f
         const val PRESS_STIFFNESS = 700f
         const val SETTLE_DAMPING = 0.40f

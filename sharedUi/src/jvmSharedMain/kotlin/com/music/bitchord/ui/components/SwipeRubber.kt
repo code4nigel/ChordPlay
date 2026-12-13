@@ -89,8 +89,8 @@ internal object SwipeRubber {
     private val RELEASE_NEAR_SPRING = spring<Float>(dampingRatio = 0.52f, stiffness = 360f)
     private val RELEASE_FAR_SPRING = spring<Float>(dampingRatio = 0.54f, stiffness = 300f)
 
-    var sourceTop: Float = 0f
-    var sourceHeight: Float = 0f
+    var sourceTop by mutableFloatStateOf(0f)
+    var sourceHeight by mutableFloatStateOf(0f)
     var releaseTick by mutableIntStateOf(0)
     val near = Animatable(0f)
     val far = Animatable(0f)
@@ -156,6 +156,28 @@ data class SwipeActionSpec(
     val label: String,
     val accentColor: Color,
 )
+
+internal fun shouldLockHorizontalSwipe(
+    totalX: Float,
+    totalY: Float,
+    horizontalSlop: Float,
+): Boolean = abs(totalX) >= horizontalSlop && abs(totalX) >= abs(totalY) * 0.75f
+
+internal fun computeElasticSwipeOffset(
+    rawDrag: Float,
+    threshold: Float,
+    maxTravelPx: Float,
+): Float {
+    val absDrag = abs(rawDrag)
+    val safeThreshold = threshold.coerceAtLeast(1f)
+    val extraRange = (maxTravelPx - safeThreshold).coerceAtLeast(1f)
+    val visualAbs = if (absDrag <= safeThreshold) {
+        absDrag
+    } else {
+        safeThreshold + extraRange * tanh((absDrag - safeThreshold) / extraRange)
+    }
+    return visualAbs * sign(rawDrag)
+}
 
 /**
  * Custom rubber-band horizontal swipe container with elastic pill reveal and neighbor pull.
@@ -247,13 +269,11 @@ internal fun ElasticSwipeRow(
                         val width = boxWidth.coerceAtLeast(1f)
                         val threshold = min(armMaxPx, width * 0.24f).coerceAtLeast(1f)
                         val absDrag = abs(rawDrag)
-                        val extraRange = (maxTravelPx - threshold).coerceAtLeast(1f)
-                        val visualAbs = if (absDrag <= threshold) {
-                            absDrag
-                        } else {
-                            threshold + extraRange * tanh((absDrag - threshold) / extraRange)
-                        }
-                        val visualOffset = visualAbs * sign(rawDrag)
+                        val visualOffset = computeElasticSwipeOffset(
+                            rawDrag = rawDrag,
+                            threshold = threshold,
+                            maxTravelPx = maxTravelPx,
+                        )
 
                         activeJob?.cancel()
                         activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -332,7 +352,7 @@ internal fun ElasticSwipeRow(
                         if (!lockedHorizontal) {
                             totalX += delta.x
                             totalY += delta.y
-                            if (abs(totalX) >= horizontalSlop && abs(totalX) >= abs(totalY) * 0.75f) {
+                            if (shouldLockHorizontalSwipe(totalX, totalY, horizontalSlop)) {
                                 val canLock = (totalX > 0f && currentCanRight) || (totalX < 0f && currentCanLeft)
                                 if (canLock) {
                                     lockedHorizontal = true

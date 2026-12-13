@@ -2126,11 +2126,16 @@ internal fun NewShelfCard(
  * on top. One composable for special library tiles rather than copies of the same box.
  */
 @Composable
-private fun ServiceCard(colors: List<Color>, trackKey: String, icon: ImageVector) {
+private fun ServiceCard(
+    colors: List<Color>,
+    trackKey: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+) {
     val palette = remember(colors) { MeshPalette(colors) }
     val cardShape = SmoothCornerShape(16.dp)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(cardShape)
@@ -2170,6 +2175,8 @@ internal fun ShelfCard(
     isPlaying: Boolean = false,
     enableTilt: Boolean = true,
     artwork: (@Composable () -> Unit)? = null,
+    artworkModifier: Modifier = Modifier,
+    titleModifier: Modifier = Modifier,
 ) {
     val squareVideoThumbnails by AppUi.host.squareVideoThumbnails.collectAsStateWithLifecycle()
     val specialTile = if (artwork == null) libraryTileStyle(item) else null
@@ -2180,18 +2187,21 @@ internal fun ShelfCard(
             .contextClick(onLongPress),
     ) {
         if (artwork != null) {
-            artwork()
+            Box(modifier = artworkModifier) {
+                artwork()
+            }
         } else if (specialTile != null) {
             ServiceCard(
                 colors = specialTile.colors,
                 trackKey = specialTile.key,
                 icon = specialTile.icon,
+                modifier = artworkModifier,
             )
         } else {
                 val cardShape = SmoothCornerShape(16.dp)
                 val wideCard = (isVideo && !squareVideoThumbnails) || isLive
                 Box(
-                    modifier = Modifier
+                    modifier = artworkModifier
                         .fillMaxWidth()
                         .aspectRatio(if (wideCard) 16f / 9f else 1f)
                         .clip(cardShape)
@@ -2254,7 +2264,7 @@ internal fun ShelfCard(
                 color = if (isCurrent) PlayingAccent else MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = titleModifier.weight(1f, fill = false),
             )
         }
         val cleanSub = localizeCardSubtitle(item.subtitle)
