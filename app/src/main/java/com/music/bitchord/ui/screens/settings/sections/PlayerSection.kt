@@ -24,12 +24,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FormatSize
-import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.PlaylistPlay
@@ -75,11 +73,9 @@ fun PlayerSection(
     modifier: Modifier = Modifier,
 ) {
     val playerLayoutMode by AppSettings.playerLayoutMode.collectAsStateWithLifecycle()
-    val enableBreathingAura by AppSettings.enableBreathingAura.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val playerAnimationSpeed by AppSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
     val miniplayerAnimationSpeed by AppSettings.miniplayerAnimationSpeed.collectAsStateWithLifecycle()
-    val legacyMeshGradient by AppSettings.legacyMeshGradient.collectAsStateWithLifecycle()
     val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
     val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val swipeToPlayNext by AppSettings.swipeToPlayNext.collectAsStateWithLifecycle()
@@ -115,12 +111,6 @@ fun PlayerSection(
             playerLayoutMode.localizedDetail(),
             "layout", "compact", "normal",
         )
-        val showBreathingAura = matchesSearch(
-            searchQuery,
-            stringResource(R.string.breathing_artwork_aura),
-            stringResource(R.string.breathing_artwork_aura_desc),
-            "aura", "breathing", "glow",
-        )
         val showPlayerAnimationSpeed = matchesSearch(
             searchQuery,
             stringResource(R.string.player_animation_speed),
@@ -132,12 +122,6 @@ fun PlayerSection(
             stringResource(R.string.miniplayer_animation_speed),
             stringResource(R.string.miniplayer_animation_speed_subtitle),
             "animation", "speed", "miniplayer", "mini player", "expand", "minimize", "fast", "smooth", "motion",
-        )
-        val showLegacyMeshGradient = matchesSearch(
-            searchQuery,
-            stringResource(R.string.legacy_mesh_gradient),
-            stringResource(R.string.legacy_mesh_gradient_subtitle),
-            "mesh", "gradient", "backdrop",
         )
         val showHideSongStatus = matchesSearch(
             searchQuery,
@@ -189,8 +173,8 @@ fun PlayerSection(
             "landscape", "car", "in-car", "font", "size", "auto", "text", "auto",
         )
 
-        val anyPlayerMatch = showPlayerLayout || showBreathingAura || showPlayerAnimationSpeed ||
-            showMiniplayerAnimationSpeed || showLegacyMeshGradient ||
+        val anyPlayerMatch = showPlayerLayout || showPlayerAnimationSpeed ||
+            showMiniplayerAnimationSpeed ||
             showHideSongStatus || showHideLyricsPreview || showPlayNextOnSwipe || showStopMusicOnClose ||
             showLandscapeFontScale || showPlayAlongNeuralModel || showSmartAlignment || showNerdStats
 
@@ -218,21 +202,6 @@ fun PlayerSection(
                     )
                 }
 
-                if (showBreathingAura) {
-                    SettingsRow(
-                        icon = Icons.Rounded.Animation,
-                        title = stringResource(R.string.breathing_artwork_aura),
-                        subtitle = stringResource(R.string.breathing_artwork_aura_desc),
-                        trailing = {
-                            IosSwitch(
-                                checked = enableBreathingAura,
-                                onCheckedChange = AppSettings::setEnableBreathingAura,
-                            )
-                        },
-                        onClick = { AppSettings.setEnableBreathingAura(!enableBreathingAura) },
-                    )
-                }
-
                 if (showPlayerAnimationSpeed || showMiniplayerAnimationSpeed) {
                     AnimatedVisibility(
                         visible = !reduceAnimation,
@@ -241,7 +210,7 @@ fun PlayerSection(
                     ) {
                         Column {
                             if (showPlayerAnimationSpeed) {
-                                if (showPlayerLayout || showBreathingAura) RowDivider()
+                                if (showPlayerLayout) RowDivider()
                                 SliderRow(
                                     icon = Icons.Rounded.Speed,
                                     title = stringResource(R.string.player_animation_speed),
@@ -254,7 +223,7 @@ fun PlayerSection(
                                 )
                             }
                             if (showMiniplayerAnimationSpeed) {
-                                if (showPlayerLayout || showBreathingAura || showPlayerAnimationSpeed) RowDivider()
+                                if (showPlayerLayout || showPlayerAnimationSpeed) RowDivider()
                                 SliderRow(
                                     icon = Icons.Rounded.Speed,
                                     title = stringResource(R.string.miniplayer_animation_speed),
@@ -270,36 +239,12 @@ fun PlayerSection(
                     }
                 }
 
-                // Artwork & Video Visuals Section Divider
-                val hasTopVisuals = showPlayerLayout || showBreathingAura || ((showPlayerAnimationSpeed || showMiniplayerAnimationSpeed) && !reduceAnimation)
-                val hasArtworkVisuals = showLegacyMeshGradient
-                if (hasArtworkVisuals) {
-                    if (hasTopVisuals) {
-                        SettingsSectionDivider(title = stringResource(R.string.artwork_and_visuals))
-                    }
-
-                    if (showLegacyMeshGradient) {
-                        val legacyMeshGradientTitle = stringResource(R.string.legacy_mesh_gradient)
-                        SettingsRow(
-                            icon = Icons.Rounded.Gradient,
-                            title = legacyMeshGradientTitle,
-                            subtitle = stringResource(R.string.legacy_mesh_gradient_subtitle),
-                            trailing = {
-                                IosSwitch(
-                                    checked = legacyMeshGradient,
-                                    onCheckedChange = AppSettings::setLegacyMeshGradient,
-                                )
-                            },
-                            onClick = { AppSettings.setLegacyMeshGradient(!legacyMeshGradient) },
-                        )
-                    }
-
-                }
+                val hasTopVisuals = showPlayerLayout || ((showPlayerAnimationSpeed || showMiniplayerAnimationSpeed) && !reduceAnimation)
 
                 // Preferences Section Divider
                 val hasPreferences = showHideSongStatus || showHideLyricsPreview || showPlayNextOnSwipe || showStopMusicOnClose
                 if (hasPreferences) {
-                    if (hasTopVisuals || hasArtworkVisuals) {
+                    if (hasTopVisuals) {
                         SettingsSectionDivider(title = stringResource(R.string.preferences_header))
                     }
 
@@ -373,7 +318,7 @@ fun PlayerSection(
 
                 // Landscape & In-Car Display Section
                 if (showLandscapeFontScale) {
-                    if (hasTopVisuals || hasArtworkVisuals || hasPreferences) {
+                    if (hasTopVisuals || hasPreferences) {
                         SettingsSectionDivider(title = stringResource(R.string.landscape_display_header))
                     }
                     SettingsRow(
@@ -391,7 +336,7 @@ fun PlayerSection(
 
                 // Play Along Neural Model Section
                 if (showPlayAlongNeuralModel) {
-                    if (hasTopVisuals || hasArtworkVisuals || hasPreferences || showLandscapeFontScale) {
+                    if (hasTopVisuals || hasPreferences || showLandscapeFontScale) {
                         SettingsSectionDivider(title = stringResource(R.string.play_along_settings_header))
                     }
                     val expectedMb = String.format(Locale.US, "%.1f", ChordModelManager.MODEL_BYTES / (1024.0 * 1024.0))
@@ -507,7 +452,7 @@ fun PlayerSection(
                 // Advanced & Stats Section Divider
                 val hasAdvanced = showSmartAlignment || showNerdStats
                 if (hasAdvanced) {
-                    if (hasTopVisuals || hasArtworkVisuals || hasPreferences || showLandscapeFontScale || showPlayAlongNeuralModel) {
+                    if (hasTopVisuals || hasPreferences || showLandscapeFontScale || showPlayAlongNeuralModel) {
                         SettingsSectionDivider(title = stringResource(R.string.advanced_options))
                     }
 

@@ -192,6 +192,7 @@ internal fun BoxScope.PortraitSleeve(
     canSeekBy: Boolean = false,
     onSeekBy: ((Long) -> Unit)? = null,
     onToggleFullBleedArtwork: (() -> Unit)? = null,
+    onToggleCanvasControls: (() -> Unit)? = null,
 ) {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val p = collapse.p
@@ -264,25 +265,36 @@ internal fun BoxScope.PortraitSleeve(
         return if (dock == null || t >= 1f) corner else lerp(dock.miniArtCorner(), corner, t)
     }
 
-    // Vinyl turntable record sliding out from sleeve
-    if (isVinylRecord && art.loaded && dockT() > 0.8f && !heroMode && !videoMode && bannerShare() == 0f) {
+    // Centered Vinyl Turntable in VINYL_RECORD layout
+    if (isVinylRecord && art.loaded && dockT() > 0.5f && !heroMode && !videoMode && bannerShare() == 0f) {
+        val vinylAlpha = ((dockT() - 0.5f) / 0.5f).coerceIn(0f, 1f)
         ChordPlayVinylRecord(
             model = art.request,
             isPlaying = isPlaying,
             modifier = Modifier
                 .layout { measurable, _ ->
                     val card = towardsDock(cardRect(), dockFrame.miniInBox)
-                    val discSize = (card.height * 0.95f).roundToInt()
-                    val placeable = measurable.measure(Constraints.fixed(discSize, discSize))
-                    val dockProgress = ((dockT() - 0.8f) / 0.2f).coerceIn(0f, 1f)
-                    val shiftX = -card.width * 0.14f * dockProgress
-                    val slideX = card.width * 0.28f * dockProgress
-                    val offsetY = (card.height - discSize) / 2f
+                    val side = card.height.roundToInt().coerceAtLeast(1)
+                    val placeable = measurable.measure(Constraints.fixed(side, side))
+                    val offsetX = (card.width - side) / 2f
                     layout(0, 0) {
-                        placeable.place((card.left + shiftX + slideX).roundToInt(), (card.top + offsetY).roundToInt())
+                        placeable.place((card.left + offsetX).roundToInt(), card.top.roundToInt())
                     }
+                }
+                .graphicsLayer {
+                    val scale = cardScale() * (0.92f + 0.08f * vinylAlpha)
+                    alpha = vinylAlpha
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = swipeSettle * (1f - p()) * dockT()
                 },
         )
+    }
+
+    val vinylSleeveFade = if (isVinylRecord && !heroMode && !videoMode && bannerShare() == 0f && !docking()) {
+        1f - ((dockT() - 0.5f) / 0.5f).coerceIn(0f, 1f)
+    } else {
+        1f
     }
 
     // The sleeve proper — card, banner and thumbnail in turn.
@@ -299,13 +311,7 @@ internal fun BoxScope.PortraitSleeve(
                     Constraints.fixed(rect.width.roundToInt(), rect.height.roundToInt()),
                 )
                 layout(0, 0) {
-                    val dockProgress = ((dockT() - 0.8f) / 0.2f).coerceIn(0f, 1f)
-                    val shiftX = if (isVinylRecord && bannerShare() == 0f) {
-                        (-rect.width * 0.14f * dockProgress).roundToInt()
-                    } else {
-                        0
-                    }
-                    val x = rect.left.roundToInt() + shiftX
+                    val x = rect.left.roundToInt()
                     val y = rect.top.roundToInt()
                     dockFrame.portalLeft = (boxLeftPx + x).toFloat()
                     dockFrame.portalScale = 1f
@@ -338,13 +344,13 @@ internal fun BoxScope.PortraitSleeve(
                 alpha = when {
                     videoMode && !docking() -> (p() * 2f - 1f).coerceIn(0f, 1f)
                     heroClip != null -> 1f - clipState.cover.floatValue
-                    else -> 1f
+                    else -> vinylSleeveFade
                 }.coerceIn(0f, 1f)
             }
             .graphicsLayer {
                 val shown = sleeveShown()
                 shadowElevation = if (art.loaded) {
-                    10.dp.toPx() * (1f - 2f * shown).coerceAtLeast(0f) * dockT()
+                    10.dp.toPx() * (1f - 2f * shown).coerceAtLeast(0f) * dockT() * vinylSleeveFade
                 } else {
                     0f
                 }
@@ -466,31 +472,50 @@ internal fun BoxScope.PortraitSleeve(
         }
     }
 
-    // The card's slot: takes click gestures (20/60/20 double-tap edges to ±5s) and holds nerd stats.
+    // The card's slot: takes click gestures (20/60/20 double-tap edges to ±10s) and holds nerd stats.
     val cardPanelOpen = panels.queueOpen || panels.lyricsOpen || panels.playAlongOpen
     val cardSingleTap: (() -> Unit)? = when {
         cardPanelOpen -> { { panels.closePanels() } }
         videoHeroMode -> onToggleVideoControls
+        onToggleCanvasControls != null -> onToggleCanvasControls
         !videoMode && onToggleFullBleedArtwork != null -> onToggleFullBleedArtwork
         else -> null
     }
+    val expandCanvasZones = (spotifyCanvasPresentation || heroMode) && !cardPanelOpen && p() < 0.01f
     HorizontalSeekZonesOverlay(
         canSeekBy = canSeekBy && !cardPanelOpen,
         onSeekBy = onSeekBy,
         onSingleTap = cardSingleTap,
         consumeSingleTap = cardSingleTap != null,
         modifier = Modifier
-            .offset { IntOffset(artStart().roundToPx(), artTop().roundToPx()) }
+            .offset {
+                if (expandCanvasZones) {
+                    IntOffset(0, 0)
+                } else {
+                    IntOffset(artStart().roundToPx(), artTop().roundToPx())
+                }
+            }
             .layout { measurable, constraints ->
-                val side = artSize().roundToPx()
-                val placeable = measurable.measure(constraints.constrain(Constraints.fixed(side, side)))
+                val placeable = if (expandCanvasZones) {
+                    val width = boxWidthPx.coerceAtLeast(1)
+                    val height = maxOf(
+                        artTop().roundToPx() + artSize().roundToPx(),
+                        currentTitleTop().roundToPx(),
+                    ).coerceAtLeast(1)
+                    measurable.measure(constraints.constrain(Constraints.fixed(width, height)))
+                } else {
+                    val side = artSize().roundToPx()
+                    measurable.measure(constraints.constrain(Constraints.fixed(side, side)))
+                }
                 layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
             }
             .onGloballyPositioned { onDismissBandTop(it.boundsInRoot().top) }
             .graphicsLayer {
-                val idle = cardScale()
-                scaleX = idle
-                scaleY = idle
+                if (!expandCanvasZones) {
+                    val idle = cardScale()
+                    scaleX = idle
+                    scaleY = idle
+                }
                 translationX = swipeSettle * (1f - p())
             },
     ) {

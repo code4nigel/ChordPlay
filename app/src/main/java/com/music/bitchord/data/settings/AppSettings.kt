@@ -15,6 +15,7 @@ import com.music.bitchord.data.settings.CanvasProvider
 import com.music.bitchord.data.settings.CoverAnimationMode
 import com.music.bitchord.data.settings.MiniPlayerTimelineStyle
 import com.music.bitchord.data.settings.PlayerWaveStyle
+import com.music.bitchord.data.settings.ProgressBarStyle
 import com.music.bitchord.data.settings.TrackAudioWaveform
 import com.music.bitchord.data.webdav.update
 import com.music.bitchord.data.LocalMediaRepository
@@ -759,6 +760,7 @@ object AppSettings {
     val coverAnimation = MutableStateFlow(CoverAnimationMode.DIRECTIONAL_SWEEP)
     val miniPlayerTimelineStyle = MutableStateFlow(MiniPlayerTimelineStyle.AURORA_WAVE)
     val playerWaveStyle = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
+    val progressBarStyle = MutableStateFlow(ProgressBarStyle.AURORA_SILK)
     val playerElasticConfig = MutableStateFlow(PlayerElasticConfig())
     val activeTrackWaveform = MutableStateFlow<TrackAudioWaveform?>(null)
     val liveAudioLevel = MutableStateFlow(0f)
@@ -787,6 +789,9 @@ object AppSettings {
 
     /** Ordered priority list of animated cover providers, tried in order until one matches. */
     val canvasProviderOrder = MutableStateFlow(CanvasProvider.defaultOrder)
+
+    /** Providers toggled off by the user in Settings -> Cover or Customize Player UI. */
+    val disabledCanvasProviders = MutableStateFlow<Set<CanvasProvider>>(emptySet())
 
     /** Tries Spotify before Apple Music and the other animated-art providers. */
     val prioritizeSpotifyCanvas = MutableStateFlow(true)
@@ -1410,6 +1415,12 @@ object AppSettings {
             runCatching { PlayerWaveStyle.valueOf(rawPlayerWaveStyle) }
                 .getOrDefault(PlayerWaveStyle.AURORA_SILK)
         }
+        val rawProgressBarStyle = prefs.getString(KEY_PROGRESS_BAR_STYLE, null)
+        progressBarStyle.value = if (rawProgressBarStyle == null || rawProgressBarStyle == "wave") {
+            ProgressBarStyle.fromPlayerWaveStyle(playerWaveStyle.value)
+        } else {
+            ProgressBarStyle.fromStorage(rawProgressBarStyle)
+        }
         playerElasticConfig.value = PlayerElasticConfig(
             enabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_ENABLED, true),
             podcastEnabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_PODCAST_ENABLED, true),
@@ -1434,6 +1445,15 @@ object AppSettings {
         } else {
             CanvasProvider.defaultOrder
         }
+        disabledCanvasProviders.value = prefs.getString(KEY_DISABLED_CANVAS_PROVIDERS, "")
+            .orEmpty()
+            .split(',')
+            .mapNotNull { token ->
+                val trimmed = token.trim()
+                if (trimmed.isEmpty()) null
+                else CanvasProvider.entries.firstOrNull { it.name == trimmed }
+            }
+            .toSet()
         prioritizeSpotifyCanvas.value =
             canvasProviderOrder.value.firstOrNull() == CanvasProvider.SPOTIFY
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
@@ -2770,6 +2790,18 @@ object AppSettings {
     fun setPlayerWaveStyle(value: PlayerWaveStyle) {
         playerWaveStyle.value = value
         prefs.edit().putString(KEY_PLAYER_WAVE_STYLE, value.name).apply()
+        val synced = ProgressBarStyle.fromPlayerWaveStyle(value)
+        progressBarStyle.value = synced
+        prefs.edit().putString(KEY_PROGRESS_BAR_STYLE, synced.storageKey).apply()
+    }
+
+    fun setProgressBarStyle(value: ProgressBarStyle) {
+        progressBarStyle.value = value
+        prefs.edit().putString(KEY_PROGRESS_BAR_STYLE, value.storageKey).apply()
+        value.toPlayerWaveStyle()?.let { wave ->
+            playerWaveStyle.value = wave
+            prefs.edit().putString(KEY_PLAYER_WAVE_STYLE, wave.name).apply()
+        }
     }
 
     fun setPlayerElasticConfig(value: PlayerElasticConfig) {
@@ -2822,7 +2854,26 @@ object AppSettings {
             .apply()
     }
 
-    fun resetCanvasProviderOrder() = setCanvasProviderOrder(CanvasProvider.defaultOrder)
+    fun resetCanvasProviderOrder() {
+        setCanvasProviderOrder(CanvasProvider.defaultOrder)
+        disabledCanvasProviders.value = emptySet()
+        prefs.edit().remove(KEY_DISABLED_CANVAS_PROVIDERS).apply()
+    }
+
+    fun setCanvasProviderEnabled(provider: CanvasProvider, enabled: Boolean) {
+        val updated = if (enabled) {
+            disabledCanvasProviders.value - provider
+        } else {
+            disabledCanvasProviders.value + provider
+        }
+        disabledCanvasProviders.value = updated
+        prefs.edit()
+            .putString(KEY_DISABLED_CANVAS_PROVIDERS, updated.joinToString(",") { it.name })
+            .apply()
+    }
+
+    fun activeCanvasProviders(): List<CanvasProvider> =
+        canvasProviderOrder.value.filterNot { it in disabledCanvasProviders.value }
 
     fun setPrioritizeSpotifyCanvas(value: Boolean) {
         val rest = canvasProviderOrder.value.filterNot { it == CanvasProvider.SPOTIFY }
@@ -2836,7 +2887,14 @@ object AppSettings {
 
     fun setFullBleedArtwork(value: Boolean) {
         fullBleedArtwork.value = value
-        prefs.edit().putBoolean(KEY_FULL_BLEED_ARTWORK, value).apply()
+        if (this::prefs.isInitialized) {
+            prefs.edit().apply {
+                putBoolean(KEY_FULL_BLEED_ARTWORK, value)
+                if (playerLayoutMode.value == PlayerLayoutMode.VINYL_RECORD) {
+                    remove(KEY_PRE_VINYL_FULL_BLEED_ARTWORK)
+                }
+            }.apply()
+        }
     }
 
     fun setTapArtworkToToggleFullScreen(value: Boolean) {
@@ -2867,10 +2925,29 @@ object AppSettings {
     }
 
     fun setPlayerLayoutMode(value: PlayerLayoutMode) {
+        val previous = playerLayoutMode.value
         playerLayoutMode.value = value
-        if (this::prefs.isInitialized) {
-            prefs.edit().putString(KEY_PLAYER_LAYOUT_MODE, value.name).apply()
+        if (!this::prefs.isInitialized) {
+            if (previous != PlayerLayoutMode.VINYL_RECORD && value == PlayerLayoutMode.VINYL_RECORD) {
+                fullBleedArtwork.value = false
+            }
+            return
         }
+        prefs.edit().apply {
+            putString(KEY_PLAYER_LAYOUT_MODE, value.name)
+            if (previous != PlayerLayoutMode.VINYL_RECORD && value == PlayerLayoutMode.VINYL_RECORD) {
+                putBoolean(KEY_PRE_VINYL_FULL_BLEED_ARTWORK, fullBleedArtwork.value)
+                fullBleedArtwork.value = false
+                putBoolean(KEY_FULL_BLEED_ARTWORK, false)
+            } else if (previous == PlayerLayoutMode.VINYL_RECORD && value != PlayerLayoutMode.VINYL_RECORD) {
+                if (prefs.contains(KEY_PRE_VINYL_FULL_BLEED_ARTWORK)) {
+                    val saved = prefs.getBoolean(KEY_PRE_VINYL_FULL_BLEED_ARTWORK, false)
+                    fullBleedArtwork.value = saved
+                    putBoolean(KEY_FULL_BLEED_ARTWORK, saved)
+                    remove(KEY_PRE_VINYL_FULL_BLEED_ARTWORK)
+                }
+            }
+        }.apply()
     }
 
     fun setFullscreenArtworkLyricsStyle(value: FullscreenArtworkLyricsStyle) {
@@ -4036,6 +4113,7 @@ object AppSettings {
     private const val KEY_COVER_ANIMATION = "cover_animation"
     private const val KEY_MINIPLAYER_TIMELINE_STYLE = "miniplayer_timeline_style"
     private const val KEY_PLAYER_WAVE_STYLE = "player_wave_style"
+    private const val KEY_PROGRESS_BAR_STYLE = "progress_bar_style"
     private const val KEY_PLAYER_ELASTIC_ENABLED = "player_elastic_enabled"
     private const val KEY_PLAYER_ELASTIC_PODCAST_ENABLED = "player_elastic_podcast_enabled"
     private const val KEY_PLAYER_ELASTIC_PLAY_PILL = "player_elastic_play_pill"
@@ -4051,8 +4129,10 @@ object AppSettings {
     private const val KEY_CANVAS_OVER_CELLULAR = "canvas_over_cellular"
     private const val KEY_SPOTIFY_CANVAS_AUTO_HIDE = "spotify_canvas_auto_hide"
     private const val KEY_CANVAS_PROVIDER_ORDER = "canvas_provider_order"
+    private const val KEY_DISABLED_CANVAS_PROVIDERS = "disabled_canvas_providers"
     private const val KEY_PRIORITIZE_SPOTIFY_CANVAS = "prioritize_spotify_canvas"
     private const val KEY_FULL_BLEED_ARTWORK = "full_bleed_artwork"
+    private const val KEY_PRE_VINYL_FULL_BLEED_ARTWORK = "pre_vinyl_full_bleed_artwork"
     private const val KEY_TAP_TOGGLE_FULL_BLEED_ARTWORK = "tap_artwork_toggle_full_bleed"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LIVE_BLUR = "live_blur"

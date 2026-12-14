@@ -1332,7 +1332,7 @@ Abilitando questa opzione accetti questi termini.</string>
     <string name="player_interface_og">ChordPlay Classico</string>
     <string name="player_interface_og_desc">Pannello di controllo classico, barra di ricerca e cursore volume originale</string>
     <string name="player_layout">Layout lettore</string>
-    <string name="player_layout_modern">Modern Ambient</string>
+    <string name="player_layout_modern">WavePlay</string>
     <string name="player_layout_modern_desc">Copertina fluttuante con aura pulsante, capsula satinata e azioni rapide</string>
     <string name="player_layout_vinyl">Giradischi in vinile</string>
     <string name="player_layout_vinyl_desc">Vinile rotante che scivola dalla copertina con braccio mobile</string>

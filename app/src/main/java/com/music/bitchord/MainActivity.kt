@@ -422,7 +422,7 @@ import com.music.bitchord.ui.screens.LocalMusicScreen
 import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.data.podcasts.PodcastsDial
 import com.music.bitchord.ui.screens.settings.sections.HomeShelvesCustomizeSheet
-import com.music.bitchord.ui.screens.settings.sections.PlayerCardsCustomizeDialog
+import com.music.bitchord.ui.screens.settings.sections.PlayerCustomizeSheet
 import com.music.bitchord.ui.screens.settings.sections.PodcastShelvesCustomizeSheet
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
@@ -4366,6 +4366,8 @@ private fun BitChordApp(
                             val speedDialBase by viewModel.speedDialBaseItems.collectAsStateWithLifecycle()
                             val mixesDialItems by viewModel.mixesDialItems.collectAsStateWithLifecycle()
                             val artistDialItems by viewModel.artistDialItems.collectAsStateWithLifecycle()
+                            val selectedHomeMood by viewModel.selectedHomeMood.collectAsStateWithLifecycle()
+                            val moodHomeFeed by viewModel.moodHomeFeed.collectAsStateWithLifecycle()
                             CompositionLocalProvider(LocalPageActive provides !pageHiddenByPlayer) {
                                 HomeScreen(
                                 state = homeState,
@@ -4377,6 +4379,9 @@ private fun BitChordApp(
                                 userName = homeUserName,
                                 externalBrandLockup = appDesignStyle == AppDesignStyle.CHORDPLAY,
                                 brandCollapseProgress = homeBrandCollapse,
+                                selectedHomeMood = selectedHomeMood,
+                                moodFeedState = moodHomeFeed,
+                                onSelectHomeMood = viewModel::selectHomeMood,
                                 signedIn = signedIn,
                                 onSignIn = { webSession = WebSessionMode.SIGN_IN },
                                 onItemClick = { item, shelfTitle ->
@@ -6349,7 +6354,7 @@ private fun BitChordApp(
             onDismiss = { showPodcastCustomizeSheet = false },
         )
 
-        PlayerCardsCustomizeDialog(
+        PlayerCustomizeSheet(
             visible = showPlayerCardsCustomizeDialog,
             onDismiss = { showPlayerCardsCustomizeDialog = false },
         )

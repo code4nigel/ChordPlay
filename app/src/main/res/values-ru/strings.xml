@@ -1425,7 +1425,7 @@
     <string name="player_interface_og">ChordPlay Классик</string>
     <string name="player_interface_og_desc">Оригинальная панель управления, полоса прокрутки и ползунок громкости</string>
     <string name="player_layout">Макет плеера</string>
-    <string name="player_layout_modern">Modern Ambient</string>
+    <string name="player_layout_modern">WavePlay</string>
     <string name="player_layout_modern_desc">Парящая обложка с аурой, матовая панель и быстрые действия</string>
     <string name="player_layout_vinyl">Виниловый проигрыватель</string>
     <string name="player_layout_vinyl_desc">Вращающаяся пластинка, выезжающая из конверта с тонармом</string>

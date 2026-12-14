@@ -76,6 +76,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -115,6 +116,7 @@ import com.music.bitchord.data.settings.NavPage
 import com.music.bitchord.data.settings.OrderedToggle
 import com.music.bitchord.ui.screens.ROW_INSET
 import com.music.bitchord.ui.screens.ReorderDialog
+import com.music.bitchord.ui.screens.ReorderableToggleList
 import com.music.bitchord.ui.screens.RowDivider
 import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.screens.SettingsGroup
@@ -663,44 +665,17 @@ fun ShelvesSection(
         }
     }
 
-    if (showHomeShelvesDialog) {
-        val homeToggleItems = orderedIds.map { id ->
-            OrderedToggle(item = id, enabled = id !in hiddenHomeShelves)
-        }
-        ReorderDialog(
-            title = stringResource(R.string.customize_home_shelves),
-            note = stringResource(R.string.drag_to_reorder),
-            items = homeToggleItems,
-            label = { id -> shelfDisplayMeta(id = id, hiddenSet = hiddenHomeShelves).title },
-            onChange = { updated ->
-                AppSettings.setHomeShelfOrder(updated.map { it.item })
-                updated.forEach { entry ->
-                    AppSettings.setHomeShelfHidden(entry.item, !entry.enabled)
-                }
-            },
-            onDismiss = { showHomeShelvesDialog = false },
-        )
-    }
+    HomeShelvesCustomizeSheet(
+        visible = showHomeShelvesDialog,
+        homeShelfTitles = homeShelfTitles,
+        onDismiss = { showHomeShelvesDialog = false },
+    )
 
-    if (showPodcastShelvesDialog) {
-        val labelById = podcastShelfRows.associate { it.id to it.title }
-        val podcastToggleItems = podcastShelfRows.map { entry ->
-            OrderedToggle(item = entry.id, enabled = !entry.isHidden)
-        }
-        ReorderDialog(
-            title = stringResource(R.string.customize_podcast_shelves),
-            note = stringResource(R.string.drag_to_reorder),
-            items = podcastToggleItems,
-            label = { id -> labelById[id] ?: id },
-            onChange = { updated ->
-                AppSettings.setPodcastShelfOrder(updated.map { it.item })
-                updated.forEach { entry ->
-                    AppSettings.setPodcastShelfHidden(entry.item, !entry.enabled)
-                }
-            },
-            onDismiss = { showPodcastShelvesDialog = false },
-        )
-    }
+    PodcastShelvesCustomizeSheet(
+        visible = showPodcastShelvesDialog,
+        podcastShelfTitles = podcastShelfTitles,
+        onDismiss = { showPodcastShelvesDialog = false },
+    )
 
     PlayerCardsCustomizeDialog(
         visible = showPlayerCardsDialog,
@@ -761,7 +736,8 @@ private fun podcastShelfEntries(
 }
 
 /**
- * Popup sheet opened directly from the bottom "Customize" button on Home.
+ * Unified Customize Home modal sheet shared by Home's Customize button and
+ * Settings -> Your Preferences -> Customize Home.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -783,7 +759,11 @@ fun HomeShelvesCustomizeSheet(
             includeFindYourMood = true,
         )
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var dragging by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target -> !dragging || target != SheetValue.Hidden },
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -792,8 +772,7 @@ fun HomeShelvesCustomizeSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 28.dp),
+                .padding(bottom = 24.dp),
         ) {
             Text(
                 text = stringResource(R.string.customize_home_shelves),
@@ -801,29 +780,32 @@ fun HomeShelvesCustomizeSheet(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
-            SettingsGroup(
-                header = stringResource(R.string.arrange_home_shelves),
-            ) {
-                orderedIds.forEachIndexed { idx, id ->
-                    if (idx > 0) RowDivider()
-                    val meta = shelfDisplayMeta(id = id, hiddenSet = hiddenHomeShelves)
-                    SettingsRow(
-                        title = meta.title,
-                        subtitle = meta.subtitle,
-                        trailing = {
-                            IosSwitch(
-                                checked = !meta.isHidden,
-                                onCheckedChange = { enabled -> AppSettings.setHomeShelfHidden(id, !enabled) },
-                            )
-                        },
-                        onClick = { AppSettings.setHomeShelfHidden(id, !meta.isHidden) },
-                    )
+            Text(
+                text = stringResource(R.string.drag_to_reorder),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                val homeToggleItems = orderedIds.map { id ->
+                    OrderedToggle(item = id, enabled = id !in hiddenHomeShelves)
                 }
+                ReorderableToggleList(
+                    items = homeToggleItems,
+                    label = { id -> shelfDisplayMeta(id = id, hiddenSet = hiddenHomeShelves).title },
+                    onChange = { updated ->
+                        AppSettings.setHomeShelfOrder(updated.map { it.item })
+                        updated.forEach { entry ->
+                            AppSettings.setHomeShelfHidden(entry.item, !entry.enabled)
+                        }
+                    },
+                    onDraggingChange = { dragging = it },
+                )
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             ) {
                 if (hiddenHomeShelves.isNotEmpty()) {
@@ -843,7 +825,8 @@ fun HomeShelvesCustomizeSheet(
 }
 
 /**
- * Popup sheet opened directly from the bottom "Customize" button on Podcasts.
+ * Unified Customize Podcasts modal sheet shared by Podcasts' Customize button and
+ * Settings -> Your Preferences -> Customize Podcasts.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -853,18 +836,24 @@ fun PodcastShelvesCustomizeSheet(
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
+    val podcastShelfOrder by AppSettings.podcastShelfOrder.collectAsStateWithLifecycle()
     val hiddenPodcastShelves by AppSettings.hiddenPodcastShelves.collectAsStateWithLifecycle()
     val newEpisodesLabel = stringResource(R.string.podcasts_new_episodes_shelf)
     val forYouLabel = stringResource(R.string.podcasts_for_you_shelf)
-    val rows = remember(podcastShelfTitles, hiddenPodcastShelves, newEpisodesLabel, forYouLabel) {
+    val rows = remember(podcastShelfTitles, podcastShelfOrder, hiddenPodcastShelves, newEpisodesLabel, forYouLabel) {
         podcastShelfEntries(
             dynamicTitles = podcastShelfTitles,
+            savedOrder = podcastShelfOrder,
             hiddenSet = hiddenPodcastShelves,
             newEpisodesLabel = newEpisodesLabel,
             forYouLabel = forYouLabel,
         )
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var dragging by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target -> !dragging || target != SheetValue.Hidden },
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -873,8 +862,7 @@ fun PodcastShelvesCustomizeSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 28.dp),
+                .padding(bottom = 24.dp),
         ) {
             Text(
                 text = stringResource(R.string.customize_podcast_shelves),
@@ -882,33 +870,33 @@ fun PodcastShelvesCustomizeSheet(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
-            SettingsGroup(
-                header = stringResource(R.string.arrange_podcast_shelves),
-            ) {
-                rows.forEachIndexed { idx, entry ->
-                    if (idx > 0) RowDivider()
-                    val subtitle = if (entry.isHidden) {
-                        stringResource(R.string.shelves_hidden_subtitle)
-                    } else {
-                        stringResource(R.string.podcast_shelves_subtitle)
-                    }
-                    SettingsRow(
-                        title = entry.title,
-                        subtitle = subtitle,
-                        trailing = {
-                            IosSwitch(
-                                checked = !entry.isHidden,
-                                onCheckedChange = { enabled -> AppSettings.setPodcastShelfHidden(entry.id, !enabled) },
-                            )
-                        },
-                        onClick = { AppSettings.setPodcastShelfHidden(entry.id, !entry.isHidden) },
-                    )
+            Text(
+                text = stringResource(R.string.drag_to_reorder),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                val labelById = rows.associate { it.id to it.title }
+                val podcastToggleItems = rows.map { entry ->
+                    OrderedToggle(item = entry.id, enabled = !entry.isHidden)
                 }
+                ReorderableToggleList(
+                    items = podcastToggleItems,
+                    label = { id -> labelById[id] ?: id },
+                    onChange = { updated ->
+                        AppSettings.setPodcastShelfOrder(updated.map { it.item })
+                        updated.forEach { entry ->
+                            AppSettings.setPodcastShelfHidden(entry.item, !entry.enabled)
+                        }
+                    },
+                    onDraggingChange = { dragging = it },
+                )
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             ) {
                 if (hiddenPodcastShelves.isNotEmpty()) {
@@ -928,42 +916,16 @@ fun PodcastShelvesCustomizeSheet(
 }
 
 /**
- * Popup dialog opened from Settings -> Your Preferences -> Customize Player UI or the
- * bottom "Customize" button inside the Player UI.
+ * Delegates to the unified [PlayerCustomizeSheet] for Settings -> Your Preferences ->
+ * Customize Player UI and the bottom "Customize" button inside the Player UI.
  */
 @Composable
 fun PlayerCardsCustomizeDialog(
     visible: Boolean,
     onDismiss: () -> Unit,
 ) {
-    if (!visible) return
-    val playerCardOrder by AppSettings.playerCardOrder.collectAsStateWithLifecycle()
-    val hiddenPlayerCards by AppSettings.hiddenPlayerCards.collectAsStateWithLifecycle()
-    val orderedCards = remember(playerCardOrder) { orderPlayerCardIds(playerCardOrder) }
-    val lyricsLabel = stringResource(R.string.player_card_lyrics)
-    val playAlongLabel = stringResource(R.string.player_card_play_along)
-    val songInfoLabel = stringResource(R.string.player_card_song_info)
-    val artistLabel = stringResource(R.string.player_card_artist)
-    val labelForId: @Composable (String) -> String = { id ->
-        when (id) {
-            PlayerCardSlot.LYRICS -> lyricsLabel
-            PlayerCardSlot.PLAY_ALONG -> playAlongLabel
-            PlayerCardSlot.SONG_INFO -> songInfoLabel
-            PlayerCardSlot.ARTIST -> artistLabel
-            else -> id
-        }
-    }
-    ReorderDialog(
-        title = stringResource(R.string.customize_player_ui),
-        note = stringResource(R.string.drag_to_reorder),
-        items = orderedCards.map { id -> OrderedToggle(item = id, enabled = id !in hiddenPlayerCards) },
-        label = labelForId,
-        onChange = { updated ->
-            AppSettings.setPlayerCardOrder(updated.map { it.item })
-            updated.forEach { entry ->
-                AppSettings.setPlayerCardHidden(entry.item, !entry.enabled)
-            }
-        },
+    PlayerCustomizeSheet(
+        visible = visible,
         onDismiss = onDismiss,
     )
 }

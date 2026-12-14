@@ -40,17 +40,23 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.MixBlend
+import com.music.bitchord.data.settings.ProgressBarStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Apple Music's scrubber: a hairline capsule with no thumb knob, which
@@ -102,6 +108,7 @@ fun ThinSlider(
     inactiveColor: Color = Color.White.copy(alpha = 0.26f),
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
     markerColor: Color = Color.White.copy(alpha = 0.5f),
+    styleOverride: ProgressBarStyle? = null,
 ) {
     var dragging by remember { mutableStateOf(false) }
     val changeValue by rememberUpdatedState(onValueChange)
@@ -135,6 +142,8 @@ fun ThinSlider(
     // Both operations let the sheen claim the bar. A version switch is latched for a minimum
     // beat; a version swap's crossfade follows the audio engine and fades when it finishes.
     // An Automix blend has its own treatment — the beat pulse — and keeps the fill.
+    val persistedProgressBarStyle by PlayerPlatform.host.settings.progressBarStyle.collectAsStateWithLifecycle()
+    val progressBarStyle = styleOverride ?: persistedProgressBarStyle
     val sheenVisible = shownLoading || (mixing && mixPulse?.active != true)
     val fillFactor by animateFloatAsState(
         targetValue = if (sheenVisible) 0f else 1f,
@@ -215,14 +224,71 @@ fun ThinSlider(
             val filled = size.width * fraction * fillFactor
             if (filled > 0f) {
                 val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
-                drawRoundRect(
-                    color = activeColor.copy(alpha = alpha),
-                    size = Size(
-                        filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width),
-                        size.height,
-                    ),
-                    cornerRadius = radius,
-                )
+                val barColor = activeColor.copy(alpha = alpha)
+                val barWidth = filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width)
+                when {
+                    sheenVisible || mixPulse?.active == true || progressBarStyle == ProgressBarStyle.PLAIN -> {
+                        drawRoundRect(
+                            color = barColor,
+                            size = Size(barWidth, size.height),
+                            cornerRadius = radius,
+                        )
+                    }
+
+                    progressBarStyle == ProgressBarStyle.GLOW -> {
+                        val haloH = size.height * 2.4f
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, barColor.copy(alpha = alpha * 0.45f), Color.Transparent),
+                                startY = size.height / 2f - haloH / 2f,
+                                endY = size.height / 2f + haloH / 2f,
+                            ),
+                            topLeft = Offset(0f, size.height / 2f - haloH / 2f),
+                            size = Size(barWidth, haloH),
+                            cornerRadius = CornerRadius(haloH / 2f),
+                        )
+                        drawRoundRect(
+                            color = barColor,
+                            size = Size(barWidth, size.height),
+                            cornerRadius = radius,
+                        )
+                    }
+
+                    progressBarStyle == ProgressBarStyle.OG_WAVE ||
+                        progressBarStyle == ProgressBarStyle.AURORA_SILK ||
+                        progressBarStyle == ProgressBarStyle.AUDIO_GRAPH ||
+                        progressBarStyle == ProgressBarStyle.SQUIGGLE -> {
+                        val isSquiggle = progressBarStyle == ProgressBarStyle.SQUIGGLE
+                        val midY = size.height / 2f
+                        val amp = if (isSquiggle) size.height * 0.45f else size.height * 0.3f
+                        val freq = if (isSquiggle) 0.14f else 0.06f
+                        val path = Path()
+                        val steps = (barWidth / 3f).toInt().coerceIn(16, 120)
+                        for (i in 0..steps) {
+                            val x = (i.toFloat() / steps) * barWidth
+                            val env = (x / 12f).coerceIn(0f, 1f) * ((barWidth - x) / 8f).coerceIn(0f, 1f)
+                            val y = midY + sin(x * freq) * amp * env
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = path,
+                            color = barColor,
+                            style = Stroke(
+                                width = (size.height * 0.42f).coerceAtLeast(2.2.dp.toPx()),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            ),
+                        )
+                        if (isSquiggle) {
+                            drawRoundRect(
+                                color = barColor,
+                                topLeft = Offset((barWidth - 1.5.dp.toPx()).coerceAtLeast(0f), midY - size.height * 0.65f),
+                                size = Size(3.dp.toPx(), size.height * 1.3f),
+                                cornerRadius = CornerRadius(1.5.dp.toPx()),
+                            )
+                        }
+                    }
+                }
             }
         }
         // Composed only while switching or mixing. The infinite animation therefore costs no

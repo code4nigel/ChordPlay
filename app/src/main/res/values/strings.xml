@@ -686,6 +686,8 @@
     <string name="signed_in_as">Signed in as %1$s</string>
     <string name="signing_in">Signing in…</string>
     <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_timer_custom">Custom</string>
+    <string name="start_sleep_timer">Start timer</string>
     <string name="sources_no_lossless">No enabled source can provide lossless audio. Add an addon to play lossless files without transcoding.</string>
     <string name="sources_order_footer">If a source does not have a track or cannot be reached, ChordPlay tries the next one. Sources above YouTube can replace its recording when they return a better version.</string>
     <string name="sources_order_header">Sources, tried in this order</string>
@@ -1357,7 +1359,7 @@
     <string name="player_interface_og_desc">Original classic transport deck, seekbar, and volume slider</string>
 
     <string name="player_layout">Player Layout</string>
-    <string name="player_layout_modern">Modern Ambient</string>
+    <string name="player_layout_modern">WavePlay</string>
     <string name="player_layout_modern_desc">Floating cover with breathing aura, frosted capsule deck, and quick actions</string>
     <string name="player_layout_vinyl">Vinyl Turntable</string>
     <string name="player_layout_vinyl_desc">Spinning vinyl record sliding out from sleeve with moving tonearm</string>

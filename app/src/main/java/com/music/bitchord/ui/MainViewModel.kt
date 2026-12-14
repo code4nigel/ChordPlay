@@ -85,6 +85,7 @@ import com.music.bitchord.data.model.SubscriptionState
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.playback.QueueSource
+import com.music.bitchord.ui.components.HomeMood
 import com.music.bitchord.ui.components.PlaylistMembershipCache
 import com.music.bitchord.data.model.SearchHistoryEntity
 import com.music.bitchord.data.model.EntityType
@@ -266,6 +267,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _moodGenreShelves = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val moodGenreShelves: StateFlow<UiState<List<HomeShelf>>> = _moodGenreShelves.asStateFlow()
+
+    private val _selectedHomeMood = MutableStateFlow(HomeMood.ALL)
+    val selectedHomeMood: StateFlow<HomeMood> = _selectedHomeMood.asStateFlow()
+
+    private val _moodHomeFeed = MutableStateFlow<UiState<List<HomeShelf>>?>(null)
+    val moodHomeFeed: StateFlow<UiState<List<HomeShelf>>?> = _moodHomeFeed.asStateFlow()
+
+    private val homeMoodFeedCache = mutableMapOf<Pair<String?, HomeMood>, List<HomeShelf>>()
+    private var homeMoodFeedJob: Job? = null
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -2452,7 +2462,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _refreshing.value = _refreshing.value + feed
         viewModelScope.launch {
             when (feed) {
-                Feed.HOME -> refreshHome(identity)
+                Feed.HOME -> {
+                    refreshHome(identity)
+                    val activeMood = _selectedHomeMood.value
+                    if (activeMood != HomeMood.ALL) {
+                        selectHomeMood(activeMood, forceRefresh = true)
+                    }
+                }
                 Feed.EXPLORE -> coroutineScope {
                     val exploreJob = async { fetchExplore() }
                     val liveJob = async { fetchLiveStations(force = true) }
@@ -2739,6 +2755,87 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_selectedMoodGenre.value == null) return false
         _selectedMoodGenre.value = null
         return true
+    }
+
+    /**
+     * Switches Home in-place to the selected [HomeMood] feed. Fetches YT Music
+     * mood shelves when available, caches per account & mood, and falls back to
+     * mood-filtered Home shelves if the remote feed is sparse or unreachable.
+     */
+    fun selectHomeMood(mood: HomeMood, forceRefresh: Boolean = false) {
+        if (mood == HomeMood.ALL) {
+            homeMoodFeedJob?.cancel()
+            homeMoodFeedJob = null
+            _selectedHomeMood.value = HomeMood.ALL
+            _moodHomeFeed.value = null
+            return
+        }
+
+        val identity = listenerKey()
+        val cacheKey = identity to mood
+        _selectedHomeMood.value = mood
+
+        if (!forceRefresh) {
+            homeMoodFeedCache[cacheKey]?.let { cached ->
+                homeMoodFeedJob?.cancel()
+                homeMoodFeedJob = null
+                _moodHomeFeed.value = UiState.Success(cached)
+                return
+            }
+        }
+
+        homeMoodFeedJob?.cancel()
+        _moodHomeFeed.value = UiState.Loading
+        homeMoodFeedJob = viewModelScope.launch {
+            val resolvedGenre = resolveMoodGenreTarget(mood)
+            val remoteResult = if (resolvedGenre != null) {
+                YtMusicRepository.moodGenreShelves(resolvedGenre.browseId, resolvedGenre.params)
+            } else {
+                null
+            }
+            if (identity != listenerKey() || _selectedHomeMood.value != mood) return@launch
+
+            val remoteShelves = remoteResult?.getOrNull()
+                ?.filter { it.items.isNotEmpty() }
+                ?.distinctBy { it.title.trim().lowercase(Locale.ROOT) }
+                .orEmpty()
+
+            if (remoteShelves.isNotEmpty()) {
+                homeMoodFeedCache[cacheKey] = remoteShelves
+                _moodHomeFeed.value = UiState.Success(remoteShelves)
+            } else {
+                val fallback = mood.filterShelves(_homeRaw.value).filter { it.items.isNotEmpty() }
+                _moodHomeFeed.value = UiState.Success(fallback)
+            }
+        }
+    }
+
+    private suspend fun resolveMoodGenreTarget(mood: HomeMood): MoodGenre? {
+        val existingSections = (_explore.value as? UiState.Success)?.data
+        val sections = existingSections ?: if (mood.ytMusicParams == null) {
+            YtMusicRepository.moodAndGenres().getOrNull()?.also { fetched ->
+                if (fetched.isNotEmpty() && _explore.value !is UiState.Success) {
+                    _explore.value = UiState.Success(fetched)
+                }
+            }
+        } else {
+            null
+        }
+        val allItems = sections.orEmpty().flatMap(MoodGenreSection::items)
+        val exactMatch = allItems.firstOrNull { item ->
+            item.title.equals(mood.label, ignoreCase = true)
+        }
+        val keywordMatch = exactMatch ?: allItems.firstOrNull { item ->
+            val lower = item.title.lowercase(Locale.ROOT)
+            mood.keywords.any { kw -> lower.contains(kw) }
+        }
+        return keywordMatch ?: mood.ytMusicParams?.let { params ->
+            MoodGenre(
+                title = mood.label,
+                browseId = "FEmusic_moods_and_genres_category",
+                params = params,
+            )
+        }
     }
 
     /** Tapping a tab should leave any pushed page behind. */
@@ -4817,6 +4914,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         radioMixesJob?.cancel()
         radioMixesJob = null
         radioMixesLoadedIdentity = null
+        homeMoodFeedJob?.cancel()
+        homeMoodFeedJob = null
+        _selectedHomeMood.value = HomeMood.ALL
+        _moodHomeFeed.value = null
         _radioMixes.value = UiState.Loading
         _fallbackMoodMixes.value = emptyList()
         if (restoreCached) listenerCache[listenerKey()]?.let { cached ->
@@ -4888,6 +4989,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         radioMixesJob?.cancel()
         radioMixesJob = null
         radioMixesLoadedIdentity = null
+        homeMoodFeedJob?.cancel()
+        homeMoodFeedJob = null
+        _selectedHomeMood.value = HomeMood.ALL
+        _moodHomeFeed.value = null
         _radioMixes.value = UiState.Loading
         _fallbackMoodMixes.value = emptyList()
         loadHome()

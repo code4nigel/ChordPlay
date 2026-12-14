@@ -1414,15 +1414,7 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             section = SettingsSection.PLAYER,
             icon = Icons.Rounded.GraphicEq,
             queryTarget = stringResource(R.string.player_layout),
-            keywords = listOf("modern ambient", "vinyl turntable", "layout"),
-        ),
-        GlobalSettingItem(
-            title = stringResource(R.string.breathing_artwork_aura),
-            subtitle = stringResource(R.string.breathing_artwork_aura_desc),
-            section = SettingsSection.PLAYER,
-            icon = Icons.Rounded.Animation,
-            queryTarget = stringResource(R.string.breathing_artwork_aura),
-            keywords = listOf("aura", "breathing", "glow", "ambient"),
+            keywords = listOf("waveplay", "modern ambient", "vinyl turntable", "layout"),
         ),
         GlobalSettingItem(
             title = stringResource(R.string.cover_animation),
@@ -1466,14 +1458,6 @@ private fun rememberGlobalSettings(): List<GlobalSettingItem> {
             icon = Icons.Rounded.TouchApp,
             queryTarget = stringResource(R.string.tap_artwork_toggle_fullscreen),
             keywords = listOf("tap", "artwork", "toggle", "full bleed", "full screen", "cover"),
-        ),
-        GlobalSettingItem(
-            title = stringResource(R.string.legacy_mesh_gradient),
-            subtitle = stringResource(R.string.legacy_mesh_gradient_subtitle),
-            section = SettingsSection.PLAYER,
-            icon = Icons.Rounded.Gradient,
-            queryTarget = stringResource(R.string.legacy_mesh_gradient),
-            keywords = listOf("mesh", "gradient", "blobs", "v1.5"),
         ),
         GlobalSettingItem(
             title = stringResource(R.string.animated_cover_art),

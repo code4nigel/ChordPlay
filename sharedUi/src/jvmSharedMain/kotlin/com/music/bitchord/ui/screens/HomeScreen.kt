@@ -119,6 +119,7 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.ThumbUp
 import com.music.bitchord.ui.icons.BitChordIcons
 import coil3.compose.AsyncImage
+import com.music.bitchord.data.mixes.MixesDialEngine
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.HEADER_ART_PX
 import com.music.bitchord.data.model.HomeFeedEntry
@@ -240,6 +241,9 @@ fun HomeScreen(
     userName: String? = null,
     externalBrandLockup: Boolean = false,
     brandCollapseProgress: Float = 0f,
+    selectedHomeMood: HomeMood? = null,
+    moodFeedState: UiState<List<HomeShelf>>? = null,
+    onSelectHomeMood: ((HomeMood) -> Unit)? = null,
 ) {
     val recentsViewType by AppUi.host.homeRecentsViewType.collectAsStateWithLifecycle()
     val designStyle by AppUi.host.appDesignStyle.collectAsStateWithLifecycle()
@@ -256,7 +260,11 @@ fun HomeScreen(
     val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
     val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerPlatform.host.settings.disableInfiniteLoops.collectAsStateWithLifecycle()
-    var selectedMood by remember { mutableStateOf(HomeMood.ALL) }
+    var localSelectedMood by remember { mutableStateOf(HomeMood.ALL) }
+    val selectedMood = selectedHomeMood ?: localSelectedMood
+    val isMoodFeedActive = designStyle == AppDesignStyle.CHORDPLAY && selectedMood != HomeMood.ALL
+    val effectiveState = if (isMoodFeedActive && moodFeedState != null) moodFeedState else state
+    val activeLoadingMore = if (isMoodFeedActive) false else loadingMore
     var localDialPage by remember { mutableIntStateOf(savedSpeedDialPage ?: HomeDialSessionMemory.page) }
     var localDialTab by remember { mutableStateOf(savedSpeedDialTab ?: HomeDialSessionMemory.tab) }
     val currentDialPage = savedSpeedDialPage ?: localDialPage
@@ -270,6 +278,14 @@ fun HomeScreen(
         localDialTab = tab
         HomeDialSessionMemory.tab = tab
         onSpeedDialTabChange?.invoke(tab)
+    }
+    val handleMoodSelect: (HomeMood) -> Unit = { mood ->
+        updateDialPage(0)
+        if (onSelectHomeMood != null) {
+            onSelectHomeMood(mood)
+        } else {
+            localSelectedMood = mood
+        }
     }
 
     val availableDialTabs = remember(speedDialShowMixes, speedDialShowArtists) {
@@ -311,25 +327,113 @@ fun HomeScreen(
         }
     }
 
-    val speedDialItems = remember(baseSpeedDialItems, designStyle, selectedMood, pinnedSpeedDial) {
-        if (designStyle == AppDesignStyle.CHORDPLAY) {
-            filterSpeedDialItems(baseSpeedDialItems, selectedMood, pinnedSpeedDial)
-        } else {
+    val speedDialItems = remember(
+        baseSpeedDialItems,
+        designStyle,
+        selectedMood,
+        moodFeedState,
+        pinnedSpeedDial,
+        speedDialSource,
+        hiddenSpeedDialIds,
+    ) {
+        if (designStyle != AppDesignStyle.CHORDPLAY) {
             emptyList()
+        } else if (selectedMood == HomeMood.ALL) {
+            baseSpeedDialItems
+        } else if (moodFeedState is UiState.Success) {
+            val moodShelves = moodFeedState.data
+            val moodDialBase = computeSpeedDialBaseItems(
+                shelves = moodShelves,
+                pinnedSpeedDial = emptyList(),
+                source = speedDialSource,
+                hiddenIds = hiddenSpeedDialIds,
+            )
+            // Interleave round-robin picks across shelves (Dial pattern) so mixes, tracks,
+            // and playlists from the selected mood appear together on page 1 of Your Space.
+            val interleavedPicks = buildList {
+                val maxLen = moodShelves.maxOfOrNull { it.items.size } ?: 0
+                for (round in 0 until maxLen) {
+                    moodShelves.forEach { shelf ->
+                        val item = shelf.items.getOrNull(round)
+                        if (item != null && item.speedDialStableId() !in hiddenSpeedDialIds) {
+                            add(item)
+                        }
+                    }
+                }
+            }
+            val primaryMoodDial = (moodDialBase + interleavedPicks)
+                .distinctBy { it.speedDialStableId().ifBlank { it.videoId ?: it.browseId ?: it.title } }
+                .take(36)
+            if (primaryMoodDial.size >= 6) {
+                primaryMoodDial
+            } else {
+                val fallback = filterSpeedDialItems(baseSpeedDialItems, selectedMood, pinnedSpeedDial)
+                (primaryMoodDial + fallback)
+                    .distinctBy { it.speedDialStableId().ifBlank { it.videoId ?: it.browseId ?: it.title } }
+                    .take(36)
+            }
+        } else {
+            filterSpeedDialItems(baseSpeedDialItems, selectedMood, pinnedSpeedDial)
+        }
+    }
+
+    val effectiveMixesDialItems = remember(
+        isMoodFeedActive,
+        effectiveState,
+        mixesDialItems,
+        selectedMood,
+        hiddenSpeedDialIds,
+    ) {
+        if (isMoodFeedActive && effectiveState is UiState.Success) {
+            val moodMixCandidates = effectiveState.data
+                .flatMap { it.items }
+                .filter { item ->
+                    item.browseId != null && item.speedDialStableId() !in hiddenSpeedDialIds
+                }
+            val filteredExisting = mixesDialItems.orEmpty().filter { item ->
+                selectedMood.keywords.any { kw ->
+                    item.title.contains(kw, ignoreCase = true) ||
+                        item.subtitle.contains(kw, ignoreCase = true)
+                }
+            }
+            (moodMixCandidates + filteredExisting)
+                .distinctBy { it.speedDialStableId().ifBlank { it.browseId ?: it.title } }
+                .ifEmpty { mixesDialItems }
+        } else {
+            mixesDialItems
+        }
+    }
+
+    val effectiveArtistDialItems = remember(
+        isMoodFeedActive,
+        effectiveState,
+        artistDialItems,
+        hiddenSpeedDialIds,
+    ) {
+        if (isMoodFeedActive && effectiveState is UiState.Success) {
+            MixesDialEngine.extractArtistDialItems(
+                shelves = effectiveState.data,
+                pinnedSpeedDial = emptyList(),
+                hiddenIds = hiddenSpeedDialIds,
+            ).ifEmpty { artistDialItems }
+        } else {
+            artistDialItems
         }
     }
 
     val showSpeedDial = (speedDialItems.isNotEmpty() || (designStyle == AppDesignStyle.CHORDPLAY && (speedDialShowMixes || speedDialShowArtists))) &&
         HomeShelfSlot.SPEED_DIAL !in hiddenHomeShelves
-    val showMelodyCard = melodyItem != null && onMelodyClick != null &&
+    val showMelodyCard = !isMoodFeedActive && melodyItem != null && onMelodyClick != null &&
         homeMelodyVisible && HomeShelfSlot.MELODY !in hiddenHomeShelves
-    val showReplayCard = onOpenReplay != null &&
+    val showReplayCard = !isMoodFeedActive && onOpenReplay != null &&
         homeReplayVisible && HomeShelfSlot.REPLAY !in hiddenHomeShelves
 
     val orderedEntries = remember(
-        state,
+        effectiveState,
         designStyle,
         selectedMood,
+        isMoodFeedActive,
+        moodFeedState,
         homeShelfOrder,
         hiddenHomeShelves,
         hideHomeVideos,
@@ -338,15 +442,15 @@ fun HomeScreen(
         showReplayCard,
         onFindMoodClick != null,
     ) {
-        if (state !is UiState.Success) {
+        if (effectiveState !is UiState.Success) {
             emptyList()
         } else {
             // MainViewModel already orders & filters raw shelves by user preference;
-            // only apply local mood chip filtering, video suppression, and interleave synthetic cards here.
-            val moodFiltered = if (designStyle == AppDesignStyle.CHORDPLAY && selectedMood != HomeMood.ALL) {
-                selectedMood.filterShelves(state.data)
+            // only apply local mood chip filtering when no remote mood feed is active.
+            val moodFiltered = if (isMoodFeedActive && moodFeedState == null) {
+                selectedMood.filterShelves(effectiveState.data)
             } else {
-                state.data
+                effectiveState.data
             }
             val visibleShelves = if (hideHomeVideos) {
                 moodFiltered.mapNotNull { shelf ->
@@ -363,7 +467,10 @@ fun HomeScreen(
             } else {
                 moodFiltered
             }
-            val showFindYourMood = onFindMoodClick != null &&
+            // In ChordPlay style, MoodFilterChips update the Home feed in-place so the
+            // duplicate Find your mood shelf is suppressed.
+            val showFindYourMood = designStyle != AppDesignStyle.CHORDPLAY &&
+                onFindMoodClick != null &&
                 HomeShelfSlot.FIND_YOUR_MOOD !in hiddenHomeShelves &&
                 (visibleShelves.isNotEmpty() || showSpeedDial)
             buildHomeFeedEntries(
@@ -441,7 +548,7 @@ fun HomeScreen(
                     item(key = "mood_chips", contentType = "mood-chips") {
                         MoodFilterChips(
                             selectedMood = selectedMood,
-                            onMoodSelect = { selectedMood = it },
+                            onMoodSelect = handleMoodSelect,
                             accentColors = chipAccents,
                             replayYear = replayYear,
                             seasonalWinter = isWinterTheme,
@@ -454,23 +561,29 @@ fun HomeScreen(
                     SignInBanner(onSignIn = onSignIn, modifier = Modifier.padding(bottom = 8.dp))
                 }
             }
-            when (state) {
+            when (effectiveState) {
                 is UiState.Loading -> {
-                    if (recentlyPlayedLoading) {
+                    if (recentlyPlayedLoading && !isMoodFeedActive) {
                         recentlyPlayedSkeleton(listLayout = recentsViewType == LibraryViewType.LIST)
                         // Recents owns the leading layout while its request is
                         // pending, so the feed behind it starts with ordinary
                         // shelf placeholders rather than another hero card.
                         feedSkeleton(firstIsHero = false)
                     } else {
-                        feedSkeleton(firstIsHero = leadHero)
+                        feedSkeleton(firstIsHero = leadHero && !isMoodFeedActive)
                     }
                 }
                 is UiState.Error -> item(key = "home:error", contentType = LazyContent.MESSAGE) {
-                    MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
+                    MessageState(
+                        effectiveState.message,
+                        actionLabel = stringResource(Res.string.retry),
+                        onAction = {
+                            if (isMoodFeedActive) handleMoodSelect(selectedMood) else onRetry()
+                        },
+                    )
                 }
                 is UiState.Success -> {
-                    if (recentlyPlayedLoading) {
+                    if (recentlyPlayedLoading && !isMoodFeedActive) {
                         recentlyPlayedSkeleton(listLayout = recentsViewType == LibraryViewType.LIST)
                     }
                     // The loading skeleton already owns the hero slot. Until
@@ -480,8 +593,8 @@ fun HomeScreen(
                     itemsHomeEntries(
                         entries = orderedEntries,
                         speedDialItems = speedDialItems,
-                        mixesDialItems = mixesDialItems,
-                        artistDialItems = artistDialItems,
+                        mixesDialItems = effectiveMixesDialItems,
+                        artistDialItems = effectiveArtistDialItems,
                         availableDialTabs = availableDialTabs,
                         activeDialTab = activeDialTab,
                         onDialTabChange = updateDialTab,
@@ -511,8 +624,8 @@ fun HomeScreen(
                         onFindMoodClick = onFindMoodClick,
                         onFindMoodShowAll = onFindMoodShowAll,
                     )
-                    if (loadingMore) feedMoreSkeleton()
-                    if (!loadingMore && onCustomize != null) {
+                    if (activeLoadingMore) feedMoreSkeleton()
+                    if (!activeLoadingMore && onCustomize != null) {
                         item(key = "home:customize_footer", contentType = "customize-footer") {
                             HomeCustomizeFooterButton(onClick = onCustomize)
                         }
@@ -523,7 +636,7 @@ fun HomeScreen(
     }
     }
 
-    if (onLoadMore != null && state is UiState.Success) {
+    if (onLoadMore != null && !isMoodFeedActive && effectiveState is UiState.Success) {
         val loadMore by rememberUpdatedState(onLoadMore)
         // Re-checked on every layout change, rather than on the rising edge of
         // "the tail is in view". A page that appends only a shelf or two leaves
@@ -532,12 +645,12 @@ fun HomeScreen(
         // skeleton and no request in flight to explain it. Restarting on
         // [loadingMore] re-checks the moment a page settles, so the next one is
         // asked for while the tail is still on screen to show it loading.
-        LaunchedEffect(listState, loadingMore) {
+        LaunchedEffect(listState, activeLoadingMore) {
             snapshotFlow {
                 val layout = listState.layoutInfo
                 (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
             }.collect { (lastVisible, total) ->
-                if (!loadingMore && total > 0 && lastVisible >= total - 3) loadMore()
+                if (!activeLoadingMore && total > 0 && lastVisible >= total - 3) loadMore()
             }
         }
     }
