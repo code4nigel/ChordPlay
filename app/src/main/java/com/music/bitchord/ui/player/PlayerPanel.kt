@@ -253,7 +253,7 @@ private fun Modifier.playerPullDown(
         .draggable(
             state = dragState,
             orientation = Orientation.Vertical,
-            onDragStopped = releaseWithVelocity,
+            onDragStopped = { velocity -> releaseWithVelocity(velocity) },
         )
 }
 
