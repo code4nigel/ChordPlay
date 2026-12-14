@@ -595,28 +595,7 @@ private fun HomeMorphingBrandLockup(
     }
 
     Box(
-        modifier = modifier
-            .height(TOP_CONTROL_SIZE)
-            .drawWithContent {
-                drawContent()
-                val g = gleamProgress.value
-                if (!reduceAnimation && g > -0.34f && g < 1.34f && size.width > 0f) {
-                    val band = size.width * 0.42f
-                    val startX = g * size.width - band * 0.5f
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.22f),
-                                haloColor.copy(alpha = 0.14f),
-                                Color.Transparent,
-                            ),
-                            start = Offset(startX, 0f),
-                            end = Offset(startX + band, size.height),
-                        ),
-                    )
-                }
-            },
+        modifier = modifier.height(TOP_CONTROL_SIZE),
     ) {
         // Frosted glass pill surface behind collapsed lockup
         Box(
@@ -673,6 +652,18 @@ private fun HomeMorphingBrandLockup(
                 pullFraction = pullFraction,
                 reduceAnimation = reduceAnimation,
             )
+            if (t <= 0.35f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(CircleShape)
+                        .brandGleamOverlay(
+                            gleamProgress = { gleamProgress.value },
+                            haloColor = haloColor,
+                            reduceAnimation = reduceAnimation,
+                        ),
+                )
+            }
         }
 
         // Morphing ChordPlay wordmark: stacked beneath icon at rest, tucked beside icon when scrolled
@@ -715,6 +706,50 @@ private fun HomeMorphingBrandLockup(
                 AnimatedDiya(size = 22.dp)
             }
         }
+
+        if (t > 0.35f) {
+            Box(
+                modifier = Modifier
+                    .width(collapsedPillWidthDp)
+                    .height(TOP_CONTROL_SIZE)
+                    .graphicsLayer { alpha = pillAlpha }
+                    .clip(CircleShape)
+                    .brandGleamOverlay(
+                        gleamProgress = { gleamProgress.value },
+                        haloColor = haloColor,
+                        reduceAnimation = reduceAnimation,
+                    ),
+            )
+        }
+    }
+}
+
+/**
+ * Draws a diagonal specular gleam band across the target bounds.
+ * Pair with a shape clip (such as [CircleShape]) so the sweep respects the active surface contour.
+ */
+private fun Modifier.brandGleamOverlay(
+    gleamProgress: () -> Float,
+    haloColor: Color,
+    reduceAnimation: Boolean,
+): Modifier = drawWithContent {
+    drawContent()
+    val g = gleamProgress()
+    if (!reduceAnimation && g > -0.34f && g < 1.34f && size.width > 0f) {
+        val band = size.width * 0.42f
+        val startX = g * size.width - band * 0.5f
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.22f),
+                    haloColor.copy(alpha = 0.14f),
+                    Color.Transparent,
+                ),
+                start = Offset(startX, 0f),
+                end = Offset(startX + band, size.height),
+            ),
+        )
     }
 }
 

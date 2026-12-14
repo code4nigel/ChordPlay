@@ -296,6 +296,15 @@ internal fun InlineQueue(
         onRemove(liveIndex)
     }
 
+    val onSelectUpcoming: (Int) -> Unit = { timelineIndex ->
+        if (!controlsLocked && timelineIndex > currentIndex + 1) {
+            onMove(timelineIndex, currentIndex + 1)
+            onJumpTo(currentIndex + 1)
+        } else {
+            onJumpTo(timelineIndex)
+        }
+    }
+
     val initialIndex = remember { if (queue.isNotEmpty() && currentIndex > 0) 1 + currentIndex.coerceAtMost(queue.size) else 0 }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
     LaunchedEffect(listState) {
@@ -415,7 +424,7 @@ internal fun InlineQueue(
                             QueueClearButton(MaterialTheme.typography.labelLarge, controlsLocked, onClear)
                         }
                     }
-                    queueSection(visibleUser, QueueSection.USER, drag, controlsLocked, onJumpTo, onRemoveTrack, onPlayNext)
+                    queueSection(visibleUser, QueueSection.USER, drag, controlsLocked, onSelectUpcoming, onRemoveTrack, onPlayNext)
                 }
                 if (visibleContext.isNotEmpty()) {
                     item(key = "header-context") {
@@ -428,13 +437,13 @@ internal fun InlineQueue(
                             modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
                         )
                     }
-                    queueSection(visibleContext, QueueSection.CONTEXT, drag, controlsLocked, onJumpTo, onRemoveTrack, onPlayNext)
+                    queueSection(visibleContext, QueueSection.CONTEXT, drag, controlsLocked, onSelectUpcoming, onRemoveTrack, onPlayNext)
                 }
                 if (autoplayEnabled || visibleAutoplay.isNotEmpty()) {
                     item(key = "autoplay-heading") {
                         AutoplayHeading(hasTracks = visibleAutoplay.isNotEmpty(), modifier = queueMotion())
                     }
-                    queueSection(visibleAutoplay, QueueSection.AUTOPLAY, drag, controlsLocked, onJumpTo, onRemoveTrack, onPlayNext)
+                    queueSection(visibleAutoplay, QueueSection.AUTOPLAY, drag, controlsLocked, onSelectUpcoming, onRemoveTrack, onPlayNext)
                 }
             }
             // The held row, drawn over the list where the finger is. Positioned

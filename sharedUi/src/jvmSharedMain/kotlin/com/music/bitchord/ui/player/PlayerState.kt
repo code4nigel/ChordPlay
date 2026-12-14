@@ -44,6 +44,7 @@ internal fun rememberCanvasArtwork(song: Song, enabled: Boolean = true): CanvasA
     val canvasEnabled by PlayerSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOverCellular by PlayerSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val canvasProviderOrder by PlayerSettings.canvasProviderOrder.collectAsStateWithLifecycle()
+    val disabledCanvasProviders by PlayerSettings.disabledCanvasProviders.collectAsStateWithLifecycle()
     val spotifySpdcToken by PlayerSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val meteredConnection by PlayerSettings.meteredConnection.collectAsStateWithLifecycle()
     val videoQuality by PlayerSettings.videoQuality.collectAsStateWithLifecycle()
@@ -53,12 +54,12 @@ internal fun rememberCanvasArtwork(song: Song, enabled: Boolean = true): CanvasA
     val canvasAllowedNow = (canvasEnabled && (meteredConnection != true || canvasOverCellular)) || song.isVideo
     // Initialize synchronously from cache so previously resolved tracks paint on
     // frame 0 instead of flashing a 1-frame null -> non-null transition.
-    var canvas by remember(song.videoId, song.isVideo, canvasAllowedNow, canvasProviderOrder, spotifySpdcToken, enabled) {
+    var canvas by remember(song.videoId, song.isVideo, canvasAllowedNow, canvasProviderOrder, disabledCanvasProviders, spotifySpdcToken, enabled) {
         mutableStateOf(
             if (enabled && (canvasAllowedNow || song.isVideo)) PlayerPlatform.host.cachedCanvas(song) else null,
         )
     }
-    LaunchedEffect(song.videoId, song.albumName, canvasAllowedNow, canvasProviderOrder, spotifySpdcToken, song.isVideo, videoQuality, enabled) {
+    LaunchedEffect(song.videoId, song.albumName, canvasAllowedNow, canvasProviderOrder, disabledCanvasProviders, spotifySpdcToken, song.isVideo, videoQuality, enabled) {
         if (!enabled || (!canvasAllowedNow && !song.isVideo)) {
             canvas = null
             return@LaunchedEffect

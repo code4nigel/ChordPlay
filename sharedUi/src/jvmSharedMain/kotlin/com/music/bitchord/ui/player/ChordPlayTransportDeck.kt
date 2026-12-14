@@ -102,6 +102,7 @@ import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.PlayerElasticConfig
 import com.music.bitchord.data.settings.PlayerWaveStyle
+import com.music.bitchord.data.settings.ProgressBarStyle
 import com.music.bitchord.data.settings.TrackAudioWaveform
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.audio_output
@@ -294,7 +295,13 @@ fun SynesthesiaWaveformScrubber(
     val idleFrameMs by PlayerSettings.idleAnimationFrameMs.collectAsStateWithLifecycle()
     val stopInfinite = reduceAnimation || disableInfiniteLoops
     val persistedWaveStyle by PlayerSettings.playerWaveStyle.collectAsStateWithLifecycle()
-    val effectiveStyle = if (liveWaveMotion) PlayerWaveStyle.OG_WAVE else (styleOverride ?: persistedWaveStyle)
+    val progressBarStyle by PlayerSettings.progressBarStyle.collectAsStateWithLifecycle()
+    val effectiveStyle = when {
+        liveWaveMotion -> PlayerWaveStyle.OG_WAVE
+        styleOverride != null -> styleOverride
+        else -> progressBarStyle.toPlayerWaveStyle() ?: persistedWaveStyle
+    }
+    val useCustomProgressBar = styleOverride == null && !liveWaveMotion && progressBarStyle.toPlayerWaveStyle() == null
 
     val liveTrackWaveform by PlayerSettings.activeTrackWaveform.collectAsStateWithLifecycle()
     val activeAudioWave = audioWaveformOverride
@@ -361,7 +368,7 @@ fun SynesthesiaWaveformScrubber(
 
     // Aurora Silk zero-seam integrated phase physics
     val auroraClock = rememberAuroraScrubberClock(
-        enabled = effectiveStyle != PlayerWaveStyle.OG_WAVE && !liveWaveMotion,
+        enabled = (effectiveStyle != PlayerWaveStyle.OG_WAVE || useCustomProgressBar) && !liveWaveMotion,
         isPlaying = isPlaying,
         isDragging = isDragging,
         reduceAnimation = stopInfinite,
@@ -473,8 +480,31 @@ fun SynesthesiaWaveformScrubber(
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                when (effectiveStyle) {
-                    PlayerWaveStyle.OG_WAVE -> drawOgWaveScrubber(
+                when {
+                    useCustomProgressBar && progressBarStyle == ProgressBarStyle.GLOW -> drawGlowProgressScrubber(
+                        progress = progress,
+                        isDragging = isDragging,
+                        dragScale = dragScale,
+                        accentColor = accentColor,
+                        highlightAccent = highlightAccent,
+                    )
+
+                    useCustomProgressBar && progressBarStyle == ProgressBarStyle.PLAIN -> drawPlainProgressScrubber(
+                        progress = progress,
+                        isDragging = isDragging,
+                        dragScale = dragScale,
+                    )
+
+                    useCustomProgressBar && progressBarStyle == ProgressBarStyle.SQUIGGLE -> drawSquiggleProgressScrubber(
+                        progress = progress,
+                        isDragging = isDragging,
+                        dragScale = dragScale,
+                        phase = auroraClock.flowPhase,
+                        accentColor = accentColor,
+                        paths = paths,
+                    )
+
+                    effectiveStyle == PlayerWaveStyle.OG_WAVE -> drawOgWaveScrubber(
                         progress = progress,
                         isPlaying = isPlaying,
                         isDragging = isDragging,
@@ -489,7 +519,7 @@ fun SynesthesiaWaveformScrubber(
                         paths = paths,
                     )
 
-                    PlayerWaveStyle.AURORA_SILK -> drawAuroraSilkScrubber(
+                    effectiveStyle == PlayerWaveStyle.AURORA_SILK -> drawAuroraSilkScrubber(
                         progress = progress,
                         isDragging = isDragging,
                         dragScale = dragScale,
@@ -499,7 +529,7 @@ fun SynesthesiaWaveformScrubber(
                         paths = paths,
                     )
 
-                    PlayerWaveStyle.AUDIO_GRAPH -> drawAudioGraphScrubber(
+                    effectiveStyle == PlayerWaveStyle.AUDIO_GRAPH -> drawAudioGraphScrubber(
                         progress = progress,
                         isDragging = isDragging,
                         dragScale = dragScale,
@@ -540,6 +570,167 @@ private fun sampleBarsInterpolated(bars: FloatArray, u: Float): Float {
     val hi = (lo + 1).coerceIn(0, bars.size - 1)
     val frac = fIdx - lo
     return (bars[lo] + (bars[hi] - bars[lo]) * frac).coerceIn(0.08f, 1f)
+}
+
+private fun DrawScope.drawGlowProgressScrubber(
+    progress: Float,
+    isDragging: Boolean,
+    dragScale: Float,
+    accentColor: Color,
+    highlightAccent: Color,
+) {
+    val w = size.width
+    val h = size.height
+    val midY = h * 0.54f
+    val trackHeight = (if (isDragging) 9.dp else 6.5.dp).toPx()
+    val orbRadius = (if (isDragging) 8.5.dp else 6.5.dp).toPx()
+    val trackSpan = (w - 2f * orbRadius).coerceAtLeast(0f)
+    val thumbX = (orbRadius + progress * trackSpan).coerceIn(0f, w)
+    val playedWidth = (thumbX - orbRadius).coerceAtLeast(0f) + orbRadius
+    val corner = CornerRadius(trackHeight / 2f)
+
+    // Unplayed capsule track
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.18f),
+        topLeft = Offset(0f, midY - trackHeight / 2f),
+        size = Size(w, trackHeight),
+        cornerRadius = corner,
+    )
+
+    // Soft under-glow along the played segment + tip
+    val glowHeight = trackHeight * (2.8f + (dragScale - 1f) * 1.4f)
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color.Transparent,
+                highlightAccent.copy(alpha = 0.42f),
+                Color.Transparent,
+            ),
+            startY = midY - glowHeight / 2f,
+            endY = midY + glowHeight / 2f,
+        ),
+        topLeft = Offset(0f, midY - glowHeight / 2f),
+        size = Size(playedWidth.coerceAtLeast(trackHeight), glowHeight),
+        cornerRadius = CornerRadius(glowHeight / 2f),
+    )
+
+    // Crisp luminous played fill
+    drawRoundRect(
+        brush = Brush.horizontalGradient(
+            colors = listOf(accentColor.copy(alpha = 0.92f), Color.White),
+            startX = 0f,
+            endX = playedWidth.coerceAtLeast(1f),
+        ),
+        topLeft = Offset(0f, midY - trackHeight / 2f),
+        size = Size(playedWidth.coerceAtLeast(trackHeight).coerceAtMost(w), trackHeight),
+        cornerRadius = corner,
+    )
+
+    // Glowing playhead halo + core orb
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color.White.copy(alpha = 0.65f), highlightAccent.copy(alpha = 0.2f), Color.Transparent),
+            center = Offset(thumbX, midY),
+            radius = orbRadius * 2.4f,
+        ),
+        radius = orbRadius * 2.4f,
+        center = Offset(thumbX, midY),
+    )
+    drawCircle(
+        color = Color.White,
+        radius = orbRadius * 0.72f,
+        center = Offset(thumbX, midY),
+    )
+}
+
+private fun DrawScope.drawPlainProgressScrubber(
+    progress: Float,
+    isDragging: Boolean,
+    dragScale: Float,
+) {
+    val w = size.width
+    val h = size.height
+    val midY = h * 0.54f
+    val trackHeight = (if (isDragging) 9.dp else 6.dp).toPx()
+    val corner = CornerRadius(trackHeight / 2f)
+
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.22f),
+        topLeft = Offset(0f, midY - trackHeight / 2f),
+        size = Size(w, trackHeight),
+        cornerRadius = corner,
+    )
+    val filled = (w * progress).coerceIn(trackHeight * dragScale.coerceAtMost(1f), w)
+    if (progress > 0.002f) {
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.95f),
+            topLeft = Offset(0f, midY - trackHeight / 2f),
+            size = Size(filled, trackHeight),
+            cornerRadius = corner,
+        )
+    }
+}
+
+private fun DrawScope.drawSquiggleProgressScrubber(
+    progress: Float,
+    isDragging: Boolean,
+    dragScale: Float,
+    phase: Float,
+    accentColor: Color,
+    paths: WaveformScrubberPaths,
+) {
+    val w = size.width
+    val h = size.height
+    val midY = h * 0.54f
+    val thumbHalfHeight = (if (isDragging) 9.dp else 7.dp).toPx()
+    val thumbHalfWidth = 1.8.dp.toPx()
+    val pad = 4.dp.toPx()
+    val trackSpan = (w - 2f * pad).coerceAtLeast(1f)
+    val thumbX = (pad + progress * trackSpan).coerceIn(pad, w - pad)
+    val amp = (if (isDragging) 4.6.dp else 3.6.dp).toPx() * (0.9f + (dragScale - 1f) * 0.4f)
+    val strokePx = (if (isDragging) 3.4.dp else 2.8.dp).toPx()
+
+    // Unplayed flat track to the right of playhead
+    if (thumbX < w - pad) {
+        drawLine(
+            color = Color.White.copy(alpha = 0.24f),
+            start = Offset(thumbX + thumbHalfWidth * 1.4f, midY),
+            end = Offset(w, midY),
+            strokeWidth = 2.6.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+    }
+
+    // Squiggle sine wave on played segment
+    val span = (thumbX - thumbHalfWidth * 1.2f).coerceAtLeast(0f)
+    if (span > 2f) {
+        paths.upperPath.rewind()
+        val steps = (span / 3f).toInt().coerceIn(24, 160)
+        val frequency = 0.14f // radians per px ~ crisp squiggle wavelength
+        for (i in 0..steps) {
+            val x = (i.toFloat() / steps) * span
+            val env = (x / 10.dp.toPx()).coerceIn(0f, 1f) * ((span - x) / 6.dp.toPx()).coerceIn(0f, 1f)
+            val y = midY + sin(x * frequency - phase * 2.2f) * amp * env
+            if (i == 0) paths.upperPath.moveTo(x, y) else paths.upperPath.lineTo(x, y)
+        }
+        drawPath(
+            path = paths.upperPath,
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.94f), accentColor.copy(alpha = 0.96f)),
+                startX = 0f,
+                endX = span,
+            ),
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+
+    // Vertical pill thumb
+    drawRoundRect(
+        color = Color.White,
+        topLeft = Offset(thumbX - thumbHalfWidth, midY - thumbHalfHeight),
+        size = Size(thumbHalfWidth * 2f, thumbHalfHeight * 2f),
+        cornerRadius = CornerRadius(thumbHalfWidth),
+    )
 }
 
 private fun DrawScope.drawOgWaveScrubber(

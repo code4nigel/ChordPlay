@@ -60,6 +60,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -111,6 +112,7 @@ internal fun CoverSection(
     val canvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOnCellular by AppSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val canvasOrder by AppSettings.canvasProviderOrder.collectAsStateWithLifecycle()
+    val disabledCanvasProviders by AppSettings.disabledCanvasProviders.collectAsStateWithLifecycle()
     val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     var draggingPriority by remember { mutableStateOf(false) }
     var query by remember(initialSearchQuery) { mutableStateOf(initialSearchQuery) }
@@ -237,13 +239,15 @@ internal fun CoverSection(
         if (canvas && showPriority) {
             SettingsGroup(header = stringResource(R.string.cover_priority)) {
                 CoverPriorityHeader(
-                    canReset = canvasOrder != CanvasProvider.defaultOrder,
+                    canReset = canvasOrder != CanvasProvider.defaultOrder || disabledCanvasProviders.isNotEmpty(),
                     onReset = AppSettings::resetCanvasProviderOrder,
                 )
                 CoverPriorityList(
                     order = canvasOrder,
+                    disabledProviders = disabledCanvasProviders,
                     spotifyConfigured = spotifyToken.isNotBlank(),
                     onReorder = AppSettings::setCanvasProviderOrder,
+                    onToggleProvider = AppSettings::setCanvasProviderEnabled,
                     onDraggingChange = { draggingPriority = it },
                 )
             }
@@ -255,7 +259,7 @@ internal fun CoverSection(
 private const val PRIORITY_SWAP_THRESHOLD = 0.55f
 
 @Composable
-private fun CoverPriorityHeader(
+internal fun CoverPriorityHeader(
     canReset: Boolean,
     onReset: () -> Unit,
 ) {
@@ -294,10 +298,12 @@ private fun CoverPriorityHeader(
 }
 
 @Composable
-private fun CoverPriorityList(
+internal fun CoverPriorityList(
     order: List<CanvasProvider>,
+    disabledProviders: Set<CanvasProvider>,
     spotifyConfigured: Boolean,
     onReorder: (List<CanvasProvider>) -> Unit,
+    onToggleProvider: (CanvasProvider, Boolean) -> Unit,
     onDraggingChange: (Boolean) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -392,8 +398,10 @@ private fun CoverPriorityList(
                     CoverPriorityRow(
                         rank = rank,
                         provider = provider,
+                        enabled = provider !in disabledProviders,
                         spotifyConfigured = spotifyConfigured,
                         dragging = dragging,
+                        onToggle = { isEnabled -> onToggleProvider(provider, isEnabled) },
                         onDragStart = {
                             draggedProvider = provider
                             totalDrag = 0f
@@ -415,8 +423,10 @@ private fun CoverPriorityList(
 private fun CoverPriorityRow(
     rank: Int,
     provider: CanvasProvider,
+    enabled: Boolean,
     spotifyConfigured: Boolean,
     dragging: Boolean,
+    onToggle: (Boolean) -> Unit,
     onDragStart: () -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragFinish: () -> Unit,
@@ -451,6 +461,7 @@ private fun CoverPriorityRow(
         Box(
             modifier = Modifier
                 .size(26.dp)
+                .alpha(if (enabled) 1f else 0.45f)
                 .clip(CircleShape)
                 .background(
                     if (rank == 1 || dragging) {
@@ -473,7 +484,7 @@ private fun CoverPriorityRow(
             )
         }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).alpha(if (enabled) 1f else 0.45f)) {
             Text(
                 text = stringResource(titleRes),
                 style = MaterialTheme.typography.bodyLarge,
@@ -493,6 +504,12 @@ private fun CoverPriorityRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.width(8.dp))
+        IosSwitch(
+            checked = enabled,
+            onCheckedChange = onToggle,
+        )
+        Spacer(Modifier.width(2.dp))
         Box(
             modifier = Modifier
                 .size(48.dp)

@@ -29,6 +29,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -97,6 +98,8 @@ internal fun <T : Any> ReorderableToggleList(
     label: @Composable (T) -> String,
     onChange: (List<OrderedToggle<T>>) -> Unit,
     canDisable: (List<OrderedToggle<T>>, T) -> Boolean = { _, _ -> true },
+    scrollable: Boolean = true,
+    onDraggingChange: (Boolean) -> Unit = {},
 ) {
     var working by remember(items) { mutableStateOf(items) }
     var dragging by remember { mutableStateOf<T?>(null) }
@@ -104,13 +107,22 @@ internal fun <T : Any> ReorderableToggleList(
     val rowHeightPx = with(LocalDensity.current) { REORDER_ROW_HEIGHT.toPx() }
     val haptics = LocalHapticFeedback.current
     val currentOnChange by rememberUpdatedState(onChange)
+    val currentOnDraggingChange by rememberUpdatedState(onDraggingChange)
 
-    Column(
+    DisposableEffect(Unit) {
+        onDispose { currentOnDraggingChange(false) }
+    }
+
+    val listModifier = if (scrollable) {
         Modifier
             .fillMaxWidth()
             .heightIn(max = 380.dp)
-            .verticalScroll(rememberScrollState()),
-    ) {
+            .verticalScroll(rememberScrollState())
+    } else {
+        Modifier.fillMaxWidth()
+    }
+
+    Column(listModifier) {
         working.forEach { entry ->
             key(entry.item) {
                 val isDragging = dragging == entry.item
@@ -139,6 +151,7 @@ internal fun <T : Any> ReorderableToggleList(
                                     onDragStart = {
                                         dragging = entry.item
                                         dragOffset = 0f
+                                        currentOnDraggingChange(true)
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     },
                                     onDrag = { change, amount ->
@@ -160,11 +173,13 @@ internal fun <T : Any> ReorderableToggleList(
                                     onDragEnd = {
                                         dragging = null
                                         dragOffset = 0f
+                                        currentOnDraggingChange(false)
                                         currentOnChange(working)
                                     },
                                     onDragCancel = {
                                         dragging = null
                                         dragOffset = 0f
+                                        currentOnDraggingChange(false)
                                         currentOnChange(working)
                                     },
                                 )

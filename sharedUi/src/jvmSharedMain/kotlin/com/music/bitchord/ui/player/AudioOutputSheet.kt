@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AutomixPerformanceMode
+import com.music.bitchord.data.settings.ProgressBarStyle
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.elasticMenuTouch
@@ -959,6 +960,7 @@ private fun VolumeRow(
             idleHeight = 6.dp,
             activeHeight = 18.dp,
             active = active,
+            styleOverride = ProgressBarStyle.PLAIN,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(12.dp))

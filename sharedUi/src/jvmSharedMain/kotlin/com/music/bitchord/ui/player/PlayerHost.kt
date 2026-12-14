@@ -33,6 +33,7 @@ import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.data.settings.FullscreenArtworkLyricsStyle
 import com.music.bitchord.data.settings.PlayerLayoutMode
+import com.music.bitchord.data.settings.ProgressBarStyle
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.data.settings.PlayerWaveStyle
 import com.music.bitchord.data.settings.SmartAnalysis
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 private val noCoverChange = MutableStateFlow<CoverTrackChange?>(null)
 private val defaultCoverAnimation = MutableStateFlow(CoverAnimationMode.NONE)
 private val defaultCanvasProviderOrder = MutableStateFlow(CanvasProvider.defaultOrder)
+private val defaultDisabledCanvasProviders = MutableStateFlow<Set<CanvasProvider>>(emptySet())
 private val emptySpotifySpdcToken = MutableStateFlow("")
 
 /**
@@ -331,6 +333,7 @@ interface PlayerSettingsSource {
     val preferUsbDac: StateFlow<Boolean>
     val prioritizeSpotifyCanvas: StateFlow<Boolean>
     val canvasProviderOrder: StateFlow<List<CanvasProvider>> get() = defaultCanvasProviderOrder
+    val disabledCanvasProviders: StateFlow<Set<CanvasProvider>> get() = defaultDisabledCanvasProviders
     val spotifySpdcToken: StateFlow<String> get() = emptySpotifySpdcToken
     val reduceAnimation: StateFlow<Boolean>
     val disableInfiniteLoops: StateFlow<Boolean> get() = reduceAnimation
@@ -357,6 +360,7 @@ interface PlayerSettingsSource {
     val playerLayoutMode: StateFlow<PlayerLayoutMode>
     val playerInterfaceStyle: StateFlow<com.music.bitchord.data.settings.PlayerInterfaceStyle> get() = MutableStateFlow(com.music.bitchord.data.settings.PlayerInterfaceStyle.WAVEPLAY)
     val playerWaveStyle: StateFlow<PlayerWaveStyle> get() = DEFAULT_PLAYER_WAVE_STYLE
+    val progressBarStyle: StateFlow<ProgressBarStyle> get() = DEFAULT_PROGRESS_BAR_STYLE
     val playerElasticConfig: StateFlow<com.music.bitchord.data.settings.PlayerElasticConfig> get() = DEFAULT_PLAYER_ELASTIC_CONFIG
     val activeTrackWaveform: StateFlow<TrackAudioWaveform?> get() = EMPTY_TRACK_WAVEFORM
     val liveAudioLevel: StateFlow<Float> get() = ZERO_AUDIO_LEVEL
@@ -411,6 +415,7 @@ private val DEFAULT_LIQUID_GLASS = MutableStateFlow(false)
 private val DEFAULT_LIQUID_GLASS_INTENSITY = MutableStateFlow(0.75f)
 private val ZERO_IDLE_FRAME_MS = MutableStateFlow(0L)
 private val DEFAULT_PLAYER_WAVE_STYLE = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
+private val DEFAULT_PROGRESS_BAR_STYLE = MutableStateFlow(ProgressBarStyle.AURORA_SILK)
 private val DEFAULT_PLAYER_ELASTIC_CONFIG = MutableStateFlow(com.music.bitchord.data.settings.PlayerElasticConfig())
 private val EMPTY_TRACK_WAVEFORM = MutableStateFlow<TrackAudioWaveform?>(null)
 private val ZERO_AUDIO_LEVEL = MutableStateFlow(0f)

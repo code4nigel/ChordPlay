@@ -1397,7 +1397,7 @@ Ao ativar esta opção, você concorda com estes termos.</string>
     <string name="player_interface_og">ChordPlay Clássico</string>
     <string name="player_interface_og_desc">Controles originais, barra de busca e controle de volume clássico</string>
     <string name="player_layout">Layout do Player</string>
-    <string name="player_layout_modern">Modern Ambient</string>
+    <string name="player_layout_modern">WavePlay</string>
     <string name="player_layout_modern_desc">Capa flutuante com aura viva, cápsula fosca e ações rápidas</string>
     <string name="player_layout_vinyl">Toca-Discos de Vinil</string>
     <string name="player_layout_vinyl_desc">Disco de vinil girando que desliza para fora da capa com agulha móvel</string>

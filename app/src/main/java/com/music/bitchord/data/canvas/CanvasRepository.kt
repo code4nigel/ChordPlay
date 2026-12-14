@@ -108,7 +108,8 @@ object CanvasRepository {
         // a second time. [reusable] decides when the earlier answer still
         // stands instead.
         val album = song.albumName
-        val order = AppSettings.canvasProviderOrder.value
+        val order = AppSettings.activeCanvasProviders()
+        if (order.isEmpty()) return null
         val key = cacheKey("song|${song.videoId}", order)
 
         return resolve(key, album != null) {
@@ -133,9 +134,11 @@ object CanvasRepository {
      */
     fun cached(song: Song): CanvasArtwork? {
         if (song.isVideo || song.isLive) return null
+        val order = AppSettings.activeCanvasProviders()
+        if (order.isEmpty()) return null
         val key = cacheKey(
             base = "song|${song.videoId}",
-            order = AppSettings.canvasProviderOrder.value,
+            order = order,
         )
         return synchronized(cache) { cache[key]?.artwork }
     }
@@ -186,7 +189,8 @@ object CanvasRepository {
         val credit = artist.cleaned()
         if (name.isBlank() || credit.isBlank()) return null
 
-        val order = AppSettings.canvasProviderOrder.value
+        val order = AppSettings.activeCanvasProviders()
+        if (order.isEmpty()) return null
         return resolve(cacheKey("album|$name|$credit", order), withAlbum = true) {
             val lookups: List<suspend () -> CanvasArtwork?> = order.map { provider ->
                 when (provider) {
@@ -200,9 +204,9 @@ object CanvasRepository {
         }
     }
 
-    /** Priority is part of the question, so reordering never reuses another order's answer. */
+    /** Priority and enabled sources are part of the question, so changes never reuse another answer. */
     private fun cacheKey(base: String, order: List<CanvasProvider>): String =
-        "$base|order=${CanvasProvider.serialize(order)}"
+        "$base|order=${order.joinToString(",") { it.name }}"
 
     private suspend fun resolve(
         key: String,

@@ -94,15 +94,16 @@ import java.util.Locale
 enum class HomeMood(
     val label: String,
     val keywords: List<String>,
+    val ytMusicParams: String? = null,
 ) {
-    ALL("All", emptyList()),
-    CHILL("Chill", listOf("chill", "relax", "lo-fi", "lofi", "peaceful", "calm", "acoustic", "ambient", "soft", "jazz", "mellow")),
-    SAD("Sad", listOf("sad", "heartbreak", "cry", "tear", "emotional", "melancholy", "breakup", "lonely", "grief", "pain", "acoustic", "slow", "blue")),
-    ENERGY("Energy", listOf("energy", "upbeat", "dance", "electronic", "hype", "boost", "rock", "hits", "edm", "pop", "power")),
-    FOCUS("Focus", listOf("focus", "study", "work", "instrumental", "concentration", "deep", "piano", "classical", "reading")),
-    WORKOUT("Workout", listOf("workout", "gym", "fitness", "running", "cardio", "power", "pump", "training", "exercise", "motivation")),
-    PARTY("Party", listOf("party", "club", "dance", "celebration", "remix", "weekend", "banger", "festival", "night")),
-    SLEEP("Sleep", listOf("sleep", "night", "bedtime", "dream", "meditation", "gentle", "rain", "lullaby", "serene"));
+    ALL("All", emptyList(), null),
+    CHILL("Chill", listOf("chill", "relax", "lo-fi", "lofi", "peaceful", "calm", "acoustic", "ambient", "soft", "jazz", "mellow"), "ggMPOg1uX1JOQWZFeDByc2Jm"),
+    SAD("Sad", listOf("sad", "heartbreak", "cry", "tear", "emotional", "melancholy", "breakup", "lonely", "grief", "pain", "acoustic", "slow", "blue"), null),
+    ENERGY("Energy", listOf("energy", "upbeat", "dance", "electronic", "hype", "boost", "rock", "hits", "edm", "pop", "power"), "ggMPOg1uX2lRZUZiMnNrQnJW"),
+    FOCUS("Focus", listOf("focus", "study", "work", "instrumental", "concentration", "deep", "piano", "classical", "reading"), "ggMPOg1uX0NvNGNhWThMYWRh"),
+    WORKOUT("Workout", listOf("workout", "gym", "fitness", "running", "cardio", "power", "pump", "training", "exercise", "motivation"), "ggMPOg1uX09LWkhnTjRGRUJh"),
+    PARTY("Party", listOf("party", "club", "dance", "celebration", "remix", "weekend", "banger", "festival", "night"), null),
+    SLEEP("Sleep", listOf("sleep", "night", "bedtime", "dream", "meditation", "gentle", "rain", "lullaby", "serene"), "ggMPOg1uX1MxaFQ3Z0JMZkN4");
 
     /**
      * Filters home shelves based on keywords matching shelf titles, subtitles, or items.

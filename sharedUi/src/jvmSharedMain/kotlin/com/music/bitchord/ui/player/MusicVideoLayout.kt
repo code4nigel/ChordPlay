@@ -18,7 +18,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,10 +42,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Forward5
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
-import androidx.compose.material.icons.rounded.Replay5
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +94,8 @@ private const val VIDEO_CONTROLS_IDLE_MS = 3_500L
  * Shared 20% / 60% / 20% horizontal tap overlay for both Portrait and Fullscreen players:
  * - Double-tapping the outer left 20% skips -5s.
  * - Double-tapping the outer right 20% skips +5s.
- * - Single-tapping (including the untouched center 60%) preserves [onSingleTap].
+ * - Tapping the center 60% fires [onSingleTap] immediately on release with zero double-tap lag.
+ * - Single-tapping the outer 20% zones preserves [onSingleTap] once the double-tap window elapses.
  */
 @Composable
 internal fun HorizontalSeekZonesOverlay(
@@ -116,39 +119,64 @@ internal fun HorizontalSeekZonesOverlay(
     val currentCanSeek by rememberUpdatedState(canSeekBy && onSeekBy != null)
     val currentOnSeekBy by rememberUpdatedState(onSeekBy)
     val currentOnSingleTap by rememberUpdatedState(onSingleTap)
+    val currentConsumeSingleTap by rememberUpdatedState(consumeSingleTap)
 
     Box(
         modifier = modifier.pointerInput(canSeekBy, onSeekBy != null, onSingleTap != null, consumeSingleTap) {
-            detectTapGestures(
-                onDoubleTap = if (currentCanSeek) { offset ->
-                    val width = size.width.toFloat().coerceAtLeast(1f)
-                    val ratio = offset.x / width
-                    when {
-                        ratio <= 0.20f -> {
-                            haptics.play(Haptic.Tick)
-                            currentOnSeekBy?.invoke(-5_000L)
-                            feedbackDir = -1
-                            feedbackSeq++
-                        }
-                        ratio >= 0.80f -> {
-                            haptics.play(Haptic.Tick)
-                            currentOnSeekBy?.invoke(5_000L)
-                            feedbackDir = 1
-                            feedbackSeq++
-                        }
-                        consumeSingleTap -> {
-                            currentOnSingleTap?.invoke()
-                        }
+            val touchSlop = viewConfiguration.touchSlop
+            val doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                if ((up.position - down.position).getDistance() > touchSlop) return@awaitEachGesture
+
+                val width = size.width.toFloat().coerceAtLeast(1f)
+                val ratio = up.position.x / width
+                val isLeftEdge = ratio <= 0.20f
+                val isRightEdge = ratio >= 0.80f
+
+                if ((!isLeftEdge && !isRightEdge) || !currentCanSeek) {
+                    if (currentConsumeSingleTap && currentOnSingleTap != null) {
+                        up.consume()
+                        currentOnSingleTap?.invoke()
                     }
+                    return@awaitEachGesture
+                }
+
+                // Consume first edge release when single-tap handling is active so outer
+                // Final-pass listeners don't treat tap 1 of a double-tap as an unhandled toggle.
+                if (currentConsumeSingleTap) {
+                    up.consume()
+                }
+
+                val secondDown = withTimeoutOrNull(doubleTapTimeoutMs) {
+                    awaitFirstDown(requireUnconsumed = false)
+                }
+                val secondUp = if (secondDown != null) {
+                    val release = waitForUpOrCancellation()
+                    if (release != null && (release.position - secondDown.position).getDistance() <= touchSlop) release else null
                 } else {
                     null
-                },
-                onTap = if (consumeSingleTap && currentOnSingleTap != null) {
-                    { currentOnSingleTap?.invoke() }
-                } else {
-                    null
-                },
-            )
+                }
+
+                if (secondUp != null) {
+                    val secondRatio = secondUp.position.x / width
+                    val matchedLeft = isLeftEdge && secondRatio <= 0.20f
+                    val matchedRight = isRightEdge && secondRatio >= 0.80f
+                    if (matchedLeft || matchedRight) {
+                        secondUp.consume()
+                        haptics.play(Haptic.Tick)
+                        currentOnSeekBy?.invoke(if (matchedLeft) -10_000L else 10_000L)
+                        feedbackDir = if (matchedLeft) -1 else 1
+                        feedbackSeq++
+                    } else if (currentConsumeSingleTap && currentOnSingleTap != null) {
+                        secondUp.consume()
+                        currentOnSingleTap?.invoke()
+                    }
+                } else if (currentConsumeSingleTap && currentOnSingleTap != null) {
+                    currentOnSingleTap?.invoke()
+                }
+            }
         },
     ) {
         content()
@@ -170,13 +198,13 @@ internal fun HorizontalSeekZonesOverlay(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Replay5,
-                    contentDescription = "Skip back 5 seconds",
+                    imageVector = Icons.Rounded.Replay10,
+                    contentDescription = "Skip back 10 seconds",
                     tint = Color.White,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = "-5s",
+                    text = "-10s",
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -201,14 +229,14 @@ internal fun HorizontalSeekZonesOverlay(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "+5s",
+                    text = "+10s",
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Icon(
-                    imageVector = Icons.Rounded.Forward5,
-                    contentDescription = "Skip forward 5 seconds",
+                    imageVector = Icons.Rounded.Forward10,
+                    contentDescription = "Skip forward 10 seconds",
                     tint = Color.White,
                     modifier = Modifier.size(18.dp),
                 )

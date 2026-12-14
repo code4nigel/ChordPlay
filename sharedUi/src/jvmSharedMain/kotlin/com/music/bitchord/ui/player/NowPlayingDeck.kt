@@ -11,6 +11,17 @@
  */
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +48,14 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.isSpokenWord
 import com.music.bitchord.playback.PlaybackPosition
 import dev.chrisbanes.haze.HazeState
+import kotlin.math.roundToInt
+
+private enum class DeckTopStripMode {
+    INLINE_LYRIC,
+    PLACEHOLDER,
+    LYRICS_HEADER,
+    EMPTY,
+}
 
 /**
  * The foot of the portrait player: the lyric strip, scrubber (WavePlay or
@@ -97,9 +116,13 @@ internal fun PortraitControlDeck(
     onOpenOutput: () -> Unit = {},
     onOpenPipeline: () -> Unit = {},
     isVideoPlayback: Boolean = song.isVideo,
+    reduceAnimation: Boolean = false,
+    animSpeed: Float = 1f,
     playerActions: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val effectiveAnimSpeed = animSpeed.coerceAtLeast(0.25f)
+    val deckAnimDurationMs = (320f / effectiveAnimSpeed).roundToInt().coerceIn(140, 650)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.onSizeChanged { size ->
@@ -143,71 +166,104 @@ internal fun PortraitControlDeck(
             } else {
             val showInlineLyricStrip = syncedLyricsEnabled && !hideLyricsPreview
             val lyricOffsetY = if (isWavePlay) 2.dp else 6.dp
-            if (!panels.lyricsOpen && !panels.playAlongOpen && showInlineLyricStrip) {
-                if (isLive) {
-                    Text(
-                        text = "\u00A0",
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .offset(y = lyricOffsetY)
-                            .padding(vertical = 4.dp),
-                    )
-                } else {
-                    CurrentLyricStrip(
-                        lines = lyricsTranslation.displayedLyrics,
-                        trackKey = song.videoId,
-                        playhead = lyricsPlayhead,
-                        isPlaying = isPlaying && position.advancing,
-                        durationMs = durationMs,
-                        lyricsUnavailable = lyricsUnavailable,
-                        loadingText = lyricsLoadingText,
-                        onClick = panels.openLyrics,
-                    )
-                }
+            val stripMode = when {
+                panels.lyricsOpen -> DeckTopStripMode.LYRICS_HEADER
+                !panels.playAlongOpen && showInlineLyricStrip && !isLive -> DeckTopStripMode.INLINE_LYRIC
+                !panels.playAlongOpen -> DeckTopStripMode.PLACEHOLDER
+                else -> DeckTopStripMode.EMPTY
             }
-            if (!panels.lyricsOpen && !panels.playAlongOpen && !showInlineLyricStrip) {
-                Text(
-                    text = "\u00A0",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset(y = lyricOffsetY)
-                        .padding(vertical = 4.dp),
-                )
-            }
-            if (isWavePlay && !panels.lyricsOpen && !panels.playAlongOpen) {
-                Spacer(Modifier.height(2.dp))
-            }
-            if (panels.lyricsOpen) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset(y = 6.dp)
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LyricsStatusWithChange(
-                        status = lyricsTranslation.status,
-                        onStatusClick = onShowLyricsProviders,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp),
+            AnimatedContent(
+                targetState = stripMode,
+                transitionSpec = {
+                    val spec = if (reduceAnimation) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        val openingHeader = targetState == DeckTopStripMode.LYRICS_HEADER
+                        val enterDir = if (openingHeader) 1 else -1
+                        val exitDir = if (openingHeader) -1 else 1
+                        (fadeIn(tween(durationMillis = deckAnimDurationMs, easing = FastInEaseOutEasing)) +
+                            slideInVertically(tween(durationMillis = deckAnimDurationMs, easing = FastInEaseOutEasing)) {
+                                (it / 3) * enterDir
+                            }) togetherWith
+                            (fadeOut(tween(durationMillis = (deckAnimDurationMs * 0.65f).roundToInt().coerceAtLeast(90), easing = FastInEaseOutEasing)) +
+                                slideOutVertically(tween(durationMillis = (deckAnimDurationMs * 0.65f).roundToInt().coerceAtLeast(90), easing = FastInEaseOutEasing)) {
+                                    (it / 3) * exitDir
+                                })
+                    }
+                    spec.using(
+                        SizeTransform(clip = false) { _, _ ->
+                            if (reduceAnimation) snap() else tween(durationMillis = deckAnimDurationMs, easing = FastInEaseOutEasing)
+                        },
                     )
-                    if (!pickingLyrics && hasLyrics) {
-                        GlassyLyricsActions(
-                            showingRomanization = lyricsTranslation.showingRomanization,
-                            romanizationState = lyricsTranslation.romanizationState,
-                            onToggleRomanization = lyricsTranslation.toggleRomanization,
-                            showingTranslation = lyricsTranslation.showingTranslation,
-                            translationState = lyricsTranslation.translationState,
-                            onToggleTranslation = lyricsTranslation.toggleTranslation,
-                            onOpenStyle = onOpenLyricsStyle,
-                            palette = synesthesiaPalette,
-                            enabled = panels.lyricsControlsOpen,
-                        )
+                },
+                label = "portraitDeckTopStrip",
+            ) { mode ->
+                when (mode) {
+                    DeckTopStripMode.INLINE_LYRIC -> {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            CurrentLyricStrip(
+                                lines = lyricsTranslation.displayedLyrics,
+                                trackKey = song.videoId,
+                                playhead = lyricsPlayhead,
+                                isPlaying = isPlaying && position.advancing,
+                                durationMs = durationMs,
+                                lyricsUnavailable = lyricsUnavailable,
+                                loadingText = lyricsLoadingText,
+                                onClick = panels.openLyrics,
+                            )
+                            if (isWavePlay) {
+                                Spacer(Modifier.height(2.dp))
+                            }
+                        }
+                    }
+                    DeckTopStripMode.PLACEHOLDER -> {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "\u00A0",
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .offset(y = lyricOffsetY)
+                                    .padding(vertical = 4.dp),
+                            )
+                            if (isWavePlay) {
+                                Spacer(Modifier.height(2.dp))
+                            }
+                        }
+                    }
+                    DeckTopStripMode.LYRICS_HEADER -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = 6.dp)
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LyricsStatusWithChange(
+                                status = lyricsTranslation.status,
+                                onStatusClick = onShowLyricsProviders,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                            )
+                            if (!pickingLyrics && hasLyrics) {
+                                GlassyLyricsActions(
+                                    showingRomanization = lyricsTranslation.showingRomanization,
+                                    romanizationState = lyricsTranslation.romanizationState,
+                                    onToggleRomanization = lyricsTranslation.toggleRomanization,
+                                    showingTranslation = lyricsTranslation.showingTranslation,
+                                    translationState = lyricsTranslation.translationState,
+                                    onToggleTranslation = lyricsTranslation.toggleTranslation,
+                                    onOpenStyle = onOpenLyricsStyle,
+                                    palette = synesthesiaPalette,
+                                    enabled = panels.lyricsControlsOpen,
+                                )
+                            }
+                        }
+                    }
+                    DeckTopStripMode.EMPTY -> {
+                        Spacer(Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -263,7 +319,6 @@ internal fun PortraitControlDeck(
 
             val previousEnabled = !controlsLocked && if (isLive) hasPrevious else (hasPrevious || pastRestartPoint)
             val deckScope = rememberCoroutineScope()
-            val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
             val deckCoupling = remember(deckScope) { DeckPhysicsCoupling(deckScope) { reduceAnimation } }
             CompositionLocalProvider(LocalDeckPhysicsCoupling provides if (isWavePlay) deckCoupling else null) {
                 if (isWavePlay) {

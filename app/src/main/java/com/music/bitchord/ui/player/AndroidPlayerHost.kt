@@ -115,6 +115,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val preferUsbDac get() = AppSettings.preferUsbDac
         override val prioritizeSpotifyCanvas get() = AppSettings.prioritizeSpotifyCanvas
         override val canvasProviderOrder get() = AppSettings.canvasProviderOrder
+        override val disabledCanvasProviders get() = AppSettings.disabledCanvasProviders
         override val spotifySpdcToken get() = AppSettings.spotifySpdcToken
         override val reduceAnimation get() = AppSettings.reduceAnimation
         override val disableInfiniteLoops get() = AppSettings.disableInfiniteLoops
@@ -143,6 +144,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val playerInterfaceStyle get() = AppSettings.playerInterfaceStyle
         override fun setPlayerInterfaceStyle(value: com.music.bitchord.data.settings.PlayerInterfaceStyle) = AppSettings.setPlayerInterfaceStyle(value)
         override val playerWaveStyle get() = AppSettings.playerWaveStyle
+        override val progressBarStyle get() = AppSettings.progressBarStyle
         override fun setPlayerWaveStyle(value: com.music.bitchord.data.settings.PlayerWaveStyle) = AppSettings.setPlayerWaveStyle(value)
         override val playerCardOrder get() = AppSettings.playerCardOrder
         override val hiddenPlayerCards get() = AppSettings.hiddenPlayerCards

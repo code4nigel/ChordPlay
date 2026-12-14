@@ -106,3 +106,34 @@ enum class LandscapeFontScale(val label: String, val detail: String, val scaleFa
     CAR_MODE("In-Car / Extra Large", "Maximum legibility optimized for car head units & driving distance", 1.5f),
 }
 
+/** Unified visual style of the player progress bar configured from Customize Player UI & Player Style. */
+enum class ProgressBarStyle(val storageKey: String, val label: String) {
+    OG_WAVE("og_wave", "OG Wave"),
+    AURORA_SILK("aurora_silk", "Aurora Silk"),
+    AUDIO_GRAPH("audio_graph", "Audio Graph"),
+    GLOW("glow", "Glow"),
+    PLAIN("plain", "Plain"),
+    SQUIGGLE("squiggle", "Squiggle"),
+    ;
+
+    fun toPlayerWaveStyle(): PlayerWaveStyle? = when (this) {
+        OG_WAVE -> PlayerWaveStyle.OG_WAVE
+        AURORA_SILK -> PlayerWaveStyle.AURORA_SILK
+        AUDIO_GRAPH -> PlayerWaveStyle.AUDIO_GRAPH
+        GLOW, PLAIN, SQUIGGLE -> null
+    }
+
+    companion object {
+        fun fromPlayerWaveStyle(wave: PlayerWaveStyle): ProgressBarStyle = when (wave) {
+            PlayerWaveStyle.OG_WAVE -> OG_WAVE
+            PlayerWaveStyle.AURORA_SILK -> AURORA_SILK
+            PlayerWaveStyle.AUDIO_GRAPH -> AUDIO_GRAPH
+        }
+
+        fun fromStorage(raw: String?): ProgressBarStyle = when (raw) {
+            "wave" -> AURORA_SILK
+            else -> entries.firstOrNull { it.storageKey == raw } ?: AURORA_SILK
+        }
+    }
+}
+

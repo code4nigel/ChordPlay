@@ -1370,7 +1370,7 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="player_interface_og">ChordPlay Klasik</string>
     <string name="player_interface_og_desc">Panel kontrol asli, bilah pencarian, dan penggeser volume bawaan</string>
     <string name="player_layout">Tata Letak Pemutar</string>
-    <string name="player_layout_modern">Modern Ambient</string>
+    <string name="player_layout_modern">WavePlay</string>
     <string name="player_layout_modern_desc">Sampul mengambang dengan aura berdenyut, kapsul buram, dan aksi cepat</string>
     <string name="player_layout_vinyl">Pemutar Vinil</string>
     <string name="player_layout_vinyl_desc">Piringan hitam berputar yang meluncur keluar dari sampul dengan jarum bergerak</string>
