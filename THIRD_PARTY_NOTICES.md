@@ -71,7 +71,7 @@ ChordPlay (`Copyright (C) 2026 Shivanshu (code4nigel)`) is licensed under the **
 ## 5. Android, Shared & Backend Library Dependencies
 
 ### Copyleft & Weak-Copyleft Dependencies
-- **InnerTubeX** (`com.github.MetrolistGroup.innertubex:innertubex-android:v0.11.7` / `innertubex:v0.11.7`) — MetrolistGroup — **GPL-3.0**
+- **InnerTubeX** (`com.github.MetrolistGroup.innertubex:innertubex-android:v0.14.0` / `innertubex:v0.14.0`) — MetrolistGroup — **GPL-3.0**
 - **NewPipeExtractor** (`com.github.TeamNewPipe:NewPipeExtractor:v0.26.3`) — Team NewPipe — **GPL-3.0-or-later**
 - **Mozilla Rhino** (`org.mozilla:rhino:1.8.1`, `org.mozilla:rhino-engine:1.8.1`) — Mozilla Foundation & Rhino contributors — **MPL-2.0** ([LICENSES/MPL-2.0.txt](LICENSES/MPL-2.0.txt))
 
