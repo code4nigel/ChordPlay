@@ -22,6 +22,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -97,8 +98,17 @@ internal fun SettingsSearchSlot(
         searchHost.onQueryChange = onQueryChange ?: {}
         searchHost.dock.scroll = { scrollState.value.toFloat() }
     }
+    // Only snap back to the docked search position when the user edits the
+    // query while scrolled past it — not on initial entry or when returning
+    // to this page from a sub-section.
+    var previousQuery by remember { mutableStateOf(query) }
     LaunchedEffect(query, isActivePage, searchHost) {
-        if (!isActivePage || searchHost == null) return@LaunchedEffect
+        if (!isActivePage || searchHost == null) {
+            previousQuery = query
+            return@LaunchedEffect
+        }
+        if (query == previousQuery) return@LaunchedEffect
+        previousQuery = query
         val dockAt = searchHost.dock.dockScroll ?: return@LaunchedEffect
         val current = scrollState.value.toFloat()
         if (current > dockAt) {
