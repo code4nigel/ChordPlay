@@ -110,6 +110,9 @@ class PlayerSheetMotion(
     /** How fast a release has to be, in pixels a second, to be a flick. */
     var flingVelocity = 0f
 
+    /** How far a downward pull has to travel, in pixels, to dismiss without a flick. */
+    var dismissDistance = 0f
+
     /** User-configurable multiplier (0.5x to 2.0x) for expand/minimize speed. */
     var animationSpeed = 1.0f
 
@@ -226,6 +229,8 @@ class PlayerSheetMotion(
         velocity: Float,
         openThresholdFraction: Float,
         flickVelocityThreshold: Float,
+        allowFlick: Boolean = true,
+        upwardCancelVelocityThreshold: Float = flickVelocityThreshold,
     ) {
         if (!holding) return
         val travel = travel()
@@ -234,10 +239,15 @@ class PlayerSheetMotion(
         val seconds = (System.nanoTime() - pullStartNanos) / 1e9f
         val average = if (seconds > 0f) (held - pullStartAt) / seconds else 0f
         val speed = if (abs(average) > abs(velocity)) average else velocity
-        val flick = abs(speed) >= flickVelocityThreshold
+        val upwardFlick = velocity <= -upwardCancelVelocityThreshold || speed <= -upwardCancelVelocityThreshold
+        val downwardFlick = allowFlick && speed >= flickVelocityThreshold
         // A flick decides on its own, either way; otherwise it is where the
         // finger left it.
-        val open = if (flick) speed < 0f else held < travel * openThresholdFraction
+        val open = when {
+            upwardFlick -> true
+            downwardFlick -> false
+            else -> held < travel * openThresholdFraction
+        }
         if (!open) {
             closing = true
         } else if (closing) {
@@ -291,33 +301,55 @@ class PlayerSheetMotion(
         val before = held
         held = (held + delta).coerceIn(0f, travel())
         val moved = held - before
-        // Track velocity from screen-space deltas because the panel's own
-        // translationY shifts local pointer coordinates along with the finger,
-        // causing Compose's VelocityTracker inside it to under-report speed.
+        if (delta < 0f && held <= 0f) {
+            // Pushed all the way back to the resting open position: exit pull mode
+            // so any continuing upward drag can scroll inner content cleanly.
+            dismissPull = false
+            held = Float.NaN
+            pullVelocity = 0f
+            lastPullNanos = 0L
+            GlassMotion.sheet.settled()
+            return moved
+        }
+        // Fallback velocity estimate when no external screen-space tracker
+        // velocity is available; ignore tiny upward micro-jitter so a downward
+        // swipe cannot flip sign right before release.
         val dt = (now - lastPullNanos) / 1e9f
-        if (dt in 1e-4f..0.15f && moved != 0f) {
+        if (dt in 1e-4f..0.15f && moved > 0f) {
             val instant = moved / dt
-            pullVelocity = if (pullVelocity == 0f) instant else pullVelocity * 0.4f + instant * 0.6f
+            pullVelocity = if (pullVelocity == 0f) instant else pullVelocity * 0.55f + instant * 0.45f
+            lastPullNanos = now
         } else if (dt > 0.15f) {
             pullVelocity = 0f
-        }
-        if (moved != 0f) {
-            lastPullNanos = now
+            if (moved != 0f) lastPullNanos = now
         }
         GlassMotion.sheet.moved()
         return moved
     }
 
     /** The finger lifted off a pull down: it goes home or it goes, as any other pull does. */
-    fun releasePull(velocity: Float) {
+    fun releasePull(velocity: Float, allowFlick: Boolean = true) {
         if (!dismissPull) return
         dismissPull = false
         val recentVelocity = if (System.nanoTime() - lastPullNanos <= 150_000_000L) pullVelocity else 0f
-        val effectiveVelocity = if (abs(recentVelocity) > abs(velocity)) recentVelocity else velocity
+        val effectiveVelocity = if (velocity != 0f) velocity else recentVelocity
+        val travel = travel()
+        val dismissThresholdPx = if (dismissDistance > 0f) {
+            minOf(travel * 0.16f, dismissDistance)
+        } else {
+            travel * 0.16f
+        }
+        val openThresholdFraction = if (travel > 0f) {
+            (dismissThresholdPx / travel).coerceIn(0f, 0.25f)
+        } else {
+            0.16f
+        }
         release(
             velocity = effectiveVelocity,
-            openThresholdFraction = 0.25f,
-            flickVelocityThreshold = flingVelocity * 0.65f,
+            openThresholdFraction = openThresholdFraction,
+            flickVelocityThreshold = flingVelocity * 0.40f,
+            allowFlick = allowFlick,
+            upwardCancelVelocityThreshold = flingVelocity * 0.65f,
         )
     }
 
