@@ -45,6 +45,8 @@
     <string name="on_device">On Device</string>
     <string name="playlists">Playlists</string>
     <string name="new_playlist">New playlist</string>
+    <string name="playlist_type_local">Local (On-device)</string>
+    <string name="saved_on_device">Saved on this device</string>
     <string name="saved_to_youtube_music">Saved to YouTube Music</string>
     <string name="sign_in">Sign in</string>
     <string name="sign_out">Sign out</string>
@@ -80,6 +82,7 @@
     <string name="run_in_background">Run in background</string>
     <string name="songs_added_title">Songs Added!</string>
     <string name="songs_added_to_playlist">Added %1$d songs to %2$s</string>
+    <string name="songs_added_to_playlist_skipped_local">Added %1$d songs to %2$s (%3$d local skipped)</string>
     <string name="add_to_library">Add to library</string>
     <string name="remove_from_library">Remove from library</string>
     <string name="subscribe">Subscribe</string>
@@ -1962,4 +1965,34 @@
     <string name="csv_import_ytm_requires_signin">Sign in to YouTube Music to create a cloud playlist.</string>
     <string name="csv_import_no_songs">No valid songs were found in this CSV file.</string>
     <string name="csv_import_failed">Couldn\'t import the CSV: %1$s</string>
+    <string name="offline_mode_song_not_downloaded">Offline mode is on — this song isn\'t downloaded</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="one">Skipped %1$d online song in offline mode</item>
+        <item quantity="other">Skipped %1$d online songs in offline mode</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">No more offline songs in queue</string>
+    <string name="on_device_music">On-Device Music</string>
+    <string name="on_device_music_subtitle">Downloads and local audio files</string>
+    <string name="on_device_filter_all">All</string>
+    <string name="on_device_filter_local">Local</string>
+    <string name="new_local_playlist">New local playlist</string>
+    <string name="on_device_storage_permission_prompt">Allow audio access to include local files stored on your device.</string>
+    <string name="grant_access">Grant access</string>
+    <string name="no_on_device_music">No on-device music yet</string>
+    <string name="no_local_playlists">No playlists on this device yet</string>
+    <string name="create">Create</string>
+    <string name="no_downloaded_tracks">No downloaded tracks</string>
+    <string name="online_only">Online only</string>
+    <string name="offline_detail_unavailable">Not available offline</string>
+    <string name="offline_home">Offline Home</string>
+    <string name="offline_mode_banner_title">Offline mode is on</string>
+    <string name="offline_mode_banner_subtitle">Showing only music available on this device</string>
+    <string name="go_online">Go online</string>
+    <string name="shuffle_all">Shuffle all</string>
+    <string name="offline_playlists">Offline playlists</string>
+    <string name="on_device_albums">On-device albums</string>
+    <string name="on_device_songs">On-device songs</string>
+    <string name="offline_home_empty_subtitle">Download songs or allow storage access to listen while offline.</string>
+    <string name="grant_storage_access">Grant storage access</string>
+    <string name="turn_off_offline_mode">Turn off offline mode</string>
 </resources>

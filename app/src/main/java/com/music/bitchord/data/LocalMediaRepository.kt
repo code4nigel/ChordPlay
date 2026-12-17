@@ -89,6 +89,7 @@ object LocalMediaRepository {
                     MediaStore.Audio.Media.RELATIVE_PATH,
                     MediaStore.Audio.Media.ALBUM,
                     MediaStore.Audio.Media.ALBUM_ID,
+                    MediaStore.Audio.Media.DATA,
                     MediaStore.Audio.Media.DATE_ADDED,
                     MediaStore.Audio.Media.DATE_MODIFIED,
                 )
@@ -106,6 +107,7 @@ object LocalMediaRepository {
                     val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
                     val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                     val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                    val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
                     val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
                     val dateModifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
                     val albumArtBaseUri = Uri.parse("content://media/external/audio/albumart")
@@ -115,6 +117,15 @@ object LocalMediaRepository {
                         val name = cursor.getString(nameCol) ?: continue
                         val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()
                         val albumId = cursor.getLong(albumIdCol)
+                        val readablePath = if (dataCol >= 0) {
+                            cursor.getString(dataCol)
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let(::File)
+                                ?.takeIf { it.isFile && it.canRead() }
+                                ?.absolutePath
+                        } else {
+                            null
+                        }
                         val tags = ScannedTags(
                             albumName = cursor.getString(albumCol).cleanTag(),
                             artworkUrl = if (albumId > 0) {
@@ -124,6 +135,7 @@ object LocalMediaRepository {
                             },
                             dateAddedSeconds = cursor.getLong(dateAddedCol),
                             dateModifiedSeconds = cursor.getLong(dateModifiedCol),
+                            localPath = readablePath,
                         )
                         scanned[contentUri] = tags
                         if (contentUri !in knownUris && isAudioFileName(name)) {
@@ -144,12 +156,13 @@ object LocalMediaRepository {
                             val uriStr = Uri.fromFile(file).toString()
                             if (uriStr !in knownUris) {
                                 val modified = file.lastModified().takeIf { it > 0 }?.div(1_000)
+                                val readablePath = file.takeIf { it.isFile && it.canRead() }?.absolutePath
                                 extraSongs.add(
                                     buildSongFromUri(
                                         context,
                                         uriStr,
                                         file.name,
-                                        ScannedTags(null, null, modified, modified),
+                                        ScannedTags(null, null, modified, modified, readablePath),
                                     ),
                                 )
                             }
@@ -164,6 +177,7 @@ object LocalMediaRepository {
             val tags = scanned[uri] ?: return@map song
             song.copy(
                 albumName = song.albumName ?: tags.albumName,
+                localPath = song.localPath ?: tags.localPath,
                 localDateAddedSeconds = tags.dateAddedSeconds,
                 localDateModifiedSeconds = tags.dateModifiedSeconds,
             )
@@ -181,6 +195,7 @@ object LocalMediaRepository {
         val artworkUrl: String?,
         val dateAddedSeconds: Long?,
         val dateModifiedSeconds: Long?,
+        val localPath: String? = null,
     )
 
     /** What MediaStore writes into a column it has nothing for. */
@@ -227,6 +242,7 @@ object LocalMediaRepository {
                 MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.ALBUM,
                 MediaStore.Audio.Media.ALBUM_ID,
+                MediaStore.Audio.Media.TRACK,
                 MediaStore.Audio.Media.DURATION,
                 MediaStore.Audio.Media.DATA,
                 MediaStore.Audio.Media.DATE_ADDED,
@@ -277,6 +293,7 @@ object LocalMediaRepository {
                     val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
                     val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                     val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                    val trackCol = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
                     val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                     val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
                     val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
@@ -291,6 +308,11 @@ object LocalMediaRepository {
                         val rawArtist = cursor.getString(artistCol)
                         val rawAlbum = cursor.getString(albumCol)
                         val albumId = cursor.getLong(albumIdCol)
+                        val (discNumber, trackNumber) = if (trackCol >= 0) {
+                            decodeMediaStoreTrack(cursor.getInt(trackCol))
+                        } else {
+                            null to null
+                        }
                         val durationMs = cursor.getLong(durationCol)
                         val path = cursor.getString(dataCol)
 
@@ -319,6 +341,8 @@ object LocalMediaRepository {
                                 localPath = path,
                                 localDateAddedSeconds = cursor.getLong(dateAddedCol),
                                 localDateModifiedSeconds = cursor.getLong(dateModifiedCol),
+                                trackNumber = trackNumber,
+                                discNumber = discNumber,
                             ),
                         )
                     }
@@ -690,6 +714,8 @@ object LocalMediaRepository {
         var albumName: String? = null
         var durationText: String? = null
         var durationMs = 0L
+        var trackNumber: Int? = null
+        var discNumber: Int? = null
 
         runCatching {
             val retriever = MediaMetadataRetriever()
@@ -699,10 +725,14 @@ object LocalMediaRepository {
                 val metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                 val metaAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
                 val metaDur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                val metaTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                val metaDisc = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)
 
                 if (!metaTitle.isNullOrBlank()) title = metaTitle
                 if (!metaArtist.isNullOrBlank()) artist = metaArtist
                 albumName = metaAlbum.cleanTag()
+                trackNumber = parseTagIndex(metaTrack)
+                discNumber = parseTagIndex(metaDisc)
                 if (metaDur != null && metaDur > 0) {
                     durationMs = metaDur
                     durationText = formatDuration(metaDur)
@@ -723,8 +753,33 @@ object LocalMediaRepository {
             localPath = localPath,
             localDateAddedSeconds = scanned?.dateAddedSeconds,
             localDateModifiedSeconds = scanned?.dateModifiedSeconds,
+            trackNumber = trackNumber,
+            discNumber = discNumber,
         )
         return ExtractedSong(song, durationMs)
+    }
+
+    /**
+     * Decodes Android's `MediaStore.Audio.Media.TRACK` integer (`disc * 1000 + track`
+     * when `>= 1000`, or plain track number when in `1..999`) into `(discNumber, trackNumber)`.
+     */
+    internal fun decodeMediaStoreTrack(rawTrack: Int): Pair<Int?, Int?> {
+        if (rawTrack <= 0) return null to null
+        return if (rawTrack >= 1000) {
+            val disc = (rawTrack / 1000).takeIf { it > 0 }
+            val track = (rawTrack % 1000).takeIf { it > 0 }
+            disc to track
+        } else {
+            null to rawTrack
+        }
+    }
+
+    /**
+     * Parses tag strings like `"3"` or `"3/12"` into a positive 1-based integer index.
+     */
+    internal fun parseTagIndex(raw: String?): Int? {
+        val numberPart = raw?.trim()?.substringBefore('/')?.trim() ?: return null
+        return numberPart.toIntOrNull()?.takeIf { it > 0 }
     }
 
     /**
@@ -739,7 +794,13 @@ object LocalMediaRepository {
         uriStr: String,
         fileName: String,
         scanned: ScannedTags? = null,
-    ): Song = extractSongWithDuration(context, uriStr, fileName, scanned).song
+    ): Song = extractSongWithDuration(
+        context = context,
+        uriStr = uriStr,
+        fileName = fileName,
+        scanned = scanned,
+        localPath = scanned?.localPath,
+    ).song
 
     private fun formatDuration(ms: Long): String {
         val totalSecs = ms / 1000

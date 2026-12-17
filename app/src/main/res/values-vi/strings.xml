@@ -1979,4 +1979,36 @@ Bằng cách bật tùy chọn này, bạn đồng ý với các điều khoản
     <string name="player_card_song_info">Thông tin bài hát</string>
     <string name="player_card_artist">Về nghệ sĩ</string>
     <string name="playlist_short">Danh sách</string>
+    <string name="playlist_type_local">Cục bộ (Trên thiết bị)</string>
+    <string name="saved_on_device">Đã lưu trên thiết bị này</string>
+    <string name="songs_added_to_playlist_skipped_local">Đã thêm %1$d bài hát vào %2$s (đã bỏ qua %3$d bài cục bộ)</string>
+    <string name="offline_mode_song_not_downloaded">Chế độ ngoại tuyến đang bật — bài hát này chưa được tải xuống</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="other">Đã bỏ qua %1$d bài hát trực tuyến ở chế độ ngoại tuyến</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">Không còn bài hát ngoại tuyến nào trong hàng đợi</string>
+    <string name="on_device_music">Nhạc trên thiết bị</string>
+    <string name="on_device_music_subtitle">Tệp đã tải xuống và âm thanh cục bộ</string>
+    <string name="on_device_filter_all">Tất cả</string>
+    <string name="on_device_filter_local">Cục bộ</string>
+    <string name="new_local_playlist">Danh sách phát cục bộ mới</string>
+    <string name="on_device_storage_permission_prompt">Cho phép truy cập âm thanh để hiển thị các tệp nhạc cục bộ trên thiết bị.</string>
+    <string name="grant_access">Cấp quyền</string>
+    <string name="no_on_device_music">Chưa có nhạc trên thiết bị</string>
+    <string name="no_local_playlists">Chưa có danh sách phát nào trên thiết bị này</string>
+    <string name="create">Tạo</string>
+    <string name="no_downloaded_tracks">Không có bài hát nào đã tải xuống</string>
+    <string name="online_only">Chỉ trực tuyến</string>
+    <string name="offline_detail_unavailable">Không khả dụng khi ngoại tuyến</string>
+    <string name="offline_home">Trang chủ ngoại tuyến</string>
+    <string name="offline_mode_banner_title">Chế độ ngoại tuyến đang bật</string>
+    <string name="offline_mode_banner_subtitle">Chỉ hiển thị nhạc có sẵn trên thiết bị này</string>
+    <string name="go_online">Trực tuyến lại</string>
+    <string name="shuffle_all">Phát ngẫu nhiên tất cả</string>
+    <string name="offline_playlists">Danh sách phát ngoại tuyến</string>
+    <string name="on_device_albums">Album trên thiết bị</string>
+    <string name="on_device_songs">Bài hát trên thiết bị</string>
+    <string name="offline_home_empty_subtitle">Tải bài hát hoặc cấp quyền truy cập bộ nhớ để nghe khi ngoại tuyến.</string>
+    <string name="grant_storage_access">Cấp quyền truy cập bộ nhớ</string>
+    <string name="turn_off_offline_mode">Tắt chế độ ngoại tuyến</string>
 </resources>

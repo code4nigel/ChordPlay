@@ -14,9 +14,26 @@ import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
 import kotlinx.coroutines.CancellationException
+import java.util.Locale
+import kotlin.random.Random
 
 /** Most AutoPlay-suggested tracks kept queued ahead of the current one at once. */
 const val MAX_QUEUED_AUTOPLAY = 10
+
+/**
+ * An on-device audio candidate considered for Offline AutoPlay.
+ *
+ * Only candidates marked [isDownloaded] or [isPermittedLocal] are eligible;
+ * unpermitted local files and online-only rows are filtered out.
+ */
+data class OfflineAutoplayCandidate(
+    val song: Song,
+    val isDownloaded: Boolean = false,
+    val isPermittedLocal: Boolean = false,
+) {
+    val isEligibleOnDevice: Boolean
+        get() = (isDownloaded || isPermittedLocal) && !song.isLive && !song.isSpokenWord
+}
 
 /**
  * Whether AutoPlay is on for the music this device is playing.
@@ -134,3 +151,172 @@ suspend fun loadAutoplayTracks(
         ).asQueueEntry(QueueTier.AUTOPLAY)
     })
 }
+
+/**
+ * Builds Offline AutoPlay tracks strictly from on-device [candidates]
+ * (downloaded songs and permitted local audio tracks).
+ *
+ * Excludes [seedSong], tracks already in [existing], and IDs in [queuedIds] or
+ * [recentlyPlayedIds]. Candidates matching [seedSong]'s artist or album are
+ * placed first (shuffled within that priority tier), followed by the remaining
+ * shuffled on-device tracks, capped at [limit].
+ */
+fun buildOfflineAutoplayTracks(
+    candidates: List<OfflineAutoplayCandidate>,
+    seedSong: Song,
+    existing: List<Song> = emptyList(),
+    queuedIds: Set<String> = emptySet(),
+    recentlyPlayedIds: Set<String> = emptySet(),
+    limit: Int = MAX_QUEUED_AUTOPLAY,
+    random: Random = Random.Default,
+): List<Song> {
+    if (limit <= 0) return emptyList()
+    if (seedSong.isAudiobook || seedSong.isEpisode) return emptyList()
+
+    val excludedIds = HashSet<String>().apply {
+        add(seedSong.videoId)
+        addAll(queuedIds)
+        addAll(recentlyPlayedIds)
+        existing.forEach { add(it.videoId) }
+    }
+    val excludedUris = HashSet<String>().apply {
+        seedSong.localUri?.takeIf { it.isNotBlank() }?.let(::add)
+        existing.forEach { song -> song.localUri?.takeIf { it.isNotBlank() }?.let(::add) }
+    }
+    val excludedPaths = HashSet<String>().apply {
+        seedSong.localPath?.takeIf { it.isNotBlank() }?.let(::add)
+        existing.forEach { song -> song.localPath?.takeIf { it.isNotBlank() }?.let(::add) }
+    }
+    val excludedSongs = existing + seedSong
+    val acceptedSongs = mutableListOf<Song>()
+
+    // Evaluate downloaded entries before local entries so richer download metadata wins on duplicates.
+    val orderedCandidates = candidates.sortedByDescending { it.isDownloaded }
+    for (candidate in orderedCandidates) {
+        if (!candidate.isEligibleOnDevice) continue
+        val song = candidate.song
+        if (song.videoId.isBlank() || song.videoId in excludedIds) continue
+        val uri = song.localUri?.takeIf { it.isNotBlank() }
+        if (uri != null && uri in excludedUris) continue
+        val path = song.localPath?.takeIf { it.isNotBlank() }
+        if (path != null && path in excludedPaths) continue
+        if (excludedSongs.any { QueueBuilder.isSameRecording(it, song) }) continue
+        if (acceptedSongs.any { QueueBuilder.isSameRecording(it, song) }) continue
+
+        excludedIds += song.videoId
+        if (uri != null) excludedUris += uri
+        if (path != null) excludedPaths += path
+        acceptedSongs += song
+    }
+
+    if (acceptedSongs.isEmpty()) return emptyList()
+
+    val seedArtists = offlineArtistKeys(seedSong)
+    val seedAlbum = offlineAlbumKey(seedSong)
+    val (priority, remaining) = acceptedSongs.partition { candidate ->
+        matchesSeedArtistOrAlbum(seedSong, seedArtists, seedAlbum, candidate)
+    }
+    val selected = (priority.shuffled(random) + remaining.shuffled(random)).take(limit)
+    return selected.map { song ->
+        with(QueueTimeline) {
+            song.copy(
+                radioName = seedSong.radioName,
+                playbackSource = seedSong.playbackSource,
+                playbackSourceType = seedSong.playbackSourceType,
+                playbackSourceId = seedSong.playbackSourceId,
+            ).asQueueEntry(QueueTier.AUTOPLAY, forceNewId = true)
+        }
+    }
+}
+
+/**
+ * Convenience overload combining [downloadedSongs] and [localSongs] (included only
+ * when [hasLocalPermission] is true) into deduplicated [OfflineAutoplayCandidate]s.
+ */
+fun buildOfflineAutoplayTracks(
+    existing: List<Song>,
+    seedSong: Song,
+    downloadedSongs: List<Song>,
+    localSongs: List<Song>,
+    hasLocalPermission: Boolean = true,
+    queuedIds: Set<String> = emptySet(),
+    recentlyPlayedIds: Set<String> = emptySet(),
+    limit: Int = MAX_QUEUED_AUTOPLAY,
+    random: Random = Random.Default,
+): List<Song> {
+    val permittedLocals = if (hasLocalPermission) localSongs else emptyList()
+    val localByUri = HashMap<String, Song>(permittedLocals.size)
+    val localById = HashMap<String, Song>(permittedLocals.size)
+    for (local in permittedLocals) {
+        local.localUri?.takeIf { it.isNotBlank() }?.let { localByUri.putIfAbsent(it, local) }
+        localById.putIfAbsent(local.videoId, local)
+    }
+    val candidates = buildList(downloadedSongs.size + permittedLocals.size) {
+        for (downloaded in downloadedSongs) {
+            val localMatch = downloaded.localUri?.let(localByUri::get) ?: localById[downloaded.videoId]
+            val enriched = if (localMatch != null) {
+                downloaded.copy(
+                    albumName = downloaded.albumName ?: localMatch.albumName,
+                    albumId = downloaded.albumId ?: localMatch.albumId,
+                    artistId = downloaded.artistId ?: localMatch.artistId,
+                    localPath = downloaded.localPath ?: localMatch.localPath,
+                )
+            } else {
+                downloaded
+            }
+            add(OfflineAutoplayCandidate(song = enriched, isDownloaded = true))
+        }
+        for (local in permittedLocals) {
+            add(OfflineAutoplayCandidate(song = local, isPermittedLocal = true))
+        }
+    }
+    return buildOfflineAutoplayTracks(
+        candidates = candidates,
+        seedSong = seedSong,
+        existing = existing,
+        queuedIds = queuedIds,
+        recentlyPlayedIds = recentlyPlayedIds,
+        limit = limit,
+        random = random,
+    )
+}
+
+private fun matchesSeedArtistOrAlbum(
+    seedSong: Song,
+    seedArtists: Set<String>,
+    seedAlbum: String?,
+    candidate: Song,
+): Boolean {
+    if (!seedSong.artistId.isNullOrBlank() && seedSong.artistId == candidate.artistId) {
+        return true
+    }
+    if (seedArtists.isNotEmpty() && offlineArtistKeys(candidate).any { it in seedArtists }) {
+        return true
+    }
+    if (!seedSong.albumId.isNullOrBlank() && seedSong.albumId == candidate.albumId) {
+        return true
+    }
+    if (seedAlbum != null && seedAlbum == offlineAlbumKey(candidate)) {
+        return true
+    }
+    return false
+}
+
+private fun offlineArtistKeys(song: Song): Set<String> {
+    val names = buildList {
+        if (song.artist.isNotBlank()) add(song.artist)
+        song.artists.forEach { ref ->
+            if (ref.name.isNotBlank()) add(ref.name)
+        }
+    }
+    return names.asSequence()
+        .flatMap { QueueBuilder.artistSet(it).asSequence() }
+        .filterNot { it == "unknown artist" }
+        .toSet()
+}
+
+private fun offlineAlbumKey(song: Song): String? =
+    song.albumName
+        ?.trim()
+        ?.lowercase(Locale.ROOT)
+        ?.takeIf { it.isNotEmpty() && it != "<unknown>" }

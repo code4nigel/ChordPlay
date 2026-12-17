@@ -2002,4 +2002,37 @@ Abilitando questa opzione accetti questi termini.</string>
     <string name="player_card_song_info">Info brano</string>
     <string name="player_card_artist">Informazioni sull\'artista</string>
     <string name="playlist_short">Playlist</string>
+    <string name="playlist_type_local">Locale (sul dispositivo)</string>
+    <string name="saved_on_device">Salvato su questo dispositivo</string>
+    <string name="songs_added_to_playlist_skipped_local">%1$d brani aggiunti a %2$s (%3$d locali ignorati)</string>
+    <string name="offline_mode_song_not_downloaded">La modalità offline è attiva — questo brano non è scaricato</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="one">%1$d brano online saltato in modalità offline</item>
+        <item quantity="other">%1$d brani online saltati in modalità offline</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">Nessun altro brano offline in coda</string>
+    <string name="on_device_music">Musica sul dispositivo</string>
+    <string name="on_device_music_subtitle">Download e file audio locali</string>
+    <string name="on_device_filter_all">Tutto</string>
+    <string name="on_device_filter_local">Locale</string>
+    <string name="new_local_playlist">Nuova playlist locale</string>
+    <string name="on_device_storage_permission_prompt">Consenti l\'accesso all\'audio per includere i file locali sul dispositivo.</string>
+    <string name="grant_access">Consenti accesso</string>
+    <string name="no_on_device_music">Nessuna musica sul dispositivo</string>
+    <string name="no_local_playlists">Nessuna playlist su questo dispositivo</string>
+    <string name="create">Crea</string>
+    <string name="no_downloaded_tracks">Nessun brano scaricato</string>
+    <string name="online_only">Solo online</string>
+    <string name="offline_detail_unavailable">Non disponibile offline</string>
+    <string name="offline_home">Home offline</string>
+    <string name="offline_mode_banner_title">Modalità offline attiva</string>
+    <string name="offline_mode_banner_subtitle">Mostra solo la musica disponibile su questo dispositivo</string>
+    <string name="go_online">Torna online</string>
+    <string name="shuffle_all">Riproduci tutto in casuale</string>
+    <string name="offline_playlists">Playlist offline</string>
+    <string name="on_device_albums">Album sul dispositivo</string>
+    <string name="on_device_songs">Brani sul dispositivo</string>
+    <string name="offline_home_empty_subtitle">Scarica brani o consenti l\'accesso all\'archiviazione per ascoltare offline.</string>
+    <string name="grant_storage_access">Concedi accesso all\'archiviazione</string>
+    <string name="turn_off_offline_mode">Disattiva modalità offline</string>
 </resources>

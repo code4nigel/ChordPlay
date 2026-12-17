@@ -707,6 +707,18 @@ class PlaybackService : MediaLibraryService() {
      */
     private var consecutiveErrorSkips = 0
 
+    /** How playback reached the current queue item, for Offline Mode skip policy. */
+    private var lastTransitionTrigger = OfflinePlaybackPolicy.TransitionTrigger.ManualTap
+
+    /** Pending target index of an Offline Mode single-jump seek, to preserve AutoAdvance provenance. */
+    private var offlineJumpTargetIndex: Int? = null
+
+    /** Whether the track replaced by an Offline Mode single-jump had naturally ended. */
+    private var offlineJumpPreviousEnded = false
+
+    private var lastOfflineToastKey: String? = null
+    private var lastOfflineToastAtMs = 0L
+
     private var scrobbleManager: ScrobbleManager? = null
     private var listenBrainzSong: Song? = null
 
@@ -966,6 +978,10 @@ class PlaybackService : MediaLibraryService() {
          * on the audio, which is what the media notification shows too.
          */
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            val activePlayer = player
+            if (playWhenReady && activePlayer != null && handleOfflineGuardIfNeeded(activePlayer, lastTransitionTrigger)) {
+                return
+            }
             // Something started the phone's own player while a receiver is the
             // speaker — an internal path, since the session player's door
             // already sends a listener's play to the receiver. The phone goes
@@ -1026,7 +1042,64 @@ class PlaybackService : MediaLibraryService() {
             // catching up, which [CastPlayback] tells apart by track.
             pendingRecovery?.cancel()
             automixStudio?.cancelPreview()
-            castPlayback.onLocalTransition(mediaItem, reason)
+
+            val currentIndex = exoPlayer.currentMediaItemIndex
+            val arrivedViaOfflineJump =
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
+                    offlineJumpTargetIndex == currentIndex
+            val effectivePreviousEnded = if (arrivedViaOfflineJump) {
+                offlineJumpPreviousEnded
+            } else {
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            }
+            val effectiveReason = if (arrivedViaOfflineJump && offlineJumpPreviousEnded) {
+                Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+            } else {
+                reason
+            }
+            offlineJumpTargetIndex = null
+            offlineJumpPreviousEnded = false
+
+            lastTransitionTrigger = if (arrivedViaOfflineJump) {
+                OfflinePlaybackPolicy.TransitionTrigger.AutoAdvance
+            } else {
+                OfflinePlaybackPolicy.triggerForTransitionReason(
+                    isAutoTransition = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT,
+                )
+            }
+
+            if (exoPlayer.playWhenReady && AppSettings.offlineMode.value) {
+                val decision = OfflinePlaybackPolicy.resolve(
+                    offlineModeEnabled = true,
+                    currentIndex = currentIndex,
+                    queueSize = exoPlayer.mediaItemCount,
+                    trigger = lastTransitionTrigger,
+                    isPlayableAt = { idx -> isMediaItemOfflinePlayable(exoPlayer.getMediaItemAt(idx)) },
+                    repeatAll = exoPlayer.repeatMode == Player.REPEAT_MODE_ALL,
+                )
+                if (decision is OfflinePlaybackPolicy.Decision.JumpToNext) {
+                    applyOfflineDecision(
+                        exoPlayer = exoPlayer,
+                        decision = decision,
+                        currentMediaId = mediaItem?.mediaId,
+                        currentIndex = currentIndex,
+                        jumpPreviousEnded = effectivePreviousEnded,
+                    )
+                    return
+                }
+                if (decision != OfflinePlaybackPolicy.Decision.PlayAllowed) {
+                    applyOfflineDecision(
+                        exoPlayer = exoPlayer,
+                        decision = decision,
+                        currentMediaId = mediaItem?.mediaId,
+                        currentIndex = currentIndex,
+                    )
+                }
+            }
+
+            castPlayback.onLocalTransition(mediaItem, effectiveReason)
 
             // No crossfade case to allow for here any more. A blended advance
             // never reaches this callback — the incoming track starts as the
@@ -1035,9 +1108,8 @@ class PlaybackService : MediaLibraryService() {
             // ExoPlayer moving the queue on by itself, a repeat, or a skip.
             onTrackBecameCurrent(
                 mediaItem,
-                previousEnded = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
-                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT,
-                reason = reason,
+                previousEnded = effectivePreviousEnded,
+                reason = effectiveReason,
             )
             // Prune consumed USER_QUEUE entries when playback enters CONTEXT,
             // keeping the timeline clean and ensuring REPEAT_MODE_ALL loops only CONTEXT items.
@@ -1054,7 +1126,10 @@ class PlaybackService : MediaLibraryService() {
             autoplayLoadJob?.cancel()
             autoplayLoadJob = null
             autoplaySeed = null
-            loadAutoplayForCurrentTrack()
+            if (AppSettings.offlineMode.value) {
+            pruneUnplayedOnlineAutoplayTracks()
+        }
+        loadAutoplayForCurrentTrack()
             loadLyricsForCurrentTrack()
             if (exoPlayer.isPlaying) startLyricsTicker()
             refreshCustomLayouts()
@@ -1134,7 +1209,10 @@ class PlaybackService : MediaLibraryService() {
             }
             // Turning repeat-all back off can leave the current item at the end
             // of the queue, which is the same trigger as a normal transition.
-            loadAutoplayForCurrentTrack()
+            if (AppSettings.offlineMode.value) {
+            pruneUnplayedOnlineAutoplayTracks()
+        }
+        loadAutoplayForCurrentTrack()
         }
 
         /**
@@ -1351,7 +1429,7 @@ class PlaybackService : MediaLibraryService() {
 
         val streamResolver = ResolvingDataSource.Resolver { dataSpec ->
             if (AppSettings.offlineMode.value) {
-                throw OfflineModeException(getString(R.string.offline_mode_active_error))
+                throw OfflineModeException(getString(R.string.offline_mode_song_not_downloaded))
             }
             // Which track everything below is for, said once, because none of
             // it would otherwise know: this runs on ExoPlayer's loader thread
@@ -1791,9 +1869,15 @@ class PlaybackService : MediaLibraryService() {
                         autoplayLoadJob?.cancel()
                         autoplayLoadJob = null
                         autoplaySeed = null
-                        loadAutoplayForCurrentTrack()
+                        if (AppSettings.offlineMode.value) {
+            pruneUnplayedOnlineAutoplayTracks()
+        }
+        loadAutoplayForCurrentTrack()
                     }
                 }
+        }
+        if (AppSettings.offlineMode.value) {
+            pruneUnplayedOnlineAutoplayTracks()
         }
         loadAutoplayForCurrentTrack()
 
@@ -1828,10 +1912,12 @@ class PlaybackService : MediaLibraryService() {
             },
             audioAttributes = AUDIO_ATTRIBUTES,
             requestWaveform = { item, durationMs ->
-                item.localConfiguration?.uri?.let { uri ->
-                    val duration = durationMs / 1000.0
-                    trackAnalyzer.request(item.mediaId, uri, duration)
-                    trackAnalyzer.requestLegacyWaveform(item.mediaId, uri, duration)
+                if (!isManifestMediaItem(item)) {
+                    item.localConfiguration?.uri?.let { uri ->
+                        val duration = durationMs / 1000.0
+                        trackAnalyzer.request(item.mediaId, uri, duration)
+                        trackAnalyzer.requestLegacyWaveform(item.mediaId, uri, duration)
+                    }
                 }
             },
             waveformPending = { item ->
@@ -1868,6 +1954,12 @@ class PlaybackService : MediaLibraryService() {
         onUserIntent = {
             automixStudio?.cancelPreview()
             partySync?.onLocalIntent()
+        },
+        onTransportPlay = {
+            lastTransitionTrigger = OfflinePlaybackPolicy.TransitionTrigger.ManualTap
+        },
+        shouldPrepareOnPlay = { currentItem ->
+            !AppSettings.offlineMode.value || isMediaItemOfflinePlayable(currentItem)
         },
         onReplaceQueue = ::replaceAutomixQueue,
         deferPlayToParty = { partySync?.shouldDeferPlay() == true },
@@ -1913,9 +2005,12 @@ class PlaybackService : MediaLibraryService() {
             onHandoff = ::adoptPlayer,
             analysisFor = { item -> trackAnalyzer.analysisFor(item.mediaId) },
             requestAnalysis = { item, durationMs ->
-                if (!item.isLiveItem) {
-                    item.localConfiguration?.uri?.let { uri ->
-                        trackAnalyzer.request(item.mediaId, uri, durationMs / 1000.0)
+                if (!item.isLiveItem && !isManifestMediaItem(item)) {
+                    val isOffline = AppSettings.offlineMode.value || !NetworkMonitor.online.value
+                    if (!isOffline || isMediaItemOfflinePlayable(item)) {
+                        item.localConfiguration?.uri?.let { uri ->
+                            trackAnalyzer.request(item.mediaId, uri, durationMs / 1000.0)
+                        }
                     }
                 }
             },
@@ -1959,6 +2054,17 @@ class PlaybackService : MediaLibraryService() {
                 loudnessB.setBlendTrim(trim)
             },
             versionSwapActive = { versionSwapJob?.isActive == true },
+            canArmTransition = { current, next ->
+                val isOffline = AppSettings.offlineMode.value || !NetworkMonitor.online.value
+                OfflineAutoMixPolicy.isPairEligibleForCrossfade(
+                    isOffline = isOffline,
+                    currentIsManifest = isManifestMediaItem(current),
+                    nextIsManifest = isManifestMediaItem(next),
+                    currentIsLive = current.isLiveItem,
+                    nextIsLive = next.isLiveItem,
+                    nextIsOfflinePlayable = if (isOffline) isMediaItemOfflinePlayable(next) else true,
+                )
+            },
         ).apply { studioEdit = { automixStudio?.livePlan(it) ?: it.automatic } }
 
     /** Favorite and Shuffle: the only actions shown on the phone notification. */
@@ -2582,7 +2688,10 @@ class PlaybackService : MediaLibraryService() {
             autoplayLoadJob?.cancel()
             autoplayLoadJob = null
             autoplaySeed = null
-            loadAutoplayForCurrentTrack()
+            if (AppSettings.offlineMode.value) {
+            pruneUnplayedOnlineAutoplayTracks()
+        }
+        loadAutoplayForCurrentTrack()
         } else {
             autoplayLoadJob?.cancel()
             autoplayLoadJob = null
@@ -2648,7 +2757,21 @@ class PlaybackService : MediaLibraryService() {
                 } else {
                     queueSongs
                 }
-                val result = loadAutoplayTracks(existing, current, remaining)
+                val offlineNow = AppSettings.offlineMode.value || !NetworkMonitor.online.value
+                val result = if (offlineNow) {
+                    loadOfflineAutoplayTracks(
+                        existing = existing,
+                        seedSong = current,
+                        recentlyPlayedIds = if (AppSettings.dontRepeatSuggestions.value) {
+                            sessionSongHistory.mapTo(HashSet()) { it.videoId }
+                        } else {
+                            emptySet()
+                        },
+                        limit = remaining,
+                    )
+                } else {
+                    loadAutoplayTracks(existing, current, remaining)
+                }
                 val resolved = result.getOrElse {
                     TrackLog.w(
                         "BitChord",
@@ -2697,6 +2820,7 @@ class PlaybackService : MediaLibraryService() {
                 // item is genuinely the end of the queue, make a delayed fresh
                 // request. Keep it bounded: a radio with no usable unique songs
                 // must not turn into a permanent background polling loop.
+                if (offlineNow) return@launch
                 val at = latestPlayer.currentMediaItemIndex
                 if (at < 0 || at != latestPlayer.mediaItemCount - 1) return@launch
                 if (emptyRefreshesRemaining-- <= 0) return@launch
@@ -2704,6 +2828,37 @@ class PlaybackService : MediaLibraryService() {
                 remaining = MAX_QUEUED_AUTOPLAY
             }
         }
+    }
+
+    private suspend fun loadOfflineAutoplayTracks(
+        existing: List<Song>,
+        seedSong: Song,
+        recentlyPlayedIds: Set<String>,
+        limit: Int,
+    ): Result<List<Song>> = try {
+        val downloaded = Downloads.getDownloadedSongs(this@PlaybackService)
+        val hasLocalPermission = LocalMediaRepository.hasStoragePermission(this@PlaybackService) ||
+            AppSettings.localMusicFolderUri.value.isNotBlank()
+        val local = if (hasLocalPermission) {
+            LocalMediaRepository.getLocalMusic(this@PlaybackService)
+        } else {
+            emptyList()
+        }
+        Result.success(
+            buildOfflineAutoplayTracks(
+                existing = existing,
+                seedSong = seedSong,
+                downloadedSongs = downloaded,
+                localSongs = local,
+                hasLocalPermission = hasLocalPermission,
+                recentlyPlayedIds = recentlyPlayedIds,
+                limit = limit,
+            ),
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        Result.failure(t)
     }
 
     /**
@@ -2767,6 +2922,9 @@ class PlaybackService : MediaLibraryService() {
         }
         autoplayLoadJob = null
         autoplaySeed = null
+        if (AppSettings.offlineMode.value) {
+            pruneUnplayedOnlineAutoplayTracks()
+        }
         loadAutoplayForCurrentTrack()
     }
 
@@ -2791,6 +2949,35 @@ class PlaybackService : MediaLibraryService() {
             exoPlayer.removeMediaItem(index)
         }
         return dropped.reversed()
+    }
+
+    private fun onOfflineModeEnabled() {
+        autoplayLoadJob?.cancel()
+        autoplayLoadJob = null
+        autoplaySeed = null
+        if (repeatAllStash.isNotEmpty()) {
+            repeatAllStash = repeatAllStash.filter { isMediaItemOfflinePlayable(it) }
+            if (repeatAllStash.isEmpty()) {
+                repeatAllStashSeed = null
+            }
+        }
+        pruneUnplayedOnlineAutoplayTracks()
+        loadAutoplayForCurrentTrack()
+    }
+
+    private fun pruneUnplayedOnlineAutoplayTracks(): Int {
+        val exoPlayer = player ?: return 0
+        val currentIndex = exoPlayer.currentMediaItemIndex
+        val indices = OfflinePlaybackPolicy.unplayedOnlineAutoplayIndices(
+            currentIndex = currentIndex,
+            itemCount = exoPlayer.mediaItemCount,
+            isAutoplayAt = { idx -> exoPlayer.getMediaItemAt(idx).fromAutoplay },
+            isOfflinePlayableAt = { idx -> isMediaItemOfflinePlayable(exoPlayer.getMediaItemAt(idx)) },
+        )
+        for (index in indices.asReversed()) {
+            exoPlayer.removeMediaItem(index)
+        }
+        return indices.size
     }
 
     /** Clears the queue's AutoPlay tail for the duration of repeat-all, keeping it to put back. */
@@ -2937,6 +3124,9 @@ class PlaybackService : MediaLibraryService() {
         autoplayLoadJob?.cancel()
         autoplayLoadJob = null
         autoplaySeed = null
+        if (AppSettings.offlineMode.value) {
+            pruneUnplayedOnlineAutoplayTracks()
+        }
         loadAutoplayForCurrentTrack()
     }
 
@@ -3360,7 +3550,11 @@ class PlaybackService : MediaLibraryService() {
             var cause = error
             var depth = 0
             while (cause != null && depth++ < CAUSE_DEPTH) {
-                if (cause is StreamResolver.PermanentlyUnplayableException) return true
+                if (cause is StreamResolver.PermanentlyUnplayableException ||
+                    cause is OfflineModeException
+                ) {
+                    return true
+                }
                 cause = cause.cause?.takeIf { it !== cause }
             }
             return false
@@ -3502,6 +3696,10 @@ class PlaybackService : MediaLibraryService() {
         }
         val item = player.currentMediaItem ?: return
         val mediaId = item.mediaId
+        if (isOfflineModeError(error)) {
+            handleOfflineException(player, item, mediaId)
+            return
+        }
         val uri = item.localConfiguration?.uri
         val isLive = item.isLiveItem || player.isCurrentMediaItemLive || StreamResolver.isKnownLive(mediaId)
         val position = player.currentPosition.coerceAtLeast(0L)
@@ -3995,15 +4193,182 @@ class PlaybackService : MediaLibraryService() {
         var cause = error
         var depth = 0
         while (cause != null && depth++ < PERMANENT_CAUSE_DEPTH) {
-            if (cause is OfflineModeException) {
-                return cause.message ?: getString(R.string.offline_mode_active_error)
-            }
             if (cause is StreamResolver.PermanentlyUnplayableException) {
                 return cause.message ?: "This track cannot be played"
             }
             cause = cause.cause?.takeIf { it !== cause }
         }
         return null
+    }
+
+    private fun isOfflineModeError(error: Throwable?): Boolean {
+        var cause = error
+        var depth = 0
+        while (cause != null && depth++ < PERMANENT_CAUSE_DEPTH) {
+            if (cause is OfflineModeException) return true
+            cause = cause.cause?.takeIf { it !== cause }
+        }
+        return false
+    }
+
+    private fun isManifestMediaItem(item: MediaItem?): Boolean {
+        if (item == null) return false
+        val extras = item.mediaMetadata.extras
+        val savedUri = item.mediaId.takeIf { it.isNotBlank() }?.let { Downloads.verifiedSavedUri(it) }
+        return OfflineAutoMixPolicy.isManifestMedia(
+            mimeType = item.localConfiguration?.mimeType,
+            item.localConfiguration?.uri?.toString(),
+            item.requestMetadata.mediaUri?.toString(),
+            extras?.getString(EXTRA_LOCAL_URI),
+            extras?.getString(EXTRA_LOCAL_PATH),
+            savedUri,
+        )
+    }
+
+    private fun isMediaItemOfflinePlayable(item: MediaItem?): Boolean {
+        if (item == null) return false
+        val mediaId = item.mediaId
+        val isLive = item.isLiveItem || StreamResolver.isKnownLive(mediaId)
+        if (isLive) return false
+        val uri = item.localConfiguration?.uri
+        val extras = item.mediaMetadata.extras
+        val hasLocalSource = OfflinePlaybackPolicy.hasPlayableLocalSource(
+            mediaId = mediaId,
+            uriString = uri?.toString(),
+            requestUriString = item.requestMetadata.mediaUri?.toString(),
+            localUriExtra = extras?.getString(EXTRA_LOCAL_URI),
+            localPathExtra = extras?.getString(EXTRA_LOCAL_PATH),
+            fileExists = { path -> java.io.File(path).exists() },
+        )
+        val hasDownloadedCopy = mediaId.isNotBlank() && Downloads.verifiedSavedUri(mediaId) != null
+        val hasCompleteCache = AudioCache.hasCompleteEntry(mediaId, uri)
+        return OfflinePlaybackPolicy.isTrackOfflinePlayable(
+            isLive = false,
+            hasLocalSource = hasLocalSource,
+            hasDownloadedCopy = hasDownloadedCopy,
+            hasCompleteCache = hasCompleteCache,
+        )
+    }
+
+    private fun handleOfflineGuardIfNeeded(
+        exoPlayer: ExoPlayer,
+        trigger: OfflinePlaybackPolicy.TransitionTrigger,
+    ): Boolean {
+        if (!AppSettings.offlineMode.value) return false
+        val currentIndex = exoPlayer.currentMediaItemIndex
+        val decision = OfflinePlaybackPolicy.resolve(
+            offlineModeEnabled = true,
+            currentIndex = currentIndex,
+            queueSize = exoPlayer.mediaItemCount,
+            trigger = trigger,
+            isPlayableAt = { idx -> isMediaItemOfflinePlayable(exoPlayer.getMediaItemAt(idx)) },
+            repeatAll = exoPlayer.repeatMode == Player.REPEAT_MODE_ALL,
+        )
+        return applyOfflineDecision(
+            exoPlayer = exoPlayer,
+            decision = decision,
+            currentMediaId = exoPlayer.currentMediaItem?.mediaId,
+            currentIndex = currentIndex,
+        )
+    }
+
+    private fun handleOfflineException(
+        exoPlayer: ExoPlayer,
+        item: MediaItem,
+        mediaId: String,
+    ) {
+        val currentIndex = exoPlayer.currentMediaItemIndex
+        val alreadyPausedManual = !exoPlayer.playWhenReady &&
+            lastTransitionTrigger == OfflinePlaybackPolicy.TransitionTrigger.ManualTap &&
+            lastOfflineToastKey == "manual:$mediaId" &&
+            SystemClock.elapsedRealtime() - lastOfflineToastAtMs < OFFLINE_TOAST_DEDUP_MS
+        if (alreadyPausedManual) return
+        val decision = OfflinePlaybackPolicy.resolve(
+            offlineModeEnabled = true,
+            currentIndex = currentIndex,
+            queueSize = exoPlayer.mediaItemCount,
+            trigger = lastTransitionTrigger,
+            isPlayableAt = { idx ->
+                idx != currentIndex && isMediaItemOfflinePlayable(exoPlayer.getMediaItemAt(idx))
+            },
+            repeatAll = exoPlayer.repeatMode == Player.REPEAT_MODE_ALL,
+        )
+        applyOfflineDecision(
+            exoPlayer = exoPlayer,
+            decision = decision,
+            currentMediaId = mediaId,
+            currentIndex = currentIndex,
+        )
+    }
+
+    private fun applyOfflineDecision(
+        exoPlayer: ExoPlayer,
+        decision: OfflinePlaybackPolicy.Decision,
+        currentMediaId: String?,
+        currentIndex: Int,
+        jumpPreviousEnded: Boolean = false,
+    ): Boolean {
+        when (decision) {
+            OfflinePlaybackPolicy.Decision.PlayAllowed -> return false
+            OfflinePlaybackPolicy.Decision.StopManualTap -> {
+                exoPlayer.pause()
+                TrackLog.w(
+                    "BitChord",
+                    "offline mode guard paused manual selection ($currentMediaId)",
+                    about = currentMediaId,
+                )
+                showOfflineNotice(
+                    key = "manual:${currentMediaId ?: currentIndex}",
+                    message = getString(R.string.offline_mode_song_not_downloaded),
+                )
+                return true
+            }
+            is OfflinePlaybackPolicy.Decision.JumpToNext -> {
+                TrackLog.w(
+                    "BitChord",
+                    "offline mode skipped ${decision.skippedCount} online track(s) -> index ${decision.targetIndex}",
+                    about = currentMediaId,
+                )
+                showOfflineNotice(
+                    key = "jump:${decision.targetIndex}:${decision.skippedCount}",
+                    message = resources.getQuantityString(
+                        R.plurals.offline_mode_skipped_online_songs,
+                        decision.skippedCount,
+                        decision.skippedCount,
+                    ),
+                )
+                offlineJumpTargetIndex = decision.targetIndex
+                offlineJumpPreviousEnded = jumpPreviousEnded
+                exoPlayer.seekTo(decision.targetIndex, 0L)
+                if (exoPlayer.playbackState == Player.STATE_IDLE) {
+                    exoPlayer.prepare()
+                }
+                return true
+            }
+            OfflinePlaybackPolicy.Decision.StopQueueExhausted -> {
+                exoPlayer.pause()
+                TrackLog.w(
+                    "BitChord",
+                    "offline mode paused: no more offline songs in queue (at $currentIndex)",
+                    about = currentMediaId,
+                )
+                showOfflineNotice(
+                    key = "exhausted:${currentMediaId ?: currentIndex}",
+                    message = getString(R.string.offline_mode_no_more_offline_songs),
+                )
+                return true
+            }
+        }
+    }
+
+    private fun showOfflineNotice(key: String, message: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (lastOfflineToastKey == key && now - lastOfflineToastAtMs < OFFLINE_TOAST_DEDUP_MS) {
+            return
+        }
+        lastOfflineToastKey = key
+        lastOfflineToastAtMs = now
+        Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
     }
 
     /**
@@ -6457,6 +6822,15 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.equalizerBands,
             ) { }.collect { applyEqualizer() }
         }
+        scope.launch {
+            AppSettings.offlineMode
+                .drop(1)
+                .collect { offline ->
+                    if (offline) {
+                        onOfflineModeEnabled()
+                    }
+                }
+        }
     }
 
     /**
@@ -7239,6 +7613,8 @@ class PlaybackService : MediaLibraryService() {
          * a listener's action from its own corrections. See [PartySync].
          */
         private val onUserIntent: () -> Unit,
+        private val onTransportPlay: () -> Unit,
+        private val shouldPrepareOnPlay: (MediaItem?) -> Boolean,
         private val onReplaceQueue: (MediaItem?) -> Unit,
         /** @see PartySync.shouldDeferPlay */
         private val deferPlayToParty: () -> Boolean,
@@ -7447,6 +7823,7 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
             onUserIntent()
+            onTransportPlay()
             // Held back only when a party will schedule the start for everyone
             // at once — see [PartySync.shouldDeferPlay], which starts the player
             // itself on the party's instant, and starts it anyway if the party
@@ -7456,6 +7833,12 @@ class PlaybackService : MediaLibraryService() {
                 smoothPause.cancel(restoreVolume = true)
                 cast.play()
                 return
+            }
+            if (wrappedPlayer.playbackState == Player.STATE_IDLE &&
+                wrappedPlayer.mediaItemCount > 0 &&
+                shouldPrepareOnPlay(wrappedPlayer.currentMediaItem)
+            ) {
+                wrappedPlayer.prepare()
             }
             smoothPause.requestPlay { super.play() }
         }
@@ -7490,6 +7873,7 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
             onUserIntent()
+            if (playWhenReady) onTransportPlay()
             if (playWhenReady && deferPlayToParty()) return
             if (cast.active) {
                 smoothPause.cancel(restoreVolume = true)
@@ -7497,6 +7881,12 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
             if (playWhenReady) {
+                if (wrappedPlayer.playbackState == Player.STATE_IDLE &&
+                    wrappedPlayer.mediaItemCount > 0 &&
+                    shouldPrepareOnPlay(wrappedPlayer.currentMediaItem)
+                ) {
+                    wrappedPlayer.prepare()
+                }
                 smoothPause.requestPlay { super.setPlayWhenReady(true) }
             } else {
                 smoothPause.requestPause { super.setPlayWhenReady(false) }
@@ -9117,6 +9507,9 @@ class PlaybackService : MediaLibraryService() {
          * before the same track is asked for again.
          */
         const val RECOVERY_DELAY_MS = 350L
+
+        /** Avoids double-toasting when pre-emptive offline guard and async error land back-to-back. */
+        const val OFFLINE_TOAST_DEDUP_MS = 1_500L
 
         /** Avoid hammering the radio endpoint while an empty AutoPlay queue heals. */
         const val AUTOPLAY_EMPTY_REFRESH_DELAY_MS = 2_000L

@@ -2079,4 +2079,37 @@
     <string name="player_card_song_info">Info de la canción</string>
     <string name="player_card_artist">Sobre el artista</string>
     <string name="playlist_short">Lista</string>
+    <string name="playlist_type_local">Local (en el dispositivo)</string>
+    <string name="saved_on_device">Guardado en este dispositivo</string>
+    <string name="songs_added_to_playlist_skipped_local">Se añadieron %1$d canciones a %2$s (%3$d locales omitidas)</string>
+    <string name="offline_mode_song_not_downloaded">El modo sin conexión está activado — esta canción no está descargada</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="one">Se omitió %1$d canción en línea en modo sin conexión</item>
+        <item quantity="other">Se omitieron %1$d canciones en línea en modo sin conexión</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">No hay más canciones sin conexión en la cola</string>
+    <string name="on_device_music">Música en el dispositivo</string>
+    <string name="on_device_music_subtitle">Descargas y archivos de audio locales</string>
+    <string name="on_device_filter_all">Todo</string>
+    <string name="on_device_filter_local">Local</string>
+    <string name="new_local_playlist">Nueva lista local</string>
+    <string name="on_device_storage_permission_prompt">Permite el acceso al audio para incluir archivos locales de tu dispositivo.</string>
+    <string name="grant_access">Conceder acceso</string>
+    <string name="no_on_device_music">Aún no hay música en el dispositivo</string>
+    <string name="no_local_playlists">Aún no hay listas en este dispositivo</string>
+    <string name="create">Crear</string>
+    <string name="no_downloaded_tracks">No hay pistas descargadas</string>
+    <string name="online_only">Solo en línea</string>
+    <string name="offline_detail_unavailable">No disponible sin conexión</string>
+    <string name="offline_home">Inicio sin conexión</string>
+    <string name="offline_mode_banner_title">Modo sin conexión activado</string>
+    <string name="offline_mode_banner_subtitle">Mostrando solo música disponible en este dispositivo</string>
+    <string name="go_online">Ir en línea</string>
+    <string name="shuffle_all">Aleatorio todo</string>
+    <string name="offline_playlists">Listas sin conexión</string>
+    <string name="on_device_albums">Álbumes en el dispositivo</string>
+    <string name="on_device_songs">Canciones en el dispositivo</string>
+    <string name="offline_home_empty_subtitle">Descarga canciones o permite el acceso al almacenamiento para escuchar sin conexión.</string>
+    <string name="grant_storage_access">Conceder acceso al almacenamiento</string>
+    <string name="turn_off_offline_mode">Desactivar modo sin conexión</string>
 </resources>

@@ -2067,4 +2067,37 @@
     <string name="player_card_song_info">פרטי שיר</string>
     <string name="player_card_artist">על האמן</string>
     <string name="playlist_short">רשימה</string>
+    <string name="playlist_type_local">מקומי (במכשיר)</string>
+    <string name="saved_on_device">נשמר במכשיר זה</string>
+    <string name="songs_added_to_playlist_skipped_local">נוספו %1$d שירים אל %2$s (%3$d מקומיים דולגו)</string>
+    <string name="offline_mode_song_not_downloaded">מצב אופליין פעיל — השיר הזה לא הורד</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="one">דולג על שיר מקוון %1$d במצב אופליין</item>
+        <item quantity="other">דולג על %1$d שירים מקוונים במצב אופליין</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">אין עוד שירים לא מקוונים בתור</string>
+    <string name="on_device_music">מוזיקה במכשיר</string>
+    <string name="on_device_music_subtitle">הורדות וקבצי שמע מקומיים</string>
+    <string name="on_device_filter_all">הכל</string>
+    <string name="on_device_filter_local">מקומי</string>
+    <string name="new_local_playlist">פלייליסט מקומי חדש</string>
+    <string name="on_device_storage_permission_prompt">אפשר גישה לשמע כדי לכלול קבצים מקומיים המאוחסנים במכשיר שלך.</string>
+    <string name="grant_access">הענק גישה</string>
+    <string name="no_on_device_music">אין עדיין מוזיקה במכשיר</string>
+    <string name="no_local_playlists">אין עדיין פלייליסטים במכשיר זה</string>
+    <string name="create">צור</string>
+    <string name="no_downloaded_tracks">אין רצועות שהורדו</string>
+    <string name="online_only">מקוון בלבד</string>
+    <string name="offline_detail_unavailable">לא זמין במצב לא מקוון</string>
+    <string name="offline_home">דף הבית במצב אופליין</string>
+    <string name="offline_mode_banner_title">מצב אופליין פעיל</string>
+    <string name="offline_mode_banner_subtitle">מציג רק מוזיקה הזמינה במכשיר זה</string>
+    <string name="go_online">מעבר למצב מקוון</string>
+    <string name="shuffle_all">הפעל הכול באקראי</string>
+    <string name="offline_playlists">פלייליסטים לא מקוונים</string>
+    <string name="on_device_albums">אלבומים במכשיר</string>
+    <string name="on_device_songs">שירים במכשיר</string>
+    <string name="offline_home_empty_subtitle">הורד שירים או אפשר גישה לאחסון כדי להאזין במצב אופליין.</string>
+    <string name="grant_storage_access">הענק גישה לאחסון</string>
+    <string name="turn_off_offline_mode">כבה מצב אופליין</string>
 </resources>

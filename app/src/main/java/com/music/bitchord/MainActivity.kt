@@ -236,6 +236,9 @@ import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.SPOTIFY_BROWSE_ID
 import com.music.bitchord.ui.screens.libraryLinks
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
+import com.music.bitchord.ui.screens.ON_DEVICE_BROWSE_ID
+import com.music.bitchord.ui.screens.OnDevicePlaylistSource
+import com.music.bitchord.ui.screens.OnDeviceSourceFilter
 import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.PartyServerEditor
 import com.music.bitchord.data.settings.NavPage
@@ -364,6 +367,7 @@ import com.music.bitchord.ui.components.TopBarAccountButton
 import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.components.SearchField
 import com.music.bitchord.sharedui.resources.Res as SharedRes
+import com.music.bitchord.sharedui.resources.offline_search_hint
 import com.music.bitchord.sharedui.resources.search_hint
 import com.music.bitchord.sharedui.resources.search_library_hint
 import com.music.bitchord.sharedui.resources.search_addons_hint
@@ -420,6 +424,8 @@ import com.music.bitchord.ui.screens.DetailScreen
 import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.LocalMusicScreen
 import com.music.bitchord.ui.screens.HomeScreen
+import com.music.bitchord.ui.screens.OfflineHomeScreen
+import com.music.bitchord.ui.screens.buildOfflineSearchQueue
 import com.music.bitchord.data.podcasts.PodcastsDial
 import com.music.bitchord.ui.screens.settings.sections.HomeShelvesCustomizeSheet
 import com.music.bitchord.ui.screens.settings.sections.PlayerCustomizeSheet
@@ -830,6 +836,10 @@ private fun BitChordApp(
     appBackdrop: LayerBackdrop,
     viewModel: MainViewModel = viewModel(),
 ) {
+    val context = LocalContext.current
+    var hasStoragePermission by remember {
+        mutableStateOf(LocalMediaRepository.hasStoragePermission(context))
+    }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -837,6 +847,20 @@ private fun BitChordApp(
                 androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
                     viewModel.checkLocaleChange()
                     viewModel.playlistDownloadSync.setForeground(true)
+                    val granted = LocalMediaRepository.hasStoragePermission(context)
+                    if (granted && !hasStoragePermission) {
+                        hasStoragePermission = true
+                        viewModel.reloadLocalDetail(ON_DEVICE_BROWSE_ID)
+                        viewModel.reloadLocalDetail("local:all")
+                        viewModel.reloadLocalDetail("local:downloads")
+                        viewModel.loadLibrarySongs()
+                        viewModel.refreshOfflineHome()
+                    } else {
+                        hasStoragePermission = granted
+                        if (AppSettings.offlineMode.value) {
+                            viewModel.refreshOfflineHome()
+                        }
+                    }
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> viewModel.playlistDownloadSync.setForeground(false)
                 else -> Unit
@@ -848,7 +872,6 @@ private fun BitChordApp(
             viewModel.playlistDownloadSync.setForeground(false)
         }
     }
-    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val hazeState = remember { HazeState() }
     // Recording the backdrop layer costs a draw pass, so it only runs when a
@@ -1131,7 +1154,6 @@ private fun BitChordApp(
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
     val podcastsFeedState by viewModel.podcastsFeed.collectAsStateWithLifecycle()
-    val podcastsLoadingMore by viewModel.podcastsLoadingMore.collectAsStateWithLifecycle()
     val podcastShelfTitles = remember(podcastsFeedState) {
         (podcastsFeedState as? UiState.Success)?.data
             ?.let { PodcastsDial.shelvesUnder(it).map { shelf -> shelf.title } }
@@ -1214,7 +1236,6 @@ private fun BitChordApp(
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
-    val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
     val incomingJamInvite by JamInviteLink.pending.collectAsStateWithLifecycle()
     var activeJamInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1263,12 +1284,7 @@ private fun BitChordApp(
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
     val lyricsChecked by viewModel.lyricsChecked.collectAsStateWithLifecycle()
     val lyricsProviderStates by viewModel.lyricsProviderStates.collectAsStateWithLifecycle()
-    val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
-    val searchSuggestions by viewModel.suggestions.collectAsStateWithLifecycle()
-    val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
-    val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
     val detailStack by viewModel.detailStack.collectAsStateWithLifecycle()
-    val releaseLibrary by viewModel.releaseLibrary.collectAsStateWithLifecycle()
     val detail = detailStack.lastOrNull()
     LaunchedEffect(detail?.browseId) {
         detailSelectionMode = false
@@ -1350,6 +1366,8 @@ private fun BitChordApp(
     // shelf. Read off both records: the collection record is what says a
     // release was downloaded whole, and what is on disk is what says it still
     // has anything left to open.
+    val offlineMode by AppSettings.offlineMode.collectAsStateWithLifecycle()
+    val isOffline = offlineMode || !com.music.bitchord.data.NetworkMonitor.online.collectAsStateWithLifecycle().value
     val downloadedReleases = remember(savedCollections, savedDownloads) {
         Downloads.savedReleases()
     }
@@ -1364,6 +1382,7 @@ private fun BitChordApp(
             videoId = null,
             browseId = playlist.browseId,
             libraryAddedAt = playlist.id.removePrefix("sp_local_").toLongOrNull(),
+            browseType = BrowseType.PLAYLIST,
         )
     }
     // What a browse id is recorded under in Downloads.collections, when it names
@@ -1386,7 +1405,8 @@ private fun BitChordApp(
         // out entirely, which is worth saying rather than leaving rows behind
         // that play nothing.
         if (openPage.songs !is UiState.Loading &&
-            (open == "local:downloads" || open == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
+            (open == ON_DEVICE_BROWSE_ID || open == "local:downloads" || open == "local:all" ||
+                open == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
                 com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(open) != null)
         ) {
             viewModel.reloadLocalDetail(open)
@@ -1543,6 +1563,7 @@ private fun BitChordApp(
     }
 
     val homeListState = rememberLazyListState()
+    val offlineHomeListState = rememberLazyListState()
     val appDesignStyle by AppSettings.appDesignStyle.collectAsStateWithLifecycle()
     val festivalThemeType by FestivalTheme.festivalThemeType.collectAsStateWithLifecycle()
     val homeUserName = remember(account?.name) {
@@ -1569,7 +1590,11 @@ private fun BitChordApp(
     val currentListState = when {
         showMelody && detail == null -> melodyListState
         showGenres && detail == null -> if (selectedMoodGenre == null) genresListState else moodGenreListState
-        selectedTab == TAB_HOME -> if (selectedMoodGenre == null) homeListState else moodGenreListState
+        selectedTab == TAB_HOME -> when {
+            selectedMoodGenre != null -> moodGenreListState
+            offlineMode -> offlineHomeListState
+            else -> homeListState
+        }
         selectedTab == TAB_RADIO -> if (selectedMoodGenre == null) radioListState else moodGenreListState
         selectedTab == TAB_LIBRARY -> libraryListState
         selectedTab == TAB_PODCASTS -> podcastsListState
@@ -1585,7 +1610,7 @@ private fun BitChordApp(
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val currentFeed = when {
         showSettings || showAccountScrobbling || showMelody || detail != null -> null
-        selectedTab == TAB_HOME -> MainViewModel.Feed.HOME
+        selectedTab == TAB_HOME -> if (offlineMode) null else MainViewModel.Feed.HOME
         selectedTab == TAB_RADIO || showGenres -> MainViewModel.Feed.EXPLORE
         selectedTab == TAB_LIBRARY -> MainViewModel.Feed.LIBRARY
         selectedTab == TAB_PODCASTS -> MainViewModel.Feed.PODCASTS
@@ -2072,7 +2097,15 @@ private fun BitChordApp(
      * destroy the queue already playing. Once ready, the whole old queue is
      * replaced in one Media3 operation.
      */
-    val startRadio: (Song) -> Unit = { song ->
+    val startRadio: (Song) -> Unit = startRadio@{ song ->
+        if (AppSettings.offlineMode.value || !com.music.bitchord.data.NetworkMonitor.online.value) {
+            playFrom(
+                listOf(song),
+                0,
+                QueueSource(song.title, PlaybackSourceType.SHARED_LINK, song.videoId),
+            )
+            return@startRadio
+        }
         val originalController = controller
         if (originalController != null && !refusedByHost()) {
             val request = ++playRequestGeneration
@@ -2417,7 +2450,8 @@ private fun BitChordApp(
                 viewModel.openDetail(request.browseId, title = "")
             }
             is LinkRequest.Search -> {
-                val songs = if (!request.play) null else {
+                val offlineNow = AppSettings.offlineMode.value || !com.music.bitchord.data.NetworkMonitor.online.value
+                val songs = if (!request.play || offlineNow) null else {
                     YtMusicRepository.search(request.query, SearchFilter.SONGS).getOrNull()
                         ?.filterIsInstance<SearchResult.Track>()
                 }
@@ -2711,10 +2745,13 @@ private fun BitChordApp(
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        hasStoragePermission = granted
         if (granted) {
+            viewModel.reloadLocalDetail(ON_DEVICE_BROWSE_ID)
             viewModel.reloadLocalDetail("local:all")
             viewModel.reloadLocalDetail("local:downloads")
             viewModel.loadLibrarySongs()
+            viewModel.refreshOfflineHome()
         } else {
             Toast.makeText(context, context.getString(R.string.storage_required_read), Toast.LENGTH_SHORT).show()
         }
@@ -2739,9 +2776,6 @@ private fun BitChordApp(
             if (id == SPOTIFY_BROWSE_ID) {
                 showSpotify = true
                 return@let
-            }
-            if ((id == "local:all" || id == "local:downloads") && !LocalMediaRepository.hasStoragePermission(context)) {
-                mediaPermissionLauncher.launch(mediaPermission)
             }
             // Left set rather than cleared: a card opened from a shelf's
             // "Show all" page stacks a detail page over it exactly as one
@@ -3918,22 +3952,33 @@ private fun BitChordApp(
                             contentPadding = listPadding,
                         )
                     } else if (key == "library_show_all") {
-                        libraryShowAll?.let { shelf ->
-                            LibraryGridPage(
-                                richLibraryCards = true,
-                                shelf = shelf,
-                                gridState = libraryShowAllGridState,
-                                onItemClick = onLibraryItemClick,
-                                onItemLongPress = onBrowseLongPress,
-                                // Only the Playlists shelf can grow one — see
-                                // [PlaylistShelf].
-                                onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
-                                    { creatingPlaylist = true }
-                                } else {
-                                    null
-                                },
-                                contentPadding = listPadding,
-                            )
+                        IsolatedScope {
+                            val downloadedCollectionIds = remember(downloadedReleases) {
+                                downloadedReleases.mapTo(HashSet()) { it.id }
+                            }
+                            val localPlaylistIds = remember(localPlaylists) {
+                                localPlaylists.mapTo(HashSet()) { it.id }
+                            }
+                            libraryShowAll?.let { shelf ->
+                                LibraryGridPage(
+                                    richLibraryCards = true,
+                                    shelf = shelf,
+                                    gridState = libraryShowAllGridState,
+                                    onItemClick = onLibraryItemClick,
+                                    onItemLongPress = onBrowseLongPress,
+                                    // Only the Playlists shelf can grow one — see
+                                    // [PlaylistShelf].
+                                    onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
+                                        { creatingPlaylist = true }
+                                    } else {
+                                        null
+                                    },
+                                    contentPadding = listPadding,
+                                    isOffline = isOffline,
+                                    downloadedCollectionIds = downloadedCollectionIds,
+                                    localPlaylistIds = localPlaylistIds,
+                                )
+                            }
                         }
                     } else if (key == "replay") {
                         ReplayScreen(
@@ -4104,24 +4149,74 @@ private fun BitChordApp(
                         val localState = page.songs
                         val localSongs = (localState as? com.music.bitchord.data.model.UiState.Success)
                             ?.data.orEmpty()
-                        // Only the Downloads folder has releases behind it: Local
-                        // Music is files this app never asked for, so there is
-                        // nothing on record about how they were grouped. Keyed on
-                        // the record as well as the list, so downloading an album
-                        // while its folder is open adds the folder rather than
-                        // waiting for the page to be reopened.
-                        val downloadCollections = remember(localSongs, savedCollections) {
-                            if (page.browseId == "local:downloads") {
+                        val isUnifiedOnDevice = page.browseId == ON_DEVICE_BROWSE_ID ||
+                            page.browseId == "local:downloads" ||
+                            page.browseId == "local:all"
+                        val initialSourceFilter = when (page.browseId) {
+                            "local:downloads" -> OnDeviceSourceFilter.DOWNLOADED
+                            "local:all" -> OnDeviceSourceFilter.LOCAL
+                            else -> OnDeviceSourceFilter.ALL
+                        }
+                        val downloadCollections = remember(localSongs, savedCollections, isUnifiedOnDevice) {
+                            if (isUnifiedOnDevice) {
                                 Downloads.collectionsAmong(localSongs)
                             } else {
                                 emptyList()
                             }
                         }
                         IsolatedScope {
+                            val onDeviceEntries by viewModel.onDeviceEntries.collectAsStateWithLifecycle()
                             LocalMusicScreen(
                                 songs = localSongs,
                                 collections = downloadCollections,
                                 isDownloads = page.browseId == "local:downloads",
+                                unifiedMode = isUnifiedOnDevice,
+                                sourceEntries = if (isUnifiedOnDevice) onDeviceEntries else emptyList(),
+                                initialSourceFilter = initialSourceFilter,
+                                localPlaylists = if (isUnifiedOnDevice) localPlaylists else emptyList(),
+                                hasStoragePermission = hasStoragePermission,
+                                onRequestStoragePermission = { mediaPermissionLauncher.launch(mediaPermission) },
+                                onOpenPlaylist = { entry ->
+                                    val subtitle = when (entry.source) {
+                                        OnDevicePlaylistSource.LOCAL -> context.getString(
+                                            R.string.local_playlist_subtitle,
+                                            entry.songs.size,
+                                        )
+                                        OnDevicePlaylistSource.DOWNLOADED -> entry.subtitle.ifBlank {
+                                            context.getString(R.string.downloaded_playlist)
+                                        }
+                                    }
+                                    viewModel.openDetail(
+                                        browseId = entry.browseId,
+                                        title = entry.title,
+                                        subtitle = subtitle,
+                                        thumbnailUrl = entry.thumbnailUrl,
+                                        type = BrowseType.PLAYLIST,
+                                    )
+                                },
+                                onPlaylistLongPress = { entry ->
+                                    val subtitle = when (entry.source) {
+                                        OnDevicePlaylistSource.LOCAL -> context.getString(
+                                            R.string.local_playlist_subtitle,
+                                            entry.songs.size,
+                                        )
+                                        OnDevicePlaylistSource.DOWNLOADED -> entry.subtitle.ifBlank {
+                                            context.getString(R.string.downloaded_playlist)
+                                        }
+                                    }
+                                    openBrowseMenu(
+                                        BrowseTarget(
+                                            browseId = entry.browseId,
+                                            title = entry.title,
+                                            subtitle = subtitle,
+                                            thumbnailUrl = entry.thumbnailUrl,
+                                            type = BrowseType.PLAYLIST,
+                                            songs = entry.songs,
+                                            downloadId = downloadIdFor(entry.browseId),
+                                        ),
+                                    )
+                                },
+                                onCreateLocalPlaylist = { title -> viewModel.createLocalPlaylist(title) },
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
                                 onDeleteDownloads = { selected ->
@@ -4244,6 +4339,7 @@ private fun BitChordApp(
                                     else -> executeSongSwipeAction(action, song)
                                 }
                             }
+                            val releaseLibrary by viewModel.releaseLibrary.collectAsStateWithLifecycle()
                             DetailScreen(
                                 page = page,
                                 currentSong = player.song,
@@ -4363,6 +4459,126 @@ private fun BitChordApp(
                         }
                     } else when (key.removePrefix(TAB_KEY).toIntOrNull() ?: selectedTab) {
                         TAB_HOME -> IsolatedScope {
+                            if (offlineMode) {
+                                val offlineSnapshot by viewModel.offlineHomeSnapshot.collectAsStateWithLifecycle()
+                                val offlineHomeSongs = remember(offlineSnapshot.songs) {
+                                    offlineSnapshot.songs.map { it.song }
+                                }
+                                CompositionLocalProvider(LocalPageActive provides !pageHiddenByPlayer) {
+                                    OfflineHomeScreen(
+                                        snapshot = offlineSnapshot,
+                                        listState = offlineHomeListState,
+                                        currentSong = player.song,
+                                        isPlaying = player.isPlaying,
+                                        contentPadding = listPadding,
+                                        onGoOnline = { AppSettings.setOfflineMode(false) },
+                                        onOpenOnDeviceMusic = {
+                                            viewModel.openDetail(
+                                                browseId = ON_DEVICE_BROWSE_ID,
+                                                title = context.getString(R.string.on_device_music),
+                                                subtitle = context.getString(R.string.on_device_music_subtitle),
+                                            )
+                                        },
+                                        onShuffleAll = {
+                                            if (offlineHomeSongs.isNotEmpty()) {
+                                                QueueShuffle.enableForNextQueue()
+                                                playFrom(
+                                                    offlineHomeSongs,
+                                                    offlineHomeSongs.indices.random(),
+                                                    QueueSource(
+                                                        context.getString(R.string.offline_home),
+                                                        PlaybackSourceType.BROWSE,
+                                                        ON_DEVICE_BROWSE_ID,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                        onOpenCachedSongs = {
+                                            viewModel.openDetail(
+                                                browseId = CACHE_FOLDER_BROWSE_ID,
+                                                title = context.getString(R.string.cached_songs),
+                                                subtitle = context.getString(R.string.cached_songs_subtitle),
+                                            )
+                                        },
+                                        onPlaylistClick = { playlist ->
+                                            val entry = playlist.entry
+                                            val subtitle = when (entry.source) {
+                                                OnDevicePlaylistSource.LOCAL -> context.getString(
+                                                    R.string.local_playlist_subtitle,
+                                                    entry.songs.size,
+                                                )
+                                                OnDevicePlaylistSource.DOWNLOADED -> entry.subtitle.ifBlank {
+                                                    context.getString(R.string.downloaded_playlist)
+                                                }
+                                            }
+                                            viewModel.openDetail(
+                                                browseId = entry.browseId,
+                                                title = entry.title,
+                                                subtitle = subtitle,
+                                                thumbnailUrl = entry.thumbnailUrl,
+                                                type = BrowseType.PLAYLIST,
+                                            )
+                                        },
+                                        onPlaylistLongPress = { playlist ->
+                                            val entry = playlist.entry
+                                            val subtitle = when (entry.source) {
+                                                OnDevicePlaylistSource.LOCAL -> context.getString(
+                                                    R.string.local_playlist_subtitle,
+                                                    entry.songs.size,
+                                                )
+                                                OnDevicePlaylistSource.DOWNLOADED -> entry.subtitle.ifBlank {
+                                                    context.getString(R.string.downloaded_playlist)
+                                                }
+                                            }
+                                            openBrowseMenu(
+                                                BrowseTarget(
+                                                    browseId = entry.browseId,
+                                                    title = entry.title,
+                                                    subtitle = subtitle,
+                                                    thumbnailUrl = entry.thumbnailUrl,
+                                                    type = BrowseType.PLAYLIST,
+                                                    songs = entry.songs,
+                                                    downloadId = downloadIdFor(entry.browseId),
+                                                ),
+                                            )
+                                        },
+                                        onAlbumClick = { album ->
+                                            viewModel.openLocalAlbum(album.entry)
+                                        },
+                                        onAlbumLongPress = { album ->
+                                            val entry = album.entry
+                                            val collectionId = if (entry.asked) entry.key.removePrefix("asked:") else null
+                                            openBrowseMenu(
+                                                BrowseTarget(
+                                                    browseId = Downloads.ALBUM_PREFIX + (collectionId ?: entry.key),
+                                                    title = entry.title,
+                                                    subtitle = entry.artist,
+                                                    thumbnailUrl = entry.thumbnailUrl,
+                                                    type = BrowseType.ALBUM,
+                                                    songs = entry.songs,
+                                                    downloadId = collectionId,
+                                                ),
+                                            )
+                                        },
+                                        onSongClick = { songs, index ->
+                                            playFrom(
+                                                songs,
+                                                index,
+                                                QueueSource(
+                                                    context.getString(R.string.offline_home),
+                                                    PlaybackSourceType.BROWSE,
+                                                    ON_DEVICE_BROWSE_ID,
+                                                ),
+                                            )
+                                        },
+                                        onSongLongPress = openSongMenu,
+                                        onSongSwipe = onSongSwipe,
+                                        onSongSwipeRight = onSongSwipeRight,
+                                        onSongSwipeLeft = onSongSwipeLeft,
+                                        onGrantStorageAccess = { mediaPermissionLauncher.launch(mediaPermission) },
+                                    )
+                                }
+                            } else {
                             val speedDialBase by viewModel.speedDialBaseItems.collectAsStateWithLifecycle()
                             val mixesDialItems by viewModel.mixesDialItems.collectAsStateWithLifecycle()
                             val artistDialItems by viewModel.artistDialItems.collectAsStateWithLifecycle()
@@ -4554,6 +4770,7 @@ private fun BitChordApp(
                                     onFindMoodShowAll = { showGenres = true },
                                 )
                             }
+                            }
                         }
                         TAB_RADIO -> if (showAllLiveStations) {
                             LiveStationsScreen(
@@ -4674,7 +4891,20 @@ private fun BitChordApp(
                             pullState = radioPull,
                             contentPadding = listPadding,
                         )
-                        TAB_SEARCH -> SearchScreen(
+                        TAB_SEARCH -> IsolatedScope {
+                            val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
+                            val searchSuggestions by viewModel.suggestions.collectAsStateWithLifecycle()
+                            val offlineSongBadges by viewModel.offlineSongBadges.collectAsStateWithLifecycle()
+                            val offlineBrowseBadges by viewModel.offlineBrowseBadges.collectAsStateWithLifecycle()
+                            val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
+                            val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
+                            val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
+                            LaunchedEffect(isOffline) {
+                                if (isOffline) {
+                                    viewModel.refreshOfflineSearchIndex()
+                                }
+                            }
+                            SearchScreen(
                             query = query,
                             onQueryChange = viewModel::onQueryChange,
                             filter = filter,
@@ -4688,8 +4918,9 @@ private fun BitChordApp(
                             scrollResetTrigger = searchScrollReset,
                             focusRequested = searchFocusRequested,
                             onFocusHandled = { searchFocusRequested = false },
-                            // Search hits are alternatives to each other, not a running
-                            // order — play the one tapped and build a station from it.
+                            // Search hits are alternatives to each other online, not a running
+                            // order — play the one tapped and build a station from it. When offline,
+                            // start playback directly from the on-device queue (backed by Offline AutoPlay).
                             onSongClick = { songs, index ->
                                 songs.getOrNull(index)?.let { song ->
                                     viewModel.recordEntity(SearchHistoryEntity(
@@ -4699,7 +4930,16 @@ private fun BitChordApp(
                                         artworkUrl = song.thumbnailUrl,
                                         entityType = EntityType.TRACK,
                                     ))
-                                    playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                    if (isOffline) {
+                                        val offlineQueue = buildOfflineSearchQueue(songs, index)
+                                        playFrom(
+                                            offlineQueue.songs,
+                                            offlineQueue.startIndex,
+                                            QueueSource(searchLabel, PlaybackSourceType.SEARCH),
+                                        )
+                                    } else {
+                                        playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                    }
                                 }
                             },
                             onSongLongPress = openSongMenu,
@@ -4712,7 +4952,29 @@ private fun BitChordApp(
                                     artworkUrl = song.thumbnailUrl,
                                     entityType = EntityType.TRACK,
                                 ))
-                                playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                if (isOffline) {
+                                    val currentSongs = (results as? UiState.Success)?.data
+                                        ?.mapNotNull { row ->
+                                            when (row) {
+                                                is SearchResult.TopTrack -> row.song
+                                                is SearchResult.Track -> row.song
+                                                is SearchResult.Browse -> null
+                                            }
+                                        }
+                                        .orEmpty()
+                                    val tappedIdx = currentSongs.indexOfFirst { it.videoId == song.videoId }.takeIf { it >= 0 } ?: 0
+                                    val offlineQueue = buildOfflineSearchQueue(
+                                        matchingSongs = if (currentSongs.isNotEmpty()) currentSongs else listOf(song),
+                                        tappedIndex = tappedIdx,
+                                    )
+                                    playFrom(
+                                        offlineQueue.songs,
+                                        offlineQueue.startIndex,
+                                        QueueSource(searchLabel, PlaybackSourceType.SEARCH),
+                                    )
+                                } else {
+                                    playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                }
                             },
                             onTopResultPlaylist = { song ->
                                 viewModel.recordEntity(SearchHistoryEntity(
@@ -4775,16 +5037,26 @@ private fun BitChordApp(
                                 // must not update its timestamp and push it to the top.
                                 when (entity.entityType) {
                                     EntityType.TRACK -> {
-                                        // Play the track by its video id
-                                        playRadio(
-                                            com.music.bitchord.data.model.Song(
-                                                videoId = entity.id,
-                                                title = entity.title,
-                                                artist = entity.subtitle,
-                                                thumbnailUrl = entity.artworkUrl,
-                                            ),
-                                            QueueSource(entity.title, PlaybackSourceType.SEARCH),
+                                        val resolvedSong = viewModel.onDeviceEntries.value.firstOrNull {
+                                            it.song.videoId == entity.id || it.song.localUri == entity.id
+                                        }?.song ?: com.music.bitchord.data.model.Song(
+                                            videoId = entity.id,
+                                            title = entity.title,
+                                            artist = entity.subtitle,
+                                            thumbnailUrl = entity.artworkUrl,
                                         )
+                                        if (isOffline) {
+                                            playFrom(
+                                                listOf(resolvedSong),
+                                                0,
+                                                QueueSource(entity.title, PlaybackSourceType.SEARCH),
+                                            )
+                                        } else {
+                                            playRadio(
+                                                resolvedSong,
+                                                QueueSource(entity.title, PlaybackSourceType.SEARCH),
+                                            )
+                                        }
                                     }
                                     EntityType.ALBUM, EntityType.ARTIST, EntityType.PLAYLIST -> {
                                         viewModel.openDetail(
@@ -4825,26 +5097,43 @@ private fun BitChordApp(
                             // The same queue opening the Local Music folder and
                             // tapping the row there would give.
                             onLibrarySongClick = { songs, index ->
-                                playFrom(
-                                    songs,
-                                    index,
-                                    if (searchSource == SearchSource.ADDONS) {
-                                        QueueSource(
-                                            context.getString(R.string.search_source_addons),
-                                            PlaybackSourceType.BROWSE,
-                                            "addons:search",
-                                        )
-                                    } else {
-                                        QueueSource(
-                                            context.getString(R.string.local_music),
-                                            PlaybackSourceType.BROWSE,
-                                            "local:all",
-                                        )
-                                    },
-                                )
+                                if (isOffline) {
+                                    val offlineQueue = buildOfflineSearchQueue(songs, index)
+                                    playFrom(
+                                        offlineQueue.songs,
+                                        offlineQueue.startIndex,
+                                        QueueSource(searchLabel, PlaybackSourceType.SEARCH),
+                                    )
+                                } else {
+                                    playFrom(
+                                        songs,
+                                        index,
+                                        if (searchSource == SearchSource.ADDONS) {
+                                            QueueSource(
+                                                context.getString(R.string.search_source_addons),
+                                                PlaybackSourceType.BROWSE,
+                                                "addons:search",
+                                            )
+                                        } else {
+                                            QueueSource(
+                                                context.getString(R.string.local_music),
+                                                PlaybackSourceType.BROWSE,
+                                                "local:all",
+                                            )
+                                        },
+                                    )
+                                }
                             },
+                            isOffline = isOffline,
+                            offlineModeEnabled = offlineMode,
+                            onGoOnline = if (offlineMode) ({ AppSettings.setOfflineMode(false) }) else null,
+                            songBadges = offlineSongBadges,
+                            browseBadges = offlineBrowseBadges,
                         )
-                        TAB_PODCASTS -> com.music.bitchord.ui.screens.PodcastsScreen(
+                        }
+                        TAB_PODCASTS -> IsolatedScope {
+                            val podcastsLoadingMore by viewModel.podcastsLoadingMore.collectAsStateWithLifecycle()
+                            com.music.bitchord.ui.screens.PodcastsScreen(
                             feedState = podcastsFeedState,
                             loadingMore = podcastsLoadingMore,
                             refreshing = MainViewModel.Feed.PODCASTS in refreshing,
@@ -4904,7 +5193,15 @@ private fun BitChordApp(
                                 }
                             },
                         )
-                        else -> LibraryScreen(
+                        }
+                        else -> IsolatedScope {
+                            val downloadedCollectionIds = remember(downloadedReleases) {
+                                downloadedReleases.mapTo(HashSet()) { it.id }
+                            }
+                            val localPlaylistIds = remember(localPlaylists) {
+                                localPlaylists.mapTo(HashSet()) { it.id }
+                            }
+                            LibraryScreen(
                             richLibraryCards = true,
                             signedIn = signedIn,
                             state = libraryState,
@@ -4952,7 +5249,11 @@ private fun BitChordApp(
                             contentPadding = listPadding,
                             links = libraryLinks(),
                             deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+                            isOffline = isOffline,
+                            downloadedCollectionIds = downloadedCollectionIds,
+                            localPlaylistIds = localPlaylistIds,
                         )
+                        }
                     }
                 }
 
@@ -5107,6 +5408,7 @@ private fun BitChordApp(
                     ?.let { detailListStates.getOrPut(it.browseId) { LazyListState() } }
                 val isHomeChordPlayHero = appDesignStyle == AppDesignStyle.CHORDPLAY &&
                     selectedTab == TAB_HOME &&
+                    !offlineMode &&
                     detail == null &&
                     !showSettings && !showAccountScrobbling && !showSources && !showListenTogether &&
                     !showEqualizer && !showReplay && !showSpotify && !showDiscord && !showHistory &&
@@ -5174,6 +5476,7 @@ private fun BitChordApp(
                         detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
                         detail != null -> detail.title
                         selectedMoodGenre != null -> selectedMoodGenre?.title.orEmpty()
+                        selectedTab == TAB_HOME && offlineMode -> stringResource(R.string.offline_home)
                         else -> pageTabs.getValue(selectedTab).let {
                             if (it.label == "Play") stringResource(R.string.listen_now) else it.label
                         }
@@ -5277,11 +5580,12 @@ private fun BitChordApp(
                                     onSubmit = viewModel::submitSearch,
                                     focusRequester = searchFieldFocus,
                                     placeholder = org.jetbrains.compose.resources.stringResource(
-                                        when (searchSource) {
-                                            SearchSource.LOCAL -> SharedRes.string.search_library_hint
-                                            SearchSource.LIBRARY -> SharedRes.string.search_library_hint
-                                            SearchSource.ADDONS -> SharedRes.string.search_addons_hint
-                                            SearchSource.YOUTUBE -> SharedRes.string.search_hint
+                                        when {
+                                            isOffline -> SharedRes.string.offline_search_hint
+                                            searchSource == SearchSource.LOCAL -> SharedRes.string.search_library_hint
+                                            searchSource == SearchSource.LIBRARY -> SharedRes.string.search_library_hint
+                                            searchSource == SearchSource.ADDONS -> SharedRes.string.search_addons_hint
+                                            else -> SharedRes.string.search_hint
                                         },
                                     ),
                                 )
@@ -6114,6 +6418,17 @@ private fun BitChordApp(
 
         val renderPlaylistOverlays: @Composable (com.music.bitchord.ui.components.backdrop.Backdrop, HazeState?) -> Unit = { overlayBackdrop, overlayHaze ->
             val pinnedPlaylists by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
+            val pickerPlaylists = remember(localPlaylists, playlists, context) {
+                val localAsUserPlaylists = localPlaylists.map { lp ->
+                    UserPlaylist(
+                        playlistId = lp.browseId,
+                        title = lp.title,
+                        subtitle = context.getString(R.string.local_playlist_subtitle, lp.songs.size),
+                        thumbnailUrl = lp.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                    )
+                }
+                localAsUserPlaylists + playlists.filterNot { it.playlistId.startsWith("local:playlist:") }
+            }
             val songRequest = if (playlistTarget != null || creatingPlaylist) {
                 SongPlaylistSheetRequest(
                     song = playlistTarget,
@@ -6136,7 +6451,7 @@ private fun BitChordApp(
             ) { req ->
                 val target = req.song
                 key(target?.videoId, activeAccountId, activeProfileId) {
-                    val membership = if (target == null || req.startCreating) {
+                    val membership = if (target == null || req.startCreating || target.isLocalOnly) {
                         com.music.bitchord.ui.PlaylistPickerMembershipState()
                     } else {
                         val state = remember { viewModel.observePickerMembership(target.videoId) }
@@ -6144,7 +6459,7 @@ private fun BitChordApp(
                         state.collectAsStateWithLifecycle().value
                     }
                     PlaylistPickerSheet(
-                        playlists = playlists,
+                        playlists = pickerPlaylists,
                         loading = playlistsLoading,
                         song = target,
                         membership = membership,
@@ -6153,7 +6468,7 @@ private fun BitChordApp(
                         onDismiss = dismissSongOverlay,
                         onCommit = { toAdd, toRemove ->
                             target?.let { song ->
-                                viewModel.updatePlaylistsForSong(toAdd, toRemove, song) { added, removed ->
+                                viewModel.updatePlaylistsForSong(toAdd, toRemove, song) { added, removed, alreadyThere, failed ->
                                     showQueueNotice(
                                         when {
                                             added > 0 && removed > 0 -> context.getString(R.string.playlists_updated)
@@ -6162,7 +6477,8 @@ private fun BitChordApp(
                                             )
                                             added == 1 -> context.getString(R.string.song_added_to_playlist)
                                             removed > 0 -> context.getString(R.string.song_removed_from_playlist)
-                                            else -> context.getString(R.string.song_already_in_playlist)
+                                            alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
+                                            else -> context.getString(R.string.failed)
                                         },
                                     )
                                 }
@@ -6191,6 +6507,16 @@ private fun BitChordApp(
                             viewModel.createPlaylist(title, privacy, target)
                             dismissSongOverlay()
                         },
+                        isSignedIn = signedIn,
+                        onCreateLocal = { title ->
+                            viewModel.createLocalPlaylist(title, listOfNotNull(target))
+                            showQueueNotice(
+                                context.getString(
+                                    if (target != null) R.string.song_added_to_playlist else R.string.new_playlist,
+                                ),
+                            )
+                            dismissSongOverlay()
+                        },
                     )
                 }
             }
@@ -6205,7 +6531,7 @@ private fun BitChordApp(
                 onDismiss = dismissCollectionOverlay,
             ) { col ->
                 PlaylistPickerSheet(
-                    playlists = playlists,
+                    playlists = pickerPlaylists,
                     loading = playlistsLoading,
                     song = null,
                     collectionTitle = col.title,
@@ -6223,13 +6549,20 @@ private fun BitChordApp(
                                 playlists = picked,
                                 songs = col.songs,
                                 onProgress = { p -> bulkAddProgress = p },
-                                onResult = { added, alreadyThere, failed ->
+                                onResult = { added, alreadyThere, failed, skippedLocal ->
+                                    val names = picked.joinToString(", ") { it.title }
                                     showQueueNotice(
                                         when {
+                                            added > 0 && skippedLocal > 0 -> context.getString(
+                                                R.string.songs_added_to_playlist_skipped_local,
+                                                added,
+                                                names,
+                                                skippedLocal,
+                                            )
                                             added > 0 -> context.getString(
                                                 R.string.songs_added_to_playlist,
                                                 added,
-                                                picked.joinToString(", ") { it.title },
+                                                names,
                                             )
                                             alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
                                             else -> context.getString(R.string.failed)
@@ -6246,13 +6579,20 @@ private fun BitChordApp(
                                 playlists = toAdd,
                                 songs = col.songs,
                                 onProgress = { p -> bulkAddProgress = p },
-                                onResult = { added, alreadyThere, failed ->
+                                onResult = { added, alreadyThere, failed, skippedLocal ->
+                                    val names = toAdd.joinToString(", ") { it.title }
                                     showQueueNotice(
                                         when {
+                                            added > 0 && skippedLocal > 0 -> context.getString(
+                                                R.string.songs_added_to_playlist_skipped_local,
+                                                added,
+                                                names,
+                                                skippedLocal,
+                                            )
                                             added > 0 -> context.getString(
                                                 R.string.songs_added_to_playlist,
                                                 added,
-                                                toAdd.joinToString(", ") { it.title },
+                                                names,
                                             )
                                             alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
                                             else -> context.getString(R.string.failed)
@@ -6264,7 +6604,7 @@ private fun BitChordApp(
                     },
                     onCreate = { title, privacy ->
                         dismissCollectionOverlay()
-                        val videoIds = col.songs.map { it.videoId }.filter { it.isNotBlank() && !it.startsWith("local:") }
+                        val videoIds = col.songs.filter { it.videoId.isNotBlank() && !it.isLocalOnly }.map { it.videoId }
                         viewModel.createPlaylistWithVideoIds(
                             title = title,
                             privacy = privacy,
@@ -6280,6 +6620,18 @@ private fun BitChordApp(
                                     ),
                                 )
                             },
+                        )
+                    },
+                    isSignedIn = signedIn,
+                    onCreateLocal = { title ->
+                        dismissCollectionOverlay()
+                        viewModel.createLocalPlaylist(title, col.songs)
+                        showQueueNotice(
+                            context.getString(
+                                R.string.songs_added_to_playlist,
+                                col.songs.size,
+                                title.trim().ifBlank { context.getString(R.string.new_playlist) },
+                            ),
                         )
                     },
                 )
@@ -6758,8 +7110,20 @@ private fun BitChordApp(
                         browseActions = null
                         viewModel.renamePlaylist(p, name)
                     }
+                } ?: localPlaylist?.let { lp ->
+                    { name: String ->
+                        browseActions = null
+                        viewModel.renameLocalPlaylist(lp.browseId, name)
+                    }
                 },
-                onReorder = playlist?.let { p ->
+                onReorder = (playlist ?: localPlaylist?.let { lp ->
+                    UserPlaylist(
+                        playlistId = lp.browseId,
+                        title = lp.title,
+                        subtitle = context.getString(R.string.local_playlist_subtitle, lp.songs.size),
+                        thumbnailUrl = lp.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                    )
+                })?.let { p ->
                     {
                         browseActions = null
                         reorderTarget = p
@@ -7118,7 +7482,9 @@ private fun tween(durationMillis: Int) =
  * gets. See [Downloads.PLAYLIST_PREFIX] for why they share a namespace at all.
  */
 private fun String?.isDeviceFolder(): Boolean =
-    this != null && startsWith("local:") && !startsWith(Downloads.PLAYLIST_PREFIX)
+    this != null && startsWith("local:") &&
+        !startsWith(Downloads.PLAYLIST_PREFIX) &&
+        !startsWith(Downloads.ALBUM_PREFIX)
 
 /**
  * Whether [videoId] is the track playing, and is known to be playing YouTube's

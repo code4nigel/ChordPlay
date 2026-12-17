@@ -2107,4 +2107,37 @@
     <string name="player_card_song_info">गाने की जानकारी</string>
     <string name="player_card_artist">कलाकार के बारे में</string>
     <string name="playlist_short">प्लेलिस्ट</string>
+    <string name="playlist_type_local">स्थानीय (डिवाइस पर)</string>
+    <string name="saved_on_device">इस डिवाइस पर सहेजा गया</string>
+    <string name="songs_added_to_playlist_skipped_local">%2$s में %1$d गाने जोड़े गए (%3$d स्थानीय छोड़े गए)</string>
+    <string name="offline_mode_song_not_downloaded">ऑफ़लाइन मोड चालू है — यह गाना डाउनलोड नहीं है</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="one">ऑफ़लाइन मोड में %1$d ऑनलाइन गाना छोड़ा गया</item>
+        <item quantity="other">ऑफ़लाइन मोड में %1$d ऑनलाइन गाने छोड़े गए</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">कतार में कोई और ऑफ़लाइन गाना नहीं बचा</string>
+    <string name="on_device_music">डिवाइस पर संगीत</string>
+    <string name="on_device_music_subtitle">डाउनलोड और स्थानीय ऑडियो फ़ाइलें</string>
+    <string name="on_device_filter_all">सभी</string>
+    <string name="on_device_filter_local">स्थानीय</string>
+    <string name="new_local_playlist">नई स्थानीय प्लेलिस्ट</string>
+    <string name="on_device_storage_permission_prompt">अपने डिवाइस पर सहेजी गई स्थानीय फ़ाइलों को शामिल करने के लिए ऑडियो एक्सेस की अनुमति दें।</string>
+    <string name="grant_access">अनुमति दें</string>
+    <string name="no_on_device_music">डिवाइस पर अभी कोई संगीत नहीं है</string>
+    <string name="no_local_playlists">इस डिवाइस पर अभी कोई प्लेलिस्ट नहीं है</string>
+    <string name="create">बनाएं</string>
+    <string name="no_downloaded_tracks">कोई डाउनलोड किया गया ट्रैक नहीं</string>
+    <string name="online_only">केवल ऑनलाइन</string>
+    <string name="offline_detail_unavailable">ऑफ़लाइन उपलब्ध नहीं है</string>
+    <string name="offline_home">ऑफ़लाइन होम</string>
+    <string name="offline_mode_banner_title">ऑफ़लाइन मोड चालू है</string>
+    <string name="offline_mode_banner_subtitle">केवल इस डिवाइस पर उपलब्ध संगीत दिखाया जा रहा है</string>
+    <string name="go_online">ऑनलाइन जाएँ</string>
+    <string name="shuffle_all">सभी शफ़ल करें</string>
+    <string name="offline_playlists">ऑफ़लाइन प्लेलिस्ट</string>
+    <string name="on_device_albums">डिवाइस पर एल्बम</string>
+    <string name="on_device_songs">डिवाइस पर गाने</string>
+    <string name="offline_home_empty_subtitle">ऑफ़लाइन सुनने के लिए गाने डाउनलोड करें या स्टोरेज अनुमति दें।</string>
+    <string name="grant_storage_access">स्टोरेज अनुमति दें</string>
+    <string name="turn_off_offline_mode">ऑफ़लाइन मोड बंद करें</string>
 </resources>

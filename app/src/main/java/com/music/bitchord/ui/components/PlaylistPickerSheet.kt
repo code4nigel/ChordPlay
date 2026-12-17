@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.rounded.Add
@@ -153,6 +154,8 @@ internal fun PlaylistPickerSheet(
     collectionSongs: List<Song> = emptyList(),
     excludePlaylistId: String? = null,
     membership: PlaylistPickerMembershipState = PlaylistPickerMembershipState(),
+    isSignedIn: Boolean = true,
+    onCreateLocal: ((String) -> Unit)? = null,
 ) {
     val chordplayPlaylistIds by AppSettings.chordplayPlaylistIds.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -190,6 +193,9 @@ internal fun PlaylistPickerSheet(
         }
     }
 
+    val isLocalOnlyTarget = song?.isLocalOnly == true ||
+        (collectionSongs.isNotEmpty() && collectionSongs.all { it.isLocalOnly })
+
     val cleanExclude = excludePlaylistId?.removePrefix("VL")?.removePrefix("local:playlist:")
     val filteredByExclusion = remember(playlists, excludePlaylistId) {
         if (excludePlaylistId.isNullOrBlank()) playlists
@@ -199,9 +205,21 @@ internal fun PlaylistPickerSheet(
         }
     }
 
-    val displayedPlaylists = remember(filteredByExclusion, playlistSearchQuery) {
-        if (playlistSearchQuery.isBlank()) filteredByExclusion
-        else filteredByExclusion.filter { it.title.contains(playlistSearchQuery, ignoreCase = true) }
+    val compatiblePlaylists = remember(filteredByExclusion, isLocalOnlyTarget, localPlaylists) {
+        if (!isLocalOnlyTarget) {
+            filteredByExclusion
+        } else {
+            val localIds = localPlaylists.mapTo(hashSetOf()) { it.id }
+            filteredByExclusion.filter { pl ->
+                val rawId = pl.playlistId.removePrefix("VL").removePrefix("local:playlist:")
+                pl.playlistId.startsWith("local:playlist:") || rawId in localIds
+            }
+        }
+    }
+
+    val displayedPlaylists = remember(compatiblePlaylists, playlistSearchQuery) {
+        if (playlistSearchQuery.isBlank()) compatiblePlaylists
+        else compatiblePlaylists.filter { it.title.contains(playlistSearchQuery, ignoreCase = true) }
     }
 
     val sortedPlaylists = remember(displayedPlaylists, pinnedPlaylists, sortOrder, initiallyPresent) {
@@ -279,6 +297,9 @@ internal fun PlaylistPickerSheet(
             onBack = if (startCreating) null else ({ creating = false }),
             onCreate = onCreate,
             onDismiss = onDismiss,
+            isLocalOnly = isLocalOnlyTarget,
+            isSignedIn = isSignedIn,
+            onCreateLocal = onCreateLocal,
             modifier = sheetModifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
@@ -1295,10 +1316,16 @@ internal fun NewPlaylistForm(
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
     title: String? = null,
+    isLocalOnly: Boolean = false,
+    isSignedIn: Boolean = true,
+    onCreateLocal: ((String) -> Unit)? = null,
     additionalOptions: @Composable () -> Unit = {},
 ) {
     var name by remember { mutableStateOf("") }
     var privacy by remember { mutableStateOf(PlaylistPrivacy.PRIVATE) }
+    var createLocal by remember(isLocalOnly, isSignedIn, onCreateLocal) {
+        mutableStateOf((isLocalOnly || !isSignedIn) && onCreateLocal != null)
+    }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -1312,7 +1339,11 @@ internal fun NewPlaylistForm(
     val submit: () -> Unit = {
         if (name.isNotBlank()) {
             focusManager.clearFocus()
-            onCreate(name, privacy)
+            if (createLocal && onCreateLocal != null) {
+                onCreateLocal(name)
+            } else {
+                onCreate(name, privacy)
+            }
         }
     }
 
@@ -1350,7 +1381,9 @@ internal fun NewPlaylistForm(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = stringResource(R.string.saved_to_youtube_music_account),
+                    text = stringResource(
+                        if (createLocal) R.string.saved_on_device else R.string.saved_to_youtube_music_account,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1447,29 +1480,42 @@ internal fun NewPlaylistForm(
             }
         }
 
-        Text(
-            text = stringResource(R.string.who_can_see_it).uppercase(Locale.getDefault()),
-            style = MaterialTheme.typography.labelSmall.copy(
-                letterSpacing = 1.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 22.dp, top = 4.dp, bottom = 8.dp),
-        )
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            PlaylistPrivacy.entries.forEach { option ->
-                PrivacyPill(
-                    icon = option.icon,
-                    label = option.label,
-                    selected = option == privacy,
-                    onClick = { privacy = option },
-                )
+        if ((!isLocalOnly && isSignedIn) || onCreateLocal == null) {
+            Text(
+                text = stringResource(R.string.who_can_see_it).uppercase(Locale.getDefault()),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 22.dp, top = 4.dp, bottom = 8.dp),
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PlaylistPrivacy.entries.forEach { option ->
+                    PrivacyPill(
+                        icon = option.icon,
+                        label = option.label,
+                        selected = !createLocal && option == privacy,
+                        onClick = {
+                            createLocal = false
+                            privacy = option
+                        },
+                    )
+                }
+                if (onCreateLocal != null) {
+                    PrivacyPill(
+                        icon = Icons.Rounded.Smartphone,
+                        label = stringResource(R.string.playlist_type_local),
+                        selected = createLocal,
+                        onClick = { createLocal = true },
+                    )
+                }
             }
         }
 

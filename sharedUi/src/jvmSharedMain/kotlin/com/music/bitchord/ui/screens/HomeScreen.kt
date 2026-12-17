@@ -2137,6 +2137,11 @@ internal fun libraryTileStyle(item: ShelfItem): LibraryTileStyle? {
     }
     val id = item.browseId
     return when {
+        id == "local:on_device" || item.title.equals("On-Device Music", ignoreCase = true) -> LibraryTileStyle(
+            key = "local:on_device",
+            colors = listOf(Color(0xFF1E3C72), Color(0xFF2A5298)),
+            icon = Icons.Rounded.LibraryMusic,
+        )
         id == "local:all" || item.title.equals("Local Music", ignoreCase = true) -> LibraryTileStyle(
             key = "local:all",
             colors = listOf(Color(0xFF134E5E), Color(0xFF71B280)),
@@ -2270,9 +2275,49 @@ private fun ServiceCard(
     }
 }
 
+@Composable
+fun LibraryBadgePill(
+    badge: LibraryItemBadge,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val (labelRes, container, content) = when (badge) {
+        LibraryItemBadge.DOWNLOADED -> Triple(
+            Res.string.downloaded,
+            scheme.primary.copy(alpha = 0.14f),
+            scheme.primary,
+        )
+        LibraryItemBadge.LOCAL -> Triple(
+            Res.string.library_badge_local,
+            scheme.secondaryContainer.copy(alpha = 0.85f),
+            scheme.onSecondaryContainer,
+        )
+        LibraryItemBadge.ONLINE_ONLY -> Triple(
+            Res.string.library_badge_online_only,
+            scheme.surfaceVariant.copy(alpha = 0.9f),
+            scheme.onSurfaceVariant,
+        )
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(container)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = content,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ShelfCard(
+fun ShelfCard(
     item: ShelfItem,
     onClick: () -> Unit,
     onLongPress: (() -> Unit)? = null,
@@ -2290,11 +2335,14 @@ internal fun ShelfCard(
     artwork: (@Composable () -> Unit)? = null,
     artworkModifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
+    badge: LibraryItemBadge? = null,
+    dimmed: Boolean = false,
 ) {
     val squareVideoThumbnails by AppUi.host.squareVideoThumbnails.collectAsStateWithLifecycle()
     val specialTile = if (artwork == null) libraryTileStyle(item) else null
     Column(
         modifier = modifier
+            .alpha(if (dimmed) 0.52f else 1f)
             .press3D(enabled = enableTilt)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
@@ -2381,15 +2429,28 @@ internal fun ShelfCard(
             )
         }
         val cleanSub = localizeCardSubtitle(item.subtitle)
-        if (cleanSub.isNotBlank() && !cleanSub.equals(item.title, ignoreCase = true)) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = cleanSub,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        val hasSubtitle = cleanSub.isNotBlank() && !cleanSub.equals(item.title, ignoreCase = true)
+        if (badge != null || hasSubtitle) {
+            Spacer(Modifier.height(3.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (badge != null) {
+                    LibraryBadgePill(badge)
+                }
+                if (hasSubtitle) {
+                    Text(
+                        text = cleanSub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            }
         }
     }
 }

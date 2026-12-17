@@ -864,21 +864,16 @@ fun MediaController.autoplaySectionStart(): Int = autoplaySectionStart(
  * bytes read fine as a plain file. Formats like flac/mp3/ogg/webm already
  * seek correctly through content:// and are left alone.
  */
-private val DIRECT_FILE_URI_EXTENSIONS = setOf(
-    "m4a", "m4b", "m4p", "mp4", "aac", "3ga", "3gp", "3gpp",
-    "alac", "amr", "awb", "wma", "aif", "aiff", "ac3", "dts",
-    // DSF keeps its tags at the end, so the extractor reads the tail first and
-    // seeks back to the audio; DFF walks every chunk to the end before it
-    // starts, and seeks back the same way.
-    "dsf", "dff",
-)
-
 private fun resolvePlaybackUri(uriString: String, localPath: String?): String {
-    if (localPath.isNullOrBlank() || !uriString.startsWith("content://")) return uriString
-    val ext = localPath.substringAfterLast('.', "").lowercase(Locale.ROOT)
-    if (ext !in DIRECT_FILE_URI_EXTENSIONS) return uriString
-    val file = File(localPath)
-    return if (file.exists() && file.canRead()) Uri.fromFile(file).toString() else uriString
+    val preferDirect = OfflineAutoMixPolicy.shouldPreferDirectFileUri(
+        uriString = uriString,
+        localPath = localPath,
+        isReadableFile = { path ->
+            val file = File(path)
+            file.isFile && file.canRead()
+        },
+    )
+    return if (preferDirect) Uri.fromFile(File(localPath!!)).toString() else uriString
 }
 
 /**
@@ -935,11 +930,17 @@ fun Song.toMediaItem(): MediaItem {
         localUri?.takeUnless(Downloads::isMissingLocalFile)
             ?: Downloads.verifiedSavedUri(videoId)
     }
+    val resolvedLocalPath = if (isLive) {
+        null
+    } else {
+        localPath?.takeIf(Downloads::isReadableLocalPath)
+            ?: Downloads.verifiedLocalPath(videoId)
+    }
     val uriString = playbackUriString(offlineUri)
     val mimeType = playbackMimeType(offlineUri)
     return MediaItem.Builder()
         .setMediaId(videoId)
-        .setUri(resolvePlaybackUri(uriString, localPath))
+        .setUri(resolvePlaybackUri(uriString, resolvedLocalPath))
         .apply {
             if (mimeType != null) {
                 setMimeType(mimeType)
@@ -992,7 +993,7 @@ fun Song.toMediaItem(): MediaItem {
             // depends on.
             .apply {
                 if (queueTier != QueueTier.CONTEXT || queueEntryId != null || fromAutoplay ||
-                    offlineUri != null || durationText != null ||
+                    offlineUri != null || resolvedLocalPath != null || durationText != null ||
                     artistId != null || albumId != null || setVideoId != null ||
                     isExplicit != null || isVideo || isVideoOrigin || isLive ||
                     liveViewersText != null || radioName != null ||
@@ -1009,7 +1010,7 @@ fun Song.toMediaItem(): MediaItem {
                             EXTRA_PLAYBACK_SOURCE_TYPE to playbackSourceType?.name,
                             EXTRA_PLAYBACK_SOURCE_ID to playbackSourceId,
                             EXTRA_LOCAL_URI to offlineUri,
-                            EXTRA_LOCAL_PATH to localPath,
+                            EXTRA_LOCAL_PATH to resolvedLocalPath,
                             EXTRA_DURATION to durationText,
                             EXTRA_ARTIST_ID to artistId,
                             EXTRA_ALBUM_ID to albumId,

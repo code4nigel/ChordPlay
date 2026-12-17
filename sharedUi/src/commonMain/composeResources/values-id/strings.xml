@@ -437,4 +437,18 @@
     <string name="share_lyrics">Share lyrics</string>
     <string name="import_csv">Import CSV</string>
     <string name="import_csv_subtitle">From Metrolist or CSV file</string>
+    <string name="library_badge_local">Lokal</string>
+    <string name="library_badge_online_only">Hanya online</string>
+    <string name="library_filter_all">Semua</string>
+    <string name="library_filter_on_device">Di Perangkat</string>
+    <string name="no_on_device_playlists">Belum ada playlist di perangkat ini</string>
+    <string name="no_local_playlists">Belum ada playlist lokal</string>
+    <string name="offline_search_hint">Cari unduhan, musik lokal &amp; cache</string>
+    <string name="search_badge_cached">Cache</string>
+    <string name="offline_search_banner_mode">Mode offline aktif</string>
+    <string name="offline_search_banner_no_connection">Tidak ada koneksi internet</string>
+    <string name="offline_search_banner_subtitle">Mencari di unduhan, file lokal &amp; musik cache</string>
+    <string name="offline_search_go_online">Buka online</string>
+    <string name="offline_search_empty">Cari unduhan, audio lokal, lagu dalam cache, dan playlist offline Anda.</string>
+    <string name="offline_search_no_results">Tidak ada hasil offline untuk “%1$s”.</string>
 </resources>

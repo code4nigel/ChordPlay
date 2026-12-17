@@ -437,4 +437,18 @@
     <string name="share_lyrics">Share lyrics</string>
     <string name="import_csv">Import CSV</string>
     <string name="import_csv_subtitle">From Metrolist or CSV file</string>
+    <string name="library_badge_local">Cục bộ</string>
+    <string name="library_badge_online_only">Chỉ trực tuyến</string>
+    <string name="library_filter_all">Tất cả</string>
+    <string name="library_filter_on_device">Trên thiết bị</string>
+    <string name="no_on_device_playlists">Chưa có danh sách phát nào trên thiết bị này</string>
+    <string name="no_local_playlists">Chưa có danh sách phát cục bộ nào</string>
+    <string name="offline_search_hint">Tìm tải xuống, nhạc cục bộ &amp; bộ nhớ đệm</string>
+    <string name="search_badge_cached">Đã đệm</string>
+    <string name="offline_search_banner_mode">Chế độ ngoại tuyến đang bật</string>
+    <string name="offline_search_banner_no_connection">Không có kết nối internet</string>
+    <string name="offline_search_banner_subtitle">Đang tìm trong tải xuống, tệp cục bộ &amp; bộ nhớ đệm</string>
+    <string name="offline_search_go_online">Trực tuyến</string>
+    <string name="offline_search_empty">Tìm kiếm bản tải xuống, âm thanh cục bộ, bài hát đã đệm và danh sách phát ngoại tuyến.</string>
+    <string name="offline_search_no_results">Không có kết quả ngoại tuyến nào khớp với “%1$s”.</string>
 </resources>

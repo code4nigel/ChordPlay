@@ -100,6 +100,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -132,7 +133,12 @@ import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.albums
 import com.music.bitchord.sharedui.resources.clear_search
+import com.music.bitchord.sharedui.resources.library_badge_local
+import com.music.bitchord.sharedui.resources.library_filter_all
+import com.music.bitchord.sharedui.resources.library_filter_on_device
 import com.music.bitchord.sharedui.resources.library_search_hint
+import com.music.bitchord.sharedui.resources.no_local_playlists
+import com.music.bitchord.sharedui.resources.no_on_device_playlists
 import com.music.bitchord.sharedui.resources.sort_library
 import com.music.bitchord.sharedui.resources.sort_default
 import com.music.bitchord.sharedui.resources.sort_date_added
@@ -146,8 +152,6 @@ import com.music.bitchord.sharedui.resources.downloaded
 import com.music.bitchord.sharedui.resources.import_csv
 import com.music.bitchord.sharedui.resources.import_csv_subtitle
 import com.music.bitchord.sharedui.resources.import_spotify
-import com.music.bitchord.sharedui.resources.import_csv
-import com.music.bitchord.sharedui.resources.import_csv_subtitle
 import com.music.bitchord.sharedui.resources.import_spotify_subtitle
 import com.music.bitchord.sharedui.resources.library
 import com.music.bitchord.sharedui.resources.library_sign_in_description
@@ -196,12 +200,6 @@ enum class LibraryFilter(val label: String) {
     DOWNLOADS("Downloads"),
 }
 
-private enum class PlaylistSourceFilter(val label: String) {
-    ALL("All"),
-    YOUTUBE("YouTube"),
-    SPOTIFY("Spotify"),
-}
-
 /**
  * The signed-in library redesigned to YouTube Music's vertical stack UI.
  * Features top search bar, sorting, grid/list view switcher, category filter selector tabs,
@@ -237,6 +235,12 @@ fun LibraryScreen(
     /** Heading visibility. */
     showTitle: Boolean = true,
     richLibraryCards: Boolean = false,
+    /** True when Offline Mode is enabled or the device has no network connectivity. */
+    isOffline: Boolean = false,
+    /** Raw collection IDs downloaded on this device (for matching online counterparts). */
+    downloadedCollectionIds: Set<String> = emptySet(),
+    /** Custom on-device local playlist IDs (`LocalPlaylistStore`). */
+    localPlaylistIds: Set<String> = emptySet(),
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val columns = if (richLibraryCards) {
         compactLibraryColumns(maxWidth - PAGE_GUTTER * 2, LocalDensity.current.fontScale)
@@ -422,7 +426,8 @@ fun LibraryScreen(
 
                         // Always render local downloads regardless of online connection or sign-in state
                         if (selectedFilter == LibraryFilter.DOWNLOADS) {
-                            val downloadsItem = links.firstOrNull { it.item.browseId == "local:downloads" }?.item
+                            val primaryDeviceItem = links.firstOrNull { it.item.browseId == "local:on_device" }?.item
+                                ?: links.firstOrNull { it.item.browseId == "local:downloads" }?.item
                                 ?: ShelfItem(
                                     title = downloadedLabel,
                                     subtitle = "",
@@ -430,9 +435,18 @@ fun LibraryScreen(
                                     videoId = null,
                                     browseId = "local:downloads",
                                 )
-                            val downloadItems = (listOf(downloadsItem) + orderedDeviceItems)
-                                .distinctBy { it.browseId ?: it.title }
-                                .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                            val rawDownloadItems = (listOf(primaryDeviceItem) + orderedDeviceItems)
+                                .distinctBy { normalizeCollectionBrowseId(it.browseId, localPlaylistIds) ?: it.title }
+                            val downloadItems = projectLibraryItems(
+                                items = rawDownloadItems,
+                                isOffline = isOffline,
+                                downloadedCollectionIds = downloadedCollectionIds,
+                                localPlaylistIds = localPlaylistIds,
+                                searchQuery = searchQuery,
+                                librarySort = librarySort,
+                                pinnedPlaylists = pinnedPlaylists.toSet(),
+                                deviceItemsForInference = orderedDeviceItems,
+                            )
                             if (downloadItems.isEmpty()) {
                                 item(key = "empty_downloads", contentType = LazyContent.MESSAGE) {
                                     MessageState(
@@ -440,7 +454,7 @@ fun LibraryScreen(
                                     )
                                 }
                             } else {
-                                renderLibraryItems(
+                                renderProjectedLibraryItems(
                                     columns = columns,
                                     richArtwork = richLibraryCards,
                                     items = downloadItems,
@@ -460,16 +474,15 @@ fun LibraryScreen(
                         if (!signedIn) {
                             when (selectedFilter) {
                                 LibraryFilter.PLAYLISTS -> {
-                                    val offlinePlaylists = orderedDeviceItems.filter {
-                                        it.browseId?.startsWith("local:playlist") == true ||
-                                            it.subtitle.contains("playlist", ignoreCase = true) ||
-                                            it.title.contains("playlist", ignoreCase = true)
+                                    val devicePlaylists = orderedDeviceItems.filter {
+                                        isDevicePlaylistItem(it, localPlaylistIds)
                                     }
 
                                     renderPlaylistsSection(
                                         columns = columns,
                                         richArtwork = richLibraryCards,
-                                        ytAndLocalPlaylists = offlinePlaylists,
+                                        devicePlaylists = devicePlaylists,
+                                        remotePlaylists = emptyList(),
                                         spotifyPlaylists = spotifyPlaylists,
                                         spotifyConnected = spotifyConnected,
                                         spotifyLoading = spotifyLoading,
@@ -478,6 +491,9 @@ fun LibraryScreen(
                                         pinnedPlaylists = pinnedPlaylists.toSet(),
                                         searchQuery = searchQuery,
                                         librarySort = librarySort,
+                                        isOffline = isOffline,
+                                        downloadedCollectionIds = downloadedCollectionIds,
+                                        localPlaylistIds = localPlaylistIds,
                                         onNewPlaylist = onNewPlaylist,
                                         onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                                         onImportCsvPlaylist = onImportCsvPlaylist,
@@ -499,14 +515,23 @@ fun LibraryScreen(
                                     )
                                 }
                                 LibraryFilter.ALBUMS -> {
-                                    val offlineAlbums = orderedDeviceItems.filter {
+                                    val deviceAlbums = orderedDeviceItems.filter {
                                         val id = it.browseId
-                                        !id.isNullOrBlank() &&
-                                            (id.startsWith("local:album") || (!id.startsWith("local:playlist") && !it.subtitle.contains("playlist", ignoreCase = true)))
-                                    }.applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                        !id.isNullOrBlank() && !isDevicePlaylistItem(it, localPlaylistIds)
+                                    }
+                                    val offlineAlbums = projectLibraryAlbums(
+                                        deviceAlbums = deviceAlbums,
+                                        remoteAlbums = emptyList(),
+                                        isOffline = isOffline,
+                                        downloadedCollectionIds = downloadedCollectionIds,
+                                        localPlaylistIds = localPlaylistIds,
+                                        searchQuery = searchQuery,
+                                        librarySort = librarySort,
+                                        pinnedPlaylists = pinnedPlaylists.toSet(),
+                                    )
 
                                     if (offlineAlbums.isNotEmpty()) {
-                                        renderLibraryItems(
+                                        renderProjectedLibraryItems(
                                             columns = columns,
                                             richArtwork = richLibraryCards,
                                             items = offlineAlbums,
@@ -530,10 +555,19 @@ fun LibraryScreen(
                                 }
                                 else -> {
                                     if (links.isNotEmpty() && selectedFilter == LibraryFilter.ALL) {
-                                        val filteredLinks = (links.map { it.item } + orderedDeviceItems)
-                                            .distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
-                                        renderLibraryItems(
+                                        val rawLinks = (links.map { it.item } + orderedDeviceItems)
+                                            .distinctBy { normalizeCollectionBrowseId(it.browseId, localPlaylistIds) ?: it.title }
+                                        val filteredLinks = projectLibraryItems(
+                                            items = rawLinks,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            deviceItemsForInference = orderedDeviceItems,
+                                        )
+                                        renderProjectedLibraryItems(
                                             columns = columns,
                                             richArtwork = richLibraryCards,
                                             items = filteredLinks,
@@ -564,16 +598,15 @@ fun LibraryScreen(
                             is UiState.Error -> {
                                 when (selectedFilter) {
                                     LibraryFilter.PLAYLISTS -> {
-                                        val offlinePlaylists = orderedDeviceItems.filter {
-                                            it.browseId?.startsWith("local:playlist") == true ||
-                                                it.subtitle.contains("playlist", ignoreCase = true) ||
-                                                it.title.contains("playlist", ignoreCase = true)
+                                        val devicePlaylists = orderedDeviceItems.filter {
+                                            isDevicePlaylistItem(it, localPlaylistIds)
                                         }
 
                                         renderPlaylistsSection(
                                             columns = columns,
                                             richArtwork = richLibraryCards,
-                                            ytAndLocalPlaylists = offlinePlaylists,
+                                            devicePlaylists = devicePlaylists,
+                                            remotePlaylists = emptyList(),
                                             spotifyPlaylists = spotifyPlaylists,
                                             spotifyConnected = spotifyConnected,
                                             spotifyLoading = spotifyLoading,
@@ -582,6 +615,9 @@ fun LibraryScreen(
                                             pinnedPlaylists = pinnedPlaylists.toSet(),
                                             searchQuery = searchQuery,
                                             librarySort = librarySort,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
                                             onNewPlaylist = onNewPlaylist,
                                             onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                                             onImportCsvPlaylist = onImportCsvPlaylist,
@@ -603,14 +639,23 @@ fun LibraryScreen(
                                         )
                                     }
                                     LibraryFilter.ALBUMS -> {
-                                        val offlineAlbums = orderedDeviceItems.filter {
+                                        val deviceAlbums = orderedDeviceItems.filter {
                                             val id = it.browseId
-                                            !id.isNullOrBlank() &&
-                                                (id.startsWith("local:album") || (!id.startsWith("local:playlist") && !it.subtitle.contains("playlist", ignoreCase = true)))
-                                        }.applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                            !id.isNullOrBlank() && !isDevicePlaylistItem(it, localPlaylistIds)
+                                        }
+                                        val offlineAlbums = projectLibraryAlbums(
+                                            deviceAlbums = deviceAlbums,
+                                            remoteAlbums = emptyList(),
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        )
 
                                         if (offlineAlbums.isNotEmpty()) {
-                                            renderLibraryItems(
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
                                                 items = offlineAlbums,
@@ -633,11 +678,20 @@ fun LibraryScreen(
                                         }
                                     }
                                     LibraryFilter.ALL -> {
-                                        val offlineItems = (links.map { it.item } + orderedDeviceItems)
-                                            .distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                        val rawOfflineItems = (links.map { it.item } + orderedDeviceItems)
+                                            .distinctBy { normalizeCollectionBrowseId(it.browseId, localPlaylistIds) ?: it.title }
+                                        val offlineItems = projectLibraryItems(
+                                            items = rawOfflineItems,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            deviceItemsForInference = orderedDeviceItems,
+                                        )
                                         if (offlineItems.isNotEmpty()) {
-                                            renderLibraryItems(
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
                                                 items = offlineItems,
@@ -688,38 +742,49 @@ fun LibraryScreen(
                                             browseId = YtMusicRepository.LIKED_MUSIC,
                                         )
 
-                                        val downloadsItem = links.firstOrNull { it.item.browseId == "local:downloads" }?.item
-                                            ?: ShelfItem(
-                                                title = downloadedLabel,
-                                                subtitle = "",
-                                                thumbnailUrl = null,
-                                                videoId = null,
-                                                browseId = "local:downloads",
-                                            )
-
-                                        val localMusicItem = links.firstOrNull { it.item.browseId == "local:all" }?.item
-                                            ?: ShelfItem(
-                                                title = "Local Music",
-                                                subtitle = "",
-                                                thumbnailUrl = null,
-                                                videoId = null,
-                                                browseId = "local:all",
-                                            )
-
+                                        val onDeviceItem = links.firstOrNull { it.item.browseId == "local:on_device" }?.item
                                         val cachedSongsItem = links.firstOrNull { it.item.browseId == "local:cache" }?.item
-                                        val quickItems = listOfNotNull(likedMusicItem, downloadsItem, localMusicItem, cachedSongsItem)
-                                        val filteredQuick = if (searchQuery.isBlank()) {
-                                            quickItems
+                                        val quickItems = if (onDeviceItem != null) {
+                                            listOfNotNull(likedMusicItem, onDeviceItem, cachedSongsItem)
                                         } else {
-                                            val q = searchQuery.trim()
-                                            quickItems.filter { it.title.contains(q, ignoreCase = true) }
-                                        }
+                                            val downloadsItem = links.firstOrNull { it.item.browseId == "local:downloads" }?.item
+                                                ?: ShelfItem(
+                                                    title = downloadedLabel,
+                                                    subtitle = "",
+                                                    thumbnailUrl = null,
+                                                    videoId = null,
+                                                    browseId = "local:downloads",
+                                                )
 
-                                        if (filteredQuick.isNotEmpty()) {
-                                            renderLibraryItems(
+                                            val localMusicItem = links.firstOrNull { it.item.browseId == "local:all" }?.item
+                                                ?: ShelfItem(
+                                                    title = "Local Music",
+                                                    subtitle = "",
+                                                    thumbnailUrl = null,
+                                                    videoId = null,
+                                                    browseId = "local:all",
+                                                )
+
+                                            listOfNotNull(likedMusicItem, downloadsItem, localMusicItem, cachedSongsItem)
+                                        }
+                                        val allProjection = projectLibraryAllItems(
+                                            quickItems = quickItems,
+                                            shelves = shelves,
+                                            deviceItems = orderedDeviceItems,
+                                            playlistsShelfTitle = PLAYLISTS,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        )
+
+                                        if (allProjection.quickItems.isNotEmpty()) {
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
-                                                items = filteredQuick,
+                                                items = allProjection.quickItems,
                                                 viewMode = mode,
                                                 pinnedPlaylists = pinnedPlaylists.toSet(),
                                                 onShelfItemClick = onShelfItemClick,
@@ -731,25 +796,10 @@ fun LibraryScreen(
                                             )
                                         }
 
-                                        // Recent items across all categories
-                                        val quickKeys = quickItems.mapNotNullTo(mutableSetOf("VLLM", "LM")) { it.browseId }
-                                        val recentItems = shelves.flatMap { shelf ->
-                                            if (shelf.title == PLAYLISTS || shelf.title.equals("Playlists", ignoreCase = true)) {
-                                                shelf.copy(items = shelf.items.withCloudDateOrder(librarySort)).pinnedFirst(pinnedPlaylists).items
-                                            } else {
-                                                shelf.items.withCloudDateOrder(librarySort)
-                                            }
-                                        }.filter {
-                                            it.browseId !in quickKeys &&
-                                                !it.title.equals("Liked Music", ignoreCase = true) &&
-                                                !it.title.equals("Liked Songs", ignoreCase = true)
-                                        }.distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
-
-                                        renderLibraryItems(
+                                        renderProjectedLibraryItems(
                                             columns = columns,
                                             richArtwork = richLibraryCards,
-                                            items = recentItems,
+                                            items = allProjection.recentItems,
                                             viewMode = mode,
                                             pinnedPlaylists = pinnedPlaylists.toSet(),
                                             onShelfItemClick = onShelfItemClick,
@@ -762,10 +812,8 @@ fun LibraryScreen(
                                     }
 
                                     LibraryFilter.PLAYLISTS -> {
-                                        val localAndDownloadedPlaylists = orderedDeviceItems.filter {
-                                            it.browseId?.startsWith("local:playlist") == true ||
-                                                it.subtitle.contains("playlist", ignoreCase = true) ||
-                                                it.title.contains("playlist", ignoreCase = true)
+                                        val devicePlaylists = orderedDeviceItems.filter {
+                                            isDevicePlaylistItem(it, localPlaylistIds)
                                         }
                                         val playlistShelf = shelves.firstOrNull {
                                             it.title == PLAYLISTS || it.title.equals("Playlists", ignoreCase = true)
@@ -773,13 +821,12 @@ fun LibraryScreen(
                                         val remotePlaylists = playlistShelf?.let { shelf ->
                                             shelf.copy(items = shelf.items.withCloudDateOrder(librarySort)).pinnedFirst(pinnedPlaylists).items
                                         }.orEmpty()
-                                        val playlists = (localAndDownloadedPlaylists + remotePlaylists)
-                                            .distinctBy { it.browseId ?: it.title }
 
                                         renderPlaylistsSection(
                                             columns = columns,
                                             richArtwork = richLibraryCards,
-                                            ytAndLocalPlaylists = playlists,
+                                            devicePlaylists = devicePlaylists,
+                                            remotePlaylists = remotePlaylists,
                                             spotifyPlaylists = spotifyPlaylists,
                                             spotifyConnected = spotifyConnected,
                                             spotifyLoading = spotifyLoading,
@@ -788,6 +835,9 @@ fun LibraryScreen(
                                             pinnedPlaylists = pinnedPlaylists.toSet(),
                                             searchQuery = searchQuery,
                                             librarySort = librarySort,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
                                             onNewPlaylist = onNewPlaylist,
                                             onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                                             onImportCsvPlaylist = onImportCsvPlaylist,
@@ -808,18 +858,24 @@ fun LibraryScreen(
                                     }
 
                                     LibraryFilter.ALBUMS -> {
-                                        val localAndDownloadedAlbums = orderedDeviceItems.filter {
+                                        val deviceAlbums = orderedDeviceItems.filter {
                                             val id = it.browseId
-                                            !id.isNullOrBlank() &&
-                                                (id.startsWith("local:album") || (!id.startsWith("local:playlist") && !it.subtitle.contains("playlist", ignoreCase = true)))
+                                            !id.isNullOrBlank() && !isDevicePlaylistItem(it, localPlaylistIds)
                                         }
                                         val albumShelf = shelves.firstOrNull {
                                             it.title.equals("Albums", ignoreCase = true)
                                         }
                                         val remoteAlbums = albumShelf?.items.orEmpty().withCloudDateOrder(librarySort)
-                                        val albums = (localAndDownloadedAlbums + remoteAlbums)
-                                            .distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                        val albums = projectLibraryAlbums(
+                                            deviceAlbums = deviceAlbums,
+                                            remoteAlbums = remoteAlbums,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        )
 
                                         if (albums.isEmpty()) {
                                             item(key = "empty_albums") {
@@ -828,7 +884,7 @@ fun LibraryScreen(
                                                 )
                                             }
                                         } else {
-                                            renderLibraryItems(
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
                                                 items = albums,
@@ -848,8 +904,18 @@ fun LibraryScreen(
                                             it.title.equals("Artists", ignoreCase = true) ||
                                                 it.title.equals("Subscriptions", ignoreCase = true)
                                         }
-                                        val artists = artistShelves.flatMap { it.items.withCloudDateOrder(librarySort) }.distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                        val rawArtists = artistShelves.flatMap { it.items.withCloudDateOrder(librarySort) }
+                                            .distinctBy { it.browseId ?: it.title }
+                                        val artists = projectLibraryItems(
+                                            items = rawArtists,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            deviceItemsForInference = orderedDeviceItems,
+                                        )
 
                                         if (artists.isEmpty()) {
                                             item(key = "empty_artists") {
@@ -858,7 +924,7 @@ fun LibraryScreen(
                                                 )
                                             }
                                         } else {
-                                            renderLibraryItems(
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
                                                 items = artists,
@@ -874,9 +940,18 @@ fun LibraryScreen(
                                     }
 
                                     LibraryFilter.DOWNLOADS -> {
-                                        val downloadItems = (links.map { it.item } + orderedDeviceItems)
-                                            .distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                        val rawDownloads = (links.map { it.item } + orderedDeviceItems)
+                                            .distinctBy { normalizeCollectionBrowseId(it.browseId, localPlaylistIds) ?: it.title }
+                                        val downloadItems = projectLibraryItems(
+                                            items = rawDownloads,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            deviceItemsForInference = orderedDeviceItems,
+                                        )
 
                                         if (downloadItems.isEmpty()) {
                                             item(key = "empty_downloads") {
@@ -885,7 +960,7 @@ fun LibraryScreen(
                                                 )
                                             }
                                         } else {
-                                            renderLibraryItems(
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
                                                 items = downloadItems,
@@ -1068,39 +1143,6 @@ private fun List<ShelfItem>.withDeviceDateOrder(sort: LibrarySort): List<ShelfIt
     return sortedWith(compareBy<ShelfItem> { it.libraryAddedAt == null }.then(byDate))
 }
 
-private fun List<ShelfItem>.applyFilterAndSort(
-    query: String,
-    sort: LibrarySort,
-    pinned: Set<String>,
-): List<ShelfItem> {
-    val filtered = if (query.isBlank()) {
-        this
-    } else {
-        val q = query.trim()
-        filter {
-            it.title.contains(q, ignoreCase = true) ||
-                it.subtitle.contains(q, ignoreCase = true)
-        }
-    }
-    return when (sort) {
-        LibrarySort.DEFAULT, LibrarySort.DATE_NEWEST, LibrarySort.DATE_OLDEST -> {
-            filtered.sortedByDescending { it.browseId != null && it.browseId in pinned }
-        }
-        LibrarySort.TITLE_ASC -> {
-            filtered.sortedWith(
-                compareByDescending<ShelfItem> { it.browseId != null && it.browseId in pinned }
-                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
-            )
-        }
-        LibrarySort.TITLE_DESC -> {
-            filtered.sortedWith(
-                compareByDescending<ShelfItem> { it.browseId != null && it.browseId in pinned }
-                    .thenByDescending(String.CASE_INSENSITIVE_ORDER) { it.title },
-            )
-        }
-    }
-}
-
 private sealed interface PlaylistGridSlot {
     val stableKey: String
 
@@ -1111,7 +1153,7 @@ private sealed interface PlaylistGridSlot {
 
     data class Item(
         override val stableKey: String,
-        val item: ShelfItem,
+        val projected: ProjectedLibraryItem,
     ) : PlaylistGridSlot
 }
 
@@ -1119,7 +1161,8 @@ private sealed interface PlaylistGridSlot {
 private fun LazyListScope.renderPlaylistsSection(
     columns: Int,
     richArtwork: Boolean,
-    ytAndLocalPlaylists: List<ShelfItem>,
+    devicePlaylists: List<ShelfItem>,
+    remotePlaylists: List<ShelfItem>,
     spotifyPlaylists: List<ShelfItem>,
     spotifyConnected: Boolean,
     spotifyLoading: Boolean,
@@ -1128,6 +1171,9 @@ private fun LazyListScope.renderPlaylistsSection(
     pinnedPlaylists: Set<String>,
     searchQuery: String,
     librarySort: LibrarySort,
+    isOffline: Boolean,
+    downloadedCollectionIds: Set<String>,
+    localPlaylistIds: Set<String>,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)?,
     onImportCsvPlaylist: (() -> Unit)?,
@@ -1139,80 +1185,129 @@ private fun LazyListScope.renderPlaylistsSection(
     reduceAnimation: Boolean = false,
     emptyNonSpotifyContent: LazyListScope.() -> Unit,
 ) {
-    when (playlistSourceFilter) {
-        PlaylistSourceFilter.SPOTIFY -> {
-            if (!spotifyConnected) {
-                item(key = "spotify_connect_prompt", contentType = LazyContent.MESSAGE) {
-                    MessageState(
-                        message = "Connect Spotify to browse your Spotify playlists directly in Library",
-                        actionLabel = if (onOpenSpotify != null) "Connect Spotify" else null,
-                        onAction = onOpenSpotify,
-                    )
-                }
-            } else if (spotifyLoading && spotifyPlaylists.isEmpty()) {
-                librarySkeleton()
-            } else {
-                val filteredSpotify = spotifyPlaylists.applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists)
-                if (filteredSpotify.isEmpty()) {
-                    item(key = "empty_spotify_playlists", contentType = LazyContent.MESSAGE) {
-                        MessageState(
-                            message = if (searchQuery.isNotBlank()) {
-                                "No Spotify playlists match your search"
-                            } else {
-                                "No Spotify playlists found"
-                            },
-                        )
-                    }
-                } else {
-                    renderLibraryItems(
-                        columns = columns,
-                        richArtwork = richArtwork,
-                        items = filteredSpotify,
-                        viewMode = viewMode,
-                        pinnedPlaylists = pinnedPlaylists,
-                        onShelfItemClick = onShelfItemClick,
-                        onShelfItemLongPress = onShelfItemLongPress,
-                        keyPrefix = "sp:",
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        reduceAnimation = reduceAnimation,
-                    )
-                }
+    if (playlistSourceFilter == PlaylistSourceFilter.SPOTIFY) {
+        if (!spotifyConnected) {
+            item(key = "spotify_connect_prompt", contentType = LazyContent.MESSAGE) {
+                MessageState(
+                    message = "Connect Spotify to browse your Spotify playlists directly in Library",
+                    actionLabel = if (onOpenSpotify != null) "Connect Spotify" else null,
+                    onAction = onOpenSpotify,
+                )
             }
-        }
-        PlaylistSourceFilter.YOUTUBE, PlaylistSourceFilter.ALL -> {
-            val baseItems = if (playlistSourceFilter == PlaylistSourceFilter.YOUTUBE || !spotifyConnected) {
-                ytAndLocalPlaylists
-            } else {
-                (ytAndLocalPlaylists + spotifyPlaylists).distinctBy { it.browseId ?: it.title }
-            }
-            val visibleItems = baseItems.applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists)
-            renderPlaylistTabContent(
-                columns = columns,
-                richArtwork = richArtwork,
-                items = visibleItems,
-                viewMode = viewMode,
+        } else if (spotifyLoading && spotifyPlaylists.isEmpty()) {
+            librarySkeleton()
+        } else {
+            val filteredSpotify = projectLibraryPlaylists(
+                devicePlaylists = emptyList(),
+                remotePlaylists = emptyList(),
+                spotifyPlaylists = spotifyPlaylists,
+                spotifyConnected = spotifyConnected,
+                sourceFilter = PlaylistSourceFilter.SPOTIFY,
+                isOffline = isOffline,
+                downloadedCollectionIds = downloadedCollectionIds,
+                localPlaylistIds = localPlaylistIds,
+                searchQuery = searchQuery,
+                librarySort = librarySort,
                 pinnedPlaylists = pinnedPlaylists,
-                showActions = searchQuery.isBlank(),
-                onNewPlaylist = onNewPlaylist,
-                onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                onImportCsvPlaylist = onImportCsvPlaylist,
-                onShelfItemClick = onShelfItemClick,
-                onShelfItemLongPress = onShelfItemLongPress,
-                sharedTransitionScope = sharedTransitionScope,
-                animatedVisibilityScope = animatedVisibilityScope,
-                reduceAnimation = reduceAnimation,
-                emptyContent = emptyNonSpotifyContent,
             )
+            if (filteredSpotify.isEmpty()) {
+                item(key = "empty_spotify_playlists", contentType = LazyContent.MESSAGE) {
+                    MessageState(
+                        message = if (searchQuery.isNotBlank()) {
+                            "No Spotify playlists match your search"
+                        } else {
+                            "No Spotify playlists found"
+                        },
+                    )
+                }
+            } else {
+                renderProjectedLibraryItems(
+                    columns = columns,
+                    richArtwork = richArtwork,
+                    items = filteredSpotify,
+                    viewMode = viewMode,
+                    pinnedPlaylists = pinnedPlaylists,
+                    onShelfItemClick = onShelfItemClick,
+                    onShelfItemLongPress = onShelfItemLongPress,
+                    keyPrefix = "sp:",
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    reduceAnimation = reduceAnimation,
+                )
+            }
         }
+        return
     }
+
+    val visibleItems = projectLibraryPlaylists(
+        devicePlaylists = devicePlaylists,
+        remotePlaylists = remotePlaylists,
+        spotifyPlaylists = spotifyPlaylists,
+        spotifyConnected = spotifyConnected,
+        sourceFilter = playlistSourceFilter,
+        isOffline = isOffline,
+        downloadedCollectionIds = downloadedCollectionIds,
+        localPlaylistIds = localPlaylistIds,
+        searchQuery = searchQuery,
+        librarySort = librarySort,
+        pinnedPlaylists = pinnedPlaylists,
+    )
+    val showActions = searchQuery.isBlank() &&
+        (playlistSourceFilter == PlaylistSourceFilter.ALL || playlistSourceFilter == PlaylistSourceFilter.YOUTUBE)
+    val effectiveEmptyContent: LazyListScope.() -> Unit = when (playlistSourceFilter) {
+        PlaylistSourceFilter.ON_DEVICE -> {
+            {
+                item(key = "empty_on_device_playlists", contentType = LazyContent.MESSAGE) {
+                    MessageState(
+                        message = if (searchQuery.isNotBlank()) {
+                            "No playlists match your search"
+                        } else {
+                            stringResource(Res.string.no_on_device_playlists)
+                        },
+                    )
+                }
+            }
+        }
+        PlaylistSourceFilter.LOCAL -> {
+            {
+                item(key = "empty_local_playlists", contentType = LazyContent.MESSAGE) {
+                    MessageState(
+                        message = if (searchQuery.isNotBlank()) {
+                            "No playlists match your search"
+                        } else {
+                            stringResource(Res.string.no_local_playlists)
+                        },
+                    )
+                }
+            }
+        }
+        else -> emptyNonSpotifyContent
+    }
+
+    renderPlaylistTabContent(
+        columns = columns,
+        richArtwork = richArtwork,
+        items = visibleItems,
+        viewMode = viewMode,
+        pinnedPlaylists = pinnedPlaylists,
+        showActions = showActions,
+        onNewPlaylist = onNewPlaylist,
+        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+        onImportCsvPlaylist = onImportCsvPlaylist,
+        onShelfItemClick = onShelfItemClick,
+        onShelfItemLongPress = onShelfItemLongPress,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+        reduceAnimation = reduceAnimation,
+        emptyContent = effectiveEmptyContent,
+    )
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 private fun LazyListScope.renderPlaylistTabContent(
     columns: Int,
     richArtwork: Boolean,
-    items: List<ShelfItem>,
+    items: List<ProjectedLibraryItem>,
     viewMode: LibraryViewMode,
     pinnedPlaylists: Set<String>,
     showActions: Boolean,
@@ -1245,7 +1340,7 @@ private fun LazyListScope.renderPlaylistTabContent(
         if (items.isEmpty()) {
             emptyContent()
         } else {
-            renderLibraryItems(
+            renderProjectedLibraryItems(
                 columns = columns,
                 richArtwork = richArtwork,
                 items = items,
@@ -1296,9 +1391,9 @@ private fun LazyListScope.renderPlaylistTabContent(
         }
     }
 
-    val itemKeys = uniqueKeys(items) { it.lazyKey() }
-    val itemSlots = items.mapIndexed { index, item ->
-        PlaylistGridSlot.Item("grid:" + itemKeys[index], item)
+    val itemKeys = uniqueKeys(items) { it.item.lazyKey() }
+    val itemSlots = items.mapIndexed { index, projected ->
+        PlaylistGridSlot.Item("grid:" + itemKeys[index], projected)
     }
     val slots = actionSlots + itemSlots
     if (slots.isNotEmpty()) {
@@ -1318,12 +1413,15 @@ private fun LazyListScope.renderPlaylistTabContent(
                     when (slot) {
                         is PlaylistGridSlot.Action -> slot.content(Modifier.weight(1f))
                         is PlaylistGridSlot.Item -> {
-                            val item = slot.item
+                            val projected = slot.projected
+                            val item = projected.item
                             val sharedKey = slot.stableKey.removePrefix("grid:")
                             val isPinned = item.browseId != null && item.browseId in pinnedPlaylists
                             ShelfCard(
                                 item = item,
                                 isPinned = isPinned,
+                                badge = projected.metadata.badge,
+                                dimmed = projected.metadata.isDimmed,
                                 onClick = { onShelfItemClick(item) },
                                 onLongPress = { onShelfItemLongPress(item) },
                                 modifier = Modifier.weight(1f),
@@ -1356,10 +1454,10 @@ private fun LazyListScope.renderPlaylistTabContent(
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
-private fun LazyListScope.renderLibraryItems(
+private fun LazyListScope.renderProjectedLibraryItems(
     columns: Int,
     richArtwork: Boolean,
-    items: List<ShelfItem>,
+    items: List<ProjectedLibraryItem>,
     viewMode: LibraryViewMode,
     pinnedPlaylists: Set<String>,
     onShelfItemClick: (ShelfItem) -> Unit,
@@ -1369,9 +1467,9 @@ private fun LazyListScope.renderLibraryItems(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     reduceAnimation: Boolean = false,
 ) {
-    val itemSharedKeys = uniqueKeys(items) { keyPrefix + it.lazyKey() }
+    val itemSharedKeys = uniqueKeys(items) { keyPrefix + it.item.lazyKey() }
     if (viewMode == LibraryViewMode.GRID) {
-        val indexedItems = items.mapIndexed { index, item -> item to itemSharedKeys[index] }
+        val indexedItems = items.mapIndexed { index, projected -> projected to itemSharedKeys[index] }
         val rows = indexedItems.chunked(columns)
         val pairKeys = uniqueKeys(rows) { pair ->
             keyPrefix + "grid:" + (pair.firstOrNull()?.second ?: "")
@@ -1387,11 +1485,14 @@ private fun LazyListScope.renderLibraryItems(
                     .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                rowItems.forEach { (item, sharedKey) ->
+                rowItems.forEach { (projected, sharedKey) ->
+                    val item = projected.item
                     val isPinned = item.browseId != null && item.browseId in pinnedPlaylists
                     ShelfCard(
                         item = item,
                         isPinned = isPinned,
+                        badge = projected.metadata.badge,
+                        dimmed = projected.metadata.isDimmed,
                         onClick = { onShelfItemClick(item) },
                         onLongPress = { onShelfItemLongPress(item) },
                         modifier = Modifier.weight(1f),
@@ -1420,7 +1521,8 @@ private fun LazyListScope.renderLibraryItems(
             items,
             key = { index, _ -> itemSharedKeys[index] },
             contentType = { _, _ -> LazyContent.BROWSE_ROW },
-        ) { index, item ->
+        ) { index, projected ->
+            val item = projected.item
             val sharedKey = itemSharedKeys[index]
             val isPinned = item.browseId != null && item.browseId in pinnedPlaylists
             val isArtist = isArtistItem(item)
@@ -1429,6 +1531,8 @@ private fun LazyListScope.renderLibraryItems(
                 isPinned = isPinned,
                 isArtist = isArtist,
                 albumSleeve = richArtwork && libraryArtworkType(item) == BrowseType.ALBUM,
+                badge = projected.metadata.badge,
+                dimmed = projected.metadata.isDimmed,
                 onClick = { onShelfItemClick(item) },
                 onLongPress = { onShelfItemLongPress(item) },
                 artworkModifier = Modifier.librarySharedBounds(
@@ -1481,6 +1585,9 @@ private fun LibraryFilterChips(
     onPlaylistSourceSelect: (PlaylistSourceFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val allLabel = stringResource(Res.string.library_filter_all)
+    val onDeviceLabel = stringResource(Res.string.library_filter_on_device)
+    val localLabel = stringResource(Res.string.library_badge_local)
     val playlistsLabel = stringResource(Res.string.playlists)
     val albumsLabel = stringResource(Res.string.albums)
     val artistsLabel = stringResource(Res.string.artists)
@@ -1503,7 +1610,7 @@ private fun LibraryFilterChips(
     ) { expanded ->
         if (!expanded) {
             val labels = listOf(
-                LibraryFilter.ALL.label,
+                allLabel,
                 playlistsLabel,
                 albumsLabel,
                 artistsLabel,
@@ -1601,6 +1708,79 @@ private fun LibraryFilterChips(
                                 }
                             },
                         )
+
+                        AnimatedVisibility(
+                            visible = playlistSourceFilter == PlaylistSourceFilter.ALL,
+                            enter = sourceEnter,
+                            exit = sourceExit,
+                        ) {
+                            LibraryNestedPill(
+                                label = allLabel,
+                                selected = playlistSourceFilter == PlaylistSourceFilter.ALL,
+                                activeColor = activeAccent,
+                                activeLabelColor = activeLabelColor,
+                                trackFill = chipTrackFill,
+                                seamColor = null,
+                                extraStartPadding = 0.dp,
+                                onClick = { onPlaylistSourceSelect(PlaylistSourceFilter.ALL) },
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = playlistSourceFilter == PlaylistSourceFilter.ALL ||
+                                playlistSourceFilter == PlaylistSourceFilter.ON_DEVICE,
+                            enter = sourceEnter,
+                            exit = sourceExit,
+                        ) {
+                            val selected = playlistSourceFilter == PlaylistSourceFilter.ON_DEVICE
+                            val extraStart by animateDpAsState(
+                                targetValue = if (selected) 10.dp else 0.dp,
+                                animationSpec = if (reduceAnimation) tween(0) else tween(220, easing = FastOutSlowInEasing),
+                                label = "on_device_pill_start_pad",
+                            )
+                            LibraryNestedPill(
+                                label = onDeviceLabel,
+                                selected = selected,
+                                activeColor = activeAccent,
+                                activeLabelColor = activeLabelColor,
+                                trackFill = chipTrackFill,
+                                seamColor = null,
+                                extraStartPadding = extraStart,
+                                onClick = {
+                                    onPlaylistSourceSelect(
+                                        if (selected) PlaylistSourceFilter.ALL else PlaylistSourceFilter.ON_DEVICE,
+                                    )
+                                },
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = playlistSourceFilter == PlaylistSourceFilter.ALL ||
+                                playlistSourceFilter == PlaylistSourceFilter.LOCAL,
+                            enter = sourceEnter,
+                            exit = sourceExit,
+                        ) {
+                            val selected = playlistSourceFilter == PlaylistSourceFilter.LOCAL
+                            val extraStart by animateDpAsState(
+                                targetValue = if (selected) 10.dp else 0.dp,
+                                animationSpec = if (reduceAnimation) tween(0) else tween(220, easing = FastOutSlowInEasing),
+                                label = "local_pill_start_pad",
+                            )
+                            LibraryNestedPill(
+                                label = localLabel,
+                                selected = selected,
+                                activeColor = activeAccent,
+                                activeLabelColor = activeLabelColor,
+                                trackFill = chipTrackFill,
+                                seamColor = null,
+                                extraStartPadding = extraStart,
+                                onClick = {
+                                    onPlaylistSourceSelect(
+                                        if (selected) PlaylistSourceFilter.ALL else PlaylistSourceFilter.LOCAL,
+                                    )
+                                },
+                            )
+                        }
 
                         AnimatedVisibility(
                             visible = playlistSourceFilter == PlaylistSourceFilter.ALL ||
@@ -1747,6 +1927,8 @@ private fun LibraryItemRow(
     isPinned: Boolean,
     isArtist: Boolean,
     albumSleeve: Boolean = false,
+    badge: LibraryItemBadge? = null,
+    dimmed: Boolean = false,
     onClick: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1756,6 +1938,7 @@ private fun LibraryItemRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .alpha(if (dimmed) 0.52f else 1f)
             .clip(RoundedCornerShape(12.dp))
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
@@ -1787,15 +1970,26 @@ private fun LibraryItemRow(
                 overflow = TextOverflow.Ellipsis,
             )
             val displaySubtitle = localizeCardSubtitle(item.subtitle)
-            if (displaySubtitle.isNotBlank()) {
+            if (badge != null || displaySubtitle.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
-                Text(
-                    text = displaySubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (badge != null) {
+                        LibraryBadgePill(badge)
+                    }
+                    if (displaySubtitle.isNotBlank()) {
+                        Text(
+                            text = displaySubtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
             }
         }
 
@@ -2362,6 +2556,9 @@ fun LibraryGridPage(
     modifier: Modifier = Modifier,
     onNewPlaylist: (() -> Unit)? = null,
     richLibraryCards: Boolean = false,
+    isOffline: Boolean = false,
+    downloadedCollectionIds: Set<String> = emptySet(),
+    localPlaylistIds: Set<String> = emptySet(),
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
@@ -2372,12 +2569,29 @@ fun LibraryGridPage(
         shelf.copy(items = shelf.items.withCloudDateOrder(librarySort))
             .sortedForLibrary(librarySort).pinnedFirst(pinnedPlaylists)
     }
+    val projectedItems = remember(
+        sortedShelf,
+        isOffline,
+        downloadedCollectionIds,
+        localPlaylistIds,
+        librarySort,
+        pinnedPlaylists,
+    ) {
+        projectLibraryItems(
+            items = sortedShelf.items,
+            isOffline = isOffline,
+            downloadedCollectionIds = downloadedCollectionIds,
+            localPlaylistIds = localPlaylistIds,
+            librarySort = librarySort,
+            pinnedPlaylists = pinnedPlaylists.toSet(),
+        )
+    }
     val pinned = remember(pinnedPlaylists) { pinnedPlaylists.toHashSet() }
-    val keys = rememberShelfKeys(sortedShelf.items)
+    val keys = rememberShelfKeys(projectedItems.map { it.item })
     val listState = rememberLazyListState()
 
     LaunchedEffect(libraryViewMode) {
-        val totalCount = sortedShelf.items.size + if (onNewPlaylist != null) 1 else 0
+        val totalCount = projectedItems.size + if (onNewPlaylist != null) 1 else 0
         if (totalCount > 0) {
             if (libraryViewMode == LibraryViewMode.LIST) {
                 val target = gridState.firstVisibleItemIndex.coerceIn(0, totalCount - 1)
@@ -2433,10 +2647,11 @@ fun LibraryGridPage(
                                     }
                                 }
                                 gridItemsIndexed(
-                                    sortedShelf.items,
+                                    projectedItems,
                                     key = { index, _ -> keys[index] },
                                     contentType = { _, _ -> LazyContent.CARD },
-                                ) { index, item ->
+                                ) { index, projected ->
+                                    val item = projected.item
                                     val sharedKey = keys[index]
                                     ShelfCard(
                                         item = item,
@@ -2444,6 +2659,8 @@ fun LibraryGridPage(
                                         onLongPress = { onItemLongPress(item) },
                                         modifier = Modifier.fillMaxWidth(),
                                         isPinned = item.browseId != null && item.browseId in pinned,
+                                        badge = projected.metadata.badge,
+                                        dimmed = projected.metadata.isDimmed,
                                         artwork = libraryCardArtwork(item, richLibraryCards),
                                         artworkModifier = Modifier.librarySharedBounds(
                                             key = "lib_art:$sharedKey",
@@ -2481,16 +2698,19 @@ fun LibraryGridPage(
                                 }
                             }
                             itemsIndexed(
-                                sortedShelf.items,
+                                projectedItems,
                                 key = { index, _ -> keys[index] },
                                 contentType = { _, _ -> LazyContent.BROWSE_ROW },
-                            ) { index, item ->
+                            ) { index, projected ->
+                                val item = projected.item
                                 val sharedKey = keys[index]
                                 LibraryItemRow(
                                     item = item,
                                     isPinned = item.browseId != null && item.browseId in pinned,
                                     isArtist = isArtistItem(item),
                                     albumSleeve = richLibraryCards && libraryArtworkType(item) == BrowseType.ALBUM,
+                                    badge = projected.metadata.badge,
+                                    dimmed = projected.metadata.isDimmed,
                                     onClick = { onItemClick(item) },
                                     onLongPress = { onItemLongPress(item) },
                                     artworkModifier = Modifier.librarySharedBounds(

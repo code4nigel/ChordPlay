@@ -212,7 +212,35 @@ object Downloads {
             _collections.updateAndGet { collections + it }
             _cancelled.updateAndGet { cancelled + it }
             indexReady.complete(Unit)
+            backfillMissingLocalPaths(context.applicationContext)
         }
+    }
+
+    private fun backfillMissingLocalPaths(context: Context) {
+        val missing = _savedMetadata.value.values.filter { it.localPath == null }
+        if (missing.isEmpty()) return
+        val resolvedByUri = HashMap<String, String>()
+        for (meta in missing) {
+            if (meta.uri in resolvedByUri) continue
+            val uri = runCatching { meta.uri.toUri() }.getOrNull() ?: continue
+            DownloadStore.readableFilePath(context, uri)?.let { path ->
+                resolvedByUri[meta.uri] = path
+            }
+        }
+        if (resolvedByUri.isEmpty()) return
+        record(
+            saved = { it },
+            meta = { current ->
+                current.mapValues { (_, saved) ->
+                    if (saved.localPath == null) {
+                        val resolved = resolvedByUri[saved.uri]
+                        if (resolved != null) saved.copy(localPath = resolved) else saved
+                    } else {
+                        saved
+                    }
+                }
+            },
+        )
     }
 
     private fun migrateLegacy(legacy: SharedPreferences) {
@@ -431,6 +459,19 @@ object Downloads {
         forget(videoId)
         return null
     }
+
+    fun isReadableLocalPath(path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        val file = File(path)
+        return file.isFile && file.canRead()
+    }
+
+    /**
+     * Returns the directly readable filesystem path for [videoId] when known and
+     * readable, or null to fall back safely to the MediaStore `content://` URI.
+     */
+    fun verifiedLocalPath(videoId: String): String? =
+        _savedMetadata.value[videoId]?.localPath?.takeIf(::isReadableLocalPath)
 
     /** Delete the file saved for [videoId] and forget it. */
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(Dispatchers.IO) {
@@ -776,6 +817,7 @@ object Downloads {
         uri: Uri,
         downloadFormat: String? = null,
         artworkUri: String? = null,
+        localPath: String? = null,
         newlyCreated: Boolean = false,
     ) {
         val ids = setOf(asked.videoId, fetched.videoId)
@@ -813,6 +855,7 @@ object Downloads {
             durationText = asked.durationText,
             albumName = album,
             uri = uri.toString(),
+            localPath = localPath,
             downloadFormat = downloadFormat,
             dateAddedSeconds = dateAddedSeconds,
         )
@@ -824,6 +867,7 @@ object Downloads {
             durationText = fetched.durationText,
             albumName = album,
             uri = uri.toString(),
+            localPath = localPath,
             downloadFormat = downloadFormat,
             dateAddedSeconds = dateAddedSeconds,
         )
@@ -893,6 +937,7 @@ object Downloads {
         val seenUris = mutableSetOf<String>()
         val migratedAddedByUri = mutableMapOf<String, Long>()
         val migratedFormatByUri = mutableMapOf<String, String>()
+        val migratedPathByUri = mutableMapOf<String, String>()
 
         for ((_, meta) in metaMap) {
             // A downloaded music video and the catalogue track it resolved to
@@ -917,6 +962,10 @@ object Downloads {
                     ?: legacyYoutubeDownloadBadge(context, uri)?.also {
                         migratedFormatByUri[meta.uri] = it
                     }
+                val resolvedPath = meta.localPath?.takeIf(::isReadableLocalPath)
+                    ?: DownloadStore.readableFilePath(context, uri)?.also {
+                        if (meta.localPath == null) migratedPathByUri[meta.uri] = it
+                    }
                 result.add(
                     Song(
                         videoId = meta.videoId,
@@ -926,6 +975,7 @@ object Downloads {
                         durationText = meta.durationText,
                         albumName = meta.albumName,
                         localUri = meta.uri,
+                        localPath = resolvedPath,
                         downloadFormat = downloadFormat,
                         localDateAddedSeconds = dateAddedSeconds,
                         localDateModifiedSeconds = dateModifiedSeconds,
@@ -938,7 +988,7 @@ object Downloads {
                 metaMap.filterValues { it.uri == meta.uri }.keys.forEach(::forget)
             }
         }
-        if (migratedAddedByUri.isNotEmpty() || migratedFormatByUri.isNotEmpty()) {
+        if (migratedAddedByUri.isNotEmpty() || migratedFormatByUri.isNotEmpty() || migratedPathByUri.isNotEmpty()) {
             record(
                 saved = { it },
                 meta = { current ->
@@ -948,6 +998,8 @@ object Downloads {
                                 ?: migratedAddedByUri[saved.uri],
                             downloadFormat = saved.downloadFormat
                                 ?: migratedFormatByUri[saved.uri],
+                            localPath = saved.localPath
+                                ?: migratedPathByUri[saved.uri],
                         )
                     }
                 },
@@ -975,6 +1027,7 @@ object Downloads {
             val metadataByUri = metadata.values.associateBy { it.uri }
             val seenUris = HashSet<String>()
             val verifiedUris = mutableMapOf<String, Boolean>()
+            val verifiedPaths = mutableMapOf<String, String?>()
 
             record.videoIds.mapNotNull { videoId ->
                 val uriString = saved[videoId] ?: metadata[videoId]?.uri ?: return@mapNotNull null
@@ -998,6 +1051,9 @@ object Downloads {
                     persistedAddedSeconds = meta.dateAddedSeconds,
                     fileModifiedMillis = fileModifiedMillis,
                 )
+                val resolvedPath = verifiedPaths.getOrPut(uriString) {
+                    meta.localPath?.takeIf(::isReadableLocalPath) ?: DownloadStore.readableFilePath(context, uri)
+                }
                 Song(
                     videoId = videoId,
                     title = meta.title,
@@ -1006,6 +1062,7 @@ object Downloads {
                     durationText = meta.durationText,
                     albumName = meta.albumName,
                     localUri = uriString,
+                    localPath = resolvedPath,
                     downloadFormat = meta.downloadFormat ?: legacyYoutubeDownloadBadge(context, uri),
                     localDateAddedSeconds = dateAddedSeconds,
                     localDateModifiedSeconds = dateModifiedSeconds,
@@ -1209,7 +1266,12 @@ object Downloads {
         // Already there from a previous run the record lost track of — adopt it
         // rather than writing a second copy beside it.
         plan.alreadyAt?.let { uri ->
-            remember(song, track, uri)
+            remember(
+                song,
+                track,
+                uri,
+                localPath = DownloadStore.readableFilePath(context, uri),
+            )
             DownloadSession.done(id)
             clear(id)
             return
@@ -1245,7 +1307,12 @@ object Downloads {
                 val alreadyThere = DownloadStore.existing(context, name)
                 if (alreadyThere != null) {
                     Log.d(TAG, "$name is already in Music; adopting it")
-                    remember(song, track, alreadyThere)
+                    remember(
+                        song,
+                        track,
+                        alreadyThere,
+                        localPath = DownloadStore.readableFilePath(context, alreadyThere),
+                    )
                     DownloadSession.done(id)
                     clear(id)
                     return@coroutineScope
@@ -1279,7 +1346,14 @@ object Downloads {
                             artwork = artwork?.await(),
                         )
                     }
-                    remember(song, track, savedUri, route.downloadFormat, newlyCreated = true)
+                    remember(
+                        song,
+                        track,
+                        savedUri,
+                        route.downloadFormat,
+                        localPath = DownloadStore.readableFilePath(context, savedUri),
+                        newlyCreated = true,
+                    )
                     val words = lyrics?.await()
                     if (AppSettings.downloadLyricsOffline.value && words != null) {
                         saveLyricsOffline(context, track, words)
@@ -1310,7 +1384,15 @@ object Downloads {
                     saveLyricsOffline(context, track, words)
                 }
                 pending = null
-                remember(song, track, savedUri, route.downloadFormat, artworkUri, newlyCreated = true)
+                remember(
+                    song,
+                    track,
+                    savedUri,
+                    route.downloadFormat,
+                    artworkUri,
+                    localPath = DownloadStore.readableFilePath(context, savedUri),
+                    newlyCreated = true,
+                )
                 DownloadSession.done(id)
                 clear(id)
                 Log.d(TAG, "saved $name")
@@ -1799,6 +1881,7 @@ internal data class SavedSongMetadata(
      */
     val albumName: String? = null,
     val uri: String,
+    val localPath: String? = null,
     val downloadFormat: String? = null,
     /** Stable creation time for downloads that MediaStore does not index. */
     val dateAddedSeconds: Long? = null,

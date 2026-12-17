@@ -2041,4 +2041,36 @@
     <string name="player_card_song_info">曲情報</string>
     <string name="player_card_artist">アーティストについて</string>
     <string name="playlist_short">プレイリスト</string>
+    <string name="playlist_type_local">ローカル（デバイス内）</string>
+    <string name="saved_on_device">このデバイスに保存されました</string>
+    <string name="songs_added_to_playlist_skipped_local">%2$s に %1$d 曲を追加しました（ローカル %3$d 曲をスキップ）</string>
+    <string name="offline_mode_song_not_downloaded">オフラインモードが有効です — この曲はダウンロードされていません</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="other">オフラインモードで %1$d 曲のオンライン曲をスキップしました</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">キューにオフライン再生できる曲がもうありません</string>
+    <string name="on_device_music">端末内の音楽</string>
+    <string name="on_device_music_subtitle">ダウンロードとローカル音声ファイル</string>
+    <string name="on_device_filter_all">すべて</string>
+    <string name="on_device_filter_local">ローカル</string>
+    <string name="new_local_playlist">新しいローカルプレイリスト</string>
+    <string name="on_device_storage_permission_prompt">端末に保存されたローカルファイルを含めるにはオーディオへのアクセスを許可してください。</string>
+    <string name="grant_access">アクセスを許可</string>
+    <string name="no_on_device_music">端末内の音楽がまだありません</string>
+    <string name="no_local_playlists">この端末にプレイリストがまだありません</string>
+    <string name="create">作成</string>
+    <string name="no_downloaded_tracks">ダウンロード済みの曲はありません</string>
+    <string name="online_only">オンラインのみ</string>
+    <string name="offline_detail_unavailable">オフラインでは利用できません</string>
+    <string name="offline_home">オフラインホーム</string>
+    <string name="offline_mode_banner_title">オフラインモードがオンです</string>
+    <string name="offline_mode_banner_subtitle">このデバイスで利用可能な音楽のみ表示しています</string>
+    <string name="go_online">オンラインに戻す</string>
+    <string name="shuffle_all">すべてシャッフル</string>
+    <string name="offline_playlists">オフラインプレイリスト</string>
+    <string name="on_device_albums">デバイス内のアルバム</string>
+    <string name="on_device_songs">デバイス内の曲</string>
+    <string name="offline_home_empty_subtitle">オフラインで聴くには、曲をダウンロードするかストレージへのアクセスを許可してください。</string>
+    <string name="grant_storage_access">ストレージへのアクセスを許可</string>
+    <string name="turn_off_offline_mode">オフラインモードをオフにする</string>
 </resources>

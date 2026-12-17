@@ -441,4 +441,18 @@
     <string name="share_lyrics">Share lyrics</string>
     <string name="import_csv">Import CSV</string>
     <string name="import_csv_subtitle">From Metrolist or CSV file</string>
+    <string name="library_badge_local">लोकल</string>
+    <string name="library_badge_online_only">केवल ऑनलाइन</string>
+    <string name="library_filter_all">सभी</string>
+    <string name="library_filter_on_device">डिवाइस पर</string>
+    <string name="no_on_device_playlists">इस डिवाइस पर अभी कोई प्लेलिस्ट नहीं है</string>
+    <string name="no_local_playlists">अभी कोई लोकल प्लेलिस्ट नहीं है</string>
+    <string name="offline_search_hint">डाउनलोड, लोकल और कैश संगीत खोजें</string>
+    <string name="search_badge_cached">कैश्ड</string>
+    <string name="offline_search_banner_mode">ऑफ़लाइन मोड चालू है</string>
+    <string name="offline_search_banner_no_connection">इंटरनेट कनेक्शन नहीं है</string>
+    <string name="offline_search_banner_subtitle">डाउनलोड, लोकल फ़ाइलें और कैश संगीत खोज रहा है</string>
+    <string name="offline_search_go_online">ऑनलाइन जाएं</string>
+    <string name="offline_search_empty">अपने डाउनलोड, लोकल ऑडियो, कैश गाने और ऑफ़लाइन प्लेलिस्ट खोजें।</string>
+    <string name="offline_search_no_results">ऑफ़लाइन “%1$s” से कुछ मेल नहीं खाता।</string>
 </resources>

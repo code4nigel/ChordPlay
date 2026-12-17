@@ -437,4 +437,18 @@
     <string name="share_lyrics">Share lyrics</string>
     <string name="import_csv">Import CSV</string>
     <string name="import_csv_subtitle">From Metrolist or CSV file</string>
+    <string name="library_badge_local">本機</string>
+    <string name="library_badge_online_only">僅限線上</string>
+    <string name="library_filter_all">全部</string>
+    <string name="library_filter_on_device">裝置中</string>
+    <string name="no_on_device_playlists">此裝置上尚無播放清單</string>
+    <string name="no_local_playlists">尚無本機播放清單</string>
+    <string name="offline_search_hint">搜尋下載、本機與快取音樂</string>
+    <string name="search_badge_cached">已快取</string>
+    <string name="offline_search_banner_mode">離線模式已開啟</string>
+    <string name="offline_search_banner_no_connection">沒有網際網路連線</string>
+    <string name="offline_search_banner_subtitle">正在搜尋下載、本機檔案與快取音樂</string>
+    <string name="offline_search_go_online">切回線上</string>
+    <string name="offline_search_empty">搜尋您的下載、本機音訊、已快取歌曲與離線播放清單。</string>
+    <string name="offline_search_no_results">離線內容中沒有與「%1$s」相符的結果。</string>
 </resources>

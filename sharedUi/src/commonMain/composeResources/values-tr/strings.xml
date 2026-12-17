@@ -437,4 +437,18 @@
     <string name="share_lyrics">Share lyrics</string>
     <string name="import_csv">Import CSV</string>
     <string name="import_csv_subtitle">From Metrolist or CSV file</string>
+    <string name="library_badge_local">Yerel</string>
+    <string name="library_badge_online_only">Yalnızca çevrimiçi</string>
+    <string name="library_filter_all">Tümü</string>
+    <string name="library_filter_on_device">Cihazda</string>
+    <string name="no_on_device_playlists">Bu cihazda henüz çalma listesi yok</string>
+    <string name="no_local_playlists">Henüz yerel çalma listesi yok</string>
+    <string name="offline_search_hint">İndirilenler, yerel ve önbellekte ara</string>
+    <string name="search_badge_cached">Önbellekte</string>
+    <string name="offline_search_banner_mode">Çevrimdışı mod açık</string>
+    <string name="offline_search_banner_no_connection">İnternet bağlantısı yok</string>
+    <string name="offline_search_banner_subtitle">İndirilenler, yerel dosyalar ve önbellek aranıyor</string>
+    <string name="offline_search_go_online">Çevrimiçi ol</string>
+    <string name="offline_search_empty">İndirilenlerinizi, yerel ses dosyalarınızı, önbellekteki şarkıları ve çevrimdışı çalma listelerini arayın.</string>
+    <string name="offline_search_no_results">Çevrimdışında “%1$s” ile eşleşen bir şey yok.</string>
 </resources>

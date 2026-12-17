@@ -266,6 +266,40 @@ object DownloadStore {
         context.contentResolver.openFileDescriptor(uri, "r")?.use { true } == true
     }.getOrDefault(false)
 
+    /**
+     * Resolves a directly readable filesystem path for [uri], or null when [uri]
+     * is backed by a SAF/scoped provider that does not expose a readable [File].
+     *
+     * MediaStore `content://` rows created by this app expose their backing path
+     * via `MediaColumns.DATA`; returning it only when [File.isFile] and
+     * [File.canRead] succeed allows cued AutoMix seeks on M4A/MP4 containers to
+     * bypass `ContentDataSource` while safely falling back to [uri] otherwise.
+     */
+    fun readableFilePath(context: Context, uri: Uri): String? {
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            val file = uri.path?.takeIf { it.isNotBlank() }?.let(::File) ?: return null
+            return if (file.isFile && file.canRead()) file.absolutePath else null
+        }
+        if (!uri.scheme.equals("content", ignoreCase = true)) return null
+        val path = runCatching {
+            @Suppress("DEPRECATION")
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.DATA),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                @Suppress("DEPRECATION")
+                val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                if (dataCol < 0 || !cursor.moveToFirst()) return@use null
+                cursor.getString(dataCol)?.takeIf { it.isNotBlank() }
+            }
+        }.getOrNull() ?: return null
+        val file = File(path)
+        return if (file.isFile && file.canRead()) file.absolutePath else null
+    }
+
     fun delete(context: Context, uri: Uri): Boolean = runCatching {
         if (uri.scheme == "file") {
             uri.path?.let { path ->

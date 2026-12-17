@@ -437,4 +437,18 @@
     <string name="share_lyrics">Share lyrics</string>
     <string name="import_csv">Import CSV</string>
     <string name="import_csv_subtitle">From Metrolist or CSV file</string>
+    <string name="library_badge_local">Локально</string>
+    <string name="library_badge_online_only">Только онлайн</string>
+    <string name="library_filter_all">Все</string>
+    <string name="library_filter_on_device">На устройстве</string>
+    <string name="no_on_device_playlists">На устройстве пока нет плейлистов</string>
+    <string name="no_local_playlists">Локальных плейлистов пока нет</string>
+    <string name="offline_search_hint">Поиск по загрузкам, локальным и кэшу</string>
+    <string name="search_badge_cached">В кэше</string>
+    <string name="offline_search_banner_mode">Офлайн-режим включён</string>
+    <string name="offline_search_banner_no_connection">Нет подключения к интернету</string>
+    <string name="offline_search_banner_subtitle">Поиск по загрузкам, локальным файлам и кэшу</string>
+    <string name="offline_search_go_online">Выйти в сеть</string>
+    <string name="offline_search_empty">Ищите среди загрузок, локального аудио, кэшированных треков и офлайн-плейлистов.</string>
+    <string name="offline_search_no_results">В офлайне ничего не найдено для «%1$s».</string>
 </resources>

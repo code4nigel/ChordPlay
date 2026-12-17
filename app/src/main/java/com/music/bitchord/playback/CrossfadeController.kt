@@ -196,6 +196,7 @@ class CrossfadeController(
      * [Phase.IDLE] is the only phase that can still be preempted for free.
      */
     private val versionSwapActive: () -> Boolean = { false },
+    private val canArmTransition: (current: MediaItem, next: MediaItem) -> Boolean = { _, _ -> true },
     private val audition: Boolean = false,
 ) {
 
@@ -211,7 +212,8 @@ class CrossfadeController(
         if (nextIndex == C.INDEX_UNSET) return null
         val next = player.getMediaItemAt(nextIndex)
         if (current.isVideoOrigin || next.isVideoOrigin || current.isLiveItem || next.isLiveItem ||
-            current.isSpokenWordOrKnownPodcast() || next.isSpokenWordOrKnownPodcast()
+            current.isSpokenWordOrKnownPodcast() || next.isSpokenWordOrKnownPodcast() ||
+            !canArmTransition(current, next)
         ) return null
         val timeline = player.currentTimeline
         val window = androidx.media3.common.Timeline.Window()
@@ -293,6 +295,13 @@ class CrossfadeController(
      * [holdAtEnd]. Null when nothing is held.
      */
     private var heldAtEnd: ExoPlayer? = null
+
+    /**
+     * Tracks the session player that most recently had [holdAtEnd] applied so a
+     * synchronous [bail]/[finish] cannot swallow a pending `END_OF_MEDIA_ITEM`
+     * pause callback before [listener] advances the queue.
+     */
+    private var lastHeldSessionPlayer: ExoPlayer? = null
 
     /** Which player this class's own listener is currently attached to. */
     private var listeningTo: ExoPlayer? = null
@@ -683,6 +692,7 @@ class CrossfadeController(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (lastHeldSessionPlayer === listeningTo) lastHeldSessionPlayer = null
             when (reason) {
                 // Something replaced the queue out from under the fade — a new
                 // album, a new search result — so the tail still playing is a
@@ -702,20 +712,38 @@ class CrossfadeController(
         // transition that never started; either way the hold must not leave
         // the listener paused at the end of a song.
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (playWhenReady || reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) return
-            val held = heldAtEnd ?: return
-            if (held !== listeningTo) return
-            val into = incoming
-            if (phase == Phase.FADING && !handedOff && into != null) {
-                // The blend is running and the incoming track is already
-                // playing under it: this is just the handoff, a little late.
-                handOff(held, into)
+            val session = listeningTo ?: return
+            if (playWhenReady || reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                if (lastHeldSessionPlayer === session) lastHeldSessionPlayer = null
                 return
             }
-            // No blend to hand to. Let the queue move on as it would have.
-            releaseHold()
-            if (phase == Phase.ARMING) bail()
-            held.play()
+            val wasHeldAtEnd = heldAtEnd === session || lastHeldSessionPlayer === session
+            val into = incoming
+            val standbyHealthy = into != null &&
+                into.playerError == null &&
+                into.playbackState != Player.STATE_IDLE &&
+                into.playbackState != Player.STATE_ENDED
+            when (
+                OfflineAutoMixPolicy.resolveEndOfItemHoldAction(
+                    isSessionPlayer = true,
+                    wasHeldAtEnd = wasHeldAtEnd,
+                    inActiveFade = phase == Phase.FADING,
+                    alreadyHandedOff = handedOff,
+                    standbyHealthy = standbyHealthy,
+                )
+            ) {
+                OfflineAutoMixPolicy.EndOfItemHoldAction.IGNORE -> Unit
+                OfflineAutoMixPolicy.EndOfItemHoldAction.COMPLETE_HANDOFF -> {
+                    lastHeldSessionPlayer = null
+                    if (into != null) handOff(session, into)
+                }
+                OfflineAutoMixPolicy.EndOfItemHoldAction.RELEASE_HOLD_AND_ADVANCE -> {
+                    lastHeldSessionPlayer = null
+                    releaseHold()
+                    if (phase != Phase.IDLE && !handedOff) bail()
+                    advanceAfterHoldRelease(session)
+                }
+            }
         }
     }
 
@@ -758,6 +786,7 @@ class CrossfadeController(
         tickerJob = null
         endEase(clickless = false)
         releaseHold()
+        lastHeldSessionPlayer = null
         pauseFadeScale = 1f
         listeningTo?.removeListener(listener)
         listeningTo = null
@@ -918,6 +947,12 @@ class CrossfadeController(
             beginSleepFadeOut(fade)
             return
         }
+        val currentItem = player.currentMediaItem ?: return
+        val nextIndex = player.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET) return
+        val nextItem = player.getMediaItemAt(nextIndex)
+        if (!canArmTransition(currentItem, nextItem)) return
+
         // Arm early: the standby has to open the incoming track and buffer to
         // its cue point, and that work has to be finished by the time the fade
         // is due rather than started then. And before this player starts
@@ -953,7 +988,8 @@ class CrossfadeController(
         // analysis and cueing are deliberately never applied to either side
         // of a transition involving a video row.
         if (currentItem.isVideoOrigin || nextItem.isVideoOrigin || currentItem.isLiveItem || nextItem.isLiveItem ||
-            currentItem.isSpokenWordOrKnownPodcast() || nextItem.isSpokenWordOrKnownPodcast()
+            currentItem.isSpokenWordOrKnownPodcast() || nextItem.isSpokenWordOrKnownPodcast() ||
+            !canArmTransition(currentItem, nextItem)
         ) {
             AppSettings.smartTransitionWindow.value = null
             AppSettings.smartMixInProgress.value = false
@@ -1355,12 +1391,29 @@ class CrossfadeController(
         }
         out.pauseAtEndOfMediaItems = true
         heldAtEnd = out
+        lastHeldSessionPlayer = out
     }
 
     /** Undoes [holdAtEnd]. Idempotent; never flushes. */
     private fun releaseHold() {
         heldAtEnd?.pauseAtEndOfMediaItems = false
         heldAtEnd = null
+    }
+
+    private fun advanceAfterHoldRelease(player: ExoPlayer) {
+        player.pauseAtEndOfMediaItems = false
+        if (player.playbackState == Player.STATE_ENDED && player.hasNextMediaItem()) {
+            player.seekToNextMediaItem()
+            player.prepare()
+        }
+        player.play()
+    }
+
+    private fun Int.toStandbyState(): OfflineAutoMixPolicy.StandbyState = when (this) {
+        Player.STATE_READY -> OfflineAutoMixPolicy.StandbyState.READY
+        Player.STATE_IDLE -> OfflineAutoMixPolicy.StandbyState.IDLE
+        Player.STATE_ENDED -> OfflineAutoMixPolicy.StandbyState.ENDED
+        else -> OfflineAutoMixPolicy.StandbyState.BUFFERING
     }
 
     /**
@@ -1390,19 +1443,32 @@ class CrossfadeController(
     private fun driveArming() {
         val out = outgoing ?: return bail()
         val into = incoming ?: return bail()
-        if (!stillWorthFading()) return bail()
-        // Paused while armed: the transition is no longer imminent, and holding
-        // a prepared decoder open against a stopped player is worse than arming
-        // again when playback resumes.
-        if (!out.playWhenReady) return bail()
+        if (out.playbackState == Player.STATE_ENDED &&
+            (heldAtEnd === out || lastHeldSessionPlayer === out) &&
+            out.hasNextMediaItem()
+        ) {
+            lastHeldSessionPlayer = null
+            releaseHold()
+            bail()
+            advanceAfterHoldRelease(out)
+            return
+        }
 
         val expired = SystemClock.elapsedRealtime() > armDeadline
-        val ready = into.playbackState == Player.STATE_READY
-
-        // A standby that never got the incoming track ready has nothing to fade
-        // up. Give up and let the queue move on plainly rather than fading into
-        // silence.
-        if (expired && !ready) return bail()
+        val atFadePoint = fadeEndMs <= 0L || fadeEndMs - out.currentPosition <= fadeMs
+        val action = OfflineAutoMixPolicy.resolveArmingAction(
+            stillWorthFading = stillWorthFading(),
+            outgoingPlayWhenReady = out.playWhenReady,
+            outgoingHasError = out.playerError != null,
+            outgoingState = out.playbackState.toStandbyState(),
+            standbyHasError = into.playerError != null,
+            standbyState = into.playbackState.toStandbyState(),
+            armExpired = expired,
+            atFadePoint = atFadePoint,
+        )
+        // Abort immediately when the standby errors, drops back to IDLE, or the
+        // transition is no longer valid — never wait 12s for ARM_TIMEOUT_MS.
+        if (action == OfflineAutoMixPolicy.ArmingAction.ABORT) return bail()
 
         // Both sinks write seconds ahead of the speaker. The standby fills its
         // whole buffer while it waits here, so its filter has to be at the
@@ -1418,12 +1484,7 @@ class CrossfadeController(
         rideFilters(0f, outgoingAt.takeIf { it > 0f }?.coerceAtMost(1f))
         if (rampSteps > 0) rampOutgoing(out)
 
-        // Wait for the track to actually reach the fade point. [fadeEndMs] is
-        // the track's own duration in standard mode, or a Automix plan's
-        // analyzed mix-out anchor when it ends before the file does.
-        val atFadePoint = fadeEndMs <= 0L || fadeEndMs - out.currentPosition <= fadeMs
-        if (!atFadePoint) return
-        if (ready) startFade()
+        if (action == OfflineAutoMixPolicy.ArmingAction.START_FADE) startFade()
     }
 
     /**
@@ -1493,6 +1554,7 @@ class CrossfadeController(
         // firing on a player this class is about to demote.
         listenTo(into)
         handedOff = true
+        if (lastHeldSessionPlayer === out) lastHeldSessionPlayer = null
         onHandoff(out, into)
 
         // The outgoing player holds the whole queue too, and a standard
@@ -1591,7 +1653,14 @@ class CrossfadeController(
         // failure on the incoming one would otherwise go unheard: its position
         // stops, the blend parks at whatever mix it had reached, and the
         // outgoing track runs out under it.
-        if (!handedOff && player.playbackState == Player.STATE_IDLE) return bail()
+        if (OfflineAutoMixPolicy.shouldBailFadeBeforeHandoff(
+                handedOff = handedOff,
+                standbyHasError = player.playerError != null,
+                standbyState = player.playbackState.toStandbyState(),
+            )
+        ) {
+            return bail()
+        }
 
         // Faders act at the speaker; everything in the DSP chain — the filters
         // and the headroom trim — acts where each sink is writing, its lead
@@ -1807,6 +1876,7 @@ class CrossfadeController(
             AppSettings.smartMixInProgress.value = false
             AppSettings.smartMixBlend.value = null
         }
+        if (!handedOff) releaseHold()
         if (!handedOff && phase != Phase.FADING) {
             // Nothing was ever audible; no ramp to run.
             finish()
@@ -1917,6 +1987,7 @@ class CrossfadeController(
      * of preparing it.
      */
     private fun retire(player: ExoPlayer) {
+        if (lastHeldSessionPlayer === player) lastHeldSessionPlayer = null
         player.stop()
         player.clearMediaItems()
         // This is the next transition's incoming player, and from its handoff

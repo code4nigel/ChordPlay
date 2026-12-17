@@ -437,4 +437,18 @@
     <string name="share_lyrics">Share lyrics</string>
     <string name="import_csv">Import CSV</string>
     <string name="import_csv_subtitle">From Metrolist or CSV file</string>
+    <string name="library_badge_local">מקומי</string>
+    <string name="library_badge_online_only">מקוון בלבד</string>
+    <string name="library_filter_all">הכול</string>
+    <string name="library_filter_on_device">במכשיר</string>
+    <string name="no_on_device_playlists">אין עדיין רשימות השמעה במכשיר</string>
+    <string name="no_local_playlists">אין עדיין רשימות השמעה מקומיות</string>
+    <string name="offline_search_hint">חיפוש בהורדות, בקבצים מקומיים ובמטמון</string>
+    <string name="search_badge_cached">במטמון</string>
+    <string name="offline_search_banner_mode">מצב אופליין פעיל</string>
+    <string name="offline_search_banner_no_connection">אין חיבור לאינטרנט</string>
+    <string name="offline_search_banner_subtitle">מחפש בהורדות, בקבצים מקומיים ובשירים שמורים במטמון</string>
+    <string name="offline_search_go_online">חזור לאונליין</string>
+    <string name="offline_search_empty">חפש בהורדות, באודיו מקומי, בשירים במטמון וברשימות השמעה אופליין.</string>
+    <string name="offline_search_no_results">לא נמצאו תוצאות אופליין עבור “%1$s”.</string>
 </resources>

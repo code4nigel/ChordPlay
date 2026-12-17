@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
 import android.util.Log
+import com.music.bitchord.playback.OfflineAutoMixPolicy
 import java.io.IOException
 import java.util.Locale
 
@@ -53,11 +54,13 @@ internal object LocalAudioSource {
 
     private const val TAG = "BitChordLocalAudio"
 
-    /** Whether [uri] names a file on the device rather than something to fetch. */
-    fun isLocal(uri: Uri): Boolean = when (uri.scheme?.lowercase(Locale.ROOT)) {
-        ContentResolver.SCHEME_FILE, ContentResolver.SCHEME_CONTENT -> true
-        else -> false
-    }
+    /** Whether [uri] points at an HLS or DASH manifest package rather than a seekable audio container. */
+    fun isManifest(uri: Uri): Boolean =
+        OfflineAutoMixPolicy.isManifestUriOrPath(uri.toString())
+
+    /** Whether [uri] names a seekable local audio file on the device rather than a manifest or stream. */
+    fun isLocal(uri: Uri): Boolean =
+        OfflineAutoMixPolicy.isEligibleLocalContainerUri(uri.toString())
 
     /**
      * Opens [uri] for random-access reading, or null when it cannot be read.
@@ -71,6 +74,7 @@ internal object LocalAudioSource {
      * Callers must [MediaDataSource.close] the result.
      */
     fun open(resolver: ContentResolver, uri: Uri): MediaDataSource? {
+        if (!isLocal(uri)) return null
         val descriptor = runCatching { resolver.openFileDescriptor(uri, "r") }
             .onFailure { Log.w(TAG, "Cannot open $uri for analysis", it) }
             .getOrNull() ?: return null

@@ -2042,4 +2042,36 @@
     <string name="player_card_song_info">歌曲資訊</string>
     <string name="player_card_artist">關於藝人</string>
     <string name="playlist_short">播放清單</string>
+    <string name="playlist_type_local">本機（裝置上）</string>
+    <string name="saved_on_device">已儲存在此裝置上</string>
+    <string name="songs_added_to_playlist_skipped_local">已將 %1$d 首歌曲新增至 %2$s（已略過 %3$d 首本機歌曲）</string>
+    <string name="offline_mode_song_not_downloaded">離線模式已開啟 — 此歌曲尚未下載</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="other">離線模式下已略過 %1$d 首線上歌曲</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">佇列中沒有更多離線歌曲</string>
+    <string name="on_device_music">裝置上的音樂</string>
+    <string name="on_device_music_subtitle">已下載與本機音訊檔案</string>
+    <string name="on_device_filter_all">全部</string>
+    <string name="on_device_filter_local">本機</string>
+    <string name="new_local_playlist">新建本機播放清單</string>
+    <string name="on_device_storage_permission_prompt">允許存取音訊以包含裝置上的本機音樂檔案。</string>
+    <string name="grant_access">授予權限</string>
+    <string name="no_on_device_music">裝置上尚無音樂</string>
+    <string name="no_local_playlists">此裝置上尚無播放清單</string>
+    <string name="create">建立</string>
+    <string name="no_downloaded_tracks">沒有已下載的曲目</string>
+    <string name="online_only">僅限網上</string>
+    <string name="offline_detail_unavailable">離線時無法使用</string>
+    <string name="offline_home">離線主頁</string>
+    <string name="offline_mode_banner_title">已開啟離線模式</string>
+    <string name="offline_mode_banner_subtitle">只顯示此裝置上可用的音樂</string>
+    <string name="go_online">切換至網上</string>
+    <string name="shuffle_all">全部隨機播放</string>
+    <string name="offline_playlists">離線播放清單</string>
+    <string name="on_device_albums">裝置上的專輯</string>
+    <string name="on_device_songs">裝置上的歌曲</string>
+    <string name="offline_home_empty_subtitle">下載歌曲或允許儲存空間存取權限，即可在離線時聆聽。</string>
+    <string name="grant_storage_access">授予儲存空間權限</string>
+    <string name="turn_off_offline_mode">關閉離線模式</string>
 </resources>

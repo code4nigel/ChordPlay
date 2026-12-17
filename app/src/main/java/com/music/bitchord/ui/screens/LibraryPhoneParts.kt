@@ -4,9 +4,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,16 +55,10 @@ fun libraryLinks(): List<LibraryLink> {
     )
     return listOfNotNull(
         link(
-            Icons.Rounded.Download,
-            stringResource(R.string.downloads),
-            stringResource(R.string.downloaded_songs),
-            "local:downloads",
-        ),
-        link(
-            Icons.Rounded.Folder,
-            stringResource(R.string.local_music),
-            stringResource(R.string.audio_files_on_device),
-            "local:all",
+            Icons.Rounded.LibraryMusic,
+            stringResource(R.string.on_device_music),
+            stringResource(R.string.on_device_music_subtitle),
+            ON_DEVICE_BROWSE_ID,
         ),
         // Controlled by Settings → Storage: what the song cache is holding from
         // YouTube and JioSaavn. See [com.music.bitchord.playback.AudioCache.cachedSongs].
@@ -130,6 +124,9 @@ const val SPOTIFY_BROWSE_ID = "app:spotify"
 
 /** The Cached songs folder's page id — one of the `local:` device folders. */
 const val CACHE_FOLDER_BROWSE_ID = "local:cache"
+
+/** The unified On-Device Music hub page id replacing separate Downloads and Local Music entries. */
+const val ON_DEVICE_BROWSE_ID = "local:on_device"
 
 /**
  * The phone's way in to Replay: its row of headline cards, placeholders for

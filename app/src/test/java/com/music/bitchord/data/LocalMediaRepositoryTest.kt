@@ -1,6 +1,8 @@
 package com.music.bitchord.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,5 +69,19 @@ class LocalMediaRepositoryTest {
                 seenKeys = seenKeys,
             ),
         )
+    }
+
+    @Test
+    fun decodesMediaStoreTrackAndTagIndices() {
+        assertEquals(null to null, LocalMediaRepository.decodeMediaStoreTrack(0))
+        assertEquals(null to 4, LocalMediaRepository.decodeMediaStoreTrack(4))
+        assertEquals(1 to 7, LocalMediaRepository.decodeMediaStoreTrack(1007))
+        assertEquals(2 to 12, LocalMediaRepository.decodeMediaStoreTrack(2012))
+        assertEquals(2 to null, LocalMediaRepository.decodeMediaStoreTrack(2000))
+
+        assertEquals(3, LocalMediaRepository.parseTagIndex("3/12"))
+        assertEquals(1, LocalMediaRepository.parseTagIndex(" 01 "))
+        assertNull(LocalMediaRepository.parseTagIndex("0/10"))
+        assertNull(LocalMediaRepository.parseTagIndex(null))
     }
 }

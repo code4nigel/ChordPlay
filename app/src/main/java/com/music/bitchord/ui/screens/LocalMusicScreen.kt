@@ -51,6 +51,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -73,6 +75,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -80,6 +84,7 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +101,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -110,8 +116,13 @@ import com.music.bitchord.data.model.isSameTrackAs
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.LocalMusicSort
+import com.music.bitchord.data.spotify.LocalPlaylist
 import com.music.bitchord.download.DownloadedCollection
+import com.music.bitchord.ui.components.AlertAction
+import com.music.bitchord.ui.components.AlertRule
+import com.music.bitchord.ui.components.GlassAlert
 import com.music.bitchord.ui.components.MessageState
+import com.music.bitchord.ui.components.PillSegmentedControl
 import com.music.bitchord.ui.components.PlayingAccent
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.hangIntoGutter
@@ -183,6 +194,15 @@ fun LocalMusicScreen(
      */
     collections: List<DownloadedCollection> = emptyList(),
     isDownloads: Boolean = false,
+    unifiedMode: Boolean = false,
+    sourceEntries: List<OnDeviceSongEntry> = emptyList(),
+    initialSourceFilter: OnDeviceSourceFilter = OnDeviceSourceFilter.ALL,
+    localPlaylists: List<LocalPlaylist> = emptyList(),
+    hasStoragePermission: Boolean = true,
+    onRequestStoragePermission: (() -> Unit)? = null,
+    onOpenPlaylist: ((OnDevicePlaylistEntry) -> Unit)? = null,
+    onPlaylistLongPress: ((OnDevicePlaylistEntry) -> Unit)? = null,
+    onCreateLocalPlaylist: ((String) -> Unit)? = null,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
     /** Deletes the Downloads rows selected through this screen's long-press mode. */
@@ -193,43 +213,86 @@ fun LocalMusicScreen(
 ) {
     // Which top-level tab is selected.
     var selectedTab by rememberSaveable { mutableIntStateOf(LOCAL_TAB_SONGS) }
+    var sourceFilter by rememberSaveable(initialSourceFilter) { mutableStateOf(initialSourceFilter) }
 
     // Narrows whichever tab is showing — songs by title/artist/album, artists
     // and albums by name. Not saved across process death: a filter left on a
     // folder that was never reopened is more surprising than one that reset.
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    val sortOrder by if (isDownloads) {
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var newPlaylistTitle by remember { mutableStateOf("") }
+
+    val useDownloadedPrefs = remember(isDownloads, unifiedMode, initialSourceFilter) {
+        (isDownloads && !unifiedMode) || (unifiedMode && initialSourceFilter == OnDeviceSourceFilter.DOWNLOADED)
+    }
+    val sortOrder by if (useDownloadedPrefs) {
         AppSettings.downloadedMusicSort.collectAsStateWithLifecycle()
     } else {
         AppSettings.localMusicSort.collectAsStateWithLifecycle()
     }
-    val viewType by if (isDownloads) {
+    val viewType by if (useDownloadedPrefs) {
         AppSettings.downloadedMusicViewType.collectAsStateWithLifecycle()
     } else {
         AppSettings.localMusicViewType.collectAsStateWithLifecycle()
     }
-    val sortedSongs = remember(songs, sortOrder) { songs.sortedForLibrary(sortOrder) }
-    var selectedDownloadIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    val allEntries = remember(songs, sourceEntries, isDownloads, unifiedMode) {
+        when {
+            unifiedMode && sourceEntries.isNotEmpty() -> sourceEntries
+            else -> songs.map {
+                OnDeviceSongEntry(
+                    song = it,
+                    isDownloaded = isDownloads,
+                    isLocal = !isDownloads,
+                )
+            }
+        }
+    }
+    val filteredEntries = remember(allEntries, sourceFilter, unifiedMode) {
+        if (unifiedMode) filterOnDeviceSongs(allEntries, sourceFilter) else allEntries
+    }
+    val activeSongs = remember(filteredEntries) { filteredEntries.map { it.song } }
+    val sortedSongs = remember(activeSongs, sortOrder) { activeSongs.sortedForLibrary(sortOrder) }
+    val downloadEligibleKeys = remember(allEntries, isDownloads, unifiedMode) {
+        if (!unifiedMode && !isDownloads) {
+            emptySet()
+        } else {
+            allEntries.filter { it.isDownloaded }.mapTo(HashSet()) { primaryOnDeviceSelectionKey(it.song) }
+        }
+    }
+    val visibleDownloadKeys = remember(sortedSongs, downloadEligibleKeys) {
+        sortedSongs.mapNotNullTo(linkedSetOf()) { song ->
+            primaryOnDeviceSelectionKey(song).takeIf { it in downloadEligibleKeys }
+        }
+    }
+
+    var selectedDownloadKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     // Kept separately from the tracks selected for deletion: different albums
     // can share tracks, so inferring an album's selection from those track ids
     // made one held playlist appear to select unrelated albums.
     var selectedAlbumKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val selectingDownloads = isDownloads && selectedDownloadIds.isNotEmpty()
+    val supportsDownloadSelection = unifiedMode || isDownloads
+    val selectingDownloads = supportsDownloadSelection && selectedDownloadKeys.isNotEmpty()
 
     fun toggleDownloadSelection(song: Song) {
-        selectedDownloadIds = selectedDownloadIds.let { selected ->
-            if (song.videoId in selected) selected - song.videoId else selected + song.videoId
+        val key = primaryOnDeviceSelectionKey(song)
+        if (key !in downloadEligibleKeys) return
+        selectedDownloadKeys = selectedDownloadKeys.let { selected ->
+            if (key in selected) selected - key else selected + key
         }
     }
 
-    fun toggleAlbumSelection(entry: AlbumEntry) {
-        val albumIds = entry.songs.mapTo(linkedSetOf()) { it.videoId }
+    fun toggleAlbumSelection(entry: OnDeviceAlbumEntry) {
+        val albumKeys = entry.songs
+            .map { primaryOnDeviceSelectionKey(it) }
+            .filterTo(linkedSetOf()) { it in downloadEligibleKeys }
+        if (albumKeys.isEmpty()) return
         if (entry.key in selectedAlbumKeys) {
             selectedAlbumKeys = selectedAlbumKeys - entry.key
-            selectedDownloadIds = selectedDownloadIds - albumIds
+            selectedDownloadKeys = selectedDownloadKeys - albumKeys
         } else {
             selectedAlbumKeys = selectedAlbumKeys + entry.key
-            selectedDownloadIds = selectedDownloadIds + albumIds
+            selectedDownloadKeys = selectedDownloadKeys + albumKeys
         }
     }
 
@@ -249,16 +312,24 @@ fun LocalMusicScreen(
         drillDownArt = null
     }
 
+    LaunchedEffect(sourceFilter, unifiedMode) {
+        if (unifiedMode) {
+            selectedDownloadKeys = emptySet()
+            selectedAlbumKeys = emptySet()
+            leaveDrillDown()
+        }
+    }
+
     BackHandler(enabled = selectingDownloads) {
-        selectedDownloadIds = emptySet()
+        selectedDownloadKeys = emptySet()
         selectedAlbumKeys = emptySet()
     }
     BackHandler(enabled = inDrillDown && !selectingDownloads) { leaveDrillDown() }
 
-    androidx.compose.runtime.LaunchedEffect(songs) {
+    LaunchedEffect(activeSongs) {
         if (inDrillDown) {
-            val remainingIds = songs.mapTo(HashSet()) { it.videoId }
-            val surviving = drillDownSongs.filter { it.videoId in remainingIds }
+            val remainingKeys = activeSongs.mapTo(HashSet()) { primaryOnDeviceSelectionKey(it) }
+            val surviving = drillDownSongs.filter { primaryOnDeviceSelectionKey(it) in remainingKeys }
             if (surviving.isEmpty()) {
                 leaveDrillDown()
             } else if (surviving.size != drillDownSongs.size) {
@@ -283,25 +354,25 @@ fun LocalMusicScreen(
         // Songs is just as reasonable to carry over to Artists or Albums.
         if (selectingDownloads) {
             DownloadSelectionBar(
-                count = selectedDownloadIds.size,
-                allSelected = sortedSongs.isNotEmpty() && selectedDownloadIds.containsAll(sortedSongs.map { it.videoId }),
-                onSelectAll = { selectedDownloadIds = sortedSongs.mapTo(linkedSetOf()) { it.videoId } },
+                count = selectedDownloadKeys.size,
+                allSelected = visibleDownloadKeys.isNotEmpty() && selectedDownloadKeys.containsAll(visibleDownloadKeys),
+                onSelectAll = { selectedDownloadKeys = visibleDownloadKeys },
                 onDelete = {
-                    val chosen = songs.filter { it.videoId in selectedDownloadIds }
-                    selectedDownloadIds = emptySet()
+                    val chosen = filterEligibleDownloadSongs(allEntries, selectedDownloadKeys)
+                    selectedDownloadKeys = emptySet()
                     selectedAlbumKeys = emptySet()
-                    onDeleteDownloads?.invoke(chosen)
+                    if (chosen.isNotEmpty()) onDeleteDownloads?.invoke(chosen)
                 },
                 onUpload = onUploadToWebDav?.let { upload ->
                     {
-                        val chosen = songs.filter { it.videoId in selectedDownloadIds }
-                        selectedDownloadIds = emptySet()
+                        val chosen = filterEligibleDownloadSongs(allEntries, selectedDownloadKeys)
+                        selectedDownloadKeys = emptySet()
                         selectedAlbumKeys = emptySet()
-                        upload(chosen)
+                        if (chosen.isNotEmpty()) upload(chosen)
                     }
                 },
                 onCancel = {
-                    selectedDownloadIds = emptySet()
+                    selectedDownloadKeys = emptySet()
                     selectedAlbumKeys = emptySet()
                 },
                 modifier = Modifier.padding(
@@ -316,13 +387,13 @@ fun LocalMusicScreen(
             onQueryChange = { searchQuery = it },
             sortOrder = sortOrder,
             onSortOrderChange = {
-                if (isDownloads) AppSettings.setDownloadedMusicSort(it)
+                if (useDownloadedPrefs) AppSettings.setDownloadedMusicSort(it)
                 else AppSettings.setLocalMusicSort(it)
             },
             viewType = viewType,
             onViewTypeToggle = {
                 val next = if (viewType == LibraryViewType.GRID) LibraryViewType.LIST else LibraryViewType.GRID
-                if (isDownloads) AppSettings.setDownloadedMusicViewType(next)
+                if (useDownloadedPrefs) AppSettings.setDownloadedMusicViewType(next)
                 else AppSettings.setLocalMusicViewType(next)
             },
             modifier = Modifier.padding(
@@ -337,10 +408,28 @@ fun LocalMusicScreen(
             ),
         )
 
+        if (unifiedMode) {
+            PillSegmentedControl(
+                options = listOf(
+                    stringResource(R.string.on_device_filter_all),
+                    stringResource(R.string.downloaded),
+                    stringResource(R.string.on_device_filter_local),
+                ),
+                selectedIndex = sourceFilter.ordinal,
+                onSelect = { index ->
+                    sourceFilter = OnDeviceSourceFilter.entries.getOrElse(index) { OnDeviceSourceFilter.ALL }
+                },
+                modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 4.dp),
+            )
+        }
+
         // ── Tab row ──────────────────────────────────────────────────────────
-        val displayedTabs = remember(isDownloads) {
-            if (isDownloads) listOf(LOCAL_TAB_SONGS, LOCAL_TAB_PLAYLISTS, LOCAL_TAB_ALBUMS, LOCAL_TAB_ARTISTS)
-            else listOf(LOCAL_TAB_SONGS, LOCAL_TAB_ALBUMS, LOCAL_TAB_ARTISTS)
+        val displayedTabs = remember(isDownloads, unifiedMode) {
+            if (unifiedMode || isDownloads) {
+                listOf(LOCAL_TAB_SONGS, LOCAL_TAB_PLAYLISTS, LOCAL_TAB_ALBUMS, LOCAL_TAB_ARTISTS)
+            } else {
+                listOf(LOCAL_TAB_SONGS, LOCAL_TAB_ALBUMS, LOCAL_TAB_ARTISTS)
+            }
         }
         val tabIndexInRow = displayedTabs.indexOf(selectedTab).coerceAtLeast(0)
 
@@ -399,6 +488,19 @@ fun LocalMusicScreen(
             }
         }
 
+        if (unifiedMode &&
+            !hasStoragePermission &&
+            onRequestStoragePermission != null &&
+            sourceFilter != OnDeviceSourceFilter.DOWNLOADED &&
+            !inDrillDown &&
+            selectedTab != LOCAL_TAB_PLAYLISTS
+        ) {
+            StoragePermissionBanner(
+                onGrantClick = onRequestStoragePermission,
+                modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+            )
+        }
+
         // ── Content ──────────────────────────────────────────────────────────
         AnimatedContent(
             targetState = if (inDrillDown) "drill:$drillDownLabel" else "tab:$selectedTab",
@@ -415,10 +517,9 @@ fun LocalMusicScreen(
             modifier = Modifier.fillMaxSize(),
         ) { key ->
             when {
-                // Nothing to tab through. The tab row stays put rather than
-                // being swapped out with the list, so the page still reads as
-                // itself while it says why it's empty.
-                sortedSongs.isEmpty() && emptyMessage != null -> {
+                // Non-unified device folders (Cache, WebDAV, SMB) swap the tab body
+                // for their error/empty explanation when empty.
+                !unifiedMode && sortedSongs.isEmpty() && emptyMessage != null -> {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -435,7 +536,7 @@ fun LocalMusicScreen(
                         artworkUrl = drillDownArt,
                         songs = drillDownSongs,
                         viewType = viewType,
-                        selectedIds = selectedDownloadIds,
+                        selectedIds = selectedDownloadKeys,
                         currentSong = currentSong,
                         isPlaying = isPlaying,
                         onSongClick = { tracks, index ->
@@ -443,8 +544,11 @@ fun LocalMusicScreen(
                             if (selectingDownloads) toggleDownloadSelection(song) else onSongClick(tracks, index)
                         },
                         onSongLongPress = { song ->
-                            if (isDownloads) selectedDownloadIds = selectedDownloadIds + song.videoId
-                            else onSongLongPress(song)
+                            if (supportsDownloadSelection && primaryOnDeviceSelectionKey(song) in downloadEligibleKeys) {
+                                toggleDownloadSelection(song)
+                            } else {
+                                onSongLongPress(song)
+                            }
                         },
                         // Downloads redefines the hold as "select", so the ⋮ has to
                         // carry the actions sheet itself or the page loses it.
@@ -466,105 +570,161 @@ fun LocalMusicScreen(
                         if (searchQuery.isBlank()) sortedSongs
                         else sortedSongs.filter { it.matchesSearch(searchQuery) }
                     }
-                    SongsTab(
-                        songs = filteredSongs,
-                        viewType = viewType,
-                        selectedIds = selectedDownloadIds,
-                        currentSong = currentSong,
-                        isPlaying = isPlaying,
-                        onSongClick = { tracks, index ->
-                            val song = tracks[index]
-                            if (selectingDownloads) toggleDownloadSelection(song) else onSongClick(tracks, index)
-                        },
-                        onSongLongPress = { song ->
-                            if (isDownloads) {
-                                selectedDownloadIds = selectedDownloadIds + song.videoId
-                                selectedTab = LOCAL_TAB_SONGS
-                                leaveDrillDown()
-                            } else onSongLongPress(song)
-                        },
-                        // Downloads redefines the hold as "select", so the ⋮ has to
-                        // carry the actions sheet itself or the page loses it.
-                        onSongMore = onSongLongPress,
-                        onSongSwipe = onSongSwipe,
-                        onSongSwipeRight = if (!selectingDownloads) onSongSwipeRight else null,
-                        onSongSwipeLeft = if (!selectingDownloads) onSongSwipeLeft else null,
-                        contentPadding = bodyContentPadding,
-                    )
+                    if (unifiedMode && filteredSongs.isEmpty()) {
+                        val message = when {
+                            searchQuery.isNotBlank() -> stringResource(R.string.no_on_device_music)
+                            sourceFilter == OnDeviceSourceFilter.DOWNLOADED -> stringResource(R.string.no_downloaded_tracks)
+                            sourceFilter == OnDeviceSourceFilter.LOCAL && !hasStoragePermission -> stringResource(R.string.storage_required_read)
+                            sourceFilter == OnDeviceSourceFilter.LOCAL -> stringResource(R.string.no_local_audio_found)
+                            else -> stringResource(R.string.no_on_device_music)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bodyContentPadding),
+                        ) {
+                            MessageState(message = message)
+                        }
+                    } else {
+                        SongsTab(
+                            songs = filteredSongs,
+                            viewType = viewType,
+                            selectedIds = selectedDownloadKeys,
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                            onSongClick = { tracks, index ->
+                                val song = tracks[index]
+                                if (selectingDownloads) toggleDownloadSelection(song) else onSongClick(tracks, index)
+                            },
+                            onSongLongPress = { song ->
+                                if (supportsDownloadSelection && primaryOnDeviceSelectionKey(song) in downloadEligibleKeys) {
+                                    toggleDownloadSelection(song)
+                                    selectedTab = LOCAL_TAB_SONGS
+                                    leaveDrillDown()
+                                } else {
+                                    onSongLongPress(song)
+                                }
+                            },
+                            // Downloads redefines the hold as "select", so the ⋮ has to
+                            // carry the actions sheet itself or the page loses it.
+                            onSongMore = onSongLongPress,
+                            onSongSwipe = onSongSwipe,
+                            onSongSwipeRight = if (!selectingDownloads) onSongSwipeRight else null,
+                            onSongSwipeLeft = if (!selectingDownloads) onSongSwipeLeft else null,
+                            contentPadding = bodyContentPadding,
+                        )
+                    }
                 }
 
                 key == "tab:$LOCAL_TAB_PLAYLISTS" -> {
-                    val playlists = remember(collections, searchQuery) {
-                        collections.filter { it.playlist }.map { collection ->
-                            AlbumEntry(
-                                title = collection.title,
-                                artist = collection.subtitle.ifBlank {
-                                    collection.songs.firstOrNull()?.artist.orEmpty()
-                                },
-                                thumbnailUrl = collection.thumbnailUrl,
-                                playlist = true,
-                                songs = collection.songs,
-                                asked = true,
-                                key = "asked:${collection.id}",
+                    if (unifiedMode) {
+                        val playlists = remember(collections, localPlaylists, sourceFilter, searchQuery) {
+                            unifyOnDevicePlaylists(collections, localPlaylists, sourceFilter, searchQuery)
+                        }
+                        UnifiedPlaylistsTab(
+                            playlists = playlists,
+                            viewType = viewType,
+                            onCreateLocalPlaylist = if (onCreateLocalPlaylist != null) {
+                                {
+                                    newPlaylistTitle = ""
+                                    showCreatePlaylistDialog = true
+                                }
+                            } else null,
+                            onPlaylistClick = { entry ->
+                                if (onOpenPlaylist != null) {
+                                    onOpenPlaylist(entry)
+                                } else {
+                                    drillDownLabel = entry.title
+                                    drillDownSongs = entry.songs
+                                    drillDownArt = entry.thumbnailUrl
+                                }
+                            },
+                            onPlaylistLongPress = onPlaylistLongPress,
+                            contentPadding = bodyContentPadding,
+                        )
+                    } else {
+                        val playlists = remember(collections, searchQuery) {
+                            buildOnDeviceAlbums(
+                                songs = emptyList(),
+                                collections = collections.filter { it.playlist },
+                                sourceFilter = OnDeviceSourceFilter.ALL,
+                                searchQuery = searchQuery,
+                                includePlaylistCollections = true,
                             )
-                        }.filter {
-                            searchQuery.isBlank() ||
-                                it.title.contains(searchQuery, ignoreCase = true) ||
-                                it.artist.contains(searchQuery, ignoreCase = true)
-                        }.sortedBy { it.title.lowercase(Locale.ROOT) }
+                        }
+                        AlbumsTab(
+                            albums = playlists,
+                            viewType = viewType,
+                            selectedKeys = selectedAlbumKeys,
+                            onAlbumClick = { entry ->
+                                if (selectingDownloads) {
+                                    toggleAlbumSelection(entry)
+                                } else {
+                                    drillDownLabel = entry.title
+                                    drillDownSongs = entry.songs
+                                    drillDownArt = entry.thumbnailUrl
+                                }
+                            },
+                            onAlbumLongPress = { entry ->
+                                if (isDownloads) {
+                                    toggleAlbumSelection(entry)
+                                } else {
+                                    onCollectionLongPress?.invoke(entry.title, entry.songs)
+                                }
+                            },
+                            contentPadding = bodyContentPadding,
+                        )
                     }
-                    AlbumsTab(
-                        albums = playlists,
-                        viewType = viewType,
-                        selectedKeys = selectedAlbumKeys,
-                        onAlbumClick = { entry ->
-                            if (selectingDownloads) {
-                                toggleAlbumSelection(entry)
-                            } else {
-                                drillDownLabel = entry.title
-                                drillDownSongs = entry.songs
-                                drillDownArt = entry.thumbnailUrl
-                            }
-                        },
-                        onAlbumLongPress = { entry ->
-                            if (isDownloads) {
-                                selectedDownloadIds = selectedDownloadIds + entry.songs.map { it.videoId }
-                                selectedAlbumKeys = selectedAlbumKeys + entry.key
-                            } else onCollectionLongPress?.invoke(entry.title, entry.songs)
-                        },
-                        contentPadding = bodyContentPadding,
-                    )
                 }
 
                 key == "tab:$LOCAL_TAB_ARTISTS" -> {
                     val artists = remember(sortedSongs, searchQuery) {
-                        sortedSongs.groupBy { it.artist }
-                            .entries
-                            .filter { searchQuery.isBlank() || it.key.contains(searchQuery, ignoreCase = true) }
-                            .sortedBy { it.key.lowercase(Locale.ROOT) }
+                        groupOnDeviceArtists(sortedSongs, searchQuery)
                     }
-                    ArtistsTab(
-                        artists = artists,
-                        viewType = viewType,
-                        onArtistClick = { artist, artistSongs ->
-                            drillDownLabel = artist
-                            drillDownSongs = artistSongs
-                            drillDownArt = null
-                        },
-                        onArtistLongPress = onCollectionLongPress,
-                        contentPadding = bodyContentPadding,
-                    )
+                    if (unifiedMode && artists.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bodyContentPadding),
+                        ) {
+                            MessageState(
+                                message = if (sourceFilter == OnDeviceSourceFilter.LOCAL && !hasStoragePermission) {
+                                    stringResource(R.string.storage_required_read)
+                                } else {
+                                    stringResource(R.string.no_on_device_music)
+                                },
+                            )
+                        }
+                    } else {
+                        ArtistsTab(
+                            artists = artists,
+                            viewType = viewType,
+                            onArtistClick = { artist, artistSongs ->
+                                drillDownLabel = artist
+                                drillDownSongs = artistSongs
+                                drillDownArt = null
+                            },
+                            onArtistLongPress = onCollectionLongPress,
+                            contentPadding = bodyContentPadding,
+                        )
+                    }
                 }
 
                 else -> {
                     // LOCAL_TAB_ALBUMS
-                    val albums = remember(sortedSongs, collections, searchQuery) {
-                        val albumCollections = if (isDownloads) collections.filter { !it.playlist } else collections
-                        albumEntries(sortedSongs, albumCollections).filter {
-                            searchQuery.isBlank() ||
-                                it.title.contains(searchQuery, ignoreCase = true) ||
-                                it.artist.contains(searchQuery, ignoreCase = true)
+                    val albums = remember(sortedSongs, collections, sourceFilter, searchQuery, unifiedMode, isDownloads) {
+                        val effectiveFilter = if (unifiedMode) sourceFilter else OnDeviceSourceFilter.ALL
+                        val effectiveCollections = if (unifiedMode || isDownloads) {
+                            collections.filter { !it.playlist }
+                        } else {
+                            collections
                         }
+                        buildOnDeviceAlbums(
+                            songs = sortedSongs,
+                            collections = effectiveCollections,
+                            sourceFilter = effectiveFilter,
+                            searchQuery = searchQuery,
+                        )
                     }
                     AlbumsTab(
                         albums = albums,
@@ -580,15 +740,55 @@ fun LocalMusicScreen(
                             }
                         },
                         onAlbumLongPress = { entry ->
-                            if (isDownloads) {
-                                selectedDownloadIds = selectedDownloadIds + entry.songs.map { it.videoId }
-                                selectedAlbumKeys = selectedAlbumKeys + entry.key
-                            } else onCollectionLongPress?.invoke(entry.title, entry.songs)
+                            val hasDownloadable = supportsDownloadSelection &&
+                                entry.songs.any { primaryOnDeviceSelectionKey(it) in downloadEligibleKeys }
+                            if (hasDownloadable) {
+                                toggleAlbumSelection(entry)
+                            } else {
+                                onCollectionLongPress?.invoke(entry.title, entry.songs)
+                            }
                         },
                         contentPadding = bodyContentPadding,
                     )
                 }
             }
+        }
+    }
+
+    if (showCreatePlaylistDialog && onCreateLocalPlaylist != null) {
+        val trimmed = newPlaylistTitle.trim()
+        GlassAlert(
+            title = stringResource(R.string.new_local_playlist),
+            onDismiss = { showCreatePlaylistDialog = false },
+            footerActions = {
+                AlertAction(
+                    label = stringResource(R.string.create),
+                    emphasised = true,
+                    onClick = {
+                        if (trimmed.isNotEmpty()) {
+                            onCreateLocalPlaylist(trimmed)
+                            showCreatePlaylistDialog = false
+                            if (sourceFilter == OnDeviceSourceFilter.DOWNLOADED) {
+                                sourceFilter = OnDeviceSourceFilter.ALL
+                            }
+                        }
+                    },
+                )
+                AlertRule()
+                AlertAction(
+                    label = stringResource(R.string.cancel),
+                    emphasised = false,
+                    onClick = { showCreatePlaylistDialog = false },
+                )
+            },
+        ) {
+            OutlinedTextField(
+                value = newPlaylistTitle,
+                onValueChange = { newPlaylistTitle = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.playlist_name)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -636,7 +836,7 @@ private fun SongsTab(
             itemsIndexed(songs, key = { index, song -> "${song.videoId}_$index" }) { index, song ->
                 SongGridCard(
                     song = song,
-                    selected = song.videoId in selectedIds,
+                    selected = primaryOnDeviceSelectionKey(song) in selectedIds,
                     isCurrent = song.isSameTrackAs(currentSong),
                     isPlaying = song.isSameTrackAs(currentSong) && isPlaying,
                     searchPlayingStyle = true,
@@ -661,7 +861,7 @@ private fun SongsTab(
             itemsIndexed(songs, key = { index, song -> "${song.videoId}_$index" }) { index, song ->
                 SongRow(
                     song = song,
-                    selected = song.videoId in selectedIds,
+                    selected = primaryOnDeviceSelectionKey(song) in selectedIds,
                     isCurrent = song.isSameTrackAs(currentSong),
                     isPlaying = song.isSameTrackAs(currentSong) && isPlaying,
                     searchPlayingStyle = true,
@@ -959,96 +1159,333 @@ private fun ArtistGridCard(
 
 // ── Albums tab ────────────────────────────────────────────────────────────────
 
-/**
- * One row of the Albums tab, whichever of the two things it came from.
- *
- * The tab used to be a `Map.Entry<String, List<Song>>` straight off a `groupBy`,
- * which was exactly as much as a tag grouping can say. A downloaded release
- * knows three more things — its own cover, whether it is a playlist rather than
- * an album, and the order its tracks go in — and none of those has anywhere to
- * live in a map entry.
- */
-private class AlbumEntry(
-    val title: String,
-    val artist: String,
-    val thumbnailUrl: String?,
-    /** Billed as a playlist rather than by artist; see [AlbumRow]. */
-    val playlist: Boolean,
-    /** Kept in the order it was downloaded in, which is the release's own. */
-    val songs: List<Song>,
-    /** Whether this is a release the user asked for, or a grouping inferred. */
-    val asked: Boolean,
-    /**
-     * What the list keys this row by — the release's own id where it has one.
-     *
-     * Not the title: an album and a playlist can be called the same thing (a
-     * self-titled record and its "This is …" mix, say), and two rows sharing a
-     * key is a crash out of `LazyColumn` rather than a cosmetic clash.
-     */
-    val key: String,
-)
+@Composable
+private fun StoragePermissionBanner(
+    onGrantClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Folder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = stringResource(R.string.on_device_storage_permission_prompt),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onGrantClick) {
+                Text(
+                    text = stringResource(R.string.grant_access),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
 
-/**
- * The Albums tab's rows: the releases downloaded whole, then whatever else the
- * files' own album tags group up.
- *
- * The two are merged rather than shown as separate sections because they are the
- * same kind of thing to whoever is looking for one — a folder of songs with a
- * name they remember. What matters is only that the *named* ones win a collision:
- * an album downloaded whole also stamps its name onto each of its tracks (see
- * `withAlbum` in MainActivity), so without this every one of them would appear
- * twice, once with its cover and once without.
- *
- * Releases lead within their own alphabetical run rather than being sorted
- * together, because a tag grouping is a guess and a recorded release is not.
- */
-private fun albumEntries(
-    songs: List<Song>,
-    collections: List<DownloadedCollection>,
-): List<AlbumEntry> {
-    val asked = collections.map { collection ->
-        AlbumEntry(
-            title = collection.title,
-            artist = collection.subtitle.ifBlank {
-                collection.songs.firstOrNull()?.artist.orEmpty()
-            },
-            thumbnailUrl = collection.thumbnailUrl,
-            playlist = collection.playlist,
-            songs = collection.songs,
-            asked = true,
-            key = "asked:${collection.id}",
+@Composable
+private fun SourceBadgePill(source: OnDevicePlaylistSource) {
+    val isDownloaded = source == OnDevicePlaylistSource.DOWNLOADED
+    val container = if (isDownloaded) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
+    }
+    val content = if (isDownloaded) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(container)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = stringResource(if (isDownloaded) R.string.downloaded else R.string.on_device_filter_local),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = content,
+            maxLines = 1,
         )
     }
-    val claimed = asked.mapTo(HashSet()) { it.title.lowercase(Locale.ROOT) }
-    val derived = songs
-        .groupBy { it.albumName }
-        .mapNotNull { (name, group) ->
-            // Null is every track that never said what release it was off, and
-            // there is no row to draw for "no album" — those are the Songs tab's
-            // and nothing else's.
-            if (name == null || name.lowercase(Locale.ROOT) in claimed) return@mapNotNull null
-            AlbumEntry(
-                title = name,
-                artist = group.firstOrNull()?.artist.orEmpty(),
-                thumbnailUrl = group.firstNotNullOfOrNull { it.thumbnailUrl },
-                playlist = false,
-                songs = group,
-                asked = false,
-                key = "tagged:$name",
+}
+
+@Composable
+private fun CreateLocalPlaylistBanner(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
             )
         }
-    return (asked + derived).sortedWith(
-        compareByDescending<AlbumEntry> { it.asked }.thenBy { it.title.lowercase(Locale.ROOT) },
-    )
+        Text(
+            text = stringResource(R.string.new_local_playlist),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun UnifiedPlaylistsTab(
+    playlists: List<OnDevicePlaylistEntry>,
+    viewType: LibraryViewType,
+    onCreateLocalPlaylist: (() -> Unit)?,
+    onPlaylistClick: (OnDevicePlaylistEntry) -> Unit,
+    onPlaylistLongPress: ((OnDevicePlaylistEntry) -> Unit)?,
+    contentPadding: PaddingValues,
+) {
+    if (viewType == LibraryViewType.GRID) {
+        val gridState = rememberLazyGridState()
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 140.dp),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = PAGE_GUTTER,
+                end = PAGE_GUTTER,
+                top = 6.dp,
+                bottom = contentPadding.calculateBottomPadding() + 8.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (onCreateLocalPlaylist != null) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    CreateLocalPlaylistBanner(
+                        onClick = onCreateLocalPlaylist,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SectionHeader(
+                    icon = BitChordIcons.Playlist,
+                    title = "${stringResource(R.string.playlists)} (${playlists.size})",
+                    modifier = Modifier.padding(horizontal = 0.dp, vertical = 6.dp),
+                )
+            }
+            if (playlists.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    MessageState(message = stringResource(R.string.no_local_playlists))
+                }
+            }
+            items(playlists, key = { "${it.source.name}:${it.browseId}" }) { entry ->
+                UnifiedPlaylistGridCard(
+                    entry = entry,
+                    onClick = { onPlaylistClick(entry) },
+                    onLongPress = onPlaylistLongPress?.let { { it(entry) } },
+                )
+            }
+        }
+    } else {
+        val listState = rememberLazyListState()
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
+        ) {
+            if (onCreateLocalPlaylist != null) {
+                item {
+                    CreateLocalPlaylistBanner(
+                        onClick = onCreateLocalPlaylist,
+                        modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+                    )
+                }
+            }
+            item {
+                SectionHeader(
+                    icon = BitChordIcons.Playlist,
+                    title = "${stringResource(R.string.playlists)} (${playlists.size})",
+                )
+            }
+            if (playlists.isEmpty()) {
+                item {
+                    MessageState(message = stringResource(R.string.no_local_playlists))
+                }
+            }
+            items(playlists, key = { "${it.source.name}:${it.browseId}" }) { entry ->
+                UnifiedPlaylistRow(
+                    entry = entry,
+                    onClick = { onPlaylistClick(entry) },
+                    onLongPress = onPlaylistLongPress?.let { { it(entry) } },
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = ROW_DIVIDER_INSET),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun UnifiedPlaylistGridCard(
+    entry: OnDevicePlaylistEntry,
+    onClick: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+            .padding(4.dp),
+    ) {
+        val shape = RoundedCornerShape(12.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(shape)
+                .thumbnailBorder(shape)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = BitChordIcons.Playlist,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(36.dp),
+            )
+            val fetchedArt = rememberRemoteArtworkUrl(entry.songs.firstOrNull())
+            val cardArt = entry.thumbnailUrl ?: fetchedArt
+            if (cardArt != null) {
+                AsyncImage(
+                    model = cardArt.artworkAt(CARD_ART_PX),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = entry.title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            SourceBadgePill(entry.source)
+            Text(
+                text = pluralStringResource(R.plurals.song_count_plural, entry.songs.size, entry.songs.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun UnifiedPlaylistRow(
+    entry: OnDevicePlaylistEntry,
+    onClick: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
+) {
+    val fetchedArt = rememberRemoteArtworkUrl(entry.songs.firstOrNull())
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CollectionArtwork(
+            url = entry.thumbnailUrl ?: fetchedArt,
+            playlist = true,
+            size = 48.dp,
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SourceBadgePill(entry.source)
+                Text(
+                    text = pluralStringResource(R.plurals.song_count_plural, entry.songs.size, entry.songs.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
 }
 
 @Composable
 private fun AlbumsTab(
-    albums: List<AlbumEntry>,
+    albums: List<OnDeviceAlbumEntry>,
     viewType: LibraryViewType,
     selectedKeys: Set<String> = emptySet(),
-    onAlbumClick: (AlbumEntry) -> Unit,
-    onAlbumLongPress: ((AlbumEntry) -> Unit)?,
+    onAlbumClick: (OnDeviceAlbumEntry) -> Unit,
+    onAlbumLongPress: ((OnDeviceAlbumEntry) -> Unit)?,
     contentPadding: PaddingValues,
 ) {
     if (viewType == LibraryViewType.GRID) {
@@ -1129,7 +1566,7 @@ private fun AlbumsTab(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumGridCard(
-    entry: AlbumEntry,
+    entry: OnDeviceAlbumEntry,
     selected: Boolean = false,
     onClick: () -> Unit,
     onLongPress: (() -> Unit)? = null,
@@ -1206,7 +1643,7 @@ private fun AlbumGridCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumRow(
-    entry: AlbumEntry,
+    entry: OnDeviceAlbumEntry,
     selected: Boolean = false,
     onClick: () -> Unit,
     onLongPress: (() -> Unit)? = null,
@@ -1505,7 +1942,7 @@ private fun DrillDownSongList(
             itemsIndexed(songs, key = { index, song -> "${song.videoId}_$index" }) { index, song ->
                 SongGridCard(
                     song = song,
-                    selected = song.videoId in selectedIds,
+                    selected = primaryOnDeviceSelectionKey(song) in selectedIds,
                     isCurrent = song.isSameTrackAs(currentSong),
                     isPlaying = song.isSameTrackAs(currentSong) && isPlaying,
                     searchPlayingStyle = true,
@@ -1540,7 +1977,7 @@ private fun DrillDownSongList(
             itemsIndexed(songs, key = { index, song -> "${song.videoId}_$index" }) { index, song ->
                 SongRow(
                     song = song,
-                    selected = song.videoId in selectedIds,
+                    selected = primaryOnDeviceSelectionKey(song) in selectedIds,
                     isCurrent = song.isSameTrackAs(currentSong),
                     isPlaying = song.isSameTrackAs(currentSong) && isPlaying,
                     searchPlayingStyle = true,
@@ -1566,29 +2003,6 @@ private fun DrillDownSongList(
 }
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
-
-/**
- * Whether this track is a hit for a query typed into [LocalSearchField] — or
- * into the Search tab with its Library source picked, which has to find the
- * same tracks this folder would.
- */
-internal fun Song.matchesSearch(query: String): Boolean =
-    title.contains(query, ignoreCase = true) ||
-        artist.contains(query, ignoreCase = true) ||
-        albumName?.contains(query, ignoreCase = true) == true
-
-private fun List<Song>.sortedForLibrary(order: LocalMusicSort): List<Song> = when (order) {
-    LocalMusicSort.TITLE_ASC -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-    LocalMusicSort.TITLE_DESC -> sortedWith(compareByDescending<Song> { it.title.lowercase(Locale.ROOT) })
-    LocalMusicSort.DATE_ADDED -> sortedWith(
-        compareByDescending<Song> { it.localDateAddedSeconds ?: Long.MIN_VALUE }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
-    )
-    LocalMusicSort.DATE_MODIFIED -> sortedWith(
-        compareByDescending<Song> { it.localDateModifiedSeconds ?: Long.MIN_VALUE }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
-    )
-}
 
 /**
  * The filter box above the tab row.

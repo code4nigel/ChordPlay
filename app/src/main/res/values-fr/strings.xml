@@ -2064,4 +2064,37 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="player_card_song_info">Infos du titre</string>
     <string name="player_card_artist">À propos de l\'artiste</string>
     <string name="playlist_short">Playlist</string>
+    <string name="playlist_type_local">Local (sur l’appareil)</string>
+    <string name="saved_on_device">Enregistré sur cet appareil</string>
+    <string name="songs_added_to_playlist_skipped_local">%1$d titres ajoutés à %2$s (%3$d locaux ignorés)</string>
+    <string name="offline_mode_song_not_downloaded">Le mode hors connexion est activé — ce titre n\'est pas téléchargé</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="one">%1$d titre en ligne ignoré en mode hors connexion</item>
+        <item quantity="other">%1$d titres en ligne ignorés en mode hors connexion</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">Plus aucun titre hors connexion dans la file d\'attente</string>
+    <string name="on_device_music">Musique sur l\'appareil</string>
+    <string name="on_device_music_subtitle">Téléchargements et fichiers audio locaux</string>
+    <string name="on_device_filter_all">Tout</string>
+    <string name="on_device_filter_local">Local</string>
+    <string name="new_local_playlist">Nouvelle playlist locale</string>
+    <string name="on_device_storage_permission_prompt">Autorisez l\'accès audio pour inclure les fichiers locaux stockés sur votre appareil.</string>
+    <string name="grant_access">Autoriser</string>
+    <string name="no_on_device_music">Aucune musique sur l\'appareil pour le moment</string>
+    <string name="no_local_playlists">Aucune playlist sur cet appareil pour le moment</string>
+    <string name="create">Créer</string>
+    <string name="no_downloaded_tracks">Aucun titre téléchargé</string>
+    <string name="online_only">En ligne uniquement</string>
+    <string name="offline_detail_unavailable">Indisponible hors ligne</string>
+    <string name="offline_home">Accueil hors ligne</string>
+    <string name="offline_mode_banner_title">Mode hors ligne activé</string>
+    <string name="offline_mode_banner_subtitle">Affiche uniquement la musique disponible sur cet appareil</string>
+    <string name="go_online">Passer en ligne</string>
+    <string name="shuffle_all">Tout lire en aléatoire</string>
+    <string name="offline_playlists">Playlists hors ligne</string>
+    <string name="on_device_albums">Albums sur l\'appareil</string>
+    <string name="on_device_songs">Titres sur l\'appareil</string>
+    <string name="offline_home_empty_subtitle">Téléchargez des titres ou autorisez l\'accès au stockage pour écouter hors ligne.</string>
+    <string name="grant_storage_access">Autoriser l\'accès au stockage</string>
+    <string name="turn_off_offline_mode">Désactiver le mode hors ligne</string>
 </resources>
