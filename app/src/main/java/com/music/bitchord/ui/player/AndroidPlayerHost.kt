@@ -40,6 +40,7 @@ import com.music.bitchord.data.playalong.GuitarTuning
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DockStyle
 import com.music.bitchord.data.settings.LastPlayerScreen
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.playback.AndroidCoverPlayback
 import com.music.bitchord.playback.AndroidAutomixStudio
 import com.music.bitchord.playback.AudioOutputStatus
@@ -56,6 +57,7 @@ import com.music.bitchord.ui.components.backdrop.backdrops.rememberPacedPlayerBa
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.components.rememberPlayerControlLiquidGlassModifier
 import com.music.bitchord.ui.components.rememberPlayerLiquidGlassSurfaceModifier
+import com.music.bitchord.ui.components.resolveEffectiveSurfaceStyle
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,14 +86,22 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     private val main = Handler(Looper.getMainLooper())
 
     private val liquidGlassFlow: StateFlow<Boolean> = combine(
-        AppSettings.liquidGlass,
-        AppSettings.dockStyle,
-    ) { glass, style ->
-        (glass || style == DockStyle.LIQUID) && isGlassSupported()
+        AppSettings.surfaceStyle,
+        AppSettings.reduceDynamicBlur,
+    ) { style, reduceBlur ->
+        resolveEffectiveSurfaceStyle(
+            selected = style,
+            glassSupported = isGlassSupported(),
+            reduceDynamicBlur = reduceBlur,
+        ) == SurfaceStyle.LIQUID_GLASS
     }.stateIn(
         scope,
         SharingStarted.Eagerly,
-        (AppSettings.liquidGlass.value || AppSettings.dockStyle.value == DockStyle.LIQUID) && isGlassSupported(),
+        resolveEffectiveSurfaceStyle(
+            selected = AppSettings.surfaceStyle.value,
+            glassSupported = isGlassSupported(),
+            reduceDynamicBlur = AppSettings.reduceDynamicBlur.value,
+        ) == SurfaceStyle.LIQUID_GLASS,
     )
 
     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {

@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import com.music.bitchord.data.settings.DockStyle
 import com.music.bitchord.data.settings.PerformanceProfile
 import com.music.bitchord.data.settings.PerformanceTier
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.data.settings.resolveEffectivePerformancePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -108,6 +109,58 @@ class DockAndAudioLiquidGlassPolicyTest {
                 reduceAnimation = high.reduceAnimation,
                 disableInfiniteLoops = high.disableInfiniteLoops,
                 idleAnimationFrameMs = high.idleAnimationFrameMs,
+            ),
+        )
+    }
+
+    @Test
+    fun surfaceStyleResolvesFallbacksForUnsupportedHardwareAndReducedBlur() {
+        assertEquals(
+            SurfaceStyle.LIQUID_GLASS,
+            resolveEffectiveSurfaceStyle(
+                selected = SurfaceStyle.LIQUID_GLASS,
+                glassSupported = true,
+                reduceDynamicBlur = false,
+            ),
+        )
+        assertEquals(
+            SurfaceStyle.FROST,
+            resolveEffectiveSurfaceStyle(
+                selected = SurfaceStyle.LIQUID_GLASS,
+                glassSupported = false,
+                reduceDynamicBlur = false,
+            ),
+        )
+        assertEquals(
+            SurfaceStyle.SOLID,
+            resolveEffectiveSurfaceStyle(
+                selected = SurfaceStyle.LIQUID_GLASS,
+                glassSupported = true,
+                reduceDynamicBlur = true,
+            ),
+        )
+        assertEquals(
+            SurfaceStyle.FROST,
+            resolveEffectiveSurfaceStyle(
+                selected = SurfaceStyle.FROST,
+                glassSupported = true,
+                reduceDynamicBlur = false,
+            ),
+        )
+        assertEquals(
+            SurfaceStyle.SOLID,
+            resolveEffectiveSurfaceStyle(
+                selected = SurfaceStyle.FROST,
+                glassSupported = true,
+                reduceDynamicBlur = true,
+            ),
+        )
+        assertEquals(
+            SurfaceStyle.SOLID,
+            resolveEffectiveSurfaceStyle(
+                selected = SurfaceStyle.SOLID,
+                glassSupported = true,
+                reduceDynamicBlur = false,
             ),
         )
     }

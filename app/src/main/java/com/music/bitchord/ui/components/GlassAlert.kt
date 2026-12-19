@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
@@ -92,9 +93,8 @@ fun GlassAlert(
 @Composable
 fun GlassAlertHost(hazeState: HazeState) {
     val entry = shownGlassAlert ?: return
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
     BackHandler { entry.onDismiss() }
     val shape = RoundedCornerShape(ALERT_CORNER)
     Box(
@@ -115,13 +115,16 @@ fun GlassAlertHost(hazeState: HazeState) {
                 .elasticMenuTouch(enabled = !reduceAnimation)
                 .clip(shape)
                 .then(
-                    when {
-                        reduceDynamicBlur -> Modifier.background(MaterialTheme.colorScheme.surface)
-                        useLiquidGlass -> Modifier.liquidGlass(shape = shape)
-                        else -> Modifier.optimizedHazeEffect(
-                            state = hazeState,
-                            style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
+                    when (effectiveStyle) {
+                        SurfaceStyle.SOLID -> Modifier.solidSurface(
+                            shape = shape,
+                            color = MaterialTheme.colorScheme.surface,
                         )
+                        SurfaceStyle.FROST -> Modifier.liquidGlass(
+                            shape = shape,
+                            hazeStateOverride = hazeState,
+                        )
+                        SurfaceStyle.LIQUID_GLASS -> Modifier.liquidGlass(shape = shape)
                     },
                 )
                 .clickable(

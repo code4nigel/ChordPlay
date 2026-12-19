@@ -85,6 +85,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.playback.QueueHistoryRange
 import com.music.bitchord.ui.QueuePlaylistSaveState
 import com.music.bitchord.ui.QueuePlaylistSaveState.Status
@@ -298,7 +299,8 @@ private fun QueuePlaylistSaveBottomSheet(
     content: @Composable (requestDismiss: () -> Unit) -> Unit,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val liquidGlass = effectiveStyle == SurfaceStyle.LIQUID_GLASS
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val glassSupported = isGlassSupported() && !reduceDynamicBlur
     val menuColors = iosMenuColors()
@@ -518,7 +520,8 @@ private fun FrostedQueueDialog(
     actions: (@Composable ColumnScope.() -> Unit)?,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val liquidGlass = effectiveStyle == SurfaceStyle.LIQUID_GLASS
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val glassSupported = isGlassSupported() && !reduceDynamicBlur
     val menuColors = iosMenuColors()

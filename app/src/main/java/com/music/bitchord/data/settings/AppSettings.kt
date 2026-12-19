@@ -289,6 +289,16 @@ enum class DockStyle(val label: String) {
     LIQUID("Liquid Glass"),
 }
 
+/**
+ * Global surface material applied across ChordPlay's floating chrome
+ * (dock, mini-player, top bars, sheets, alerts, and menus).
+ */
+enum class SurfaceStyle(val label: String) {
+    LIQUID_GLASS("Liquid Glass"),
+    FROST("Frost"),
+    SOLID("Solid"),
+}
+
 enum class ThemeMode(val label: String) {
     SYSTEM("System"), LIGHT("Light"), DARK("Dark")
 }
@@ -718,6 +728,8 @@ object AppSettings {
 
     /** Navigation dock style. Defaults to [DockStyle.ADAPTIVE]. */
     val dockStyle = MutableStateFlow(DockStyle.ADAPTIVE)
+    /** Global glass/material style for dock, mini-player, top bar, sheets, alerts, and menus. */
+    val surfaceStyle = MutableStateFlow(SurfaceStyle.FROST)
     val adaptiveDockBlurIntensity = MutableStateFlow(DEFAULT_ADAPTIVE_DOCK_BLUR_INTENSITY)
     val liquidGlass = MutableStateFlow(false)
     val liquidGlassIntensity = MutableStateFlow(0.75f)
@@ -1384,10 +1396,21 @@ object AppSettings {
         videoFullBleed.value = prefs.getBoolean(KEY_VIDEO_FULL_BLEED, true)
         videoFill.value = prefs.getBoolean(KEY_VIDEO_FILL, false)
         smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
-        liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
+        val legacyLiquidGlass = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         dockStyle.value = prefs.getString(KEY_DOCK_STYLE, null)?.let {
             runCatching { DockStyle.valueOf(it) }.getOrNull()
-        } ?: if (liquidGlass.value) DockStyle.LIQUID else DockStyle.ADAPTIVE
+        } ?: if (legacyLiquidGlass) DockStyle.LIQUID else DockStyle.ADAPTIVE
+        val migratedSurfaceStyle = prefs.getString(KEY_SURFACE_STYLE, null)?.let {
+            runCatching { SurfaceStyle.valueOf(it) }.getOrNull()
+        } ?: when {
+            legacyLiquidGlass || dockStyle.value == DockStyle.LIQUID -> SurfaceStyle.LIQUID_GLASS
+            dockStyle.value == DockStyle.NORMAL -> SurfaceStyle.SOLID
+            else -> SurfaceStyle.FROST
+        }.also { migrated ->
+            prefs.edit().putString(KEY_SURFACE_STYLE, migrated.name).apply()
+        }
+        surfaceStyle.value = migratedSurfaceStyle
+        liquidGlass.value = migratedSurfaceStyle == SurfaceStyle.LIQUID_GLASS
         adaptiveDockBlurIntensity.value = prefs.getFloat(
             KEY_ADAPTIVE_DOCK_BLUR_INTENSITY,
             DEFAULT_ADAPTIVE_DOCK_BLUR_INTENSITY,
@@ -2606,28 +2629,18 @@ object AppSettings {
         applyPerformancePolicy(syncLinked = false)
     }
 
-    fun setDockStyle(value: DockStyle) {
-        dockStyle.value = value
-        val editor = prefs.edit().putString(KEY_DOCK_STYLE, value.name)
-        if (value != DockStyle.LIQUID) {
-            editor.putString(KEY_PREVIOUS_DOCK_STYLE, value.name)
-            liquidGlass.value = false
-            editor.putBoolean(KEY_LIQUID_GLASS, false)
-        } else {
-            liquidGlass.value = true
-            editor.putBoolean(KEY_LIQUID_GLASS, true)
-        }
-        editor.apply()
-    }
-
-    fun setLiquidGlass(value: Boolean) {
-        liquidGlass.value = value
-        val editor = prefs.edit().putBoolean(KEY_LIQUID_GLASS, value)
-        if (value && dockStyle.value != DockStyle.LIQUID) {
+    fun setSurfaceStyle(value: SurfaceStyle) {
+        val isLiquid = value == SurfaceStyle.LIQUID_GLASS
+        surfaceStyle.value = value
+        liquidGlass.value = isLiquid
+        val editor = prefs.edit()
+            .putString(KEY_SURFACE_STYLE, value.name)
+            .putBoolean(KEY_LIQUID_GLASS, isLiquid)
+        if (isLiquid && dockStyle.value != DockStyle.NORMAL && dockStyle.value != DockStyle.LIQUID) {
             editor.putString(KEY_PREVIOUS_DOCK_STYLE, dockStyle.value.name)
             dockStyle.value = DockStyle.LIQUID
             editor.putString(KEY_DOCK_STYLE, DockStyle.LIQUID.name)
-        } else if (!value && dockStyle.value == DockStyle.LIQUID) {
+        } else if (!isLiquid && dockStyle.value == DockStyle.LIQUID) {
             val restored = prefs.getString(KEY_PREVIOUS_DOCK_STYLE, null)
                 ?.let { runCatching { DockStyle.valueOf(it) }.getOrNull() }
                 ?.takeIf { it != DockStyle.LIQUID }
@@ -2636,6 +2649,41 @@ object AppSettings {
             editor.putString(KEY_DOCK_STYLE, restored.name)
         }
         editor.apply()
+    }
+
+    fun setDockStyle(value: DockStyle) {
+        dockStyle.value = value
+        val editor = prefs.edit().putString(KEY_DOCK_STYLE, value.name)
+        if (value != DockStyle.LIQUID) {
+            editor.putString(KEY_PREVIOUS_DOCK_STYLE, value.name)
+            if (surfaceStyle.value == SurfaceStyle.LIQUID_GLASS) {
+                val nextSurface = if (value == DockStyle.NORMAL) SurfaceStyle.SOLID else SurfaceStyle.FROST
+                surfaceStyle.value = nextSurface
+                editor.putString(KEY_SURFACE_STYLE, nextSurface.name)
+            }
+            liquidGlass.value = false
+            editor.putBoolean(KEY_LIQUID_GLASS, false)
+        } else {
+            surfaceStyle.value = SurfaceStyle.LIQUID_GLASS
+            liquidGlass.value = true
+            editor.putString(KEY_SURFACE_STYLE, SurfaceStyle.LIQUID_GLASS.name)
+            editor.putBoolean(KEY_LIQUID_GLASS, true)
+        }
+        editor.apply()
+    }
+
+    fun setLiquidGlass(value: Boolean) {
+        val targetSurface = if (value) {
+            SurfaceStyle.LIQUID_GLASS
+        } else {
+            val fallbackDock = prefs.getString(KEY_PREVIOUS_DOCK_STYLE, null)
+                ?.let { runCatching { DockStyle.valueOf(it) }.getOrNull() }
+                ?.takeIf { it != DockStyle.LIQUID }
+                ?: dockStyle.value.takeIf { it != DockStyle.LIQUID }
+                ?: DockStyle.ADAPTIVE
+            if (fallbackDock == DockStyle.NORMAL) SurfaceStyle.SOLID else SurfaceStyle.FROST
+        }
+        setSurfaceStyle(targetSurface)
     }
 
     fun setAdaptiveDockBlurIntensity(value: Float) {
@@ -4222,6 +4270,7 @@ object AppSettings {
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
+    private const val KEY_SURFACE_STYLE = "surface_style"
     private const val KEY_DOCK_STYLE = "dock_style"
     private const val KEY_PREVIOUS_DOCK_STYLE = "previous_non_liquid_dock_style"
     private const val KEY_ADAPTIVE_DOCK_BLUR_INTENSITY = "adaptive_dock_blur_intensity"

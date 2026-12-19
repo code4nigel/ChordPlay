@@ -69,6 +69,7 @@ import kotlinx.coroutines.delay
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.ui.screens.LibrarySortMenu
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import java.util.concurrent.ConcurrentHashMap
@@ -160,8 +161,8 @@ internal fun PlaylistPickerSheet(
 ) {
     val chordplayPlaylistIds by AppSettings.chordplayPlaylistIds.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val glassSupported = isGlassSupported() && !reduceDynamicBlur
+    val liquidGlass = rememberEffectiveSurfaceStyle() != SurfaceStyle.SOLID
+    val glassSupported = true
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -1330,8 +1331,8 @@ internal fun NewPlaylistForm(
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val glassSupported = isGlassSupported() && !reduceDynamicBlur
+    val liquidGlass = rememberEffectiveSurfaceStyle() != SurfaceStyle.SOLID
+    val glassSupported = true
 
     // The form exists to be typed into; opening it with the keyboard already
     // up saves the tap that would otherwise always follow.
@@ -1572,8 +1573,8 @@ internal fun RenamePlaylistForm(
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val glassSupported = isGlassSupported() && !reduceDynamicBlur
+    val liquidGlass = rememberEffectiveSurfaceStyle() != SurfaceStyle.SOLID
+    val glassSupported = true
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 

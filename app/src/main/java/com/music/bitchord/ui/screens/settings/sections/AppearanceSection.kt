@@ -105,9 +105,11 @@ import com.music.bitchord.data.settings.KeepScreenOnDuration
 import com.music.bitchord.data.settings.MiniPlayerTimelineStyle
 import com.music.bitchord.data.settings.NavPage
 import com.music.bitchord.data.settings.PlayerWaveStyle
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.isGlassSupported
+import com.music.bitchord.ui.screens.settings.localizedDescription
 import com.music.bitchord.ui.performance.displayDensityLabel
 import com.music.bitchord.ui.screens.*
 import com.music.bitchord.ui.screens.settings.localizedDetail
@@ -151,8 +153,8 @@ fun AppearanceSection(
     val playerWaveStyle by AppSettings.playerWaveStyle.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
+    val surfaceStyle by AppSettings.surfaceStyle.collectAsStateWithLifecycle()
     val adaptiveDockBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
     val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
     val navTabs by AppSettings.navTabs.collectAsStateWithLifecycle()
@@ -221,7 +223,14 @@ fun AppearanceSection(
         )
         val showDockStyle = matchesSearch(
             searchQuery,
-            "dock", "dock style", "navigation", "adaptive",
+            "dock", "dock style", "navigation", "adaptive", "surface", "surface style",
+            "frost", "frosted", "acrylic", "solid", "matte",
+            stringResource(R.string.surface_style),
+            stringResource(R.string.surface_style_liquid_glass),
+            stringResource(R.string.surface_style_frost),
+            stringResource(R.string.surface_style_solid),
+            stringResource(R.string.frost_blur_intensity),
+            stringResource(R.string.frost_blur_intensity_subtitle),
             stringResource(R.string.dock_style),
             stringResource(R.string.dock_style_section),
             stringResource(R.string.adaptive_dock_blur),
@@ -661,26 +670,28 @@ fun AppearanceSection(
                 }
 
                 if (showDockStyle) {
+                    val surfaceStyleSubtitle = when {
+                        reduceDynamicBlur -> stringResource(R.string.surface_style_blur_reduced)
+                        surfaceStyle == SurfaceStyle.LIQUID_GLASS && !liquidGlassSupported ->
+                            stringResource(R.string.surface_style_unavailable)
+                        else -> surfaceStyle.localizedDescription()
+                    }
                     SettingsRow(
-                        icon = Icons.Rounded.ViewAgenda,
-                        title = stringResource(R.string.dock_style),
-                        subtitle = when (dockStyle) {
-                            DockStyle.NORMAL -> stringResource(R.string.dock_style_normal_desc)
-                            DockStyle.ADAPTIVE -> stringResource(R.string.dock_style_adaptive_desc)
-                            DockStyle.LIQUID -> stringResource(R.string.dock_style_liquid_desc)
-                        },
+                        icon = Icons.Rounded.WaterDrop,
+                        title = stringResource(R.string.surface_style),
+                        subtitle = surfaceStyleSubtitle,
                     )
                     SegmentedControl(
-                        options = DockStyle.entries.map { it.localizedLabel() },
-                        selectedIndex = DockStyle.entries.indexOf(dockStyle),
+                        options = SurfaceStyle.entries.map { it.localizedLabel() },
+                        selectedIndex = SurfaceStyle.entries.indexOf(surfaceStyle),
                         onSelect = { index ->
-                            AppSettings.setDockStyle(DockStyle.entries[index])
+                            AppSettings.setSurfaceStyle(SurfaceStyle.entries[index])
                         },
                         modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
                     )
 
                     AnimatedVisibility(
-                        visible = dockStyle == DockStyle.ADAPTIVE && !reduceDynamicBlur,
+                        visible = surfaceStyle == SurfaceStyle.LIQUID_GLASS && liquidGlassSupported && !reduceDynamicBlur,
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically(),
                     ) {
@@ -688,68 +699,6 @@ fun AppearanceSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(start = TEXT_INSET, end = ROW_INSET, top = 2.dp, bottom = 12.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                                    Text(
-                                        text = stringResource(R.string.adaptive_dock_blur),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.adaptive_dock_blur_subtitle),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Text(
-                                    text = "${(adaptiveDockBlurIntensity * 100).toInt()}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            ChordPlaySlider(
-                                value = adaptiveDockBlurIntensity,
-                                onValueChange = AppSettings::setAdaptiveDockBlurIntensity,
-                                valueRange = 0f..1f,
-                            )
-                        }
-                    }
-
-                    val liquidGlassTitle = stringResource(R.string.liquid_glass)
-                    SettingsRow(
-                        icon = Icons.Rounded.WaterDrop,
-                        title = liquidGlassTitle,
-                        subtitle = stringResource(
-                            if (liquidGlassSupported) R.string.liquid_glass_subtitle
-                            else R.string.liquid_glass_unavailable,
-                        ),
-                        enabled = liquidGlassSupported,
-                        trailing = {
-                            IosSwitch(
-                                checked = liquidGlass,
-                                onCheckedChange = AppSettings::setLiquidGlass,
-                                enabled = liquidGlassSupported,
-                            )
-                        },
-                        onClick = { AppSettings.setLiquidGlass(!liquidGlass) },
-                    )
-
-                    AnimatedVisibility(
-                        visible = (liquidGlass || dockStyle == DockStyle.LIQUID) && liquidGlassSupported,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = TEXT_INSET, end = ROW_INSET, top = 4.dp, bottom = 12.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -775,6 +724,70 @@ fun AppearanceSection(
                             )
                         }
                     }
+
+                    AnimatedVisibility(
+                        visible = (surfaceStyle == SurfaceStyle.FROST || (surfaceStyle == SurfaceStyle.LIQUID_GLASS && !liquidGlassSupported)) && !reduceDynamicBlur,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = TEXT_INSET, end = ROW_INSET, top = 2.dp, bottom = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.frost_blur_intensity),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.frost_blur_intensity_subtitle),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    text = "${(adaptiveDockBlurIntensity * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            ChordPlaySlider(
+                                value = adaptiveDockBlurIntensity,
+                                onValueChange = AppSettings::setAdaptiveDockBlurIntensity,
+                                valueRange = 0f..1f,
+                            )
+                        }
+                    }
+
+                    RowDivider()
+
+                    SettingsRow(
+                        icon = Icons.Rounded.ViewAgenda,
+                        title = stringResource(R.string.dock_style),
+                        subtitle = when (dockStyle) {
+                            DockStyle.NORMAL -> stringResource(R.string.dock_style_normal_desc)
+                            DockStyle.ADAPTIVE -> stringResource(R.string.dock_style_adaptive_desc)
+                            DockStyle.LIQUID -> stringResource(R.string.dock_style_liquid_desc)
+                        },
+                    )
+                    SegmentedControl(
+                        options = DockStyle.entries.map { it.localizedLabel() },
+                        selectedIndex = DockStyle.entries.indexOf(dockStyle),
+                        disabled = if (!liquidGlassSupported) setOf(DockStyle.entries.indexOf(DockStyle.LIQUID)) else emptySet(),
+                        onSelect = { index ->
+                            AppSettings.setDockStyle(DockStyle.entries[index])
+                        },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
+                    )
                 }
 
                 if (showNavTabs) {

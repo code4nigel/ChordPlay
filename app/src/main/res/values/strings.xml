@@ -1443,6 +1443,18 @@
     <string name="dock_style_liquid_desc">Integrated player dock with real refracting liquid glass</string>
     <string name="adaptive_dock_blur">Dock blur intensity</string>
     <string name="adaptive_dock_blur_subtitle">Backdrop frost strength for Adaptive dock</string>
+    <!-- Global Surface Style -->
+    <string name="surface_style">Surface Style</string>
+    <string name="surface_style_liquid_glass">Liquid Glass</string>
+    <string name="surface_style_frost">Frost</string>
+    <string name="surface_style_solid">Solid</string>
+    <string name="surface_style_liquid_glass_desc">Optical lens refraction, blur, and specular highlights across glass surfaces</string>
+    <string name="surface_style_frost_desc">Smooth diffused frosted acrylic blur with subtle specular rims</string>
+    <string name="surface_style_solid_desc">Crisp matte high-contrast surfaces with minimal GPU overhead</string>
+    <string name="surface_style_unavailable">Optical glass requires Android 12+; falling back to Frost</string>
+    <string name="surface_style_blur_reduced">Reduce dynamic blur is enabled — showing matte solid surfaces</string>
+    <string name="frost_blur_intensity">Frost blur intensity</string>
+    <string name="frost_blur_intensity_subtitle">Backdrop blur strength across dock, mini-player, top bars, sheets, and menus</string>
 
     <!-- Lyrics Highlight Focus Position -->
     <string name="lyrics_highlight_position">Highlight Line Position</string>
