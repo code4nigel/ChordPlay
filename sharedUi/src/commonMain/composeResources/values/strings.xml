@@ -492,4 +492,11 @@
     <string name="offline_search_go_online">Go online</string>
     <string name="offline_search_empty">Search your downloads, local audio, cached songs, and offline playlists.</string>
     <string name="offline_search_no_results">Nothing offline matches “%1$s”.</string>
+    <string name="library_empty_local_albums">No local albums on this device yet</string>
+    <string name="library_empty_local_artists">Browse local artists inside On-Device Music</string>
+    <string name="library_empty_ytm_downloads">No downloaded YouTube Music collections yet</string>
+    <string name="library_empty_spotify_albums">Spotify albums aren’t synced separately — browse your playlists</string>
+    <string name="library_empty_spotify_artists">Spotify artists aren’t synced separately — browse your playlists</string>
+    <string name="library_empty_spotify_downloads">No downloaded Spotify playlists yet</string>
+    <string name="library_source_youtube_music">YouTube Music</string>
 </resources>

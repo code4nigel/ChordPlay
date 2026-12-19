@@ -952,6 +952,7 @@ object AppSettings {
     val homeRecentsViewType = MutableStateFlow(LibraryViewType.LIST)
     val librarySort = MutableStateFlow(LibrarySort.DEFAULT)
     val libraryViewMode = MutableStateFlow(LibraryViewMode.GRID)
+    val librarySourceFilter = MutableStateFlow(LibrarySourceFilter.ALL)
     val speedDialLayoutMode = MutableStateFlow(SpeedDialLayoutMode.THREE_BY_THREE)
     val speedDialSource = MutableStateFlow(SpeedDialSource.SMART_BLEND)
     val speedDialTileStyle = MutableStateFlow(SpeedDialTileStyle.FROSTED_GLASS)
@@ -1622,6 +1623,9 @@ object AppSettings {
         libraryViewMode.value = prefs.getString(KEY_LIBRARY_VIEW_MODE, null)
             ?.let { saved -> LibraryViewMode.entries.firstOrNull { it.name == saved } }
             ?: LibraryViewMode.GRID
+        librarySourceFilter.value = prefs.getString(KEY_LIBRARY_SOURCE_FILTER, null)
+            ?.let { saved -> LibrarySourceFilter.entries.firstOrNull { it.name == saved } }
+            ?: LibrarySourceFilter.ALL
         speedDialLayoutMode.value = prefs.getString(KEY_SPEED_DIAL_LAYOUT_MODE, null)
             ?.let { saved ->
                 when (saved) {
@@ -3544,6 +3548,13 @@ object AppSettings {
         prefs.edit().putString(KEY_LIBRARY_VIEW_MODE, value.name).apply()
     }
 
+    fun setLibrarySourceFilter(value: LibrarySourceFilter) {
+        librarySourceFilter.value = value
+        if (this::prefs.isInitialized) {
+            prefs.edit().putString(KEY_LIBRARY_SOURCE_FILTER, value.name).apply()
+        }
+    }
+
     fun setSpeedDialLayoutMode(value: SpeedDialLayoutMode) {
         speedDialLayoutMode.value = value
         if (this::prefs.isInitialized) {
@@ -4339,6 +4350,7 @@ object AppSettings {
     private const val KEY_DOWNLOADED_MUSIC_SORT = "downloaded_music_sort"
     private const val KEY_LIBRARY_SORT = "library_sort"
     private const val KEY_LIBRARY_VIEW_MODE = "library_view_mode"
+    private const val KEY_LIBRARY_SOURCE_FILTER = "library_source_filter"
     private const val KEY_SPEED_DIAL_LAYOUT_MODE = "speed_dial_layout_mode"
     private const val KEY_SPEED_DIAL_SOURCE = "speed_dial_source"
     private const val KEY_SPEED_DIAL_TILE_STYLE = "speed_dial_tile_style"
