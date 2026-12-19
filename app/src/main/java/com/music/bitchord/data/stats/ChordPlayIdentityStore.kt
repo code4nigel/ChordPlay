@@ -432,6 +432,7 @@ object ChordPlayIdentityStore {
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val targetRelPath = "${Environment.DIRECTORY_DOWNLOADS}/$RELATIVE_SUBDIR/"
+        ensureMediaStoreNoMedia(context, targetRelPath)
 
         val existingUri = resolver.query(
             collection,
@@ -514,6 +515,37 @@ object ChordPlayIdentityStore {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun ensureMediaStoreNoMedia(context: Context, targetRelPath: String) {
+        runCatching {
+            val resolver = context.contentResolver
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val alreadyPresent = resolver.query(
+                collection,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf(".nomedia", "%$RELATIVE_SUBDIR%"),
+                null,
+            )?.use { cursor -> cursor.moveToFirst() } == true
+            if (alreadyPresent) return@runCatching
+
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, ".nomedia")
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, targetRelPath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(collection, values) ?: return@runCatching
+            runCatching {
+                resolver.openOutputStream(uri, "wt")?.use { /* empty .nomedia marker */ }
+                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                resolver.update(uri, done, null, null)
+            }.onFailure {
+                runCatching { resolver.delete(uri, null, null) }
+            }
+        }
+    }
+
     private fun saveViaDirectFile(fileName: String, bytes: ByteArray) {
         @Suppress("DEPRECATION")
         val dir = File(
@@ -522,6 +554,10 @@ object ChordPlayIdentityStore {
         )
         if (!dir.exists() && !dir.mkdirs()) {
             error("Could not create $DISPLAY_FOLDER")
+        }
+        runCatching {
+            val nomedia = File(dir, ".nomedia")
+            if (!nomedia.exists()) nomedia.createNewFile()
         }
         File(dir, fileName).writeBytes(bytes)
     }

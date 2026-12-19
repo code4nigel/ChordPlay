@@ -16,9 +16,9 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Environment
 import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.LocalMediaRepository
+import com.music.bitchord.data.SongInfo
+import com.music.bitchord.data.SongInfoRepository
 import androidx.core.content.ContextCompat
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.Song
@@ -199,6 +199,10 @@ object Downloads {
     }
 
     fun init(context: Context) {
+        val appContext = context.applicationContext
+        SongInfoRepository.offlineProvider = { song ->
+            OfflineSongInfoStore.loadForSong(appContext, song)
+        }
         prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
         val legacy = context.getSharedPreferences(LEGACY_PREFS_FILE, Context.MODE_PRIVATE)
         migrateLegacy(legacy)
@@ -1281,6 +1285,7 @@ object Downloads {
         var pending: DownloadStore.Pending? = null
         var lyrics: Deferred<LyricsTag.Embeddable?>? = null
         var artwork: Deferred<MediaTagger.Artwork?>? = null
+        var songInfo: Deferred<SongInfo?>? = null
         try {
             coroutineScope {
                 // Started before the transfer rather than after it, so four lyric
@@ -1301,6 +1306,9 @@ object Downloads {
                 if (route.taggable && (route.offlineHls != null || MediaTagger.carriesTags(route.extension))) {
                     lyrics = async { LyricsTag.forTrack(track) }
                     artwork = async { MediaTagger.artworkFor(context, track) }
+                }
+                if (YOUTUBE_ID_PATTERN.matches(track.videoId)) {
+                    songInfo = async { fetchSongInfoBestEffort(track) }
                 }
 
                 val name = DownloadStore.fileNameFor(track, route.extension)
@@ -1355,9 +1363,15 @@ object Downloads {
                         newlyCreated = true,
                     )
                     val words = lyrics?.await()
+                    val cover = artwork?.await()
+                    val resolvedInfo = songInfo?.await()
                     if (AppSettings.downloadLyricsOffline.value && words != null) {
                         saveLyricsOffline(context, track, words)
                     }
+                    if (cover != null) {
+                        saveThumbnailOffline(context, track, cover)
+                    }
+                    saveSongInfoOffline(context, track, resolvedInfo)
                     DownloadSession.done(id)
                     clear(id)
                     Log.d(TAG, "saved offline ${if (manifest.dash) "DASH" else "HLS"} package for $name")
@@ -1375,6 +1389,7 @@ object Downloads {
                 }
                 val words = lyrics?.await()
                 val cover = artwork?.await()
+                val resolvedInfo = songInfo?.await()
                 // Publish only after metadata is part of the file. This keeps
                 // concurrent album workers from exposing untagged tracks.
                 MediaTagger.embed(context, destination.tagUri, track, route.extension, words, cover)
@@ -1383,6 +1398,10 @@ object Downloads {
                 if (AppSettings.downloadLyricsOffline.value && words != null) {
                     saveLyricsOffline(context, track, words)
                 }
+                if (cover != null) {
+                    saveThumbnailOffline(context, track, cover)
+                }
+                saveSongInfoOffline(context, track, resolvedInfo)
                 pending = null
                 remember(
                     song,
@@ -1408,48 +1427,78 @@ object Downloads {
             // a lyrics search per already-downloaded track.
             lyrics?.cancel()
             artwork?.cancel()
+            songInfo?.cancel()
         }
     }
+
+    private suspend fun fetchSongInfoBestEffort(track: Song): SongInfo? =
+        try {
+            withTimeoutOrNull(SONG_INFO_LOOKUP_MS) {
+                SongInfoRepository.load(track.copy(localUri = null))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "song info lookup failed for ${track.videoId}: ${e.message}")
+            null
+        }
 
     private fun saveLyricsOffline(context: Context, track: Song, words: LyricsTag.Embeddable) {
         val lrc = words.enhanced?.takeIf { it.isNotBlank() } ?: words.plain
         if (lrc.isBlank()) return
 
-        val stem = DownloadStore.fileNameFor(track, "").removeSuffix(".")
+        val stem = DownloadStore.stemFor(track)
         val lrcName = "$stem.lrc"
         val videoIdLrc = "${track.videoId}.lrc"
+        val lrcBytes = lrc.toByteArray(Charsets.UTF_8)
 
         runCatching {
-            // 1. Download/Music/ChordPlay/lyrics
-            val defaultLyricsDir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "Music/ChordPlay/lyrics"
-            )
-            if (!defaultLyricsDir.exists()) defaultLyricsDir.mkdirs()
-            File(defaultLyricsDir, lrcName).writeText(lrc)
-            File(defaultLyricsDir, videoIdLrc).writeText(lrc)
-
-            // 2. Custom folder / lyrics if configured
-            val customUri = AppSettings.customDownloadLocationUri.value
-            if (AppSettings.saveToCustomDownloadLocation.value && !customUri.isNullOrBlank()) {
-                val folder = LocalMediaRepository.selectedFolder(customUri)
-                if (folder != null) {
-                    val customLyricsDir = File(folder.absolutePath, "lyrics")
-                    if (!customLyricsDir.exists()) customLyricsDir.mkdirs()
-                    File(customLyricsDir, lrcName).writeText(lrc)
-                    File(customLyricsDir, videoIdLrc).writeText(lrc)
-                }
+            // 1. Clean single <stem>.lrc inside Downloads/Lyrics/ when custom location is enabled.
+            if (AppSettings.saveToCustomDownloadLocation.value) {
+                DownloadStore.writeCompanionFile(
+                    context = context,
+                    subfolderName = DownloadStore.SUBFOLDER_LYRICS,
+                    fileName = lrcName,
+                    mimeType = "application/octet-stream",
+                    bytes = lrcBytes,
+                )
             }
 
-            // 3. App private lyrics backup
+            // 2. App-private lyrics backup.
             val privateLyricsDir = File(context.filesDir, "downloads/lyrics")
             if (!privateLyricsDir.exists()) privateLyricsDir.mkdirs()
-            File(privateLyricsDir, lrcName).writeText(lrc)
-            File(privateLyricsDir, videoIdLrc).writeText(lrc)
+            File(privateLyricsDir, lrcName).writeBytes(lrcBytes)
+            File(privateLyricsDir, videoIdLrc).writeBytes(lrcBytes)
 
             Log.d(TAG, "saved offline synced lyrics for ${track.videoId} ($lrcName)")
         }.onFailure {
             Log.w(TAG, "could not save offline lyrics for ${track.videoId}: ${it.message}")
+        }
+    }
+
+    private fun saveThumbnailOffline(context: Context, track: Song, cover: MediaTagger.Artwork) {
+        if (cover.bytes.isEmpty() || !AppSettings.saveToCustomDownloadLocation.value) return
+        val stem = DownloadStore.stemFor(track)
+        val thumbName = "$stem.jpg"
+        runCatching {
+            DownloadStore.writeCompanionFile(
+                context = context,
+                subfolderName = DownloadStore.SUBFOLDER_THUMBNAILS,
+                fileName = thumbName,
+                mimeType = "image/jpeg",
+                bytes = cover.bytes,
+            )
+            Log.d(TAG, "saved offline thumbnail for ${track.videoId} ($thumbName)")
+        }.onFailure {
+            Log.w(TAG, "could not save offline thumbnail for ${track.videoId}: ${it.message}")
+        }
+    }
+
+    private fun saveSongInfoOffline(context: Context, track: Song, info: SongInfo?) {
+        runCatching {
+            OfflineSongInfoStore.save(context, track, info)
+        }.onFailure {
+            Log.w(TAG, "could not save offline song info for ${track.videoId}: ${it.message}")
         }
     }
 
@@ -1605,10 +1654,15 @@ object Downloads {
                 },
             )
         }
-        // MediaStore.Audio refuses audio/webm on affected Android versions.
-        // Keep Opus for app-private AUTO downloads, and pin M4A / MP3 / exported
-        // downloads to AAC-in-MP4 for both the initial resolve and retry.
-        val requireM4a = resolveYouTubeRequireM4a(AppSettings.exportDownloads.value, format)
+        // MediaStore.Audio refuses audio/webm on affected Android versions, and
+        // public/custom Downloads must never save .webm files that Gallery indexes
+        // as videos. Keep Opus for app-private AUTO downloads, and pin M4A / MP3 /
+        // exported / custom-location downloads to AAC-in-MP4 for both resolve & retry.
+        val requireM4a = resolveYouTubeRequireM4a(
+            exportDownloads = AppSettings.exportDownloads.value,
+            format = format,
+            saveToCustomDownloadLocation = AppSettings.saveToCustomDownloadLocation.value,
+        )
         val stream = StreamResolver.resolveForDownload(track.videoId, quality.maxKbps, requireM4a)
         if (format == DownloadFormat.MP3) {
             return transcodedMp3Route(
@@ -1834,6 +1888,8 @@ object Downloads {
      * waiting for a module and never be asked.
      */
     private const val SOURCE_LOOKUP_MS = 85_000L
+    private const val SONG_INFO_LOOKUP_MS = 12_000L
+    private val YOUTUBE_ID_PATTERN = Regex("[A-Za-z0-9_-]{11}")
 
     /**
      * The extensions a file in Music can carry that say, on their own, that a
@@ -1916,9 +1972,13 @@ private fun StreamFormat.downloadBadge(): String? = when {
  * the download. This is display metadata only: the bytes are still the exact
  * WebM/Opus or MP4/AAC rendition returned by YouTube.
  */
-internal fun resolveYouTubeRequireM4a(exportDownloads: Boolean, format: DownloadFormat): Boolean =
+internal fun resolveYouTubeRequireM4a(
+    exportDownloads: Boolean,
+    format: DownloadFormat,
+    saveToCustomDownloadLocation: Boolean = false,
+): Boolean =
     when (format) {
-        DownloadFormat.AUTO -> exportDownloads
+        DownloadFormat.AUTO -> exportDownloads || saveToCustomDownloadLocation
         DownloadFormat.M4A, DownloadFormat.MP3 -> true
     }
 

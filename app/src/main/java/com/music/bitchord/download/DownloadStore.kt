@@ -10,6 +10,7 @@
  */
 package com.music.bitchord.download
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
@@ -25,7 +26,9 @@ import androidx.annotation.RequiresApi
 import com.music.bitchord.data.model.Song
 import java.io.File
 import java.io.OutputStream
+import java.util.Collections
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Where a downloaded track goes, and how it gets there.
@@ -67,11 +70,44 @@ object DownloadStore {
 
     private const val TAG = "ChordPlay"
 
-    /** The subfolder of Music that everything lands in. */
+    /** The subfolder of Music (or Download/Music) that everything lands in. */
     const val FOLDER = "ChordPlay"
 
+    /** Organized bundle root under `Download/Music/ChordPlay/`. */
+    const val DOWNLOADS_BUNDLE_FOLDER = "Downloads"
+
+    /** Organized bundle subfolders inside `Downloads/` or a chosen SAF folder. */
+    const val SUBFOLDER_AUDIO = "Audio"
+    const val SUBFOLDER_LYRICS = "Lyrics"
+    const val SUBFOLDER_INFO = "Info"
+    const val SUBFOLDER_THUMBNAILS = "Thumbnails"
+
+    private const val NO_MEDIA_FILE_NAME = ".nomedia"
+    private const val MIME_OCTET_STREAM = "application/octet-stream"
+
+    private val NON_AUDIO_SUBFOLDERS = setOf(
+        SUBFOLDER_LYRICS,
+        SUBFOLDER_INFO,
+        SUBFOLDER_THUMBNAILS,
+    )
+
+    internal val CUSTOM_DEFAULT_RELATIVE_ROOT =
+        "${Environment.DIRECTORY_DOWNLOADS}/Music/$FOLDER/$DOWNLOADS_BUNDLE_FOLDER"
+    internal val CUSTOM_DEFAULT_AUDIO_RELATIVE_PATH =
+        "$CUSTOM_DEFAULT_RELATIVE_ROOT/$SUBFOLDER_AUDIO"
+
     private val relativePath = "${Environment.DIRECTORY_MUSIC}/$FOLDER"
-    private val customDefaultRelativePath = "${Environment.DIRECTORY_DOWNLOADS}/Music/$FOLDER"
+    private val customDefaultRelativePath = CUSTOM_DEFAULT_AUDIO_RELATIVE_PATH
+
+    /** Cached SAF document IDs keyed by `"$treeUri|$subfolderName"`. */
+    private val safSubfolderCache = ConcurrentHashMap<String, String>()
+
+    /** Relative subdirs / SAF folder keys already verified to contain `.nomedia` this session. */
+    private val ensuredNoMediaFolders = Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** Only non-audio companion folders may receive a `.nomedia` file; never `Audio/`. */
+    internal fun allowsNoMedia(subfolderName: String): Boolean =
+        subfolderName in NON_AUDIO_SUBFOLDERS
 
     /** Whether a user-selected custom SAF tree URI is currently configured. */
     fun usesCustomSafTree(): Boolean {
@@ -104,6 +140,12 @@ object DownloadStore {
      * else — no tags to group by — so leading with the artist is the only thing
      * that puts an album back together in the listing.
      */
+    /** Filename stem (`Artist - Title`, sanitized, without extension) for bundle sidecars. */
+    fun stemFor(song: Song): String = fileNameFor(song, "")
+
+    fun stemFor(artistRaw: String, titleRaw: String, videoId: String): String =
+        fileNameFor(artistRaw, titleRaw, videoId, "")
+
     fun fileNameFor(song: Song, extension: String): String =
         fileNameFor(song.artist, song.title, song.videoId, extension)
 
@@ -180,14 +222,28 @@ object DownloadStore {
             if (!customUri.isNullOrBlank()) {
                 val parsedUri = Uri.parse(customUri)
                 if (DocumentsContract.isTreeUri(parsedUri)) {
+                    findSafSubfolderDocId(context, parsedUri, SUBFOLDER_AUDIO)?.let { audioDocId ->
+                        findSafDocumentInFolder(context, parsedUri, audioDocId, name)?.let { return it }
+                    }
+                    // Fallback for legacy pre-bundle files saved at the tree root.
                     return findSafDocument(context, parsedUri, name)
                 }
-                val folder = LocalMediaRepository.selectedFolder(customUri)
-                if (folder != null) {
-                    val file = File(folder.absolutePath, name)
-                    if (file.exists()) return Uri.fromFile(file)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    val folder = LocalMediaRepository.selectedFolder(customUri)
+                    if (folder != null) {
+                        val bundled = File(File(folder.absolutePath, SUBFOLDER_AUDIO), name)
+                        if (bundled.exists()) return Uri.fromFile(bundled)
+                        val legacy = File(folder.absolutePath, name)
+                        if (legacy.exists()) return Uri.fromFile(legacy)
+                    }
+                    return null
                 }
-                return null
+                return mediaStoreEntry(
+                    context = context,
+                    name = name,
+                    collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    relativeFilter = "%Music/$FOLDER%",
+                )
             }
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 mediaStoreEntry(
@@ -197,7 +253,12 @@ object DownloadStore {
                     relativeFilter = "%Music/$FOLDER%",
                 )
             } else {
-                File(customDefaultLegacyDir(), name).takeIf { it.exists() }?.let(Uri::fromFile)
+                val bundled = File(File(customDefaultLegacyRootDir(), SUBFOLDER_AUDIO), name)
+                if (bundled.exists()) {
+                    Uri.fromFile(bundled)
+                } else {
+                    File(customDefaultLegacyDir(), name).takeIf { it.exists() }?.let(Uri::fromFile)
+                }
             }
         }
         return if (!AppSettings.exportDownloads.value && !customLocEnabled) {
@@ -236,9 +297,25 @@ object DownloadStore {
         }
     }.onFailure { Log.w(TAG, "media store lookup failed for $name: ${it.message}") }.getOrNull()
 
-    private fun findSafDocument(context: Context, treeUri: Uri, name: String): Uri? = runCatching {
-        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, rootDocId)
+    private fun rootTreeUri(uri: Uri): Uri? = runCatching {
+        if (!DocumentsContract.isTreeUri(uri)) return@runCatching null
+        val authority = uri.authority ?: return@runCatching null
+        val treeDocId = DocumentsContract.getTreeDocumentId(uri)
+        DocumentsContract.buildTreeDocumentUri(authority, treeDocId)
+    }.getOrNull()
+
+    private fun findSafDocument(context: Context, treeUri: Uri, name: String): Uri? {
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return null
+        return findSafDocumentInFolder(context, treeUri, rootDocId, name)
+    }
+
+    private fun findSafDocumentInFolder(
+        context: Context,
+        treeUri: Uri,
+        parentDocId: String,
+        name: String,
+    ): Uri? = runCatching {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
         context.contentResolver.query(
             childrenUri,
             arrayOf(
@@ -261,6 +338,403 @@ object DownloadStore {
             null
         }
     }.onFailure { Log.w(TAG, "SAF lookup failed for $name: ${it.message}") }.getOrNull()
+
+    private fun findSafSubfolderDocId(
+        context: Context,
+        treeUri: Uri,
+        subfolderName: String,
+    ): String? {
+        val cacheKey = "$treeUri|$subfolderName"
+        safSubfolderCache[cacheKey]?.let { return it }
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return null
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, rootDocId)
+        val found = runCatching {
+            context.contentResolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                ),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                if (idIdx < 0 || nameIdx < 0 || mimeIdx < 0) return@use null
+                var caseInsensitiveMatch: String? = null
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(mimeIdx) != DocumentsContract.Document.MIME_TYPE_DIR) continue
+                    val displayName = cursor.getString(nameIdx) ?: continue
+                    val docId = cursor.getString(idIdx) ?: continue
+                    if (displayName == subfolderName) return@use docId
+                    if (caseInsensitiveMatch == null && displayName.equals(subfolderName, ignoreCase = true)) {
+                        caseInsensitiveMatch = docId
+                    }
+                }
+                caseInsensitiveMatch
+            }
+        }.onFailure { Log.w(TAG, "SAF subfolder lookup failed for $subfolderName: ${it.message}") }.getOrNull()
+        if (found != null) safSubfolderCache[cacheKey] = found
+        return found
+    }
+
+    private fun ensureSafSubfolderDocId(
+        context: Context,
+        treeUri: Uri,
+        subfolderName: String,
+    ): String? {
+        findSafSubfolderDocId(context, treeUri, subfolderName)?.let { return it }
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return null
+        val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
+        val created = runCatching {
+            DocumentsContract.createDocument(
+                context.contentResolver,
+                rootDocUri,
+                DocumentsContract.Document.MIME_TYPE_DIR,
+                subfolderName,
+            )
+        }.onFailure { Log.w(TAG, "SAF create subfolder failed for $subfolderName: ${it.message}") }.getOrNull()
+            ?: return null
+        val docId = runCatching { DocumentsContract.getDocumentId(created) }.getOrNull() ?: return null
+        safSubfolderCache["$treeUri|$subfolderName"] = docId
+        return docId
+    }
+
+    private fun ensureSafNoMedia(
+        context: Context,
+        treeUri: Uri,
+        parentDocId: String,
+        subfolderName: String,
+    ) {
+        if (!allowsNoMedia(subfolderName)) return
+        val key = "saf|$treeUri|$subfolderName"
+        if (key in ensuredNoMediaFolders) return
+        runCatching {
+            if (findSafDocumentInFolder(context, treeUri, parentDocId, NO_MEDIA_FILE_NAME) != null) {
+                ensuredNoMediaFolders.add(key)
+                return@runCatching
+            }
+            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+            val created = DocumentsContract.createDocument(
+                context.contentResolver,
+                parentDocUri,
+                MIME_OCTET_STREAM,
+                NO_MEDIA_FILE_NAME,
+            )
+            if (created != null) {
+                context.contentResolver.openOutputStream(created, "wt")?.use { /* empty .nomedia marker */ }
+                ensuredNoMediaFolders.add(key)
+            }
+        }.onFailure {
+            Log.w(TAG, "SAF .nomedia creation failed for $subfolderName: ${it.message}")
+        }
+    }
+
+    private fun writeSafCompanionFile(
+        context: Context,
+        treeUri: Uri,
+        subfolderName: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): Uri? {
+        if (!allowsNoMedia(subfolderName)) return null
+        repeat(2) { attempt ->
+            val folderDocId = ensureSafSubfolderDocId(context, treeUri, subfolderName) ?: return null
+            ensureSafNoMedia(context, treeUri, folderDocId, subfolderName)
+            findSafDocumentInFolder(context, treeUri, folderDocId, fileName)?.let { existingDoc ->
+                runCatching { DocumentsContract.deleteDocument(context.contentResolver, existingDoc) }
+            }
+            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, folderDocId)
+            val created = runCatching {
+                DocumentsContract.createDocument(context.contentResolver, parentDocUri, mimeType, fileName)
+            }.onFailure { cause ->
+                Log.w(TAG, "SAF companion createDocument failed for $subfolderName/$fileName: ${cause.message}")
+            }.getOrNull()
+            if (created != null) {
+                val wrote = runCatching {
+                    context.contentResolver.openOutputStream(created, "wt")?.use { out ->
+                        out.write(bytes)
+                        true
+                    } ?: false
+                }.getOrDefault(false)
+                if (wrote) return created
+                runCatching { DocumentsContract.deleteDocument(context.contentResolver, created) }
+                return null
+            }
+            if (attempt == 0) {
+                safSubfolderCache.remove("$treeUri|$subfolderName")
+                ensuredNoMediaFolders.remove("saf|$treeUri|$subfolderName")
+            }
+        }
+        return null
+    }
+
+    /**
+     * Reads a companion file from the given SAF tree URI's [subfolderName] without
+     * creating any folder. Accepts either a tree URI or a document URI inside a tree.
+     */
+    fun readSafCompanionFile(
+        context: Context,
+        treeOrDocUri: Uri,
+        subfolderName: String,
+        fileName: String,
+    ): ByteArray? {
+        val treeUri = rootTreeUri(treeOrDocUri) ?: return null
+        val folderDocId = findSafSubfolderDocId(context, treeUri, subfolderName) ?: return null
+        val docUri = findSafDocumentInFolder(context, treeUri, folderDocId, fileName) ?: return null
+        return runCatching {
+            context.contentResolver.openInputStream(docUri)?.use { it.readBytes() }
+        }.onFailure {
+            Log.w(TAG, "SAF companion read failed for $subfolderName/$fileName: ${it.message}")
+        }.getOrNull()
+    }
+
+    /**
+     * Writes a companion file (`.lrc`, `.json`, `.jpg`) into the organized bundle
+     * subfolder ([SUBFOLDER_LYRICS], [SUBFOLDER_INFO], or [SUBFOLDER_THUMBNAILS]).
+     *
+     * Returns null when custom/device download location is disabled. Ensures
+     * `.nomedia` exists in non-audio companion folders and never touches [SUBFOLDER_AUDIO].
+     */
+    fun writeCompanionFile(
+        context: Context,
+        subfolderName: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): Uri? {
+        require(allowsNoMedia(subfolderName)) {
+            "Refusing to write companion file into non-companion folder: $subfolderName"
+        }
+        if (!AppSettings.saveToCustomDownloadLocation.value) return null
+        val customUri = AppSettings.customDownloadLocationUri.value
+        if (!customUri.isNullOrBlank()) {
+            val parsedUri = Uri.parse(customUri)
+            if (DocumentsContract.isTreeUri(parsedUri)) {
+                return writeSafCompanionFile(context, parsedUri, subfolderName, fileName, mimeType, bytes)
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                val folder = LocalMediaRepository.selectedFolder(customUri) ?: return null
+                return writeLegacyCompanionFile(File(folder.absolutePath, subfolderName), subfolderName, fileName, bytes)
+            }
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val relativeSubdir = "$CUSTOM_DEFAULT_RELATIVE_ROOT/$subfolderName"
+            ensureMediaStoreNoMedia(context, relativeSubdir, subfolderName)
+            writeMediaStoreDownload(context, relativeSubdir, fileName, mimeType, bytes)
+        } else {
+            writeLegacyCompanionFile(File(customDefaultLegacyRootDir(), subfolderName), subfolderName, fileName, bytes)
+        }
+    }
+
+    /**
+     * Reads a companion file from the default custom public bundle
+     * (`Download/Music/ChordPlay/Downloads/<subfolderName>/<fileName>`) or the
+     * active custom SAF tree when configured. Never creates folders or files.
+     */
+    fun readCompanionFile(
+        context: Context,
+        subfolderName: String,
+        fileName: String,
+    ): ByteArray? {
+        val customUri = AppSettings.customDownloadLocationUri.value
+        if (AppSettings.saveToCustomDownloadLocation.value && !customUri.isNullOrBlank()) {
+            val parsedUri = Uri.parse(customUri)
+            if (DocumentsContract.isTreeUri(parsedUri)) {
+                readSafCompanionFile(context, parsedUri, subfolderName, fileName)?.let { return it }
+            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                val folder = LocalMediaRepository.selectedFolder(customUri)
+                if (folder != null) {
+                    val file = File(File(folder.absolutePath, subfolderName), fileName)
+                    if (file.isFile && file.canRead()) {
+                        return runCatching { file.readBytes() }.getOrNull()
+                    }
+                }
+            }
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            readMediaStoreDownload(context, "$CUSTOM_DEFAULT_RELATIVE_ROOT/$subfolderName", fileName)
+        } else {
+            val file = File(File(customDefaultLegacyRootDir(), subfolderName), fileName)
+            if (file.isFile && file.canRead()) {
+                runCatching { file.readBytes() }.getOrNull()
+            } else {
+                null
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun ensureMediaStoreNoMedia(
+        context: Context,
+        relativeSubdir: String,
+        subfolderName: String,
+    ) {
+        if (!allowsNoMedia(subfolderName)) return
+        val key = "ms|$relativeSubdir"
+        if (key in ensuredNoMediaFolders) return
+        runCatching {
+            val resolver = context.contentResolver
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val normalizedRelPath = "$relativeSubdir/"
+            val alreadyExists = resolver.query(
+                collection,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                arrayOf(NO_MEDIA_FILE_NAME, normalizedRelPath),
+                null,
+            )?.use { cursor -> cursor.moveToFirst() } == true
+            if (alreadyExists) {
+                ensuredNoMediaFolders.add(key)
+                return@runCatching
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, NO_MEDIA_FILE_NAME)
+                put(MediaStore.MediaColumns.MIME_TYPE, MIME_OCTET_STREAM)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, normalizedRelPath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(collection, values) ?: return@runCatching
+            val wrote = runCatching {
+                resolver.openOutputStream(uri, "wt")?.use { /* empty .nomedia marker */ }
+                true
+            }.getOrDefault(false)
+            if (wrote) {
+                resolver.update(
+                    uri,
+                    ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                    null,
+                    null,
+                )
+                ensuredNoMediaFolders.add(key)
+            } else {
+                runCatching { resolver.delete(uri, null, null) }
+            }
+        }.onFailure {
+            Log.w(TAG, "MediaStore .nomedia creation failed for $relativeSubdir: ${it.message}")
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun writeMediaStoreDownload(
+        context: Context,
+        relativeSubdir: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): Uri? = runCatching {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val normalizedRelPath = "$relativeSubdir/"
+        val existingUri = resolver.query(
+            collection,
+            arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+            arrayOf(fileName, normalizedRelPath),
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                ContentUris.withAppendedId(collection, cursor.getLong(0))
+            } else {
+                null
+            }
+        }
+        if (existingUri != null) {
+            val updated = runCatching {
+                resolver.openOutputStream(existingUri, "wt")?.use { out ->
+                    out.write(bytes)
+                    true
+                } ?: false
+            }.getOrDefault(false)
+            if (updated) return@runCatching existingUri
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, normalizedRelPath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val insertedUri = resolver.insert(collection, values) ?: return@runCatching null
+        val wrote = runCatching {
+            resolver.openOutputStream(insertedUri, "wt")?.use { out ->
+                out.write(bytes)
+                true
+            } ?: false
+        }.getOrDefault(false)
+        if (wrote) {
+            resolver.update(
+                insertedUri,
+                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                null,
+                null,
+            )
+            insertedUri
+        } else {
+            runCatching { resolver.delete(insertedUri, null, null) }
+            null
+        }
+    }.onFailure {
+        Log.w(TAG, "MediaStore companion write failed for $relativeSubdir/$fileName: ${it.message}")
+    }.getOrNull()
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun readMediaStoreDownload(
+        context: Context,
+        relativeSubdir: String,
+        fileName: String,
+    ): ByteArray? = runCatching {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val normalizedRelPath = "$relativeSubdir/"
+        val uri = resolver.query(
+            collection,
+            arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+            arrayOf(fileName, normalizedRelPath),
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                ContentUris.withAppendedId(collection, cursor.getLong(0))
+            } else {
+                null
+            }
+        } ?: return@runCatching null
+        resolver.openInputStream(uri)?.use { it.readBytes() }
+    }.onFailure {
+        Log.w(TAG, "MediaStore companion read failed for $relativeSubdir/$fileName: ${it.message}")
+    }.getOrNull()
+
+    private fun writeLegacyCompanionFile(
+        dir: File,
+        subfolderName: String,
+        fileName: String,
+        bytes: ByteArray,
+    ): Uri? = runCatching {
+        if (!dir.exists() && !dir.mkdirs()) return@runCatching null
+        if (allowsNoMedia(subfolderName)) {
+            runCatching {
+                val nomedia = File(dir, NO_MEDIA_FILE_NAME)
+                if (!nomedia.exists()) nomedia.createNewFile()
+            }
+        }
+        val target = File(dir, fileName)
+        val part = File(dir, ".$fileName.part")
+        try {
+            part.writeBytes(bytes)
+            if (!part.renameTo(target)) {
+                part.copyTo(target, overwrite = true)
+            }
+        } finally {
+            part.delete()
+        }
+        Uri.fromFile(target)
+    }.onFailure {
+        Log.w(TAG, "Legacy companion write failed for $subfolderName/$fileName: ${it.message}")
+    }.getOrNull()
 
     /**
      * Whether [uri] still names a file that is there.
@@ -407,36 +881,43 @@ object DownloadStore {
             if (!customUri.isNullOrBlank()) {
                 val parsedUri = Uri.parse(customUri)
                 if (DocumentsContract.isTreeUri(parsedUri)) {
-                    val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(
-                        parsedUri,
-                        DocumentsContract.getTreeDocumentId(parsedUri),
-                    )
-                    findSafDocument(context, parsedUri, name)?.let { existingDoc ->
-                        runCatching { DocumentsContract.deleteDocument(context.contentResolver, existingDoc) }
+                    var docUri: Uri? = null
+                    repeat(2) { attempt ->
+                        val audioDocId = ensureSafSubfolderDocId(context, parsedUri, SUBFOLDER_AUDIO)
+                            ?: error("Could not create $SUBFOLDER_AUDIO folder in selected download folder")
+                        val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(parsedUri, audioDocId)
+                        findSafDocumentInFolder(context, parsedUri, audioDocId, name)?.let { existingDoc ->
+                            runCatching { DocumentsContract.deleteDocument(context.contentResolver, existingDoc) }
+                        }
+                        docUri = runCatching {
+                            DocumentsContract.createDocument(context.contentResolver, parentDocUri, mimeType, name)
+                        }.onFailure { cause ->
+                            Log.w(TAG, "SAF createDocument failed for $SUBFOLDER_AUDIO/$name: ${cause.message}")
+                        }.getOrNull()
+                        if (docUri != null) return@repeat
+                        if (attempt == 0) {
+                            safSubfolderCache.remove("$parsedUri|$SUBFOLDER_AUDIO")
+                        }
                     }
-                    val docUri = runCatching {
-                        DocumentsContract.createDocument(context.contentResolver, parentDocUri, mimeType, name)
-                    }.getOrElse { cause ->
-                        Log.w(TAG, "SAF createDocument failed for $name: ${cause.message}")
-                        error("Could not create $name in selected download folder")
-                    } ?: error("Could not create $name in selected download folder")
                     return Pending(
                         context = context,
-                        uri = docUri,
+                        uri = docUri ?: error("Could not create $name in selected download folder"),
                         name = name,
                         part = null,
                         target = null,
                         isSafDocument = true,
                     )
                 }
-                val selected = LocalMediaRepository.selectedFolder(customUri)
-                    ?: error("Selected download folder is unavailable")
-                val folder = File(selected.absolutePath)
-                if (!folder.exists() && !folder.mkdirs()) error("Could not create ${folder.path}")
-                val target = File(folder, name)
-                val part = File(folder, ".$name.part")
-                part.delete()
-                return Pending(context, Uri.fromFile(target), name, part = part, target = target)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    val selected = LocalMediaRepository.selectedFolder(customUri)
+                        ?: error("Selected download folder is unavailable")
+                    val folder = File(selected.absolutePath, SUBFOLDER_AUDIO)
+                    if (!folder.exists() && !folder.mkdirs()) error("Could not create ${folder.path}")
+                    val target = File(folder, name)
+                    val part = File(folder, ".$name.part")
+                    part.delete()
+                    return Pending(context, Uri.fromFile(target), name, part = part, target = target)
+                }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
@@ -460,7 +941,7 @@ object DownloadStore {
                     isMediaStorePending = true,
                 )
             }
-            val folder = customDefaultLegacyDir()
+            val folder = File(customDefaultLegacyRootDir(), SUBFOLDER_AUDIO)
             if (!folder.exists() && !folder.mkdirs()) error("Could not create ${folder.path}")
             val target = File(folder, name)
             val part = File(folder, ".$name.part")
@@ -524,6 +1005,12 @@ object DownloadStore {
     private fun customDefaultLegacyDir() = File(
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
         "Music/$FOLDER",
+    )
+
+    @Suppress("DEPRECATION")
+    private fun customDefaultLegacyRootDir() = File(
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+        "Music/$FOLDER/$DOWNLOADS_BUNDLE_FOLDER",
     )
 
     private fun privateFile(context: Context, name: String) =

@@ -404,14 +404,11 @@ object AppSettings {
      * tethered hotspot is Wi-Fi that costs money, and an unmetered home
      * connection is worth using whether or not it arrives over Wi-Fi.
      *
-     * On by default, and that is a deliberate change of behaviour for anyone
-     * updating. [downloadQuality] defaulting to Lossless means a tap that used
-     * to spend four megabytes of mobile data can now spend thirty-five, and of
-     * the two ways to get that wrong — silently overspending a data plan, or
-     * refusing with a sentence naming the switch that would allow it — only the
-     * second is recoverable by the person it happens to.
+     * Off by default so downloads work out of the box on both Wi-Fi and mobile
+     * data; users who want to avoid metered downloads can turn this on in
+     * Settings -> Downloads.
      */
-    val wifiOnlyDownloads = MutableStateFlow(true)
+    val wifiOnlyDownloads = MutableStateFlow(false)
 
     /**
      * Keep ordinary downloads in Music/BitChord where other music apps can see
@@ -423,7 +420,7 @@ object AppSettings {
 
     val saveToCustomDownloadLocation = MutableStateFlow(false)
     val customDownloadLocationUri = MutableStateFlow<String?>(null)
-    val downloadLyricsOffline = MutableStateFlow(false)
+    val downloadLyricsOffline = MutableStateFlow(true)
     val neverAskDownloadLyricsOffline = MutableStateFlow(false)
 
     /** Whether the active network charges for data. `null` while offline. */
@@ -1277,14 +1274,14 @@ object AppSettings {
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
         downloadFormat.value = readDownloadFormat()
-        wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
+        wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, false)
         offlineMode.value = prefs.getBoolean(KEY_OFFLINE_MODE, false)
         spokenPlaybackSpeed.value = prefs.getFloat(KEY_SPOKEN_PLAYBACK_SPEED, 1.0f).coerceIn(0.5f, 3.0f)
         podcastVideoEnabled.value = prefs.getBoolean(KEY_PODCAST_VIDEO_ENABLED, false)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         saveToCustomDownloadLocation.value = prefs.getBoolean(KEY_SAVE_TO_CUSTOM_DOWNLOAD_LOCATION, false)
         customDownloadLocationUri.value = prefs.getString(KEY_CUSTOM_DOWNLOAD_LOCATION_URI, null)
-        downloadLyricsOffline.value = prefs.getBoolean(KEY_DOWNLOAD_LYRICS_OFFLINE, false)
+        downloadLyricsOffline.value = prefs.getBoolean(KEY_DOWNLOAD_LYRICS_OFFLINE, true)
         neverAskDownloadLyricsOffline.value = prefs.getBoolean(KEY_NEVER_ASK_DOWNLOAD_LYRICS_OFFLINE, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         crossfadeCurve.value = runCatching {
@@ -3165,8 +3162,8 @@ object AppSettings {
 
     fun customDownloadLocationDisplay(): String {
         val uri = customDownloadLocationUri.value
-        if (uri.isNullOrBlank()) return "Download/Music/ChordPlay"
-        return LocalMediaRepository.selectedFolderLabel(uri) ?: "Download/Music/ChordPlay"
+        if (uri.isNullOrBlank()) return "Download/Music/ChordPlay/Downloads"
+        return LocalMediaRepository.selectedFolderLabel(uri) ?: "Download/Music/ChordPlay/Downloads"
     }
 
     fun setLastfmPrimaryArtistOnly(value: Boolean) {
