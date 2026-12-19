@@ -6609,36 +6609,40 @@ private fun BitChordApp(
                     },
                 )
             }
-            queueSaveState?.takeIf { queueSaveOpen }?.let { state ->
-                QueuePlaylistSaveDialog(
-                    state = state,
-                    backdrop = overlayBackdrop.takeIf { overlayBackdrop !== effectiveAppBackdrop || glassSamplesBackdrop },
-                    hazeState = overlayHaze,
-                    onDismiss = { queueSaveOpen = false },
-                    onSignIn = {
-                        queueSaveOpen = false
-                        dismissPlayer()
-                        webSession = WebSessionMode.SIGN_IN
-                    },
-                    onCreate = viewModel::createQueuePlaylist,
-                    onVerify = viewModel::retryQueuePlaylistVerification,
-                    onFinish = {
-                        queueSaveOpen = false
-                        viewModel.finishQueuePlaylistSave()
-                    },
-                    onOpen = { browseId, title ->
-                        queueSaveOpen = false
-                        viewModel.finishQueuePlaylistSave()
-                        dismissPlayer()
-                        viewModel.openDetail(browseId, title, type = BrowseType.PLAYLIST)
-                    },
-                )
+            if (queueSaveOpen) {
+                val activeQueueSave by viewModel.queuePlaylistSave.collectAsStateWithLifecycle()
+                activeQueueSave?.let { state ->
+                    QueuePlaylistSaveDialog(
+                        state = state,
+                        backdrop = overlayBackdrop.takeIf { overlayBackdrop !== effectiveAppBackdrop || glassSamplesBackdrop },
+                        hazeState = overlayHaze,
+                        onDismiss = { queueSaveOpen = false },
+                        onSignIn = {
+                            queueSaveOpen = false
+                            dismissPlayer()
+                            webSession = WebSessionMode.SIGN_IN
+                        },
+                        onCreate = viewModel::createQueuePlaylist,
+                        onVerify = viewModel::retryQueuePlaylistVerification,
+                        onFinish = {
+                            queueSaveOpen = false
+                            viewModel.finishQueuePlaylistSave()
+                        },
+                        onOpen = { browseId, title ->
+                            queueSaveOpen = false
+                            viewModel.finishQueuePlaylistSave()
+                            dismissPlayer()
+                            viewModel.openDetail(browseId, title, type = BrowseType.PLAYLIST)
+                        },
+                    )
+                }
             }
         }
 
         // ---- Now Playing ----
         if (showNowPlaying && playerSong != null) {
             IsolatedScope {
+                val activeQueueSave by viewModel.queuePlaylistSave.collectAsStateWithLifecycle()
                 PlayerPanelHost(
                     song = playerSong,
                     motion = playerSheetMotion,
@@ -6658,7 +6662,7 @@ private fun BitChordApp(
                     menuAnchor = songMenuAnchor,
                     onDismissMenu = { songActions = null },
                     songMenuBody = songMenuBody,
-                    extraOverlaysActive = playlistTarget != null || creatingPlaylist || shareSongTarget != null || (queueSaveOpen && queueSaveState != null),
+                    extraOverlaysActive = playlistTarget != null || creatingPlaylist || shareSongTarget != null || (queueSaveOpen && activeQueueSave != null),
                     renderExtraOverlays = renderPlaylistOverlays,
                     nowPlaying = nowPlaying,
                     onDismiss = { showNowPlaying = false },
