@@ -48,9 +48,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,21 +109,109 @@ fun PlayerCustomizeSheet(
 ) {
     if (!visible) return
 
-    val progressBarStyle by AppSettings.progressBarStyle.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val playerLayoutMode by AppSettings.playerLayoutMode.collectAsStateWithLifecycle()
-    val coverAnimation by AppSettings.coverAnimation.collectAsStateWithLifecycle()
-    val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
-    val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
-    val tapToToggleFullScreen by AppSettings.tapArtworkToToggleFullScreen.collectAsStateWithLifecycle()
-    val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
-    val canvasOrder by AppSettings.canvasProviderOrder.collectAsStateWithLifecycle()
-    val disabledCanvasProviders by AppSettings.disabledCanvasProviders.collectAsStateWithLifecycle()
     val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
-    val playerCardOrder by AppSettings.playerCardOrder.collectAsStateWithLifecycle()
-    val hiddenPlayerCards by AppSettings.hiddenPlayerCards.collectAsStateWithLifecycle()
 
-    val orderedCards = remember(playerCardOrder) { orderPlayerCardIds(playerCardOrder) }
+    val initialProgressBarStyle = remember { AppSettings.progressBarStyle.value }
+    val initialPlayerLayoutMode = remember { AppSettings.playerLayoutMode.value }
+    val initialCoverAnimation = remember { AppSettings.coverAnimation.value }
+    val initialHideLyricsPreview = remember { AppSettings.hideLyricsPreview.value }
+    val initialHideSongStatus = remember { AppSettings.hideSongStatus.value }
+    val initialTapToToggleFullScreen = remember { AppSettings.tapArtworkToToggleFullScreen.value }
+    val initialAnimatedCanvas = remember { AppSettings.animatedCanvas.value }
+    val initialCanvasOrder = remember { AppSettings.canvasProviderOrder.value }
+    val initialDisabledCanvasProviders = remember { AppSettings.disabledCanvasProviders.value }
+    val initialPlayerCardOrder = remember { orderPlayerCardIds(AppSettings.playerCardOrder.value) }
+    val initialHiddenPlayerCards = remember { AppSettings.hiddenPlayerCards.value }
+
+    var draftProgressBarStyle by remember { mutableStateOf(initialProgressBarStyle) }
+    var draftPlayerLayoutMode by remember { mutableStateOf(initialPlayerLayoutMode) }
+    var draftCoverAnimation by remember { mutableStateOf(initialCoverAnimation) }
+    var draftHideLyricsPreview by remember { mutableStateOf(initialHideLyricsPreview) }
+    var draftHideSongStatus by remember { mutableStateOf(initialHideSongStatus) }
+    var draftTapToToggleFullScreen by remember { mutableStateOf(initialTapToToggleFullScreen) }
+    var draftAnimatedCanvas by remember { mutableStateOf(initialAnimatedCanvas) }
+    var draftCanvasOrder by remember { mutableStateOf(initialCanvasOrder) }
+    var draftDisabledCanvasProviders by remember { mutableStateOf(initialDisabledCanvasProviders) }
+    var draftPlayerCardOrder by remember { mutableStateOf(initialPlayerCardOrder) }
+    var draftHiddenPlayerCards by remember { mutableStateOf(initialHiddenPlayerCards) }
+    var resetPlayerCards by remember { mutableStateOf(false) }
+    var resetCanvasProviders by remember { mutableStateOf(false) }
+
+    val committed = remember { booleanArrayOf(false) }
+    fun commitOnce() {
+        if (committed[0]) return
+        committed[0] = true
+        if (draftProgressBarStyle != initialProgressBarStyle) {
+            AppSettings.setProgressBarStyle(draftProgressBarStyle)
+        }
+        if (draftPlayerLayoutMode != initialPlayerLayoutMode) {
+            AppSettings.setPlayerLayoutMode(draftPlayerLayoutMode)
+        }
+        if (draftCoverAnimation != initialCoverAnimation) {
+            AppSettings.setCoverAnimation(draftCoverAnimation)
+        }
+        if (draftHideLyricsPreview != initialHideLyricsPreview) {
+            AppSettings.setHideLyricsPreview(draftHideLyricsPreview)
+        }
+        if (draftHideSongStatus != initialHideSongStatus) {
+            AppSettings.setHideSongStatus(draftHideSongStatus)
+        }
+        if (draftTapToToggleFullScreen != initialTapToToggleFullScreen) {
+            AppSettings.setTapArtworkToToggleFullScreen(draftTapToToggleFullScreen)
+        }
+        if (draftAnimatedCanvas != initialAnimatedCanvas) {
+            AppSettings.setAnimatedCanvas(draftAnimatedCanvas)
+        }
+        if (resetCanvasProviders &&
+            draftCanvasOrder == CanvasProvider.defaultOrder &&
+            draftDisabledCanvasProviders.isEmpty()
+        ) {
+            if (initialCanvasOrder != CanvasProvider.defaultOrder || initialDisabledCanvasProviders.isNotEmpty()) {
+                AppSettings.resetCanvasProviderOrder()
+            }
+        } else {
+            if (draftCanvasOrder != initialCanvasOrder) {
+                AppSettings.setCanvasProviderOrder(draftCanvasOrder)
+            }
+            if (draftDisabledCanvasProviders != initialDisabledCanvasProviders) {
+                val changedProviders = (initialDisabledCanvasProviders - draftDisabledCanvasProviders) +
+                    (draftDisabledCanvasProviders - initialDisabledCanvasProviders)
+                changedProviders.forEach { provider ->
+                    AppSettings.setCanvasProviderEnabled(provider, provider !in draftDisabledCanvasProviders)
+                }
+            }
+        }
+        if (resetPlayerCards &&
+            draftPlayerCardOrder == PlayerCardSlot.DEFAULT_ORDER &&
+            draftHiddenPlayerCards.isEmpty()
+        ) {
+            if (initialPlayerCardOrder != PlayerCardSlot.DEFAULT_ORDER || initialHiddenPlayerCards.isNotEmpty()) {
+                AppSettings.resetPlayerCards()
+            }
+        } else {
+            if (draftPlayerCardOrder != initialPlayerCardOrder) {
+                AppSettings.setPlayerCardOrder(draftPlayerCardOrder)
+            }
+            if (draftHiddenPlayerCards != initialHiddenPlayerCards) {
+                if (draftHiddenPlayerCards.isEmpty()) {
+                    AppSettings.showAllPlayerCards()
+                } else {
+                    val changedCards = (initialHiddenPlayerCards - draftHiddenPlayerCards) +
+                        (draftHiddenPlayerCards - initialHiddenPlayerCards)
+                    changedCards.forEach { id ->
+                        AppSettings.setPlayerCardHidden(id, id in draftHiddenPlayerCards)
+                    }
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { commitOnce() }
+    }
+
+    val draftOrderedCards = remember(draftPlayerCardOrder) { orderPlayerCardIds(draftPlayerCardOrder) }
     val lyricsLabel = stringResource(R.string.player_card_lyrics)
     val playAlongLabel = stringResource(R.string.player_card_play_along)
     val songInfoLabel = stringResource(R.string.player_card_song_info)
@@ -130,15 +220,22 @@ fun PlayerCustomizeSheet(
     var draggingCards by remember { mutableStateOf(false) }
     var draggingCanvasSources by remember { mutableStateOf(false) }
     val isDragging = draggingCards || draggingCanvasSources
+    val latestIsDragging by rememberUpdatedState(isDragging)
+    val confirmValueChange = remember {
+        { target: SheetValue -> !latestIsDragging || target != SheetValue.Hidden }
+    }
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { target -> !isDragging || target != SheetValue.Hidden },
+        confirmValueChange = confirmValueChange,
     )
     val haptics = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            commitOnce()
+            onDismiss()
+        },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.background,
@@ -168,12 +265,12 @@ fun PlayerCustomizeSheet(
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
             )
             ProgressBarStyleGrid(
-                selectedStyle = progressBarStyle,
+                selectedStyle = draftProgressBarStyle,
                 isDark = isDark,
                 reduceAnimation = reduceAnimation,
                 onSelect = { style ->
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    AppSettings.setProgressBarStyle(style)
+                    draftProgressBarStyle = style
                 },
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
@@ -187,8 +284,8 @@ fun PlayerCustomizeSheet(
             ) {
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     ReorderableToggleList(
-                        items = orderedCards.map { id ->
-                            OrderedToggle(item = id, enabled = id !in hiddenPlayerCards)
+                        items = draftOrderedCards.map { id ->
+                            OrderedToggle(item = id, enabled = id !in draftHiddenPlayerCards)
                         },
                         label = { id ->
                             when (id) {
@@ -200,10 +297,9 @@ fun PlayerCustomizeSheet(
                             }
                         },
                         onChange = { updated ->
-                            AppSettings.setPlayerCardOrder(updated.map { it.item })
-                            updated.forEach { entry ->
-                                AppSettings.setPlayerCardHidden(entry.item, !entry.enabled)
-                            }
+                            resetPlayerCards = false
+                            draftPlayerCardOrder = updated.map { it.item }
+                            draftHiddenPlayerCards = updated.filterNot { it.enabled }.map { it.item }.toSet()
                         },
                         scrollable = false,
                         onDraggingChange = { draggingCards = it },
@@ -217,13 +313,22 @@ fun PlayerCustomizeSheet(
                     .padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             ) {
-                if (hiddenPlayerCards.isNotEmpty()) {
-                    TextButton(onClick = AppSettings::showAllPlayerCards) {
+                if (draftHiddenPlayerCards.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            resetPlayerCards = false
+                            draftHiddenPlayerCards = emptySet()
+                        },
+                    ) {
                         Text(stringResource(R.string.shelves_show_all))
                     }
                 }
                 OutlinedButton(
-                    onClick = AppSettings::resetPlayerCards,
+                    onClick = {
+                        resetPlayerCards = true
+                        draftPlayerCardOrder = PlayerCardSlot.DEFAULT_ORDER
+                        draftHiddenPlayerCards = emptySet()
+                    },
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(stringResource(R.string.reset_to_default))
@@ -247,8 +352,8 @@ fun PlayerCustomizeSheet(
                             },
                         )
                     },
-                    selectedIndex = coverModes.indexOf(coverAnimation).coerceAtLeast(0),
-                    onSelect = { index -> AppSettings.setCoverAnimation(coverModes[index]) },
+                    selectedIndex = coverModes.indexOf(draftCoverAnimation).coerceAtLeast(0),
+                    onSelect = { index -> draftCoverAnimation = coverModes[index] },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
                 RowDivider()
@@ -258,24 +363,38 @@ fun PlayerCustomizeSheet(
                     subtitle = stringResource(R.string.animated_cover_art_subtitle),
                     trailing = {
                         IosSwitch(
-                            checked = animatedCanvas,
-                            onCheckedChange = AppSettings::setAnimatedCanvas,
+                            checked = draftAnimatedCanvas,
+                            onCheckedChange = { draftAnimatedCanvas = it },
                         )
                     },
-                    onClick = { AppSettings.setAnimatedCanvas(!animatedCanvas) },
+                    onClick = { draftAnimatedCanvas = !draftAnimatedCanvas },
                 )
-                if (animatedCanvas) {
+                if (draftAnimatedCanvas) {
                     RowDivider()
                     CoverPriorityHeader(
-                        canReset = canvasOrder != CanvasProvider.defaultOrder || disabledCanvasProviders.isNotEmpty(),
-                        onReset = AppSettings::resetCanvasProviderOrder,
+                        canReset = draftCanvasOrder != CanvasProvider.defaultOrder || draftDisabledCanvasProviders.isNotEmpty(),
+                        onReset = {
+                            resetCanvasProviders = true
+                            draftCanvasOrder = CanvasProvider.defaultOrder
+                            draftDisabledCanvasProviders = emptySet()
+                        },
                     )
                     CoverPriorityList(
-                        order = canvasOrder,
-                        disabledProviders = disabledCanvasProviders,
+                        order = draftCanvasOrder,
+                        disabledProviders = draftDisabledCanvasProviders,
                         spotifyConfigured = spotifyToken.isNotBlank(),
-                        onReorder = AppSettings::setCanvasProviderOrder,
-                        onToggleProvider = AppSettings::setCanvasProviderEnabled,
+                        onReorder = { updatedOrder ->
+                            resetCanvasProviders = false
+                            draftCanvasOrder = updatedOrder
+                        },
+                        onToggleProvider = { provider, enabled ->
+                            resetCanvasProviders = false
+                            draftDisabledCanvasProviders = if (enabled) {
+                                draftDisabledCanvasProviders - provider
+                            } else {
+                                draftDisabledCanvasProviders + provider
+                            }
+                        },
                         onDraggingChange = { draggingCanvasSources = it },
                     )
                 }
@@ -286,12 +405,12 @@ fun PlayerCustomizeSheet(
                 SettingsRow(
                     icon = Icons.Rounded.GraphicEq,
                     title = stringResource(R.string.player_layout),
-                    subtitle = playerLayoutMode.localizedDetail(),
+                    subtitle = draftPlayerLayoutMode.localizedDetail(),
                 )
                 SegmentedControl(
                     options = PlayerLayoutMode.entries.map { it.localizedLabel() },
-                    selectedIndex = PlayerLayoutMode.entries.indexOf(playerLayoutMode),
-                    onSelect = { AppSettings.setPlayerLayoutMode(PlayerLayoutMode.entries[it]) },
+                    selectedIndex = PlayerLayoutMode.entries.indexOf(draftPlayerLayoutMode),
+                    onSelect = { draftPlayerLayoutMode = PlayerLayoutMode.entries[it] },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
                 RowDivider()
@@ -301,11 +420,11 @@ fun PlayerCustomizeSheet(
                     subtitle = stringResource(R.string.hide_lyrics_on_player_subtitle),
                     trailing = {
                         IosSwitch(
-                            checked = hideLyricsPreview,
-                            onCheckedChange = AppSettings::setHideLyricsPreview,
+                            checked = draftHideLyricsPreview,
+                            onCheckedChange = { draftHideLyricsPreview = it },
                         )
                     },
-                    onClick = { AppSettings.setHideLyricsPreview(!hideLyricsPreview) },
+                    onClick = { draftHideLyricsPreview = !draftHideLyricsPreview },
                 )
                 RowDivider()
                 SettingsRow(
@@ -314,11 +433,11 @@ fun PlayerCustomizeSheet(
                     subtitle = stringResource(R.string.hide_song_status_subtitle),
                     trailing = {
                         IosSwitch(
-                            checked = hideSongStatus,
-                            onCheckedChange = AppSettings::setHideSongStatus,
+                            checked = draftHideSongStatus,
+                            onCheckedChange = { draftHideSongStatus = it },
                         )
                     },
-                    onClick = { AppSettings.setHideSongStatus(!hideSongStatus) },
+                    onClick = { draftHideSongStatus = !draftHideSongStatus },
                 )
                 RowDivider()
                 SettingsRow(
@@ -327,11 +446,11 @@ fun PlayerCustomizeSheet(
                     subtitle = stringResource(R.string.tap_artwork_toggle_fullscreen_subtitle),
                     trailing = {
                         IosSwitch(
-                            checked = tapToToggleFullScreen,
-                            onCheckedChange = AppSettings::setTapArtworkToToggleFullScreen,
+                            checked = draftTapToToggleFullScreen,
+                            onCheckedChange = { draftTapToToggleFullScreen = it },
                         )
                     },
-                    onClick = { AppSettings.setTapArtworkToToggleFullScreen(!tapToToggleFullScreen) },
+                    onClick = { draftTapToToggleFullScreen = !draftTapToToggleFullScreen },
                 )
             }
         }

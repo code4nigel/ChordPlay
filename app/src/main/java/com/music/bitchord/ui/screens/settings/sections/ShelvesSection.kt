@@ -82,6 +82,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.music.bitchord.data.podcasts.PodcastShelfSlot
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -89,6 +90,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -735,6 +737,8 @@ private fun podcastShelfEntries(
     return ordered
 }
 
+private const val DEFAULT_QUICK_PICKS_SHELF_TITLE = "Quick picks"
+
 /**
  * Unified Customize Home modal sheet shared by Home's Customize button and
  * Settings -> Your Preferences -> Customize Home.
@@ -747,12 +751,47 @@ fun HomeShelvesCustomizeSheet(
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
-    val homeShelfOrder by AppSettings.homeShelfOrder.collectAsStateWithLifecycle()
-    val hiddenHomeShelves by AppSettings.hiddenHomeShelves.collectAsStateWithLifecycle()
-    val orderedIds = remember(homeShelfTitles, homeShelfOrder) {
+    val initialHomeShelfOrder = remember { AppSettings.homeShelfOrder.value }
+    val initialHiddenHomeShelves = remember { AppSettings.hiddenHomeShelves.value }
+    var draftHomeShelfOrder by remember { mutableStateOf(initialHomeShelfOrder) }
+    var draftHiddenHomeShelves by remember { mutableStateOf(initialHiddenHomeShelves) }
+    var resetRequested by remember { mutableStateOf(false) }
+
+    val committed = remember { booleanArrayOf(false) }
+    fun commitOnce() {
+        if (committed[0]) return
+        committed[0] = true
+        if (resetRequested &&
+            draftHomeShelfOrder.isEmpty() &&
+            draftHiddenHomeShelves == setOf(DEFAULT_QUICK_PICKS_SHELF_TITLE)
+        ) {
+            AppSettings.resetHomeShelves()
+            return
+        }
+        if (draftHomeShelfOrder != initialHomeShelfOrder) {
+            AppSettings.setHomeShelfOrder(draftHomeShelfOrder)
+        }
+        if (draftHiddenHomeShelves != initialHiddenHomeShelves) {
+            if (draftHiddenHomeShelves.isEmpty()) {
+                AppSettings.showAllHomeShelves()
+            } else {
+                val changedIds = (initialHiddenHomeShelves - draftHiddenHomeShelves) +
+                    (draftHiddenHomeShelves - initialHiddenHomeShelves)
+                changedIds.forEach { id ->
+                    AppSettings.setHomeShelfHidden(id, id in draftHiddenHomeShelves)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { commitOnce() }
+    }
+
+    val orderedIds = remember(homeShelfTitles, draftHomeShelfOrder) {
         orderHomeShelfIds(
             rawShelfTitles = homeShelfTitles,
-            savedOrder = homeShelfOrder,
+            savedOrder = draftHomeShelfOrder,
             includeSpeedDial = true,
             includeMelody = true,
             includeReplay = true,
@@ -760,12 +799,19 @@ fun HomeShelvesCustomizeSheet(
         )
     }
     var dragging by remember { mutableStateOf(false) }
+    val latestDragging by rememberUpdatedState(dragging)
+    val confirmValueChange = remember {
+        { target: SheetValue -> !latestDragging || target != SheetValue.Hidden }
+    }
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { target -> !dragging || target != SheetValue.Hidden },
+        confirmValueChange = confirmValueChange,
     )
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            commitOnce()
+            onDismiss()
+        },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
     ) {
@@ -788,16 +834,15 @@ fun HomeShelvesCustomizeSheet(
             )
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                 val homeToggleItems = orderedIds.map { id ->
-                    OrderedToggle(item = id, enabled = id !in hiddenHomeShelves)
+                    OrderedToggle(item = id, enabled = id !in draftHiddenHomeShelves)
                 }
                 ReorderableToggleList(
                     items = homeToggleItems,
-                    label = { id -> shelfDisplayMeta(id = id, hiddenSet = hiddenHomeShelves).title },
+                    label = { id -> shelfDisplayMeta(id = id, hiddenSet = draftHiddenHomeShelves).title },
                     onChange = { updated ->
-                        AppSettings.setHomeShelfOrder(updated.map { it.item })
-                        updated.forEach { entry ->
-                            AppSettings.setHomeShelfHidden(entry.item, !entry.enabled)
-                        }
+                        resetRequested = false
+                        draftHomeShelfOrder = updated.map { it.item }
+                        draftHiddenHomeShelves = updated.filterNot { it.enabled }.map { it.item }.toSet()
                     },
                     onDraggingChange = { dragging = it },
                 )
@@ -808,13 +853,22 @@ fun HomeShelvesCustomizeSheet(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             ) {
-                if (hiddenHomeShelves.isNotEmpty()) {
-                    TextButton(onClick = AppSettings::showAllHomeShelves) {
+                if (draftHiddenHomeShelves.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            resetRequested = false
+                            draftHiddenHomeShelves = emptySet()
+                        },
+                    ) {
                         Text(stringResource(R.string.shelves_show_all))
                     }
                 }
                 OutlinedButton(
-                    onClick = AppSettings::resetHomeShelves,
+                    onClick = {
+                        resetRequested = true
+                        draftHomeShelfOrder = emptyList()
+                        draftHiddenHomeShelves = setOf(DEFAULT_QUICK_PICKS_SHELF_TITLE)
+                    },
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(stringResource(R.string.reset_to_default))
@@ -836,26 +890,68 @@ fun PodcastShelvesCustomizeSheet(
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
-    val podcastShelfOrder by AppSettings.podcastShelfOrder.collectAsStateWithLifecycle()
-    val hiddenPodcastShelves by AppSettings.hiddenPodcastShelves.collectAsStateWithLifecycle()
+    val initialPodcastShelfOrder = remember { AppSettings.podcastShelfOrder.value }
+    val initialHiddenPodcastShelves = remember { AppSettings.hiddenPodcastShelves.value }
+    var draftPodcastShelfOrder by remember { mutableStateOf(initialPodcastShelfOrder) }
+    var draftHiddenPodcastShelves by remember { mutableStateOf(initialHiddenPodcastShelves) }
+    var resetRequested by remember { mutableStateOf(false) }
+
+    val committed = remember { booleanArrayOf(false) }
+    fun commitOnce() {
+        if (committed[0]) return
+        committed[0] = true
+        if (resetRequested &&
+            draftPodcastShelfOrder.isEmpty() &&
+            draftHiddenPodcastShelves.isEmpty()
+        ) {
+            AppSettings.resetPodcastShelves()
+            return
+        }
+        if (draftPodcastShelfOrder != initialPodcastShelfOrder) {
+            AppSettings.setPodcastShelfOrder(draftPodcastShelfOrder)
+        }
+        if (draftHiddenPodcastShelves != initialHiddenPodcastShelves) {
+            if (draftHiddenPodcastShelves.isEmpty()) {
+                AppSettings.showAllPodcastShelves()
+            } else {
+                val changedIds = (initialHiddenPodcastShelves - draftHiddenPodcastShelves) +
+                    (draftHiddenPodcastShelves - initialHiddenPodcastShelves)
+                changedIds.forEach { id ->
+                    AppSettings.setPodcastShelfHidden(id, id in draftHiddenPodcastShelves)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { commitOnce() }
+    }
+
     val newEpisodesLabel = stringResource(R.string.podcasts_new_episodes_shelf)
     val forYouLabel = stringResource(R.string.podcasts_for_you_shelf)
-    val rows = remember(podcastShelfTitles, podcastShelfOrder, hiddenPodcastShelves, newEpisodesLabel, forYouLabel) {
+    val rows = remember(podcastShelfTitles, draftPodcastShelfOrder, draftHiddenPodcastShelves, newEpisodesLabel, forYouLabel) {
         podcastShelfEntries(
             dynamicTitles = podcastShelfTitles,
-            savedOrder = podcastShelfOrder,
-            hiddenSet = hiddenPodcastShelves,
+            savedOrder = draftPodcastShelfOrder,
+            hiddenSet = draftHiddenPodcastShelves,
             newEpisodesLabel = newEpisodesLabel,
             forYouLabel = forYouLabel,
         )
     }
     var dragging by remember { mutableStateOf(false) }
+    val latestDragging by rememberUpdatedState(dragging)
+    val confirmValueChange = remember {
+        { target: SheetValue -> !latestDragging || target != SheetValue.Hidden }
+    }
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { target -> !dragging || target != SheetValue.Hidden },
+        confirmValueChange = confirmValueChange,
     )
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            commitOnce()
+            onDismiss()
+        },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
     ) {
@@ -885,10 +981,9 @@ fun PodcastShelvesCustomizeSheet(
                     items = podcastToggleItems,
                     label = { id -> labelById[id] ?: id },
                     onChange = { updated ->
-                        AppSettings.setPodcastShelfOrder(updated.map { it.item })
-                        updated.forEach { entry ->
-                            AppSettings.setPodcastShelfHidden(entry.item, !entry.enabled)
-                        }
+                        resetRequested = false
+                        draftPodcastShelfOrder = updated.map { it.item }
+                        draftHiddenPodcastShelves = updated.filterNot { it.enabled }.map { it.item }.toSet()
                     },
                     onDraggingChange = { dragging = it },
                 )
@@ -899,13 +994,22 @@ fun PodcastShelvesCustomizeSheet(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             ) {
-                if (hiddenPodcastShelves.isNotEmpty()) {
-                    TextButton(onClick = AppSettings::showAllPodcastShelves) {
+                if (draftHiddenPodcastShelves.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            resetRequested = false
+                            draftHiddenPodcastShelves = emptySet()
+                        },
+                    ) {
                         Text(stringResource(R.string.shelves_show_all))
                     }
                 }
                 OutlinedButton(
-                    onClick = AppSettings::resetPodcastShelves,
+                    onClick = {
+                        resetRequested = true
+                        draftPodcastShelfOrder = emptyList()
+                        draftHiddenPodcastShelves = emptySet()
+                    },
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(stringResource(R.string.reset_to_default))
