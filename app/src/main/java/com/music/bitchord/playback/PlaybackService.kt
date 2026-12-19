@@ -3261,6 +3261,20 @@ class PlaybackService : MediaLibraryService() {
             mediaItem?.localConfiguration?.uri,
             exoPlayer.duration,
         )
+        if (AppSettings.playerWaveStyle.value == com.music.bitchord.data.settings.PlayerWaveStyle.AUDIO_GRAPH &&
+            exoPlayer.hasNextMediaItem()
+        ) {
+            val nextIndex = exoPlayer.nextMediaItemIndex
+            if (nextIndex != C.INDEX_UNSET && nextIndex in 0 until exoPlayer.mediaItemCount) {
+                val nextItem = exoPlayer.getMediaItemAt(nextIndex)
+                val nextDurationMs = nextItem.mediaMetadata.durationMs?.takeIf { it > 0L } ?: 0L
+                trackWaveformExtractor.prefetch(
+                    nextItem.mediaId,
+                    nextItem.localConfiguration?.uri,
+                    nextDurationMs,
+                )
+            }
+        }
         currentAudioInputFormat = null
         NerdStats.onTrackTransition()
         AudioOutputStatus.onTrackTransition()

@@ -15,6 +15,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -375,44 +376,39 @@ fun SynesthesiaWaveformScrubber(
         idleFrameMs = idleFrameMs,
     )
 
-    // Smoothed bar array for Audio Graph so real PCM bins glide in seamlessly as decode completes
-    val displayBars = remember(trackKey) { FloatArray(AUDIO_GRAPH_BARS) { AUDIO_GRAPH_PENDING_LEVEL } }
-    LaunchedEffect(activeAudioWave, trackKey, effectiveStyle, reduceAnimation) {
-        if (effectiveStyle != PlayerWaveStyle.AUDIO_GRAPH) return@LaunchedEffect
-        val src = activeAudioWave?.bars
-        val measuredFrac = activeAudioWave?.measuredFraction ?: 0f
-        if (reduceAnimation || src == null) {
-            for (i in 0 until AUDIO_GRAPH_BARS) {
+    // Full-width deterministic calm placeholder contour while real bins load, then morph all
+    // bars together (260 ms) into the real waveform. Disk-cache / prefetch hits already present
+    // on frame 1 snap directly to the real bars with zero placeholder flash.
+    val placeholderBars = remember(trackKey) { buildAudioGraphPlaceholder(trackKey) }
+    val readyWave = activeAudioWave?.takeIf { it.measuredFraction >= 1f && it.bars.isNotEmpty() }
+    val readyRealBars = remember(readyWave, trackKey) {
+        readyWave?.let { wave ->
+            FloatArray(AUDIO_GRAPH_BARS) { i ->
                 val u = i.toFloat() / (AUDIO_GRAPH_BARS - 1).coerceAtLeast(1)
-                displayBars[i] = if (src != null && u <= measuredFrac) {
-                    sampleBarsInterpolated(src, u)
-                } else {
-                    AUDIO_GRAPH_PENDING_LEVEL
-                }
+                sampleBarsInterpolated(wave.bars, u)
             }
-            return@LaunchedEffect
         }
-        var lastMs = withFrameMillis { it }
-        while (true) {
-            val now = withFrameMillis { it }
-            val dt = ((now - lastMs) / 1000f).coerceIn(0f, 0.05f)
-            lastMs = now
-            val mix = 1f - exp(-10f * dt)
-            var maxDelta = 0f
-            for (i in 0 until AUDIO_GRAPH_BARS) {
-                val u = i.toFloat() / (AUDIO_GRAPH_BARS - 1).coerceAtLeast(1)
-                val target = if (u <= measuredFrac) sampleBarsInterpolated(src, u) else AUDIO_GRAPH_PENDING_LEVEL
-                val next = displayBars[i] + (target - displayBars[i]) * mix
-                maxDelta = maxOf(maxDelta, abs(target - next))
-                displayBars[i] = next
-            }
-            if (maxDelta < 0.002f) {
-                for (i in 0 until AUDIO_GRAPH_BARS) {
-                    val u = i.toFloat() / (AUDIO_GRAPH_BARS - 1).coerceAtLeast(1)
-                    displayBars[i] = if (u <= measuredFrac) sampleBarsInterpolated(src, u) else AUDIO_GRAPH_PENDING_LEVEL
-                }
-                break
-            }
+    }
+    val isRealReady = readyRealBars != null
+    val initiallyReady = remember(trackKey) { isRealReady }
+    val morphProgress = remember(trackKey) { Animatable(if (initiallyReady) 1f else 0f) }
+
+    LaunchedEffect(trackKey, isRealReady, reduceAnimation) {
+        if (!isRealReady) {
+            morphProgress.snapTo(0f)
+        } else if (initiallyReady || reduceAnimation) {
+            morphProgress.snapTo(1f)
+        } else if (morphProgress.value < 1f) {
+            morphProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            )
+        }
+    }
+
+    val displayBars = remember(trackKey) {
+        FloatArray(AUDIO_GRAPH_BARS) { i ->
+            if (readyRealBars != null) readyRealBars[i] else placeholderBars[i]
         }
     }
 
@@ -529,16 +525,29 @@ fun SynesthesiaWaveformScrubber(
                         paths = paths,
                     )
 
-                    effectiveStyle == PlayerWaveStyle.AUDIO_GRAPH -> drawAudioGraphScrubber(
-                        progress = progress,
-                        isDragging = isDragging,
-                        dragScale = dragScale,
-                        displayBars = displayBars,
-                        measuredFraction = activeAudioWave?.measuredFraction ?: 0f,
-                        liveAudioLevel = effectiveLiveLevel,
-                        clock = auroraClock,
-                        accents = accents,
-                    )
+                    effectiveStyle == PlayerWaveStyle.AUDIO_GRAPH -> {
+                        val morph = if (readyRealBars != null) morphProgress.value.coerceIn(0f, 1f) else 0f
+                        if (readyRealBars == null || morph <= 0f) {
+                            for (i in 0 until AUDIO_GRAPH_BARS) displayBars[i] = placeholderBars[i]
+                        } else if (morph >= 1f) {
+                            for (i in 0 until AUDIO_GRAPH_BARS) displayBars[i] = readyRealBars[i]
+                        } else {
+                            for (i in 0 until AUDIO_GRAPH_BARS) {
+                                val from = placeholderBars[i]
+                                displayBars[i] = from + (readyRealBars[i] - from) * morph
+                            }
+                        }
+                        drawAudioGraphScrubber(
+                            progress = progress,
+                            isDragging = isDragging,
+                            dragScale = dragScale,
+                            displayBars = displayBars,
+                            readyMix = morph,
+                            liveAudioLevel = effectiveLiveLevel,
+                            clock = auroraClock,
+                            accents = accents,
+                        )
+                    }
                 }
             }
         }
@@ -560,6 +569,31 @@ fun SynesthesiaWaveformScrubber(
                 )
             }
         }
+    }
+}
+
+private fun buildAudioGraphPlaceholder(trackKey: String): FloatArray {
+    val seed = trackKey.hashCode().toLong() xor 0x5EED_64B0L
+    val rng = Random(seed)
+    val f1 = 2.2f + rng.nextFloat() * 1.4f
+    val f2 = 5.0f + rng.nextFloat() * 2.2f
+    val p1 = rng.nextFloat() * (2f * PI).toFloat()
+    val p2 = rng.nextFloat() * (2f * PI).toFloat()
+    val raw = FloatArray(AUDIO_GRAPH_BARS) { i ->
+        val u = i.toFloat() / (AUDIO_GRAPH_BARS - 1).coerceAtLeast(1)
+        val envelope = 0.55f + 0.45f * sin(u * PI.toFloat()).coerceIn(0f, 1f)
+        val wave = 0.5f +
+            0.30f * sin(u * f1 * PI.toFloat() + p1) +
+            0.20f * cos(u * f2 * PI.toFloat() + p2)
+        val ripple = (rng.nextFloat() - 0.5f) * 0.14f
+        val blended = (wave * 0.78f + ripple) * envelope
+        (0.22f + blended.coerceIn(0f, 1f) * 0.24f).coerceIn(0.22f, 0.46f)
+    }
+    return FloatArray(AUDIO_GRAPH_BARS) { i ->
+        val prev = raw[(i - 1).coerceAtLeast(0)]
+        val curr = raw[i]
+        val next = raw[(i + 1).coerceAtMost(AUDIO_GRAPH_BARS - 1)]
+        (prev * 0.22f + curr * 0.56f + next * 0.22f).coerceIn(0.22f, 0.46f)
     }
 }
 
@@ -1134,7 +1168,7 @@ private fun DrawScope.drawAudioGraphScrubber(
     isDragging: Boolean,
     dragScale: Float,
     displayBars: FloatArray,
-    measuredFraction: Float,
+    readyMix: Float,
     liveAudioLevel: Float,
     clock: AuroraScrubberClockState,
     accents: ChordPlayLiftedAccents,
@@ -1163,11 +1197,11 @@ private fun DrawScope.drawAudioGraphScrubber(
     val barW = (slotW * 0.56f).coerceIn(1.8.dp.toPx(), 3.6.dp.toPx())
     val corner = CornerRadius(barW / 2f, barW / 2f)
     val scrubSurge = 1f + 0.14f * clock.scrubMix
+    val clampedReady = readyMix.coerceIn(0f, 1f)
 
     for (i in 0 until count) {
         val u = i.toFloat() / (count - 1).coerceAtLeast(1)
         val cx = (i + 0.5f) * slotW
-        val isMeasured = u <= measuredFraction && measuredFraction > 0.01f
 
         val dist = abs(u - progress)
         val proximity = (1f - dist / 0.075f).coerceIn(0f, 1f)
@@ -1189,10 +1223,9 @@ private fun DrawScope.drawAudioGraphScrubber(
             val base = lerp(accents.secondary, accents.primary, gradT)
             val nearPlayhead = (1f - dist / 0.06f).coerceIn(0f, 1f)
             val finalColor = lerp(base, accents.filament, nearPlayhead * 0.65f)
-            if (isMeasured) finalColor else finalColor.copy(alpha = 0.62f)
+            finalColor.copy(alpha = 0.72f + 0.28f * clampedReady)
         } else {
-            val baseAlpha = if (isMeasured) 0.25f else 0.12f
-            Color.White.copy(alpha = baseAlpha)
+            Color.White.copy(alpha = 0.17f + 0.08f * clampedReady)
         }
 
         if (cx <= playedRight && proximity > 0.25f && liveAudioLevel > 0.05f) {

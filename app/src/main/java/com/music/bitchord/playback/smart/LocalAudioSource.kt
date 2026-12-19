@@ -18,6 +18,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.util.Log
 import com.music.bitchord.playback.OfflineAutoMixPolicy
+import java.io.Closeable
 import java.io.IOException
 import java.util.Locale
 
@@ -72,18 +73,22 @@ internal object LocalAudioSource {
     fun isLocal(uri: Uri): Boolean =
         OfflineAutoMixPolicy.isEligibleLocalContainerUri(uri.toString())
 
+    /** Holds a seekable [ParcelFileDescriptor] for direct native [android.media.MediaExtractor] reads. */
+    class OpenedLocalAudio(
+        val descriptor: ParcelFileDescriptor,
+        val size: Long,
+    ) : Closeable {
+        override fun close() {
+            runCatching { descriptor.close() }
+        }
+    }
+
     /**
-     * Opens [uri] for random-access reading, or null when it cannot be read.
-     *
-     * Best-effort like the rest of the analysis: a permission the user has since
-     * revoked, a row MediaStore still lists for a file that is gone, a provider
-     * that only offers a forward-only stream — all answer null, and the caller
-     * falls back to no analysis, which the transition policy already handles as
-     * its bottom rung.
-     *
-     * Callers must [MediaDataSource.close] the result.
+     * Opens [uri] and returns its underlying seekable [ParcelFileDescriptor], or null when
+     * unreadable or non-seekable. Prefer this over [open] when passing to `MediaExtractor`
+     * so reads stay in native code instead of crossing Binder/JVM via `MediaDataSource.readAt`.
      */
-    fun open(resolver: ContentResolver, uri: Uri): MediaDataSource? {
+    fun openDescriptor(resolver: ContentResolver, uri: Uri): OpenedLocalAudio? {
         if (!isLocal(uri)) return null
         val descriptor = runCatching { resolver.openFileDescriptor(uri, "r") }
             .onFailure { Log.w(TAG, "Cannot open $uri for analysis", it) }
@@ -97,7 +102,23 @@ internal object LocalAudioSource {
             runCatching { descriptor.close() }
             return null
         }
-        return Source(descriptor, size)
+        return OpenedLocalAudio(descriptor, size)
+    }
+
+    /**
+     * Opens [uri] for random-access reading, or null when it cannot be read.
+     *
+     * Best-effort like the rest of the analysis: a permission the user has since
+     * revoked, a row MediaStore still lists for a file that is gone, a provider
+     * that only offers a forward-only stream — all answer null, and the caller
+     * falls back to no analysis, which the transition policy already handles as
+     * its bottom rung.
+     *
+     * Callers must [MediaDataSource.close] the result.
+     */
+    fun open(resolver: ContentResolver, uri: Uri): MediaDataSource? {
+        val opened = openDescriptor(resolver, uri) ?: return null
+        return Source(opened.descriptor, opened.size)
     }
 
     private class Source(

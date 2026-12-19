@@ -326,6 +326,15 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         }
     }
 
+    /** Returns in-memory or persisted [TrackAnalysis] for [trackId] without blocking on ONNX work. */
+    internal fun loadPersistedAnalysis(trackId: String): TrackAnalysis? {
+        if (trackId.isBlank()) return null
+        results[trackId]?.let { return it }
+        val stored = store.load(trackId) ?: return null
+        results.putIfAbsent(trackId, stored)
+        return stored
+    }
+
     /** True once [trackId] has a result, including a failure. Nothing more will arrive. */
     fun isAnalysed(trackId: String): Boolean = results.containsKey(trackId)
 
