@@ -1487,6 +1487,7 @@
     <string name="song_info_unavailable">Not available</string>
     <string name="song_info_error">Some information could not be loaded.</string>
     <string name="song_info_retry">Retry</string>
+    <string name="comments">Comments</string>
 
     <string name="no_video_version">No video version</string>
     <string name="no_audio_version">No audio version</string>

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -140,6 +141,7 @@ fun SongActionsMenu(
     onShare: (() -> Unit)? = null,
     onCopyLog: (() -> Unit)? = null,
     onLyricsOffset: (() -> Unit)? = null,
+    onOpenComments: (() -> Unit)? = null,
     onAutomixOverview: (() -> Unit)? = null,
     resolvingLinks: Boolean = false,
 ) {
@@ -427,6 +429,16 @@ fun SongActionsMenu(
 
         // Group 6: Utilities
         if (startsGroup()) IosMenuSeparator()
+        if (!isOffline) {
+            onOpenComments?.let {
+                ActionRow(
+                    icon = Icons.Rounded.ChatBubbleOutline,
+                    label = stringResource(R.string.comments),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+        }
         ActionRow(
             icon = Icons.Rounded.Info,
             label = stringResource(R.string.song_info),
