@@ -15,6 +15,7 @@ import androidx.activity.compose.BackHandler
 import com.music.bitchord.ui.player.additiveChrome
 import com.music.bitchord.ui.utils.containSheetGestures
 import com.music.bitchord.ui.components.backdrop.Backdrop
+import com.music.bitchord.ui.components.backdrop.BackdropEffectScope
 import com.music.bitchord.ui.components.backdrop.drawBackdrop
 import com.music.bitchord.ui.components.backdrop.effects.blur
 import com.music.bitchord.ui.components.backdrop.effects.colorControls
@@ -52,6 +53,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.zIndex
 import com.music.bitchord.data.model.Song
@@ -215,7 +217,7 @@ fun Modifier.iosMenuPanel(
     /** False where the caller casts [iosMenuShadow] itself, apart from the panel. */
     castsShadow: Boolean = true,
     /** Reuse the last blurred backdrop recording while the panel slides in or out. */
-    freezeGeometry: () -> Boolean = { false },
+    freezeGeometry: () -> Boolean = NeverFreeze,
     frozen: () -> Boolean = LocalAppBackdropFrozen.current,
 ): Modifier {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -237,16 +239,15 @@ fun Modifier.iosMenuPanel(
             freezeGeometry = freezeGeometry,
         )
         return if (palette != null && palette.accent != Color.Unspecified) {
-            liquidPanel
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            palette.accent.copy(alpha = 0.08f),
-                            palette.background.copy(alpha = 0.16f),
-                        ),
+            val liquidTint = remember(palette) {
+                Brush.verticalGradient(
+                    listOf(
+                        palette.accent.copy(alpha = 0.08f),
+                        palette.background.copy(alpha = 0.16f),
                     ),
-                    shape = IosMenuShape,
                 )
+            }
+            liquidPanel.background(liquidTint, shape = IosMenuShape)
         } else {
             liquidPanel
         }
@@ -287,16 +288,24 @@ fun Modifier.iosMenuPanel(
     val surface = when {
         hazeFrost -> {
             val frostAlpha = if (colors.dark) 0.48f else 0.62f
-            val style = remember(baseFill, frostAlpha) { menuFrost(baseFill, alpha = frostAlpha) }
+            val style = rememberMenuFrost(baseFill, alpha = frostAlpha)
             shadowed.clip(IosMenuShape).optimizedHazeEffect(state = hazeState, style = style)
         }
         backdropFrost -> {
+            val frostFill = remember(baseFill) { baseFill.copy(alpha = 0.20f) }
+            val onDrawSurface = remember(frostFill) {
+                val block: DrawScope.() -> Unit = { drawRect(frostFill) }
+                block
+            }
             shadowed.menuBackdropFrost(
                 backdrop = backdrop,
                 shape = IosMenuShape,
-                fill = baseFill.copy(alpha = 0.20f),
+                fill = frostFill,
                 frozen = frozen,
                 freezeGeometry = freezeGeometry,
+                shapeProvider = DefaultIosMenuShapeProvider,
+                effects = DefaultMenuBackdropEffects,
+                onDrawSurface = onDrawSurface,
             )
         }
         else -> {
@@ -334,26 +343,33 @@ fun Modifier.menuBackdropFrost(
     backdrop: Backdrop,
     shape: Shape,
     fill: Color,
-    frozen: () -> Boolean = { false },
-    freezeGeometry: () -> Boolean = { false },
+    frozen: () -> Boolean = NeverFreeze,
+    freezeGeometry: () -> Boolean = NeverFreeze,
+    shapeProvider: (() -> Shape)? = null,
+    effects: (BackdropEffectScope.() -> Unit)? = null,
+    onDrawSurface: (DrawScope.() -> Unit)? = null,
 ): Modifier = drawBackdrop(
     backdrop = backdrop,
-    shape = { shape },
-    effects = {
-        // iOS menus carry the page's hue through more strongly than the page
-        // has it.
-        colorControls(saturation = 1.8f)
-        blur(MENU_BLUR.toPx() * MENU_BACKDROP_SCALE)
-    },
+    shape = shapeProvider ?: { shape },
+    effects = effects ?: DefaultMenuBackdropEffects,
     highlight = null,
     shadow = null,
-    onDrawSurface = { drawRect(fill) },
+    onDrawSurface = onDrawSurface ?: { drawRect(fill) },
     // Sampled small: the blur hides the upscale, and the effect then runs over
     // a fraction of the pixels.
     backdropScale = MENU_BACKDROP_SCALE,
     frozen = frozen,
     freezeGeometry = freezeGeometry,
 )
+
+private val NeverFreeze: () -> Boolean = { false }
+private val DefaultIosMenuShapeProvider: () -> Shape = { IosMenuShape }
+private val DefaultMenuBackdropEffects: BackdropEffectScope.() -> Unit = {
+    // iOS menus carry the page's hue through more strongly than the page
+    // has it.
+    colorControls(saturation = 1.8f)
+    blur(MENU_BLUR.toPx() * MENU_BACKDROP_SCALE)
+}
 
 private val MENU_BLUR = 24.dp
 private const val MENU_BACKDROP_SCALE = 0.25f

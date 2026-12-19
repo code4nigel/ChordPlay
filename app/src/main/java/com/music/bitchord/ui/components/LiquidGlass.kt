@@ -1,4 +1,13 @@
 /*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * The glass rendering itself is Kyant0/backdrop (Apache-2.0), vendored at
  * [com.music.bitchord.ui.components.backdrop] — see that package for the
  * upstream attribution. This file is the integration glue, adapted from
@@ -23,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -34,6 +44,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DockStyle
 import androidx.compose.material3.surfaceColorAtElevation
 import com.music.bitchord.ui.components.backdrop.Backdrop
+import com.music.bitchord.ui.components.backdrop.BackdropEffectScope
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.bitchord.ui.components.backdrop.drawBackdrop
 import com.music.bitchord.ui.components.backdrop.effects.blur
@@ -189,7 +200,7 @@ fun Modifier.lightweightLiquidGlass(
     } else {
         Color(0xFF121212)
     }
-    val shapeProvider = ShapeProvider { shape }
+    val shapeProvider = remember(shape) { ShapeProvider { shape } }
     val alpha = (SURFACE_OPACITY * (0.6f + 0.5f * intensity)).coerceIn(0.15f, 0.85f)
 
     return clip(shape)
@@ -250,13 +261,15 @@ fun Modifier.liquidGlass(
         val clamped = adaptiveBlurIntensity.coerceIn(0f, 1f)
         val blurRadius = lerp(6f, 32f, clamped).dp
         val tintAlpha = lerp(0.76f, 0.34f, clamped)
-        val adaptiveStyle = HazeStyle(
-            backgroundColor = surfaceColor,
-            tints = listOf(HazeTint(surfaceColor.copy(alpha = tintAlpha))),
-            blurRadius = blurRadius,
-            noiseFactor = 0.05f,
-            fallbackTint = HazeTint(surfaceColor),
-        )
+        val adaptiveStyle = remember(surfaceColor, clamped) {
+            HazeStyle(
+                backgroundColor = surfaceColor,
+                tints = listOf(HazeTint(surfaceColor.copy(alpha = tintAlpha))),
+                blurRadius = blurRadius,
+                noiseFactor = 0.05f,
+                fallbackTint = HazeTint(surfaceColor),
+            )
+        }
         return this
             .clip(shape)
             .optimizedHazeEffect(state = hazeState, style = adaptiveStyle)
@@ -320,11 +333,9 @@ fun Modifier.liquidGlass(
         Color(0xFF121212)
     }
     val surfaceOpacity = surfaceOpacityOverride ?: SURFACE_OPACITY
-
-    return drawBackdrop(
-        backdrop = activeBackdrop,
-        shape = { shape },
-        effects = {
+    val shapeProvider = remember(shape) { { shape } }
+    val effects = remember(blurPx, lensHeightPx, lensAmountPx) {
+        val block: BackdropEffectScope.() -> Unit = {
             colorControls(saturation = 1f + 0.5f * VIBRANCY)
             blur(blurPx)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -335,12 +346,28 @@ fun Modifier.liquidGlass(
                     chromaticAberration = true,
                 )
             }
-        },
-        highlight = { Highlight.Default },
-        shadow = { if (castsShadow) Shadow.Default else null },
-        onDrawSurface = {
-            drawRect(color = surfaceTintColor.copy(alpha = surfaceOpacity), size = size)
-        },
+        }
+        block
+    }
+    val highlightProvider = remember { { Highlight.Default } }
+    val shadowProvider = remember(castsShadow) { { if (castsShadow) Shadow.Default else null } }
+    val surfaceColorWithAlpha = remember(surfaceTintColor, surfaceOpacity) {
+        surfaceTintColor.copy(alpha = surfaceOpacity)
+    }
+    val onDrawSurface = remember(surfaceColorWithAlpha) {
+        val block: DrawScope.() -> Unit = {
+            drawRect(color = surfaceColorWithAlpha, size = size)
+        }
+        block
+    }
+
+    return drawBackdrop(
+        backdrop = activeBackdrop,
+        shape = shapeProvider,
+        effects = effects,
+        highlight = highlightProvider,
+        shadow = shadowProvider,
+        onDrawSurface = onDrawSurface,
         exportedBackdrop = exportedBackdrop,
         backdropScale = GLASS_RESOLUTION_SCALE,
         frozen = {

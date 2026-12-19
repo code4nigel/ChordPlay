@@ -99,6 +99,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1386,6 +1387,9 @@ internal fun NewPlaylistForm(
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    minLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (onDismiss != null) {
@@ -1732,31 +1736,43 @@ private fun PrivacyPill(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val glassSupported = isGlassSupported() && !reduceDynamicBlur
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val content = if (selected) {
         MaterialTheme.colorScheme.onPrimary
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val pillBackground = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else if (isDark) {
+        Color.White.copy(alpha = 0.10f)
+    } else {
+        Color.Black.copy(alpha = 0.06f)
+    }
+    val pillBorder = remember(selected, isDark) {
+        if (selected) {
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+        } else if (isDark) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.08f),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.65f),
+                    Color.Black.copy(alpha = 0.10f),
+                ),
+            )
+        }
+    }
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .then(
-                if (selected) {
-                    Modifier.background(MaterialTheme.colorScheme.primary)
-                } else if (liquidGlass && glassSupported) {
-                    Modifier.lightweightLiquidGlass(
-                        shape = CircleShape,
-                        fallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    )
-                } else {
-                    Modifier
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                }
-            )
+            .background(pillBackground, CircleShape)
+            .border(0.75.dp, pillBorder, CircleShape)
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

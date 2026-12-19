@@ -63,7 +63,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -307,11 +306,8 @@ import com.music.bitchord.ui.components.ReorderPlaylistSheet
 import com.music.bitchord.ui.components.LongPressOrigin
 import com.music.bitchord.ui.components.MenuAnchor
 import com.music.bitchord.ui.components.IosMenuPopover
-import com.music.bitchord.ui.components.applyElasticMenuTouch
 import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.components.iosMenuPanel
-import com.music.bitchord.ui.components.observeElasticMenuTouch
-import com.music.bitchord.ui.components.rememberElasticMenuTouch
 import com.music.bitchord.ui.components.backdrop.backdrops.SnapshotBackdrop
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import com.music.bitchord.ui.utils.containSheetGestures
@@ -3289,31 +3285,8 @@ private fun BitChordApp(
                     queueSaveOpen = true
                 },
                 saveOpen = queueSaveOpen && queueSaveState != null,
-                saveContent = {
-                    queueSaveState?.takeIf { queueSaveOpen }?.let { state ->
-                        QueuePlaylistSaveDialog(
-                            state = state,
-                            onDismiss = { queueSaveOpen = false },
-                            onSignIn = {
-                                queueSaveOpen = false
-                                dismissPlayer()
-                                webSession = WebSessionMode.SIGN_IN
-                            },
-                            onCreate = viewModel::createQueuePlaylist,
-                            onVerify = viewModel::retryQueuePlaylistVerification,
-                            onFinish = {
-                                queueSaveOpen = false
-                                viewModel.finishQueuePlaylistSave()
-                            },
-                            onOpen = { browseId, title ->
-                                queueSaveOpen = false
-                                viewModel.finishQueuePlaylistSave()
-                                dismissPlayer()
-                                viewModel.openDetail(browseId, title, type = BrowseType.PLAYLIST)
-                            },
-                        )
-                    }
-                },
+                // Hosted in renderPlaylistOverlays so it shares the in-window player/page backdrop.
+                saveContent = {},
             ),
             onRemoveFromQueue = { controller?.removeMediaItem(it) },
             onMoveInQueue = { from, to -> controller?.moveMediaItem(from, to) },
@@ -6636,6 +6609,31 @@ private fun BitChordApp(
                     },
                 )
             }
+            queueSaveState?.takeIf { queueSaveOpen }?.let { state ->
+                QueuePlaylistSaveDialog(
+                    state = state,
+                    backdrop = overlayBackdrop.takeIf { overlayBackdrop !== effectiveAppBackdrop || glassSamplesBackdrop },
+                    hazeState = overlayHaze,
+                    onDismiss = { queueSaveOpen = false },
+                    onSignIn = {
+                        queueSaveOpen = false
+                        dismissPlayer()
+                        webSession = WebSessionMode.SIGN_IN
+                    },
+                    onCreate = viewModel::createQueuePlaylist,
+                    onVerify = viewModel::retryQueuePlaylistVerification,
+                    onFinish = {
+                        queueSaveOpen = false
+                        viewModel.finishQueuePlaylistSave()
+                    },
+                    onOpen = { browseId, title ->
+                        queueSaveOpen = false
+                        viewModel.finishQueuePlaylistSave()
+                        dismissPlayer()
+                        viewModel.openDetail(browseId, title, type = BrowseType.PLAYLIST)
+                    },
+                )
+            }
         }
 
         // ---- Now Playing ----
@@ -6660,7 +6658,7 @@ private fun BitChordApp(
                     menuAnchor = songMenuAnchor,
                     onDismissMenu = { songActions = null },
                     songMenuBody = songMenuBody,
-                    extraOverlaysActive = playlistTarget != null || creatingPlaylist || shareSongTarget != null,
+                    extraOverlaysActive = playlistTarget != null || creatingPlaylist || shareSongTarget != null || (queueSaveOpen && queueSaveState != null),
                     renderExtraOverlays = renderPlaylistOverlays,
                     nowPlaying = nowPlaying,
                     onDismiss = { showNowPlaying = false },
@@ -7789,7 +7787,6 @@ private fun <T : Any> AnimatedPlaylistOverlaySheet(
                         onClick = onDismiss,
                     ),
             )
-            val elasticTouch = rememberElasticMenuTouch(enabled = !reduceMotion)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -7799,7 +7796,6 @@ private fun <T : Any> AnimatedPlaylistOverlaySheet(
                     .padding(horizontal = 8.dp, vertical = 8.dp)
                     .heightIn(max = 620.dp)
                     .onSizeChanged { sheetHeight = it.height }
-                    .observeElasticMenuTouch(elasticTouch)
                     .graphicsLayer {
                         val p = progress.value.coerceIn(0f, 1f)
                         if (!readyToSlide && !reduceMotion) {
@@ -7819,8 +7815,6 @@ private fun <T : Any> AnimatedPlaylistOverlaySheet(
                             translationY = if (reduceMotion) 0f else dragOffset + (1f - p) * remainingTravel
                             alpha = if (reduceMotion) p else (p * 1.8f).coerceIn(0f, 1f)
                         }
-                        applyElasticMenuTouch(elasticTouch)
-                        compositingStrategy = CompositingStrategy.Offscreen
                     }
                     .shadow(
                         elevation = 24.dp,

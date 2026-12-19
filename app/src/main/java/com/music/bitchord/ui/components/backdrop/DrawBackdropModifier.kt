@@ -1,4 +1,13 @@
 /*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Vendored from Kyant0/backdrop v2.0.0 (io.github.kyant0:backdrop)
  * https://github.com/Kyant0/backdrop — Copyright 2025 Kyant0, Apache License 2.0
  *
@@ -252,8 +261,10 @@ private class DrawBackdropElement(
             node.surfaceDirty = true
         }
         if (effectsChanged || shapeChanged || scaleChanged) {
-            // The effect chain depends on these: run it again and re-observe its reads.
+            // The effect chain depends on these: run it again and re-observe its reads,
+            // and schedule a draw so an updated backdrop surface is never dropped for a frame.
             node.invalidateDrawCache()
+            node.invalidateDraw()
         } else {
             // Overlays only: redraw with the RenderEffect chain already built.
             node.invalidateDraw()
@@ -530,6 +541,7 @@ private class DrawBackdropNode(
     override fun onObservedReadsChanged() {
         surfaceDirty = true
         invalidateDrawCache()
+        invalidateDraw()
     }
 
     fun invalidateDrawCache() {

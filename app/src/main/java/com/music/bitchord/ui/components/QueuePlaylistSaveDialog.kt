@@ -27,17 +27,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +57,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -73,12 +78,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.model.PlaylistPrivacy
@@ -86,12 +88,16 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.QueueHistoryRange
 import com.music.bitchord.ui.QueuePlaylistSaveState
 import com.music.bitchord.ui.QueuePlaylistSaveState.Status
+import com.music.bitchord.ui.components.backdrop.Backdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.SnapshotBackdrop
 import com.music.bitchord.ui.player.DreamyEaseOutEasing
+import com.music.bitchord.ui.utils.containSheetGestures
+import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
-import kotlin.math.roundToInt
 
-private val SAVE_SHEET_SHAPE = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private const val SAVE_SHEET_DISMISS_FRACTION = 0.25f
 
 @Composable
@@ -103,12 +109,16 @@ internal fun QueuePlaylistSaveDialog(
     onVerify: () -> Unit,
     onFinish: () -> Unit,
     onOpen: (String, String) -> Unit,
+    backdrop: Backdrop? = null,
+    hazeState: HazeState? = null,
 ) {
     val title = stringResource(R.string.queue_playlist_title)
     when (state) {
         QueuePlaylistSaveState.SignIn -> FrostedQueueDialog(
             title = title,
             onDismiss = onDismiss,
+            backdrop = backdrop,
+            hazeState = hazeState,
             body = {
                 Text(
                     text = stringResource(R.string.queue_playlist_sign_in),
@@ -130,6 +140,8 @@ internal fun QueuePlaylistSaveDialog(
 
             QueuePlaylistSaveBottomSheet(
                 onDismiss = onDismiss,
+                backdrop = backdrop,
+                hazeState = hazeState,
             ) { requestDismiss ->
                 NewPlaylistForm(
                     onBack = null,
@@ -161,6 +173,8 @@ internal fun QueuePlaylistSaveDialog(
                 FrostedQueueDialog(
                     title = title,
                     onDismiss = { review = null },
+                    backdrop = backdrop,
+                    hazeState = hazeState,
                     body = {
                         Text(
                             text = stringResource(message) + if (missing.isEmpty()) "" else "\n\n$missing",
@@ -196,10 +210,17 @@ internal fun QueuePlaylistSaveDialog(
                 )
             }
         }
-        QueuePlaylistSaveState.Creating -> QueueSaveProgress(title, R.string.queue_playlist_creating)
+        QueuePlaylistSaveState.Creating -> QueueSaveProgress(
+            title = title,
+            message = R.string.queue_playlist_creating,
+            backdrop = backdrop,
+            hazeState = hazeState,
+        )
         QueuePlaylistSaveState.CreateUnconfirmed, QueuePlaylistSaveState.ProfileChanged -> FrostedQueueDialog(
             title = title,
             onDismiss = onDismiss,
+            backdrop = backdrop,
+            hazeState = hazeState,
             body = {
                 Text(
                     text = stringResource(
@@ -220,7 +241,12 @@ internal fun QueuePlaylistSaveDialog(
         )
         is QueuePlaylistSaveState.Receipt -> {
             if (state.status == Status.VERIFYING) {
-                QueueSaveProgress(state.pending.title, R.string.queue_playlist_verifying)
+                QueueSaveProgress(
+                    title = state.pending.title,
+                    message = R.string.queue_playlist_verifying,
+                    backdrop = backdrop,
+                    hazeState = hazeState,
+                )
                 return
             }
             val message = when (state.status) {
@@ -232,6 +258,8 @@ internal fun QueuePlaylistSaveDialog(
             FrostedQueueDialog(
                 title = state.pending.title,
                 onDismiss = onDismiss,
+                backdrop = backdrop,
+                hazeState = hazeState,
                 body = {
                     Text(
                         text = stringResource(message),
@@ -265,21 +293,23 @@ internal fun QueuePlaylistSaveDialog(
 @Composable
 private fun QueuePlaylistSaveBottomSheet(
     onDismiss: () -> Unit,
+    backdrop: Backdrop?,
+    hazeState: HazeState?,
     content: @Composable (requestDismiss: () -> Unit) -> Unit,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val glassSupported = isGlassSupported() && !reduceDynamicBlur
-
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val primaryAccent = MaterialTheme.colorScheme.primary
-    val isDark = surfaceColor.luminance() < 0.5f
+    val menuColors = iosMenuColors()
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val slideOffsetPx = with(density) { 44.dp.toPx() }
     val enterProgress = remember { Animatable(0f) }
+    var readyToSlide by remember { mutableStateOf(false) }
+    var isAnimating by remember { mutableStateOf(false) }
     var dismissing by remember { mutableStateOf(false) }
 
     var dragY by remember { mutableFloatStateOf(0f) }
@@ -295,8 +325,19 @@ private fun QueuePlaylistSaveBottomSheet(
 
     LaunchedEffect(Unit) {
         if (reduceAnimation) {
+            readyToSlide = true
             enterProgress.snapTo(1f)
+            isAnimating = false
         } else {
+            isAnimating = true
+            val snapshotBackdrop = backdrop as? SnapshotBackdrop
+            if (snapshotBackdrop != null && !snapshotBackdrop.hasStill && !reduceDynamicBlur) {
+                withTimeoutOrNull(150L) {
+                    snapshotFlow { snapshotBackdrop.hasStill }.first { it }
+                }
+            }
+            withFrameNanos { }
+            readyToSlide = true
             enterProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
@@ -304,6 +345,7 @@ private fun QueuePlaylistSaveBottomSheet(
                     stiffness = 460f,
                 ),
             )
+            isAnimating = false
         }
     }
 
@@ -314,51 +356,42 @@ private fun QueuePlaylistSaveBottomSheet(
                 onDismiss()
             } else {
                 scope.launch {
+                    isAnimating = true
                     enterProgress.animateTo(
                         targetValue = 0f,
                         animationSpec = tween(durationMillis = 200, easing = DreamyEaseOutEasing),
                     )
+                    isAnimating = false
                     onDismiss()
                 }
             }
         }
     }
 
-    val primaryWash = remember(primaryAccent, isDark) {
-        Brush.verticalGradient(
-            listOf(
-                primaryAccent.copy(alpha = if (isDark) 0.14f else 0.08f),
-                Color.Transparent,
-            ),
-        )
-    }
-    val rimBrush = remember(isDark, glassSupported, surfaceColor) {
-        Brush.verticalGradient(
-            listOf(
-                if (isDark) Color.White.copy(alpha = if (glassSupported) 0.28f else 0.16f) else Color.White.copy(alpha = 0.72f),
-                if (isDark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.08f),
-            ),
-        )
-    }
     val handleColor = if (isDark) {
         Color.White.copy(alpha = 0.28f)
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
     }
+    val hasLiveBackdrop = backdrop != null || hazeState != null
+    val fillOverride = if (reduceDynamicBlur || !hasLiveBackdrop) {
+        menuColors.fill.copy(alpha = 0.94f)
+    } else {
+        null
+    }
 
     val p = enterProgress.value.coerceIn(0f, 1f)
     val dragAlpha = if (sheetHeight > 0) (1f - animatedDragY / sheetHeight).coerceIn(0f, 1f) else 1f
-    val combinedAlpha = p * dragAlpha
+    val combinedAlpha = if (readyToSlide || reduceAnimation) p * dragAlpha else 0f
 
-    Dialog(
-        onDismissRequest = requestDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+    BackHandler(enabled = true, onBack = requestDismiss)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(100f)
+            .containSheetGestures(),
     ) {
-        BackHandler(enabled = true, onBack = requestDismiss)
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -367,96 +400,95 @@ private fun QueuePlaylistSaveBottomSheet(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
                     onClick = requestDismiss,
-                )
-                .imePadding(),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 600.dp)
-                    .fillMaxWidth()
-                    .heightIn(max = 620.dp)
-                    .onSizeChanged { sheetHeight = it.height }
-                    .offset { IntOffset(0, animatedDragY.roundToInt()) }
-                    .graphicsLayer {
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 600.dp)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .heightIn(max = 620.dp)
+                .onSizeChanged { sheetHeight = it.height }
+                .graphicsLayer {
+                    if (!readyToSlide && !reduceAnimation) {
+                        translationY = 0f
+                        alpha = 0f
+                    } else {
                         alpha = p
-                        if (!reduceAnimation) {
-                            translationY = (1f - p) * slideOffsetPx
-                            val s = lerp(0.95f, 1f, p)
-                            scaleX = s
-                            scaleY = s
+                        translationY = if (reduceAnimation) 0f else (1f - p) * slideOffsetPx + animatedDragY
+                    }
+                }
+                .shadow(
+                    elevation = 24.dp,
+                    shape = RoundedCornerShape(30.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.30f),
+                    spotColor = Color.Black.copy(alpha = 0.30f),
+                )
+                .iosMenuPanel(
+                    colors = menuColors,
+                    translucent = true,
+                    backdrop = backdrop,
+                    hazeState = hazeState,
+                    isLiquidGlass = liquidGlass && glassSupported && backdrop != null,
+                    fillOverride = fillOverride,
+                    castsShadow = false,
+                    freezeGeometry = { readyToSlide && (isAnimating || dragY > 0f || animatedDragY > 0.5f) },
+                )
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {},
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(sheetHeight) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (sheetHeight > 0 && dragY > sheetHeight * SAVE_SHEET_DISMISS_FRACTION) {
+                                    requestDismiss()
+                                } else {
+                                    dragY = 0f
+                                }
+                            },
+                            onDragCancel = { dragY = 0f },
+                        ) { _, delta ->
+                            dragY = (dragY + delta).coerceAtLeast(0f)
                         }
                     }
-                    .shadow(
-                        elevation = 24.dp,
-                        shape = SAVE_SHEET_SHAPE,
-                        ambientColor = Color.Black.copy(alpha = 0.32f),
-                        spotColor = Color.Black.copy(alpha = 0.32f),
-                    )
-                    .clip(SAVE_SHEET_SHAPE)
-                    .then(
-                        if (liquidGlass && glassSupported) {
-                            Modifier
-                                .lightweightLiquidGlass(
-                                    shape = SAVE_SHEET_SHAPE,
-                                    fallbackColor = surfaceColor.copy(alpha = if (isDark) 0.90f else 0.94f),
-                                )
-                                .background(primaryWash, SAVE_SHEET_SHAPE)
-                                .border(0.9.dp, rimBrush, SAVE_SHEET_SHAPE)
-                        } else {
-                            Modifier
-                                .background(surfaceColor.copy(alpha = if (isDark) 0.96f else 0.98f), SAVE_SHEET_SHAPE)
-                                .background(primaryWash, SAVE_SHEET_SHAPE)
-                                .border(0.85.dp, rimBrush, SAVE_SHEET_SHAPE)
-                        },
-                    )
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = {},
-                    )
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(top = 10.dp, bottom = 2.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pointerInput(sheetHeight) {
-                            detectVerticalDragGestures(
-                                onDragEnd = {
-                                    if (sheetHeight > 0 && dragY > sheetHeight * SAVE_SHEET_DISMISS_FRACTION) {
-                                        requestDismiss()
-                                    } else {
-                                        dragY = 0f
-                                    }
-                                },
-                                onDragCancel = { dragY = 0f },
-                            ) { _, delta ->
-                                dragY = (dragY + delta).coerceAtLeast(0f)
-                            }
-                        }
-                        .padding(top = 10.dp, bottom = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(handleColor),
-                    )
-                }
-                content(requestDismiss)
+                    Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(handleColor),
+                )
             }
+            content(requestDismiss)
         }
     }
 }
 
 @Composable
-private fun QueueSaveProgress(title: String, message: Int) {
+private fun QueueSaveProgress(
+    title: String,
+    message: Int,
+    backdrop: Backdrop?,
+    hazeState: HazeState?,
+) {
     FrostedQueueDialog(
         title = title,
         onDismiss = {},
         dismissable = false,
+        backdrop = backdrop,
+        hazeState = hazeState,
         body = {
             CircularProgressIndicator(
                 modifier = Modifier.size(28.dp),
@@ -479,71 +511,115 @@ private fun QueueSaveProgress(title: String, message: Int) {
 private fun FrostedQueueDialog(
     title: String,
     onDismiss: () -> Unit,
+    backdrop: Backdrop?,
+    hazeState: HazeState?,
     dismissable: Boolean = true,
     body: @Composable ColumnScope.() -> Unit,
     actions: (@Composable ColumnScope.() -> Unit)?,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val glassSupported = isGlassSupported() && !reduceDynamicBlur
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-    val shape = RoundedCornerShape(24.dp)
+    val menuColors = iosMenuColors()
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = dismissable,
-            dismissOnClickOutside = dismissable,
-        ),
+    val enterProgress = remember { Animatable(0f) }
+    var isAnimating by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (reduceAnimation) {
+            enterProgress.snapTo(1f)
+            isAnimating = false
+        } else {
+            isAnimating = true
+            withFrameNanos { }
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 160, easing = DreamyEaseOutEasing),
+            )
+            isAnimating = false
+        }
+    }
+
+    val p = enterProgress.value.coerceIn(0f, 1f)
+    val hasLiveBackdrop = backdrop != null || hazeState != null
+    val fillOverride = if (reduceDynamicBlur || !hasLiveBackdrop) {
+        menuColors.fill.copy(alpha = 0.94f)
+    } else {
+        null
+    }
+
+    BackHandler(enabled = true) {
+        if (dismissable) onDismiss()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(110f)
+            .containSheetGestures(),
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.44f * p))
+                .clickable(
+                    enabled = dismissable,
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = onDismiss,
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 28.dp)
+                .widthIn(max = 320.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 28.dp),
-            contentAlignment = Alignment.Center,
+                .graphicsLayer { alpha = p }
+                .shadow(
+                    elevation = 24.dp,
+                    shape = RoundedCornerShape(30.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.30f),
+                    spotColor = Color.Black.copy(alpha = 0.30f),
+                )
+                .iosMenuPanel(
+                    colors = menuColors,
+                    translucent = true,
+                    backdrop = backdrop,
+                    hazeState = hazeState,
+                    isLiquidGlass = liquidGlass && glassSupported && backdrop != null,
+                    fillOverride = fillOverride,
+                    castsShadow = false,
+                    freezeGeometry = { isAnimating },
+                )
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {},
+                ),
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 320.dp)
                     .fillMaxWidth()
-                    .clip(shape)
-                    .then(
-                        if (liquidGlass && glassSupported) {
-                            Modifier.lightweightLiquidGlass(
-                                shape = shape,
-                                fallbackColor = MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.90f else 0.94f),
-                            )
-                        } else {
-                            Modifier
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.95f else 0.98f))
-                                .border(GLASS_EDGE_WIDTH, borderColor, shape)
-                        },
-                    ),
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.W600,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    body()
-                }
-                if (actions != null) {
-                    AlertRule()
-                    actions()
-                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.W600,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                body()
+            }
+            if (actions != null) {
+                AlertRule()
+                actions()
             }
         }
     }
@@ -602,14 +678,37 @@ private fun HistoryOptionPill(
     onClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val glassSupported = isGlassSupported() && !reduceDynamicBlur
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val content = if (selected) {
         MaterialTheme.colorScheme.onPrimary
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val pillBackground = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else if (isDark) {
+        Color.White.copy(alpha = 0.10f)
+    } else {
+        Color.Black.copy(alpha = 0.06f)
+    }
+    val pillBorder = remember(selected, isDark) {
+        if (selected) {
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+        } else if (isDark) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.08f),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.65f),
+                    Color.Black.copy(alpha = 0.10f),
+                ),
+            )
+        }
     }
     Box(
         modifier = Modifier
@@ -617,21 +716,8 @@ private fun HistoryOptionPill(
             .heightIn(min = 48.dp)
             .alpha(if (enabled) 1f else 0.45f)
             .clip(CircleShape)
-            .then(
-                if (selected) {
-                    Modifier.background(MaterialTheme.colorScheme.primary)
-                } else if (liquidGlass && glassSupported) {
-                    Modifier.lightweightLiquidGlass(
-                        shape = CircleShape,
-                        fallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    )
-                } else {
-                    val border = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
-                    Modifier
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                        .border(1.dp, border, CircleShape)
-                },
-            )
+            .background(pillBackground, CircleShape)
+            .border(0.75.dp, pillBorder, CircleShape)
             .clickable(enabled = enabled, role = Role.Button) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
