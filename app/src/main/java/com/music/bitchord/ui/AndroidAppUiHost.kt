@@ -18,6 +18,7 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.ChordPlayPalette
 import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.data.settings.LibrarySourceFilter
 import com.music.bitchord.data.settings.LibraryViewMode
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.SpeedDialLayoutMode
@@ -59,6 +60,8 @@ object AndroidAppUiHost : AppUiHost {
     override fun setLibrarySort(value: LibrarySort) = AppSettings.setLibrarySort(value)
     override val libraryViewMode = AppSettings.libraryViewMode
     override fun setLibraryViewMode(value: LibraryViewMode) = AppSettings.setLibraryViewMode(value)
+    override val librarySourceFilter = AppSettings.librarySourceFilter
+    override fun setLibrarySourceFilter(value: LibrarySourceFilter) = AppSettings.setLibrarySourceFilter(value)
     override val speedDialLayoutMode = AppSettings.speedDialLayoutMode
     override fun setSpeedDialLayoutMode(value: SpeedDialLayoutMode) = AppSettings.setSpeedDialLayoutMode(value)
     override val speedDialSource = AppSettings.speedDialSource

@@ -2021,4 +2021,18 @@
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
     </plurals>
+
+    <!-- Library Source Switcher -->
+    <string name="library_source_all">All</string>
+    <string name="library_source_all_subtitle">YouTube Music, Local &amp; connected sources</string>
+    <string name="library_source_youtube_music">YouTube Music</string>
+    <string name="library_source_youtube_music_subtitle">Cloud library, liked songs &amp; playlists</string>
+    <string name="library_source_local">Local</string>
+    <string name="library_source_local_subtitle">Downloads, device folders &amp; local playlists</string>
+    <string name="library_source_spotify">Spotify</string>
+    <string name="library_source_spotify_subtitle">Linked Spotify playlists</string>
+    <string name="library_source_switcher_cd">Library source: %1$s</string>
+    <string name="library_source_switcher_action">Switch library source</string>
+    <string name="library_source_expanded">Expanded</string>
+    <string name="library_source_collapsed">Collapsed</string>
 </resources>

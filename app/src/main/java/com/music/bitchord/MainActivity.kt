@@ -448,6 +448,7 @@ import com.music.bitchord.data.settings.AppDesignStyle
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.HomeBrandLockupConfig
+import com.music.bitchord.ui.components.LibrarySourceSwitcher
 import com.music.bitchord.ui.components.WinterSnowOverlay
 import com.music.bitchord.ui.player.rememberArtworkColors
 import com.music.bitchord.ui.replay.ReplayScreen
@@ -5350,11 +5351,25 @@ private fun BitChordApp(
                             val localPlaylistIds = remember(localPlaylists) {
                                 localPlaylists.mapTo(HashSet()) { it.id }
                             }
+                            val librarySourceFilter by AppSettings.librarySourceFilter.collectAsStateWithLifecycle()
+                            val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+                            val spotifyLinked = spotifyToken.isNotBlank()
+                            val libraryArtworkColors = rememberArtworkColors(currentSong?.thumbnailUrl)
                             LibraryScreen(
                             richLibraryCards = true,
                             signedIn = signedIn,
                             state = libraryState,
                             listState = libraryListState,
+                            header = {
+                                LibrarySourceSwitcher(
+                                    selectedSource = librarySourceFilter,
+                                    onSelectSource = { AppSettings.setLibrarySourceFilter(it) },
+                                    showSpotify = spotifyLinked,
+                                    artworkAccentColor = libraryArtworkColors.colors.firstOrNull(),
+                                    hazeState = hazeState,
+                                )
+                            },
+                            spotifyLinked = spotifyLinked,
                             onShelfItemClick = onLibraryItemClick,
                             // Every shelf here has a menu behind it now — the account's
                             // own playlists get rename and delete on top of what a saved

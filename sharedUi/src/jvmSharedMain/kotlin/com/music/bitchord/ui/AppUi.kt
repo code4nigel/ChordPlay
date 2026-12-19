@@ -16,6 +16,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.bitchord.data.settings.AppDesignStyle
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.data.settings.LibrarySourceFilter
 import com.music.bitchord.data.settings.LibraryViewMode
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.SpeedDialLayoutMode
@@ -74,6 +75,12 @@ interface AppUiHost {
         get() = MutableStateFlow(LibraryViewMode.GRID)
 
     fun setLibraryViewMode(value: LibraryViewMode) {}
+
+    /** Active top-level source filter for the Library screen switcher. */
+    val librarySourceFilter: StateFlow<LibrarySourceFilter>
+        get() = MutableStateFlow(LibrarySourceFilter.ALL)
+
+    fun setLibrarySourceFilter(value: LibrarySourceFilter) {}
 
     /** Layout mode for the Speed Dial section on Home. */
     val speedDialLayoutMode: StateFlow<SpeedDialLayoutMode>

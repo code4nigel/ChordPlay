@@ -33,6 +33,14 @@ enum class LibraryViewMode {
     LIST,
 }
 
+/** Active top-level source filter selected in the Library header switcher. */
+enum class LibrarySourceFilter {
+    ALL,
+    YOUTUBE_MUSIC,
+    LOCAL,
+    SPOTIFY,
+}
+
 /** Layout mode for Home Speed Dial section. */
 enum class SpeedDialLayoutMode(val label: String) {
     TWO_BY_FOUR("2×4 Cards"),
