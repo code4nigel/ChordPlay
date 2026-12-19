@@ -116,6 +116,7 @@ import kotlinx.coroutines.launch
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.ui.launch.LaunchRevealState
 import com.music.bitchord.ui.screens.ReplayYearBadge
 import com.music.bitchord.ui.theme.LocalSeasonalTheme
@@ -412,7 +413,7 @@ fun FrostedTopBar(
             ) {
                 if (accessory != null) {
                     if (accessoryHasOwnSurface) {
-                        val glass = useFloatingChrome && LocalLiquidGlassEnabled.current && isGlassSupported() && !reduceDynamicBlur
+                        val glass = useFloatingChrome && rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS
                         Box(modifier = Modifier.weight(1f)) {
                             CompositionLocalProvider(LocalSearchFieldOnSurface provides true) {
                                 if (glass) {
@@ -472,8 +473,7 @@ private fun AccessoryPill(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val glass = floating && LocalLiquidGlassEnabled.current && isGlassSupported() && !reduceDynamicBlur
+    val glass = floating && rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS
     val shape = remember { SquirclePillShape() }
     Box(
         modifier = modifier
@@ -529,10 +529,9 @@ private fun HomeMorphingBrandLockup(
     val eased = t * t * (3f - 2f * t)
     val pillAlpha = ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
 
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val collapsedContentColor = if (useLiquidGlass && !reduceDynamicBlur) {
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val collapsedContentColor = if (effectiveStyle == SurfaceStyle.LIQUID_GLASS) {
         glassContentColor()
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -999,9 +998,8 @@ private fun ArtworkPageBackButton(
     modifier: Modifier = Modifier,
 ) {
     val shape = CircleShape
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val contentColor = if (useLiquidGlass && !reduceDynamicBlur) {
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val contentColor = if (effectiveStyle == SurfaceStyle.LIQUID_GLASS) {
         glassContentColor()
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -1080,25 +1078,21 @@ internal fun artworkPageSurface(
     hazeState: HazeState?,
 ): Modifier {
     val container = MaterialTheme.colorScheme.surface
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
 
     return Modifier
         .clip(shape)
         .then(
-            when {
-                useLiquidGlass -> Modifier.liquidGlass(shape)
-                reduceDynamicBlur || hazeState == null -> Modifier.background(container)
-                else -> Modifier.optimizedHazeEffect(
-                    state = hazeState,
-                    style = HazeMaterials.regular(container),
-                )
+            when (effectiveStyle) {
+                SurfaceStyle.LIQUID_GLASS -> Modifier
+                    .liquidGlass(shape)
+                    .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+                SurfaceStyle.FROST -> Modifier
+                    .liquidGlass(shape, hazeStateOverride = hazeState)
+                SurfaceStyle.SOLID -> Modifier
+                    .solidSurface(shape = shape, color = container)
             },
         )
-        // Keep the same explicit hairline as FloatingBottomBar. Liquid glass
-        // also has its refractive highlight, but the navbar retains this edge
-        // so these surfaces do as well.
-        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
 }
 
 /**

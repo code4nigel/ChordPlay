@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.theme.LocalSeasonalTheme
@@ -165,8 +166,8 @@ fun FloatingBottomBar(
 ) {
     val pillShape = RoundedCornerShape(percent = 50)
     val container = MaterialTheme.colorScheme.surface
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val useGlass = effectiveStyle == SurfaceStyle.LIQUID_GLASS
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     // The glass settle is exactly the motion "reduce animation" promises to
     // drop — snapping both the indicator's travel and the glyph's pop to
@@ -232,18 +233,16 @@ fun FloatingBottomBar(
             )
             .clip(pillShape)
             .then(
-                if (reduceDynamicBlur) {
-                    Modifier.background(container)
-                } else if (useGlass) {
-                    Modifier.liquidGlass(shape = pillShape)
-                } else {
-                    Modifier.optimizedHazeEffect(
-                        state = hazeState,
-                        style = HazeMaterials.regular(container),
-                    )
+                when (effectiveStyle) {
+                    SurfaceStyle.SOLID -> Modifier
+                        .solidSurface(shape = pillShape, color = container)
+                    SurfaceStyle.FROST -> Modifier
+                        .liquidGlass(shape = pillShape, hazeStateOverride = hazeState)
+                    SurfaceStyle.LIQUID_GLASS -> Modifier
+                        .liquidGlass(shape = pillShape)
+                        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, pillShape)
                 },
             )
-            .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, pillShape)
             .padding(horizontal = PILL_INSET, vertical = PILL_INSET),
     ) {
         if (tabWidthPx > 0f) {
@@ -263,7 +262,7 @@ fun FloatingBottomBar(
                     }
                     .clip(pillShape)
                     .background(
-                        if (useGlass && !reduceDynamicBlur) glassIndicatorColor()
+                        if (useGlass) glassIndicatorColor()
                         else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                     ),
             )

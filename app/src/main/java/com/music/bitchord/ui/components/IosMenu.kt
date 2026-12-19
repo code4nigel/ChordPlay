@@ -115,6 +115,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -221,6 +222,7 @@ fun Modifier.iosMenuPanel(
     frozen: () -> Boolean = LocalAppBackdropFrozen.current,
 ): Modifier {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
     val shadowed = if (castsShadow) iosMenuShadow() else this
 
     // 1. Explicit fill/rim override (e.g. from HeldContextMenu)
@@ -232,7 +234,7 @@ fun Modifier.iosMenuPanel(
     }
 
     // 2. Liquid Glass Mode (Refractive AGSL lens UI matching other Liquid elements)
-    if (!reduceDynamicBlur && isLiquidGlass && isGlassSupported()) {
+    if (effectiveStyle == SurfaceStyle.LIQUID_GLASS && isLiquidGlass && isGlassSupported()) {
         val liquidPanel = shadowed.liquidGlass(
             shape = IosMenuShape as CornerBasedShape,
             backdrop = backdrop,
@@ -253,46 +255,59 @@ fun Modifier.iosMenuPanel(
         }
     }
 
-    // 3. Adaptive & Non-Liquid Glass Mode: Song Artwork Gradient Translucent Blur
-    val blurs = translucent && !reduceDynamicBlur
+    // 3. Solid Mode or Reduce Dynamic Blur: crisp matte high-contrast fill with hairline rim
+    val isSolid = effectiveStyle == SurfaceStyle.SOLID || reduceDynamicBlur
+    val blurs = translucent && !isSolid
     val backdropFrost = blurs && backdrop != null && isGlassSupported()
     val hazeFrost = blurs && !backdropFrost && hazeState != null
+    val frostIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
+    val clampedFrost = frostIntensity.coerceIn(0f, 1f)
+    val rimBrush = rememberFrostSpecularRimBrush(isLightSurface = !colors.dark)
 
-    val gradientBrush = remember(palette, colors.dark) {
+    val gradientBrush = remember(palette, colors.dark, isSolid, clampedFrost) {
         if (palette != null && palette.accent != Color.Unspecified) {
+            val boost = if (isSolid) 0.12f else 0f
             if (colors.dark) {
                 Brush.verticalGradient(
                     listOf(
-                        palette.wash.copy(alpha = 0.24f),
-                        palette.elevated.copy(alpha = 0.32f),
-                        palette.background.copy(alpha = 0.38f),
+                        palette.wash.copy(alpha = (0.24f + boost).coerceAtMost(0.60f)),
+                        palette.elevated.copy(alpha = (0.32f + boost).coerceAtMost(0.68f)),
+                        palette.background.copy(alpha = (0.38f + boost).coerceAtMost(0.76f)),
                     ),
                 )
             } else {
                 Brush.verticalGradient(
                     listOf(
-                        palette.wash.copy(alpha = 0.20f),
-                        palette.elevated.copy(alpha = 0.28f),
-                        palette.background.copy(alpha = 0.36f),
+                        palette.wash.copy(alpha = (0.20f + boost).coerceAtMost(0.56f)),
+                        palette.elevated.copy(alpha = (0.28f + boost).coerceAtMost(0.64f)),
+                        palette.background.copy(alpha = (0.36f + boost).coerceAtMost(0.72f)),
                     ),
                 )
             }
+        } else if (isSolid) {
+            val solidColor = colors.fill.copy(alpha = 0.98f)
+            Brush.verticalGradient(listOf(solidColor, solidColor))
         } else {
-            val top = if (colors.dark) Color(0xFF2C2C2E).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.50f)
-            val bottom = colors.fill.copy(alpha = if (colors.dark) 0.52f else 0.42f)
+            val top = if (colors.dark) {
+                Color.White.copy(alpha = lerp(0.10f, 0.16f, clampedFrost))
+            } else {
+                Color.White.copy(alpha = lerp(0.64f, 0.42f, clampedFrost))
+            }
+            val bottom = colors.fill.copy(alpha = if (colors.dark) lerp(0.62f, 0.40f, clampedFrost) else lerp(0.54f, 0.36f, clampedFrost))
             Brush.verticalGradient(listOf(top, bottom))
         }
     }
 
     val baseFill = palette?.background ?: colors.fill
     val surface = when {
-        hazeFrost -> {
-            val frostAlpha = if (colors.dark) 0.48f else 0.62f
+        hazeFrost && clampedFrost > 0.01f -> {
+            val frostAlpha = if (colors.dark) lerp(0.76f, 0.44f, clampedFrost) else lerp(0.80f, 0.56f, clampedFrost)
             val style = rememberMenuFrost(baseFill, alpha = frostAlpha)
             shadowed.clip(IosMenuShape).optimizedHazeEffect(state = hazeState, style = style)
         }
         backdropFrost -> {
-            val frostFill = remember(baseFill) { baseFill.copy(alpha = 0.20f) }
+            val frostAlpha = if (colors.dark) lerp(0.58f, 0.30f, clampedFrost) else lerp(0.68f, 0.42f, clampedFrost)
+            val frostFill = remember(baseFill, frostAlpha) { baseFill.copy(alpha = frostAlpha) }
             val onDrawSurface = remember(frostFill) {
                 val block: DrawScope.() -> Unit = { drawRect(frostFill) }
                 block
@@ -310,9 +325,9 @@ fun Modifier.iosMenuPanel(
         }
         else -> {
             val opaqueBase = if (colors.dark) {
-                baseFill.copy(alpha = 0.94f)
+                baseFill.copy(alpha = 0.97f)
             } else {
-                colors.fill.copy(alpha = 0.96f)
+                colors.fill.copy(alpha = 0.98f)
             }
             shadowed
                 .clip(IosMenuShape)
@@ -323,7 +338,13 @@ fun Modifier.iosMenuPanel(
     return surface
         .clip(IosMenuShape)
         .background(brush = gradientBrush, shape = IosMenuShape)
-        .border(0.5.dp, rimOverride ?: colors.rim, IosMenuShape)
+        .then(
+            when {
+                rimOverride != null -> Modifier.border(0.5.dp, rimOverride, IosMenuShape)
+                !isSolid && translucent -> Modifier.border(1.dp, rimBrush, IosMenuShape)
+                else -> Modifier.border(0.5.dp, colors.rim, IosMenuShape)
+            },
+        )
 }
 
 /** The shadow the menu panel casts, using a rounded rect so the GPU draws it without CPU path masks. */
@@ -878,8 +899,8 @@ fun <T : Any> IosMenuPopover(
     val songArtworkPalette = if (!artworkUrl.isNullOrBlank()) {
         rememberArtworkPalette(imageUrl = artworkUrl)
     } else null
-    val liquidGlassActive by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val isLiquidGlassOn = liquidGlassActive && isGlassSupported()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val isLiquidGlassOn = effectiveStyle == SurfaceStyle.LIQUID_GLASS
 
     val context = LocalContext.current
     val appReduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()

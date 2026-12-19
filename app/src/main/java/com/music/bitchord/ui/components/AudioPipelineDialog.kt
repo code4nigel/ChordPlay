@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.data.settings.DockStyle
 import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.dsd.DsdFilter
@@ -178,11 +179,7 @@ fun AudioPipelineDialog(
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by AppSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val idleFrameMs by AppSettings.idleAnimationFrameMs.collectAsStateWithLifecycle()
-    val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
-    val liquidGlassActive by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val useLiquidGlass = (liquidGlassActive || dockStyle == DockStyle.LIQUID || LocalLiquidGlassEnabled.current) &&
-        isGlassSupported() &&
-        !reduceDynamicBlur
+    val useLiquidGlass = rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS
     val isReducedMotion = remember(context) {
         try {
             val resolver = context.contentResolver
