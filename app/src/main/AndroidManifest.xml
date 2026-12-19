@@ -347,6 +347,19 @@
                 android:resource="@xml/widget_media_pill" />
         </receiver>
 
+        <!-- The 4×2 Speed Dial grid. See SpeedDialWidget. -->
+        <receiver
+            android:name=".widget.SpeedDialWidget"
+            android:exported="false"
+            android:label="@string/widget_speed_dial_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_speed_dial" />
+        </receiver>
+
         <!-- The transport buttons. Reached only by this app's own PendingIntents. -->
         <receiver
             android:name=".widget.MediaWidgetActions"

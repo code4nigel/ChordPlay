@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The 4×2 Speed Dial home-screen widget: a translucent dark rounded card titled
+  "Speed dial" containing a 2×4 grid of quick-access tiles.
+
+  Each tile ImageView uses scaleType="fitCenter" so masked square and circular
+  bitmaps keep their true aspect ratio on every launcher grid. Spacers are empty
+  FrameLayouts because RemoteViews refuses plain <View> elements.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_speed_dial_background">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingLeft="@dimen/widget_speed_dial_padding_h"
+        android:paddingTop="@dimen/widget_speed_dial_padding_v"
+        android:paddingRight="@dimen/widget_speed_dial_padding_h"
+        android:paddingBottom="@dimen/widget_speed_dial_padding_v">
+
+        <TextView
+            android:id="@+id/widget_speed_dial_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/sf_pro_display_semibold"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/widget_speed_dial_title"
+            android:textColor="#F0FFFFFF"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/speed_dial_tile_0"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/widget_open_bitchord"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_speed_dial_tile_empty" />
+
+            <FrameLayout
+                android:layout_width="@dimen/widget_speed_dial_tile_gap"
+                android:layout_height="1dp" />
+
+            <ImageView
+                android:id="@+id/speed_dial_tile_1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/widget_open_bitchord"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_speed_dial_tile_empty" />
+
+            <FrameLayout
+                android:layout_width="@dimen/widget_speed_dial_tile_gap"
+                android:layout_height="1dp" />
+
+            <ImageView
+                android:id="@+id/speed_dial_tile_2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/widget_open_bitchord"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_speed_dial_tile_empty" />
+
+            <FrameLayout
+                android:layout_width="@dimen/widget_speed_dial_tile_gap"
+                android:layout_height="1dp" />
+
+            <ImageView
+                android:id="@+id/speed_dial_tile_3"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/widget_open_bitchord"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_speed_dial_tile_empty" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="1dp"
+            android:layout_height="@dimen/widget_speed_dial_tile_gap" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/speed_dial_tile_4"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/widget_open_bitchord"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_speed_dial_tile_empty" />
+
+            <FrameLayout
+                android:layout_width="@dimen/widget_speed_dial_tile_gap"
+                android:layout_height="1dp" />
+
+            <ImageView
+                android:id="@+id/speed_dial_tile_5"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/widget_open_bitchord"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_speed_dial_tile_empty" />
+
+            <FrameLayout
+                android:layout_width="@dimen/widget_speed_dial_tile_gap"
+                android:layout_height="1dp" />
+
+            <ImageView
+                android:id="@+id/speed_dial_tile_6"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/widget_open_bitchord"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_speed_dial_tile_empty" />
+
+            <FrameLayout
+                android:layout_width="@dimen/widget_speed_dial_tile_gap"
+                android:layout_height="1dp" />
+
+            <ImageView
+                android:id="@+id/speed_dial_tile_7"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/widget_open_bitchord"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_speed_dial_tile_empty" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
