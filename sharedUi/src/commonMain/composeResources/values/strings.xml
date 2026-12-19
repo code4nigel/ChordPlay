@@ -492,4 +492,15 @@
     <string name="offline_search_go_online">Go online</string>
     <string name="offline_search_empty">Search your downloads, local audio, cached songs, and offline playlists.</string>
     <string name="offline_search_no_results">Nothing offline matches “%1$s”.</string>
+    <string name="player_pill_liked">Liked</string>
+    <string name="player_pill_comments">Comments</string>
+    <string name="player_pill_save">Save</string>
+    <string name="player_pill_video">Video</string>
+    <string name="player_pill_audio">Audio</string>
+    <string name="player_pill_switching">Switching…</string>
+    <string name="player_pill_download">Download</string>
+    <string name="player_pill_timer">Timer</string>
+    <string name="player_pill_output">Output</string>
+    <string name="player_pill_sleep_timer_cd">Sleep timer</string>
+    <string name="player_pill_sleep_timer_active_cd">Sleep timer active: %1$s</string>
 </resources>

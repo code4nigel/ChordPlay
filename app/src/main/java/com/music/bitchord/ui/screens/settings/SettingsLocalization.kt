@@ -21,6 +21,7 @@ import com.music.bitchord.data.settings.PerformanceProfile
 import com.music.bitchord.data.settings.PerformanceTier
 import com.music.bitchord.data.settings.PlayerInterfaceStyle
 import com.music.bitchord.data.settings.PlayerLayoutMode
+import com.music.bitchord.data.settings.PlayerOptionsStyle
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.ui.player.LyricsFontChoice
@@ -92,6 +93,18 @@ fun PlayerLayoutMode.localizedLabel(): String = when (this) {
 fun PlayerLayoutMode.localizedDetail(): String = when (this) {
     PlayerLayoutMode.MODERN_AMBIENT -> stringResource(R.string.player_layout_modern_desc)
     PlayerLayoutMode.VINYL_RECORD -> stringResource(R.string.player_layout_vinyl_desc)
+}
+
+@Composable
+fun PlayerOptionsStyle.localizedLabel(): String = when (this) {
+    PlayerOptionsStyle.COMPACT -> stringResource(R.string.player_options_style_compact)
+    PlayerOptionsStyle.SCROLLING_PILLS -> stringResource(R.string.player_options_style_pills)
+}
+
+@Composable
+fun PlayerOptionsStyle.localizedDetail(): String = when (this) {
+    PlayerOptionsStyle.COMPACT -> stringResource(R.string.player_options_style_compact_desc)
+    PlayerOptionsStyle.SCROLLING_PILLS -> stringResource(R.string.player_options_style_pills_desc)
 }
 
 @Composable

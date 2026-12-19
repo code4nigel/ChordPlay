@@ -260,14 +260,15 @@ internal fun BoxScope.PortraitSleeve(
 
     fun sleeveCorner(): Dp {
         val baseCorner = if (isModernAmbient) 24.dp else if (isVinylRecord) 16.dp else 8.dp
-        val corner = baseCorner * (1f - sleeveShown())
+        val heroAdjusted = baseCorner * (1f - sleeveShown())
+        val corner = lerp(heroAdjusted, 10.dp, p().coerceIn(0f, 1f))
         val t = dockT()
         return if (dock == null || t >= 1f) corner else lerp(dock.miniArtCorner(), corner, t)
     }
 
-    // Centered Vinyl Turntable in VINYL_RECORD layout
-    if (isVinylRecord && art.loaded && dockT() > 0.5f && !heroMode && !videoMode && bannerShare() == 0f) {
-        val vinylAlpha = ((dockT() - 0.5f) / 0.5f).coerceIn(0f, 1f)
+    // Centered Vinyl Turntable in VINYL_RECORD layout (fades out cleanly while shrinking into mini-header)
+    if (isVinylRecord && art.loaded && dockT() > 0.5f && !heroMode && !videoMode && bannerShare() == 0f && p() < 0.99f) {
+        val vinylAlpha = ((dockT() - 0.5f) / 0.5f).coerceIn(0f, 1f) * (1f - p() * 1.8f).coerceIn(0f, 1f)
         ChordPlayVinylRecord(
             model = art.request,
             isPlaying = isPlaying,
@@ -292,7 +293,8 @@ internal fun BoxScope.PortraitSleeve(
     }
 
     val vinylSleeveFade = if (isVinylRecord && !heroMode && !videoMode && bannerShare() == 0f && !docking()) {
-        1f - ((dockT() - 0.5f) / 0.5f).coerceIn(0f, 1f)
+        val atRestVinyl = 1f - ((dockT() - 0.5f) / 0.5f).coerceIn(0f, 1f)
+        maxOf(atRestVinyl, (p() * 1.8f).coerceIn(0f, 1f))
     } else {
         1f
     }

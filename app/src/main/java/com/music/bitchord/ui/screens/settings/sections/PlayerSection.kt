@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,6 +53,7 @@ import java.util.Locale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.PlayerLayoutMode
+import com.music.bitchord.data.settings.PlayerOptionsStyle
 import com.music.bitchord.data.settings.LandscapeFontScale
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.playalong.ChordModelManager
@@ -73,6 +75,7 @@ fun PlayerSection(
     modifier: Modifier = Modifier,
 ) {
     val playerLayoutMode by AppSettings.playerLayoutMode.collectAsStateWithLifecycle()
+    val playerOptionsStyle by AppSettings.playerOptionsStyle.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val playerAnimationSpeed by AppSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
     val miniplayerAnimationSpeed by AppSettings.miniplayerAnimationSpeed.collectAsStateWithLifecycle()
@@ -110,6 +113,12 @@ fun PlayerSection(
             stringResource(R.string.player_layout),
             playerLayoutMode.localizedDetail(),
             "layout", "compact", "normal",
+        )
+        val showPlayerOptionsStyle = matchesSearch(
+            searchQuery,
+            stringResource(R.string.player_options_style),
+            playerOptionsStyle.localizedDetail(),
+            "options", "style", "compact", "pill", "strip", "menu", "3-dot", "actions",
         )
         val showPlayerAnimationSpeed = matchesSearch(
             searchQuery,
@@ -173,7 +182,7 @@ fun PlayerSection(
             "landscape", "car", "in-car", "font", "size", "auto", "text", "auto",
         )
 
-        val anyPlayerMatch = showPlayerLayout || showPlayerAnimationSpeed ||
+        val anyPlayerMatch = showPlayerLayout || showPlayerOptionsStyle || showPlayerAnimationSpeed ||
             showMiniplayerAnimationSpeed ||
             showHideSongStatus || showHideLyricsPreview || showPlayNextOnSwipe || showStopMusicOnClose ||
             showLandscapeFontScale || showPlayAlongNeuralModel || showSmartAlignment || showNerdStats
@@ -202,6 +211,21 @@ fun PlayerSection(
                     )
                 }
 
+                if (showPlayerOptionsStyle) {
+                    if (showPlayerLayout) RowDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.ViewCarousel,
+                        title = stringResource(R.string.player_options_style),
+                        subtitle = playerOptionsStyle.localizedDetail(),
+                    )
+                    SegmentedControl(
+                        options = PlayerOptionsStyle.entries.map { it.localizedLabel() },
+                        selectedIndex = PlayerOptionsStyle.entries.indexOf(playerOptionsStyle),
+                        onSelect = { AppSettings.setPlayerOptionsStyle(PlayerOptionsStyle.entries[it]) },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
+                }
+
                 if (showPlayerAnimationSpeed || showMiniplayerAnimationSpeed) {
                     AnimatedVisibility(
                         visible = !reduceAnimation,
@@ -210,7 +234,7 @@ fun PlayerSection(
                     ) {
                         Column {
                             if (showPlayerAnimationSpeed) {
-                                if (showPlayerLayout) RowDivider()
+                                if (showPlayerLayout || showPlayerOptionsStyle) RowDivider()
                                 SliderRow(
                                     icon = Icons.Rounded.Speed,
                                     title = stringResource(R.string.player_animation_speed),
@@ -223,7 +247,7 @@ fun PlayerSection(
                                 )
                             }
                             if (showMiniplayerAnimationSpeed) {
-                                if (showPlayerLayout || showPlayerAnimationSpeed) RowDivider()
+                                if (showPlayerLayout || showPlayerOptionsStyle || showPlayerAnimationSpeed) RowDivider()
                                 SliderRow(
                                     icon = Icons.Rounded.Speed,
                                     title = stringResource(R.string.miniplayer_animation_speed),
@@ -239,7 +263,7 @@ fun PlayerSection(
                     }
                 }
 
-                val hasTopVisuals = showPlayerLayout || ((showPlayerAnimationSpeed || showMiniplayerAnimationSpeed) && !reduceAnimation)
+                val hasTopVisuals = showPlayerLayout || showPlayerOptionsStyle || ((showPlayerAnimationSpeed || showMiniplayerAnimationSpeed) && !reduceAnimation)
 
                 // Preferences Section Divider
                 val hasPreferences = showHideSongStatus || showHideLyricsPreview || showPlayNextOnSwipe || showStopMusicOnClose

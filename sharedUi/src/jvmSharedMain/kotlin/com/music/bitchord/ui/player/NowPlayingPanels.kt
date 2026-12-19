@@ -190,7 +190,7 @@ internal fun BoxScope.PortraitLyricsPane(
         reduceMotion = lyricsTranslation.reduceMotion,
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 60.dp)
+            .padding(top = 68.dp)
             .offset {
                 if (visible) IntOffset.Zero else IntOffset(100_000, 0)
             }
@@ -281,7 +281,7 @@ internal fun PortraitQueuePane(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 60.dp)
+            .padding(top = 68.dp)
             .offset {
                 if (visible) IntOffset.Zero else IntOffset(100_000, 0)
             }
@@ -356,7 +356,7 @@ internal fun PortraitPlayAlongPane(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 60.dp)
+            .padding(top = 68.dp)
             .offset {
                 if (visible) IntOffset.Zero else IntOffset(100_000, 0)
             }
