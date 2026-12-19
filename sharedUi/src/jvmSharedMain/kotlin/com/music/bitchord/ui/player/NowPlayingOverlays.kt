@@ -36,6 +36,7 @@ internal class PlayerOverlayState {
     var listenTogetherMembers by mutableStateOf(false)
     var lyricsStyle by mutableStateOf(false)
     var videoQuality by mutableStateOf(false)
+    var sleepTimer by mutableStateOf(false)
     var playAlongControls by mutableStateOf(false)
     var lyricsShare by mutableStateOf<LyricsShareRequest?>(null)
 
@@ -116,6 +117,13 @@ internal fun PlayerOverlays(
             accentColor = accentColor,
         )
     }
+    if (overlays.sleepTimer) {
+        PlayerPlatform.host.SleepTimerSheet(
+            hazeState = playerHaze,
+            accentColor = accentColor,
+            onDismiss = { overlays.sleepTimer = false },
+        )
+    }
     if (overlays.cast) {
         CastDialog(
             hazeState = playerHaze,
@@ -192,6 +200,7 @@ internal fun PlayerBackHandlers(
     PlayerBackHandler(enabled = overlays.listenTogetherMembers) { overlays.listenTogetherMembers = false }
     PlayerBackHandler(enabled = overlays.audioPipeline) { overlays.audioPipeline = false }
     PlayerBackHandler(enabled = overlays.videoQuality) { overlays.videoQuality = false }
+    PlayerBackHandler(enabled = overlays.sleepTimer) { overlays.sleepTimer = false }
     PlayerBackHandler(enabled = overlays.cast) { overlays.cast = false }
     PlayerBackHandler(enabled = lyricsOffsetOpen, onBack = onDismissLyricsOffset)
     PlayerBackHandler(enabled = overlays.lyricsShare != null) { overlays.lyricsShare = null }

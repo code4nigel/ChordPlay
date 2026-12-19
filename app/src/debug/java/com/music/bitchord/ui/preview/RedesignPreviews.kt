@@ -127,6 +127,7 @@ private object PreviewPlayerSettings : PlayerSettingsSource {
     override val versionAlignmentInProgress = MutableStateFlow(false)
     override val appDesignStyle = MutableStateFlow(AppDesignStyle.CHORDPLAY)
     override val playerLayoutMode = MutableStateFlow(PlayerLayoutMode.MODERN_AMBIENT)
+    override val playerOptionsStyle = MutableStateFlow(com.music.bitchord.data.settings.PlayerOptionsStyle.SCROLLING_PILLS)
     override val playerCardOrder = MutableStateFlow(com.music.bitchord.ui.player.PlayerCardSlot.DEFAULT_ORDER)
     override val hiddenPlayerCards = MutableStateFlow<Set<String>>(emptySet())
     override val fullscreenArtworkLyricsStyle = MutableStateFlow(FullscreenArtworkLyricsStyle.PLAYER_STRIP)

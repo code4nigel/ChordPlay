@@ -33,6 +33,7 @@ import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.data.settings.FullscreenArtworkLyricsStyle
 import com.music.bitchord.data.settings.PlayerLayoutMode
+import com.music.bitchord.data.settings.PlayerOptionsStyle
 import com.music.bitchord.data.settings.ProgressBarStyle
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.data.settings.PlayerWaveStyle
@@ -169,6 +170,14 @@ interface PlayerHost {
     /** The full signal-chain readout, opened from the output drawer. */
     @Composable
     fun AudioPipelineDialog(hazeState: HazeState, isPlaying: Boolean, onDismiss: () -> Unit, accentColor: Color? = null)
+
+    /** Live sleep timer status for player chrome (pill strip, headers). */
+    @Composable
+    fun rememberSleepTimerUi(): SleepTimerUi = SleepTimerUi()
+
+    /** The sleep timer picker sheet (presets, end-of-track, custom slider). */
+    @Composable
+    fun SleepTimerSheet(hazeState: HazeState, accentColor: Color?, onDismiss: () -> Unit) = Unit
 
     /** Casting to a network receiver. Absent, and so never drawn, where the platform has none. */
     val castState: StateFlow<CastUi> get() = NoCast
@@ -341,6 +350,7 @@ interface PlayerSettingsSource {
     val playerAnimationSpeed: StateFlow<Float> get() = DEFAULT_PLAYER_ANIMATION_SPEED
     val reduceDynamicBlur: StateFlow<Boolean>
     val liquidGlass: StateFlow<Boolean> get() = DEFAULT_LIQUID_GLASS
+    val solidSurface: StateFlow<Boolean> get() = DEFAULT_SOLID_SURFACE
     val liquidGlassIntensity: StateFlow<Float> get() = DEFAULT_LIQUID_GLASS_INTENSITY
     val showNerdStats: StateFlow<Boolean>
     val smartAnalysis: StateFlow<SmartAnalysis>
@@ -358,6 +368,7 @@ interface PlayerSettingsSource {
     val versionAlignmentInProgress: StateFlow<Boolean>
     val appDesignStyle: StateFlow<AppDesignStyle>
     val playerLayoutMode: StateFlow<PlayerLayoutMode>
+    val playerOptionsStyle: StateFlow<PlayerOptionsStyle> get() = DEFAULT_PLAYER_OPTIONS_STYLE
     val playerInterfaceStyle: StateFlow<com.music.bitchord.data.settings.PlayerInterfaceStyle> get() = MutableStateFlow(com.music.bitchord.data.settings.PlayerInterfaceStyle.WAVEPLAY)
     val playerWaveStyle: StateFlow<PlayerWaveStyle> get() = DEFAULT_PLAYER_WAVE_STYLE
     val progressBarStyle: StateFlow<ProgressBarStyle> get() = DEFAULT_PROGRESS_BAR_STYLE
@@ -379,6 +390,7 @@ interface PlayerSettingsSource {
     fun setLyricsOffsetMs(value: Int)
     fun setFullscreenArtworkLyricsStyle(value: FullscreenArtworkLyricsStyle)
     fun setPlayerInterfaceStyle(value: com.music.bitchord.data.settings.PlayerInterfaceStyle) {}
+    fun setPlayerOptionsStyle(value: PlayerOptionsStyle) {}
     fun setPlayerWaveStyle(value: PlayerWaveStyle) {}
     fun setPlayerElasticConfig(value: com.music.bitchord.data.settings.PlayerElasticConfig) {}
     fun requestTrackWaveform(trackId: String, durationMs: Long) {}
@@ -412,6 +424,8 @@ private val DEFAULT_HIDDEN_PLAYER_CARDS = MutableStateFlow<Set<String>>(emptySet
 
 private val DEFAULT_PLAYER_ANIMATION_SPEED = MutableStateFlow(1.0f)
 private val DEFAULT_LIQUID_GLASS = MutableStateFlow(false)
+private val DEFAULT_SOLID_SURFACE = MutableStateFlow(false)
+private val DEFAULT_PLAYER_OPTIONS_STYLE = MutableStateFlow(PlayerOptionsStyle.COMPACT)
 private val DEFAULT_LIQUID_GLASS_INTENSITY = MutableStateFlow(0.75f)
 private val ZERO_IDLE_FRAME_MS = MutableStateFlow(0L)
 private val DEFAULT_PLAYER_WAVE_STYLE = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
@@ -464,6 +478,12 @@ data class PartyUi(
     val members: List<PartyMember> = emptyList(),
     val you: PartyMember? = null,
     val code: String? = null,
+)
+
+/** Live sleep timer status exposed to sharedUi player surfaces. */
+data class SleepTimerUi(
+    val active: Boolean = false,
+    val label: String? = null,
 )
 
 sealed interface LyricsTranslationResult {

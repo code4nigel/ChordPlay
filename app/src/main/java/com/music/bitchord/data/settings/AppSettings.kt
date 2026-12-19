@@ -841,6 +841,8 @@ object AppSettings {
 
     /** Player screen layout: Modern Ambient with breathing aura vs Vinyl Turntable. */
     val playerLayoutMode = MutableStateFlow(PlayerLayoutMode.MODERN_AMBIENT)
+    /** Player quick options style: compact 3-dot capsule vs horizontal scrolling pill strip. */
+    val playerOptionsStyle = MutableStateFlow(PlayerOptionsStyle.COMPACT)
     val playerInterfaceStyle = MutableStateFlow(PlayerInterfaceStyle.WAVEPLAY)
 
     /** Presentation style for one-line lyrics in fullscreen Canvas / artwork mode. */
@@ -1501,6 +1503,9 @@ object AppSettings {
         playerLayoutMode.value = runCatching {
             PlayerLayoutMode.valueOf(prefs.getString(KEY_PLAYER_LAYOUT_MODE, null) ?: PlayerLayoutMode.MODERN_AMBIENT.name)
         }.getOrDefault(PlayerLayoutMode.MODERN_AMBIENT)
+        playerOptionsStyle.value = runCatching {
+            PlayerOptionsStyle.valueOf(prefs.getString(KEY_PLAYER_OPTIONS_STYLE, null) ?: PlayerOptionsStyle.COMPACT.name)
+        }.getOrDefault(PlayerOptionsStyle.COMPACT)
         fullscreenArtworkLyricsStyle.value = runCatching {
             FullscreenArtworkLyricsStyle.valueOf(prefs.getString(KEY_FULLSCREEN_ARTWORK_LYRICS_STYLE, null) ?: FullscreenArtworkLyricsStyle.PLAYER_STRIP.name)
         }.getOrDefault(FullscreenArtworkLyricsStyle.PLAYER_STRIP)
@@ -2998,6 +3003,13 @@ object AppSettings {
 
 
 
+    fun setPlayerOptionsStyle(value: PlayerOptionsStyle) {
+        playerOptionsStyle.value = value
+        if (this::prefs.isInitialized) {
+            prefs.edit().putString(KEY_PLAYER_OPTIONS_STYLE, value.name).apply()
+        }
+    }
+
     fun setPlayerInterfaceStyle(value: PlayerInterfaceStyle) {
         playerInterfaceStyle.value = value
         if (this::prefs.isInitialized) {
@@ -4318,6 +4330,7 @@ object AppSettings {
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LIVE_BLUR = "live_blur"
     private const val KEY_PLAYER_LAYOUT_MODE = "player_layout_mode"
+    private const val KEY_PLAYER_OPTIONS_STYLE = "player_options_style"
     private const val KEY_PLAYER_INTERFACE_STYLE = "player_interface_style"
     private const val KEY_FULLSCREEN_ARTWORK_LYRICS_STYLE = "fullscreen_artwork_lyrics_style"
     private const val KEY_LYRICS_FONT_CHOICE = "lyrics_font_choice"

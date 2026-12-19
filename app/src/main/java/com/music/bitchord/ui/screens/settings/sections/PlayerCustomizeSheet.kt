@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +83,7 @@ import com.music.bitchord.data.settings.CanvasProvider
 import com.music.bitchord.data.settings.CoverAnimationMode
 import com.music.bitchord.data.settings.OrderedToggle
 import com.music.bitchord.data.settings.PlayerLayoutMode
+import com.music.bitchord.data.settings.PlayerOptionsStyle
 import com.music.bitchord.data.settings.ProgressBarStyle
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.player.PlayerCardSlot
@@ -114,6 +116,7 @@ fun PlayerCustomizeSheet(
 
     val initialProgressBarStyle = remember { AppSettings.progressBarStyle.value }
     val initialPlayerLayoutMode = remember { AppSettings.playerLayoutMode.value }
+    val initialPlayerOptionsStyle = remember { AppSettings.playerOptionsStyle.value }
     val initialCoverAnimation = remember { AppSettings.coverAnimation.value }
     val initialHideLyricsPreview = remember { AppSettings.hideLyricsPreview.value }
     val initialHideSongStatus = remember { AppSettings.hideSongStatus.value }
@@ -126,6 +129,7 @@ fun PlayerCustomizeSheet(
 
     var draftProgressBarStyle by remember { mutableStateOf(initialProgressBarStyle) }
     var draftPlayerLayoutMode by remember { mutableStateOf(initialPlayerLayoutMode) }
+    var draftPlayerOptionsStyle by remember { mutableStateOf(initialPlayerOptionsStyle) }
     var draftCoverAnimation by remember { mutableStateOf(initialCoverAnimation) }
     var draftHideLyricsPreview by remember { mutableStateOf(initialHideLyricsPreview) }
     var draftHideSongStatus by remember { mutableStateOf(initialHideSongStatus) }
@@ -147,6 +151,9 @@ fun PlayerCustomizeSheet(
         }
         if (draftPlayerLayoutMode != initialPlayerLayoutMode) {
             AppSettings.setPlayerLayoutMode(draftPlayerLayoutMode)
+        }
+        if (draftPlayerOptionsStyle != initialPlayerOptionsStyle) {
+            AppSettings.setPlayerOptionsStyle(draftPlayerOptionsStyle)
         }
         if (draftCoverAnimation != initialCoverAnimation) {
             AppSettings.setCoverAnimation(draftCoverAnimation)
@@ -411,6 +418,18 @@ fun PlayerCustomizeSheet(
                     options = PlayerLayoutMode.entries.map { it.localizedLabel() },
                     selectedIndex = PlayerLayoutMode.entries.indexOf(draftPlayerLayoutMode),
                     onSelect = { draftPlayerLayoutMode = PlayerLayoutMode.entries[it] },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+                RowDivider()
+                SettingsRow(
+                    icon = Icons.Rounded.ViewCarousel,
+                    title = stringResource(R.string.player_options_style),
+                    subtitle = draftPlayerOptionsStyle.localizedDetail(),
+                )
+                SegmentedControl(
+                    options = PlayerOptionsStyle.entries.map { it.localizedLabel() },
+                    selectedIndex = PlayerOptionsStyle.entries.indexOf(draftPlayerOptionsStyle),
+                    onSelect = { draftPlayerOptionsStyle = PlayerOptionsStyle.entries[it] },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
                 RowDivider()

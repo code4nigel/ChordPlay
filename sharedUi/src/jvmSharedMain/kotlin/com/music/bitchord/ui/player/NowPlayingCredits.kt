@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.sharedui.resources.Res
@@ -114,6 +115,7 @@ internal fun PortraitCredits(
     lyricsOpen: Boolean = false,
     canShareLyrics: Boolean = false,
     onShareLyrics: (() -> Unit)? = null,
+    useScrollingPills: Boolean = false,
     reduceAnimation: Boolean = false,
 ) {
     Row(
@@ -202,15 +204,22 @@ internal fun PortraitCredits(
                 )
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(if (useScrollingPills && p() < 0.2f) 0.dp else 10.dp))
+        val compactCapsuleAlpha = if (useScrollingPills) {
+            ((p() - 0.35f) / 0.45f).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        if (compactCapsuleAlpha > 0.01f) {
         Row(
             modifier = Modifier
-                .videoDockGlassPill(hazeState = playerHaze)
+                .graphicsLayer { alpha = compactCapsuleAlpha }
+                .then(if (useScrollingPills) Modifier else Modifier.videoDockGlassPill(hazeState = playerHaze))
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (signedIn && song.localUri == null) {
+            if (!useScrollingPills && signedIn && song.localUri == null) {
                 val liked = likeStatus == LikeStatus.LIKE
                 val heartTint by animateColorAsState(
                     targetValue = if (liked) Color(0xFFFF2D55) else Color.White.copy(alpha = 0.85f),
@@ -254,7 +263,7 @@ internal fun PortraitCredits(
                 }
             }
             val showShareLyrics = lyricsOpen && canShareLyrics && onShareLyrics != null
-            val showAddToPlaylist = onAddToPlaylist != null && (song.localUri == null || isModernOrVinyl)
+            val showAddToPlaylist = !useScrollingPills && onAddToPlaylist != null && (song.localUri == null || isModernOrVinyl)
             if (showShareLyrics || showAddToPlaylist) {
                 AnimatedContent(
                     targetState = showShareLyrics,
@@ -317,8 +326,8 @@ internal fun PortraitCredits(
             }
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .menuAnchor()
+                    .size(if (useScrollingPills) 44.dp else 34.dp)
+                    .then(if (!useScrollingPills || p() >= 0.35f) Modifier.menuAnchor() else Modifier)
                     .clip(CircleShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -337,6 +346,7 @@ internal fun PortraitCredits(
                     modifier = Modifier.size(20.dp),
                 )
             }
+        }
         }
     }
 }

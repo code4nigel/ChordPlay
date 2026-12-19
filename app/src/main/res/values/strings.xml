@@ -1370,6 +1370,12 @@
     <string name="player_layout_vinyl">Vinyl Turntable</string>
     <string name="player_layout_vinyl_desc">Spinning vinyl record sliding out from sleeve with moving tonearm</string>
 
+    <string name="player_options_style">Player Options Style</string>
+    <string name="player_options_style_compact">Compact</string>
+    <string name="player_options_style_compact_desc">Minimal 3-dot action capsule beside the track title</string>
+    <string name="player_options_style_pills">Scrolling Pill Strip</string>
+    <string name="player_options_style_pills_desc">Horizontal glass action pills beneath the track title</string>
+
     <string name="breathing_artwork_aura">Breathing Artwork Aura</string>
     <string name="breathing_artwork_aura_desc">Subtle ambient artwork glow pulsing with audio playback</string>
     <string name="landscape_display_header">Landscape &amp; In-Car Display</string>
