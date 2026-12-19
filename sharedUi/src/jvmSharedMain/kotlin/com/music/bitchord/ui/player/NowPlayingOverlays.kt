@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.playalong.ChordAnalysisState
 import com.music.bitchord.data.playalong.GuitarTuning
 import com.music.bitchord.ui.LyricsProviderState
@@ -38,6 +39,7 @@ internal class PlayerOverlayState {
     var videoQuality by mutableStateOf(false)
     var sleepTimer by mutableStateOf(false)
     var playAlongControls by mutableStateOf(false)
+    var comments by mutableStateOf(false)
     var lyricsShare by mutableStateOf<LyricsShareRequest?>(null)
 
     val openListenTogetherMembers: () -> Unit = { listenTogetherMembers = true }
@@ -73,6 +75,9 @@ internal fun PlayerOverlays(
     playAlongLeftHanded: Boolean,
     onImportAudio: (() -> Unit)? = null,
     onReanalyzePlayAlong: (() -> Unit)? = null,
+    commentsSong: Song? = null,
+    onSeekToMs: ((Long) -> Unit)? = null,
+    onCommentsCountLoaded: ((String?) -> Unit)? = null,
 ) {
     if (overlays.audioOutput) {
         AudioOutputSheet(
@@ -164,6 +169,16 @@ internal fun PlayerOverlays(
             onReanalyze = onReanalyzePlayAlong,
         )
     }
+    if (overlays.comments && commentsSong != null) {
+        NowPlayingCommentsSheet(
+            song = commentsSong,
+            hazeState = playerHaze,
+            accentColor = accentColor,
+            onSeekToMs = { targetMs -> onSeekToMs?.invoke(targetMs) },
+            onCommentsCountLoaded = { count -> onCommentsCountLoaded?.invoke(count) },
+            onDismiss = { overlays.comments = false },
+        )
+    }
     overlays.lyricsShare?.let { request ->
         PlayerPlatform.host.LyricsShareSheet(
             hazeState = playerHaze,
@@ -194,6 +209,7 @@ internal fun PlayerBackHandlers(
     PlayerBackHandler(enabled = panels.playAlongOpen, onBack = panels.closePlayAlong)
     PlayerBackHandler(enabled = panels.queueOpen) { panels.queueOpen = false }
     PlayerBackHandler(enabled = overlays.playAlongControls) { overlays.playAlongControls = false }
+    PlayerBackHandler(enabled = overlays.comments) { overlays.comments = false }
     PlayerBackHandler(enabled = overlays.audioOutput) { overlays.audioOutput = false }
     PlayerBackHandler(enabled = overlays.lyricsProviders) { overlays.lyricsProviders = false }
     PlayerBackHandler(enabled = overlays.lyricsStyle) { overlays.lyricsStyle = false }

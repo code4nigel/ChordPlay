@@ -107,6 +107,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.canvas.CanvasSource
+import com.music.bitchord.data.comments.TrackCommentsRepository
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.LikeStatus
@@ -263,6 +264,7 @@ fun NowPlayingScreen(
     onToggleAudioVersion: (() -> Unit)? = null,
     onOpenComments: (() -> Unit)? = null,
     commentsCount: String? = null,
+    openCommentsNonce: Int = 0,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (browseId: String?, name: String) -> Unit,
     onOpenPlaybackSource: () -> Unit,
@@ -293,6 +295,21 @@ fun NowPlayingScreen(
 
     val playerHaze = remember { HazeState() }
     val overlays = remember { PlayerOverlayState() }
+    val commentsEligible = song.localUri == null && TrackCommentsRepository.isValidYouTubeVideoId(song.videoId)
+    var loadedCommentsCount by remember(song.videoId) {
+        mutableStateOf(TrackCommentsRepository.cachedCount(song.videoId))
+    }
+    LaunchedEffect(openCommentsNonce, commentsEligible) {
+        if (openCommentsNonce > 0 && commentsEligible) {
+            overlays.comments = true
+        }
+    }
+    val effectiveOpenComments: (() -> Unit)? = onOpenComments ?: if (commentsEligible) {
+        { overlays.comments = true }
+    } else {
+        null
+    }
+    val effectiveCommentsCount = commentsCount ?: loadedCommentsCount
     val openAudioOutput = rememberOutputPicker { overlays.audioOutput = true }
     val podcastSpeedDismiss = remember { PodcastSpeedDismissState() }
     var automixStudioOpen by remember { mutableStateOf(false) }
@@ -608,7 +625,7 @@ fun NowPlayingScreen(
     QueueControlsIdleEffect(
         panels = panels,
         suspended = scrub.scrubbing || volume.dragging || panels.queueDragging || panels.queueReordering ||
-            overlays.queueSearch || queueTools?.saveOpen == true || automixStudioOpen || overlays.audioOutput,
+            overlays.queueSearch || queueTools?.saveOpen == true || automixStudioOpen || overlays.audioOutput || overlays.comments,
         idleMs = LYRICS_CONTROLS_IDLE_MS,
     )
 
@@ -679,7 +696,7 @@ fun NowPlayingScreen(
 
     val canvasAutoHideBlocked = !isPlaying || scrub.scrubbing || volume.dragging ||
         panels.lyricsOpen || panels.queueOpen || panels.playAlongOpen || effectiveLyricsOffsetOpen ||
-        overlays.lyricsStyle || overlays.playAlongControls ||
+        overlays.lyricsStyle || overlays.playAlongControls || overlays.comments ||
         overlays.audioPipeline || overlays.videoQuality || overlays.cast || overlays.audioOutput ||
         overlays.lyricsProviders || mixing || playAlongScrollState.value > 0
     LaunchedEffect(
@@ -857,6 +874,9 @@ fun NowPlayingScreen(
             playAlongLeftHanded = playAlongLeftHanded,
             onImportAudio = importAudioTrigger,
             onReanalyzePlayAlong = { playAlongSource.retry(song, durationMs) },
+            commentsSong = song.takeIf { commentsEligible },
+            onSeekToMs = onSeek,
+            onCommentsCountLoaded = { loadedCommentsCount = it },
         )
         if (automixStudioOpen) {
             AutomixStudioSheet(playerHaze, synesthesiaPalette.colors.firstOrNull()) { automixStudioOpen = false }
@@ -965,6 +985,7 @@ fun NowPlayingScreen(
         overlays.videoQuality ||
         overlays.lyricsStyle ||
         overlays.playAlongControls ||
+        overlays.comments ||
         overlays.queueSearch ||
         automixStudioOpen
 
@@ -1257,7 +1278,7 @@ fun NowPlayingScreen(
     val useSolidMiniHeader = solidSurface || reduceDynamicBlur
     val playerSubviewOpen = panels.lyricsOpen || panels.queueOpen || panels.playAlongOpen || effectiveLyricsOffsetOpen ||
                 overlays.audioPipeline || overlays.videoQuality || overlays.sleepTimer || overlays.cast || overlays.audioOutput ||
-                overlays.lyricsProviders || overlays.playAlongControls || overlays.lyricsShare != null
+                overlays.lyricsProviders || overlays.playAlongControls || overlays.comments || overlays.lyricsShare != null
             val heroScrimAlpha = artworkStatusScrimAlpha * heroT.value
             val targetTopGradientAlpha = if (playerSubviewOpen) {
                 maxOf(heroScrimAlpha, SUBVIEW_STATUS_SCRIM_MIN_ALPHA)
@@ -1509,7 +1530,7 @@ fun NowPlayingScreen(
                                 if (scrollContainerActive) {
                                     Modifier.verticalScroll(
                                         state = playAlongScrollState,
-                                        enabled = restingCardsScrollable && !overlays.audioPipeline && !overlays.cast && !panelScrolling,
+                                        enabled = restingCardsScrollable && !overlays.audioPipeline && !overlays.cast && !overlays.comments && !panelScrolling,
                                     )
                                 } else {
                                     Modifier
@@ -1856,8 +1877,8 @@ fun NowPlayingScreen(
                                 isBrightBackdrop = isTopBright,
                                 reduceAnimation = reduceAnimation,
                                 onToggleLike = onToggleLike,
-                                onOpenComments = onOpenComments,
-                                commentsCount = commentsCount,
+                                onOpenComments = effectiveOpenComments,
+                                commentsCount = effectiveCommentsCount,
                                 onAddToPlaylist = onAddToPlaylist,
                                 onShareSong = onShareSong,
                                 onToggleAudioVersion = onToggleAudioVersion,

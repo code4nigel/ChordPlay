@@ -1063,6 +1063,7 @@ private fun BitChordApp(
      */
     var showNowPlaying by remember { mutableStateOf(false) }
     var openPlayAlongNonce by remember { mutableIntStateOf(0) }
+    var openCommentsNonce by remember { mutableIntStateOf(0) }
     var queueSaveOpen by rememberSaveable { mutableStateOf(false) }
     // Where the two ends of opening and closing the player meet: the mini
     // player's cover reports itself here, the sheet its offset, and the player
@@ -3760,6 +3761,7 @@ private fun BitChordApp(
             lyricsOffsetOpen = showLyricsOffset,
             onDismissLyricsOffset = { showLyricsOffset = false },
             openPlayAlongNonce = openPlayAlongNonce,
+            openCommentsNonce = openCommentsNonce,
             onCustomizePlayerCards = { showPlayerCardsCustomizeDialog = true },
             onListenTogether = {
                 // The player is a sheet over the page, so it has to come down
@@ -6642,6 +6644,16 @@ private fun BitChordApp(
                     null
                 },
                 onLyricsOffset = null,
+                onOpenComments = if (fromPlayer && song.localUri == null &&
+                    com.music.bitchord.data.comments.TrackCommentsRepository.isValidYouTubeVideoId(song.videoId)
+                ) {
+                    {
+                        songActions = null
+                        openCommentsNonce++
+                    }
+                } else {
+                    null
+                },
             )
         }
 

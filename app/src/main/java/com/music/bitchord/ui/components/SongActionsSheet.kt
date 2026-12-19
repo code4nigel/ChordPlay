@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Downloading
@@ -186,6 +187,8 @@ fun SongActionsSheet(
     onCopyLog: (() -> Unit)? = null,
     /** Opens the timing control offered only by the main player's menu. */
     onLyricsOffset: (() -> Unit)? = null,
+    /** Opens the read-only YouTube comments sheet for this track. */
+    onOpenComments: (() -> Unit)? = null,
     /**
      * True while a lookup for this track's album/artist ids is still in
      * flight, so it isn't yet known whether "Open album" and "Open artist"
@@ -461,6 +464,14 @@ fun SongActionsSheet(
             )
         }
         if (!isOffline) {
+            onOpenComments?.let {
+                ActionRow(
+                    icon = Icons.Rounded.ChatBubbleOutline,
+                    label = stringResource(R.string.comments),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
             onShare?.let {
                 ActionRow(Icons.Rounded.Share, stringResource(R.string.share), accent = palette.accent, onClick = it)
             }
