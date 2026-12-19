@@ -59,10 +59,15 @@ class OfflineAutoMixPolicyTest {
     }
 
     @Test
-    fun directFilePreference_usesReadablePathForM4aAndMp4AndFallsBackWhenUnreadable() {
+    fun directFilePreference_usesReadablePathForSeekSensitiveContainersIncludingOpusAndWebm() {
         val readableFiles = setOf(
             "/storage/emulated/0/Music/ChordPlay/Artist - Track.m4a",
             "/storage/emulated/0/Music/ChordPlay/Artist - Video.mp4",
+            "/storage/emulated/0/Music/ChordPlay/Artist - Track.opus",
+            "/storage/emulated/0/Music/ChordPlay/Artist - Track.ogg",
+            "/storage/emulated/0/Music/ChordPlay/Artist - Track.oga",
+            "/storage/emulated/0/Music/ChordPlay/Artist - Track.webm",
+            "/storage/emulated/0/Music/ChordPlay/Artist - Track.mka",
             "/storage/emulated/0/Music/ChordPlay/Artist - Lossless.flac",
         )
         val isReadable: (String) -> Boolean = { it in readableFiles }
@@ -81,11 +86,61 @@ class OfflineAutoMixPolicyTest {
                 isReadableFile = isReadable,
             ),
         )
+        assertTrue(
+            OfflineAutoMixPolicy.shouldPreferDirectFileUri(
+                uriString = "content://media/external/audio/media/54",
+                localPath = "/storage/emulated/0/Music/ChordPlay/Artist - Track.opus",
+                isReadableFile = isReadable,
+            ),
+        )
+        assertTrue(
+            OfflineAutoMixPolicy.shouldPreferDirectFileUri(
+                uriString = "content://media/external/audio/media/55",
+                localPath = "/storage/emulated/0/Music/ChordPlay/Artist - Track.ogg",
+                isReadableFile = isReadable,
+            ),
+        )
+        assertTrue(
+            OfflineAutoMixPolicy.shouldPreferDirectFileUri(
+                uriString = "content://media/external/audio/media/56",
+                localPath = "/storage/emulated/0/Music/ChordPlay/Artist - Track.oga",
+                isReadableFile = isReadable,
+            ),
+        )
+        assertTrue(
+            OfflineAutoMixPolicy.shouldPreferDirectFileUri(
+                uriString = "content://media/external/audio/media/57",
+                localPath = "/storage/emulated/0/Music/ChordPlay/Artist - Track.webm",
+                isReadableFile = isReadable,
+            ),
+        )
+        assertTrue(
+            OfflineAutoMixPolicy.shouldPreferDirectFileUri(
+                uriString = "content://media/external/audio/media/58",
+                localPath = "/storage/emulated/0/Music/ChordPlay/Artist - Track.mka",
+                isReadableFile = isReadable,
+            ),
+        )
         // Unreadable on scoped storage -> fall back safely to content:// URI.
         assertFalse(
             OfflineAutoMixPolicy.shouldPreferDirectFileUri(
                 uriString = "content://media/external/audio/media/52",
                 localPath = "/storage/emulated/0/Music/ChordPlay/Protected.m4a",
+                isReadableFile = isReadable,
+            ),
+        )
+        assertFalse(
+            OfflineAutoMixPolicy.shouldPreferDirectFileUri(
+                uriString = "content://media/external/audio/media/59",
+                localPath = "/storage/emulated/0/Music/ChordPlay/Protected.opus",
+                isReadableFile = isReadable,
+            ),
+        )
+        // Already a file:// URI -> no rewrite needed.
+        assertFalse(
+            OfflineAutoMixPolicy.shouldPreferDirectFileUri(
+                uriString = "file:///storage/emulated/0/Music/ChordPlay/Artist - Track.opus",
+                localPath = "/storage/emulated/0/Music/ChordPlay/Artist - Track.opus",
                 isReadableFile = isReadable,
             ),
         )
@@ -327,6 +382,92 @@ class OfflineAutoMixPolicyTest {
                 inActiveFade = true,
                 alreadyHandedOff = false,
                 standbyHealthy = true,
+            ),
+        )
+    }
+
+    @Test
+    fun failedPairSuppression_blocksMatchingPairOnly() {
+        assertFalse(OfflineAutoMixPolicy.shouldSuppressFailedPair(null, "a->b"))
+        assertFalse(OfflineAutoMixPolicy.shouldSuppressFailedPair("", "a->b"))
+        assertFalse(OfflineAutoMixPolicy.shouldSuppressFailedPair("   ", "a->b"))
+        assertTrue(OfflineAutoMixPolicy.shouldSuppressFailedPair("a->b", "a->b"))
+        assertFalse(OfflineAutoMixPolicy.shouldSuppressFailedPair("a->b", "a->c"))
+        assertFalse(OfflineAutoMixPolicy.shouldSuppressFailedPair("a->b", "b->c"))
+    }
+
+    @Test
+    fun nearEndReadAheadError_triggersOnlyForAudibleTracksNearEndWithNextItem() {
+        assertTrue(
+            OfflineAutoMixPolicy.isNearEndReadAheadError(
+                durationMs = 200_000L,
+                positionMs = 194_000L,
+                hasNextItem = true,
+                wasAudible = true,
+            ),
+        )
+        // Exact boundary of default 10s window.
+        assertTrue(
+            OfflineAutoMixPolicy.isNearEndReadAheadError(
+                durationMs = 200_000L,
+                positionMs = 190_000L,
+                hasNextItem = true,
+                wasAudible = true,
+            ),
+        )
+        // Slight decoder overshoot past duration.
+        assertTrue(
+            OfflineAutoMixPolicy.isNearEndReadAheadError(
+                durationMs = 200_000L,
+                positionMs = 200_250L,
+                hasNextItem = true,
+                wasAudible = true,
+            ),
+        )
+        // Outside window.
+        assertFalse(
+            OfflineAutoMixPolicy.isNearEndReadAheadError(
+                durationMs = 200_000L,
+                positionMs = 189_999L,
+                hasNextItem = true,
+                wasAudible = true,
+            ),
+        )
+        // Not yet audible.
+        assertFalse(
+            OfflineAutoMixPolicy.isNearEndReadAheadError(
+                durationMs = 200_000L,
+                positionMs = 195_000L,
+                hasNextItem = true,
+                wasAudible = false,
+            ),
+        )
+        // Last item in queue.
+        assertFalse(
+            OfflineAutoMixPolicy.isNearEndReadAheadError(
+                durationMs = 200_000L,
+                positionMs = 195_000L,
+                hasNextItem = false,
+                wasAudible = true,
+            ),
+        )
+        // Unknown duration.
+        assertFalse(
+            OfflineAutoMixPolicy.isNearEndReadAheadError(
+                durationMs = 0L,
+                positionMs = 195_000L,
+                hasNextItem = true,
+                wasAudible = true,
+            ),
+        )
+        // Custom window.
+        assertTrue(
+            OfflineAutoMixPolicy.isNearEndReadAheadError(
+                durationMs = 200_000L,
+                positionMs = 185_000L,
+                hasNextItem = true,
+                wasAudible = true,
+                windowMs = 15_000L,
             ),
         )
     }

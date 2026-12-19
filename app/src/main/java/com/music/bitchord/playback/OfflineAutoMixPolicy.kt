@@ -40,14 +40,17 @@ internal object OfflineAutoMixPolicy {
     )
 
     /**
-     * Containers whose header/moov/tag layout relies on backward seeks that
-     * `ContentDataSource` (`content://`) can stall on during cued AutoMix seeks.
+     * Containers whose header/index/cues layout relies on backward seeks that
+     * `ContentDataSource` (`content://`) can stall on during cued AutoMix seeks
+     * or near-end read-ahead.
      */
     private val DIRECT_FILE_CONTAINER_EXTENSIONS = setOf(
         "m4a", "m4b", "m4p", "mp4", "aac", "3ga", "3gp", "3gpp",
         "alac", "amr", "awb", "wma", "aif", "aiff", "ac3", "dts",
-        "dsf", "dff",
+        "dsf", "dff", "opus", "ogg", "oga", "webm", "mka",
     )
+
+    const val NEAR_END_READ_AHEAD_WINDOW_MS = 10_000L
 
     data class AutoMixTrackDescriptor(
         val isLive: Boolean = false,
@@ -250,5 +253,30 @@ internal object OfflineAutoMixPolicy {
             return EndOfItemHoldAction.COMPLETE_HANDOFF
         }
         return EndOfItemHoldAction.RELEASE_HOLD_AND_ADVANCE
+    }
+
+    /**
+     * Suppresses repeated AutoMix arming on the exact same track pair after a standby
+     * failure or arming abort until the current track or queue changes.
+     */
+    fun shouldSuppressFailedPair(
+        failedPairKey: String?,
+        candidatePairKey: String,
+    ): Boolean = !failedPairKey.isNullOrBlank() && failedPairKey == candidatePairKey
+
+    /**
+     * True when an already-audible track fails near its end while a next queued item exists,
+     * which indicates a near-end read-ahead failure rather than a mid-song playback failure.
+     */
+    fun isNearEndReadAheadError(
+        durationMs: Long,
+        positionMs: Long,
+        hasNextItem: Boolean,
+        wasAudible: Boolean,
+        windowMs: Long = NEAR_END_READ_AHEAD_WINDOW_MS,
+    ): Boolean {
+        if (!wasAudible || !hasNextItem || durationMs <= 0L) return false
+        val clampedPos = positionMs.coerceAtLeast(0L)
+        return durationMs - clampedPos <= windowMs
     }
 }

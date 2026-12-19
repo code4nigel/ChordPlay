@@ -3390,7 +3390,7 @@ class PlaybackService : MediaLibraryService() {
         updateLiveTrackSelection(exoPlayer, currentIsLive)
         if (currentIsSpoken) {
             exoPlayer.setPlaybackSpeed(AppSettings.spokenPlaybackSpeed.value)
-        } else {
+        } else if (crossfade?.isManagingPlaybackRate() != true) {
             exoPlayer.setPlaybackSpeed(1.0f)
         }
         val durationMs = if (currentIsLive) null else exoPlayer.duration.takeIf { it > 0 }
@@ -3713,6 +3713,8 @@ class PlaybackService : MediaLibraryService() {
         val uri = item.localConfiguration?.uri
         val isLive = item.isLiveItem || player.isCurrentMediaItemLive || StreamResolver.isKnownLive(mediaId)
         val position = player.currentPosition.coerceAtLeast(0L)
+        val durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+        if (fallbackContentUriToDirectFile(player, item, uri, position)) return
         val attempts = recoveries.getOrDefault(mediaId, 0) + 1
         recoveries[mediaId] = attempts
         TrackLog.w(
@@ -3874,6 +3876,15 @@ class PlaybackService : MediaLibraryService() {
                 TrackLog.w("BitChord", "Playback recovery exhausted: ${reason ?: error.errorCodeName}", about = mediaId)
                 if (reason != null) {
                     skipPastUnplayable(mediaId, reason)
+                } else if (
+                    OfflineAutoMixPolicy.isNearEndReadAheadError(
+                        durationMs = live.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: durationMs,
+                        positionMs = live.currentPosition.coerceAtLeast(position),
+                        hasNextItem = live.hasNextMediaItem(),
+                        wasAudible = !neverStarted,
+                    )
+                ) {
+                    advanceAfterNearEndReadAheadError(live, mediaId, error)
                 } else {
                     Toast.makeText(applicationContext, R.string.playback_recovery_stopped, Toast.LENGTH_SHORT).show()
                 }
@@ -3888,6 +3899,106 @@ class PlaybackService : MediaLibraryService() {
                 live.prepare()
             }
         }
+    }
+
+    /**
+     * Retries a failing `content://` local/downloaded item using its direct `file://`
+     * path from [EXTRA_LOCAL_PATH] when readable, avoiding retry exhaustion on
+     * containers where `ContentDataSource` struggles with backward seeks.
+     */
+    private fun fallbackContentUriToDirectFile(
+        player: ExoPlayer,
+        item: MediaItem,
+        uri: Uri?,
+        position: Long,
+    ): Boolean {
+        if (uri?.scheme?.equals("content", ignoreCase = true) != true) return false
+        val localPath = item.mediaMetadata.extras?.getString(EXTRA_LOCAL_PATH)
+            ?.takeIf { it.isNotBlank() }
+            ?: return false
+        if (OfflineAutoMixPolicy.isManifestUriOrPath(localPath)) return false
+        val file = java.io.File(localPath)
+        if (!file.isFile || !file.canRead()) return false
+        val directUri = Uri.fromFile(file)
+        if (directUri == uri) return false
+        val index = player.currentMediaItemIndex
+        if (index !in 0 until player.mediaItemCount) return false
+        val mediaId = item.mediaId
+        val replacement = item.buildUpon()
+            .setUri(directUri)
+            .build()
+        TrackLog.w(
+            "BitChord",
+            "$mediaId failed on content:// URI; retrying via direct file URI",
+            about = mediaId,
+        )
+        recoveries.remove(mediaId)
+        swappingMediaId = mediaId
+        player.replaceMediaItem(index, replacement)
+        player.seekTo(index, position)
+        player.prepare()
+        return true
+    }
+
+    /**
+     * Advances cleanly when an already-audible track fails within the near-end
+     * read-ahead window and another item is queued, respecting [OfflinePlaybackPolicy]
+     * when offline instead of halting with `playback_recovery_stopped`.
+     */
+    private fun advanceAfterNearEndReadAheadError(
+        live: ExoPlayer,
+        mediaId: String,
+        error: PlaybackException,
+    ) {
+        if (live.currentMediaItem?.mediaId != mediaId) return
+        val currentIndex = live.currentMediaItemIndex
+        val nextIndex = live.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET) {
+            Toast.makeText(applicationContext, R.string.playback_recovery_stopped, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (AppSettings.offlineMode.value) {
+            val nextItem = live.getMediaItemAt(nextIndex)
+            if (isMediaItemOfflinePlayable(nextItem)) {
+                TrackLog.w(
+                    "BitChord",
+                    "Near-end read-ahead error for $mediaId (${error.errorCodeName}); advancing to next offline track",
+                    about = mediaId,
+                )
+                offlineJumpTargetIndex = nextIndex
+                offlineJumpPreviousEnded = true
+                live.seekTo(nextIndex, 0L)
+                live.prepare()
+            } else {
+                val decision = OfflinePlaybackPolicy.resolve(
+                    offlineModeEnabled = true,
+                    currentIndex = nextIndex,
+                    queueSize = live.mediaItemCount,
+                    trigger = OfflinePlaybackPolicy.TransitionTrigger.AutoAdvance,
+                    isPlayableAt = { idx ->
+                        idx != currentIndex && isMediaItemOfflinePlayable(live.getMediaItemAt(idx))
+                    },
+                    repeatAll = live.repeatMode == Player.REPEAT_MODE_ALL,
+                )
+                applyOfflineDecision(
+                    exoPlayer = live,
+                    decision = decision,
+                    currentMediaId = mediaId,
+                    currentIndex = currentIndex,
+                    jumpPreviousEnded = true,
+                )
+            }
+            return
+        }
+        TrackLog.w(
+            "BitChord",
+            "Near-end read-ahead error for $mediaId (${error.errorCodeName}); advancing to next track",
+            about = mediaId,
+        )
+        offlineJumpTargetIndex = nextIndex
+        offlineJumpPreviousEnded = true
+        live.seekToNextMediaItem()
+        live.prepare()
     }
 
     /**

@@ -313,6 +313,25 @@ class CrossfadeController(
      */
     private var lastHeldSessionPlayer: ExoPlayer? = null
 
+    /** Pair key for the transition most recently armed (e.g. `"currentId->nextId"`). */
+    private var armedPairKey: String? = null
+
+    /**
+     * Pair key that failed or aborted due to a standby/arming error. Suppressed from
+     * re-arming every idle tick until the current item or active pair changes.
+     */
+    private var failedPairKey: String? = null
+
+    private fun pairKey(currentId: String, nextId: String): String = "$currentId->$nextId"
+
+    private fun activePairKey(player: ExoPlayer): String? {
+        val currentId = player.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() } ?: return null
+        val nextIndex = player.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET) return null
+        val nextId = player.getMediaItemAt(nextIndex).mediaId.takeIf { it.isNotBlank() } ?: return null
+        return pairKey(currentId, nextId)
+    }
+
     /** Which player this class's own listener is currently attached to. */
     private var listeningTo: ExoPlayer? = null
     private var tickerJob: Job? = null
@@ -636,6 +655,15 @@ class CrossfadeController(
     fun isActivelyFading(): Boolean =
         phase == Phase.FADING || phase == Phase.SLEEP_FADE || phase == Phase.BAILING
 
+    /**
+     * True while this controller is actively holding or ramping a tempo-matched
+     * playback rate on either deck, or easing back after a transition.
+     */
+    fun isManagingPlaybackRate(): Boolean =
+        easing != null ||
+            ((phase == Phase.ARMING || phase == Phase.FADING || phase == Phase.BAILING) &&
+                (incomingPlaybackRate != 1.0 || outgoingPlaybackRate != 1.0))
+
     fun currentPauseFadeScale(): Float = pauseFadeScale
 
     fun setPauseFadeScale(scale: Float) {
@@ -703,6 +731,7 @@ class CrossfadeController(
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (lastHeldSessionPlayer === listeningTo) lastHeldSessionPlayer = null
+            failedPairKey = null
             when (reason) {
                 // Something replaced the queue out from under the fade — a new
                 // album, a new search result — so the tail still playing is a
@@ -715,7 +744,23 @@ class CrossfadeController(
             }
         }
 
-        override fun onPlayerError(error: PlaybackException) = bail()
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && failedPairKey != null) {
+                val session = listeningTo
+                val currentPair = session?.let(::activePairKey)
+                // Keep suppressing if only tail items were appended and the failing pair is unchanged.
+                if (currentPair == null || currentPair != failedPairKey) {
+                    failedPairKey = null
+                }
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (phase == Phase.ARMING || (phase == Phase.FADING && !handedOff)) {
+                armedPairKey?.let { failedPairKey = it }
+            }
+            bail()
+        }
 
         // The session reached the end of a track [holdAtEnd] is holding, before
         // the handoff took it off that track. Only ever a late handoff or a
@@ -962,6 +1007,13 @@ class CrossfadeController(
         if (nextIndex == C.INDEX_UNSET) return
         val nextItem = player.getMediaItemAt(nextIndex)
         if (!canArmTransition(currentItem, nextItem)) return
+        if (OfflineAutoMixPolicy.shouldSuppressFailedPair(
+                failedPairKey,
+                pairKey(currentItem.mediaId, nextItem.mediaId),
+            )
+        ) {
+            return
+        }
 
         // Arm early: the standby has to open the incoming track and buffer to
         // its cue point, and that work has to be finished by the time the fade
@@ -994,6 +1046,16 @@ class CrossfadeController(
         val nextIndex = player.nextMediaItemIndex
         if (nextIndex == C.INDEX_UNSET) return
         val nextItem = player.getMediaItemAt(nextIndex)
+        if (!SleepTimer.afterTrack.value &&
+            OfflineAutoMixPolicy.shouldSuppressFailedPair(
+                failedPairKey,
+                pairKey(currentItem.mediaId, nextItem.mediaId),
+            )
+        ) {
+            AppSettings.smartTransitionWindow.value = null
+            AppSettings.smartMixInProgress.value = false
+            return
+        }
         // Even a manual catalogue match is still video-origin. AutoMix's
         // analysis and cueing are deliberately never applied to either side
         // of a transition involving a video row.
@@ -1325,6 +1387,11 @@ class CrossfadeController(
 
         val items = (0 until out.mediaItemCount).map { out.getMediaItemAt(it) }
         queuedItemCount = items.size
+        armedPairKey = out.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }?.let { currentId ->
+            items.getOrNull(nextIndex)?.mediaId?.takeIf { it.isNotBlank() }?.let { nextId ->
+                pairKey(currentId, nextId)
+            }
+        }
 
         Log.d(
             TAG,
@@ -1433,7 +1500,7 @@ class CrossfadeController(
      */
     private fun readAheadMs(): Long {
         val lead = filters.incomingLeadMs().takeIf { it > 0L } ?: FALLBACK_SINK_LEAD_MS
-        return lead + READ_AHEAD_MARGIN_MS
+        return maxOf(lead + READ_AHEAD_MARGIN_MS, MIN_READ_AHEAD_MS)
     }
 
     /**
@@ -1459,6 +1526,7 @@ class CrossfadeController(
         ) {
             lastHeldSessionPlayer = null
             releaseHold()
+            armedPairKey?.let { failedPairKey = it }
             bail()
             advanceAfterHoldRelease(out)
             return
@@ -1478,7 +1546,18 @@ class CrossfadeController(
         )
         // Abort immediately when the standby errors, drops back to IDLE, or the
         // transition is no longer valid — never wait 12s for ARM_TIMEOUT_MS.
-        if (action == OfflineAutoMixPolicy.ArmingAction.ABORT) return bail()
+        if (action == OfflineAutoMixPolicy.ArmingAction.ABORT) {
+            val standbyFailed = into.playerError != null ||
+                into.playbackState == Player.STATE_IDLE ||
+                into.playbackState == Player.STATE_ENDED
+            val outgoingFailed = out.playerError != null ||
+                out.playbackState == Player.STATE_IDLE ||
+                out.playbackState == Player.STATE_ENDED
+            if (standbyFailed || outgoingFailed || expired) {
+                armedPairKey?.let { failedPairKey = it }
+            }
+            return bail()
+        }
 
         // Both sinks write seconds ahead of the speaker. The standby fills its
         // whole buffer while it waits here, so its filter has to be at the
@@ -1669,6 +1748,7 @@ class CrossfadeController(
                 standbyState = player.playbackState.toStandbyState(),
             )
         ) {
+            armedPairKey?.let { failedPairKey = it }
             return bail()
         }
 
@@ -1969,6 +2049,7 @@ class CrossfadeController(
         incoming = null
         handedOff = false
         queuedItemCount = 0
+        armedPairKey = null
         incomingCueTimeMs = 0L
         incomingPlaybackRate = 1.0
         outgoingPlaybackRate = 1.0
@@ -2825,6 +2906,13 @@ class CrossfadeController(
          * class getting round to arming. See [holdAtEnd].
          */
         const val READ_AHEAD_MARGIN_MS = 1_500L
+
+        /**
+         * Minimum read-ahead window assumed before engaging [holdAtEnd], so a
+         * small reported sink lead never lets `pauseAtEndOfMediaItems = true`
+         * land after ExoPlayer has already started reading the next item.
+         */
+        const val MIN_READ_AHEAD_MS = 4_500L
 
         /**
          * The sink's lead when it has not reported one. A float route's runs to
