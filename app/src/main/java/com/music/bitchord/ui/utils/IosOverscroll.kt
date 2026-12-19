@@ -1,6 +1,15 @@
 /*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
  * Adapted from Convx's IosOverscroll.kt (GPL-3.0):
  * https://github.com/cosmictaserdev-creator/Convx
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package com.music.bitchord.ui.utils
 
@@ -38,6 +47,7 @@ private const val maxBounceVelocity = 10_000f
 private const val highVelocityThreshold = 5_000f
 private const val normalBounceStiffness = 247f
 private const val fastBounceStiffness = 130f
+private const val settleVisibilityThresholdPx = 0.75f
 
 /**
  * Converts raw pull distance to UIKit's self-limiting rubber-band curve.
@@ -63,7 +73,8 @@ private class IosOverscrollEffect : OverscrollEffect {
     private var containerHeightPx = 0f
 
     override val isInProgress: Boolean
-        get() = rawPullX.floatValue != 0f || rawPullY.floatValue != 0f
+        get() = abs(rawPullX.floatValue) >= settleVisibilityThresholdPx ||
+            abs(rawPullY.floatValue) >= settleVisibilityThresholdPx
 
     override fun applyToScroll(
         delta: Offset,
@@ -101,7 +112,11 @@ private class IosOverscrollEffect : OverscrollEffect {
     ) {
         val consumed = performFling(velocity)
         val leftover = velocity - consumed
-        if (!isInProgress && leftover == Velocity.Zero) return
+        if (!isInProgress && leftover == Velocity.Zero) {
+            rawPullX.floatValue = 0f
+            rawPullY.floatValue = 0f
+            return
+        }
 
         coroutineScope {
             launch { settle(rawPullX, leftover.x) }
@@ -119,21 +134,29 @@ private class IosOverscrollEffect : OverscrollEffect {
     }
 
     private suspend fun settle(pull: MutableFloatState, leftoverVelocity: Float) {
-        if (pull.floatValue == 0f && leftoverVelocity == 0f) return
+        if (abs(pull.floatValue) < settleVisibilityThresholdPx && leftoverVelocity == 0f) {
+            pull.floatValue = 0f
+            return
+        }
         val velocity = leftoverVelocity.coerceIn(-maxBounceVelocity, maxBounceVelocity)
-        animate(
-            initialValue = pull.floatValue,
-            targetValue = 0f,
-            initialVelocity = velocity,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = if (abs(velocity) > highVelocityThreshold) {
-                    fastBounceStiffness
-                } else {
-                    normalBounceStiffness
-                },
-            ),
-        ) { value, _ -> pull.floatValue = value }
+        try {
+            animate(
+                initialValue = pull.floatValue,
+                targetValue = 0f,
+                initialVelocity = velocity,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = if (abs(velocity) > highVelocityThreshold) {
+                        fastBounceStiffness
+                    } else {
+                        normalBounceStiffness
+                    },
+                    visibilityThreshold = settleVisibilityThresholdPx,
+                ),
+            ) { value, _ -> pull.floatValue = value }
+        } finally {
+            pull.floatValue = 0f
+        }
     }
 
     override val node: DelegatableNode = IosOverscrollNode(

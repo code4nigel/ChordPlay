@@ -1,3 +1,13 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.ui.screens
 
 import androidx.compose.animation.AnimatedContent
@@ -112,6 +122,8 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.SearchField
 import com.music.bitchord.ui.components.ShelfRow
+import com.music.bitchord.ui.components.immediateTapDuringFling
+import com.music.bitchord.ui.components.rememberImmediateTapGuard
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -530,7 +542,10 @@ fun PodcastsScreen(
                             }
                             if (onCustomize != null && !loadingMore) {
                                 item(key = "podcasts_customize_footer") {
-                                    PodcastsCustomizeFooterButton(onClick = onCustomize)
+                                    PodcastsCustomizeFooterButton(
+                                        onClick = onCustomize,
+                                        isScrollInProgress = { listState.isScrollInProgress },
+                                    )
                                 }
                             }
                         }
@@ -940,10 +955,17 @@ private fun MorphingTabSegment(
 }
 
 @Composable
-private fun PodcastsCustomizeFooterButton(onClick: () -> Unit) {
+private fun PodcastsCustomizeFooterButton(
+    onClick: () -> Unit,
+    isScrollInProgress: () -> Boolean = { false },
+) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val bg = if (isDark) Color.White else Color(0xFF141418)
     val contentColor = if (isDark) Color.Black else Color.White
+    val tapGuard = rememberImmediateTapGuard()
+    val guardedOnClick: () -> Unit = {
+        if (!tapGuard.consumeIfDuplicate()) onClick()
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -954,7 +976,12 @@ private fun PodcastsCustomizeFooterButton(onClick: () -> Unit) {
             modifier = Modifier
                 .clip(CircleShape)
                 .background(bg, CircleShape)
-                .clickable(role = Role.Button, onClick = onClick)
+                .immediateTapDuringFling(
+                    isScrollInProgress = isScrollInProgress,
+                    onClick = onClick,
+                    guard = tapGuard,
+                )
+                .clickable(role = Role.Button, onClick = guardedOnClick)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),

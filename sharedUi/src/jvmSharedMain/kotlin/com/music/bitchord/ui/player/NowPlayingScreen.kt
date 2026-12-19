@@ -120,6 +120,8 @@ import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.lyrics_loading_lines
 import com.music.bitchord.ui.LyricsProviderState
+import com.music.bitchord.ui.components.immediateTapDuringFling
+import com.music.bitchord.ui.components.rememberImmediateTapGuard
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.theme.StatusBarIcons
@@ -1985,6 +1987,7 @@ fun NowPlayingScreen(
                                         }
                                     }
                                 },
+                                isScrollInProgress = { playAlongScrollState.isScrollInProgress },
                                 modifier = Modifier
                                     .padding(horizontal = PLAYER_GUTTER)
                                     .padding(top = 4.dp, bottom = 28.dp)
@@ -2048,7 +2051,12 @@ fun NowPlayingScreen(
 private fun PlayerCustomizeFooterButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isScrollInProgress: () -> Boolean = { false },
 ) {
+    val tapGuard = rememberImmediateTapGuard()
+    val guardedOnClick: () -> Unit = {
+        if (!tapGuard.consumeIfDuplicate()) onClick()
+    }
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
@@ -2057,8 +2065,13 @@ private fun PlayerCustomizeFooterButton(
             modifier = Modifier
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.94f), CircleShape)
+                .immediateTapDuringFling(
+                    isScrollInProgress = isScrollInProgress,
+                    onClick = onClick,
+                    guard = tapGuard,
+                )
                 .semantics { role = Role.Button }
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(role = Role.Button, onClick = guardedOnClick)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),

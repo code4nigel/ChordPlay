@@ -13,6 +13,8 @@ package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.components.AnimatedDiya
+import com.music.bitchord.ui.components.immediateTapDuringFling
+import com.music.bitchord.ui.components.rememberImmediateTapGuard
 import com.music.bitchord.ui.utils.FestivalTheme
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.sharedui.resources.*
@@ -99,6 +101,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
@@ -627,7 +630,10 @@ fun HomeScreen(
                     if (activeLoadingMore) feedMoreSkeleton()
                     if (!activeLoadingMore && onCustomize != null) {
                         item(key = "home:customize_footer", contentType = "customize-footer") {
-                            HomeCustomizeFooterButton(onClick = onCustomize)
+                            HomeCustomizeFooterButton(
+                                onClick = onCustomize,
+                                isScrollInProgress = { listState.isScrollInProgress },
+                            )
                         }
                     }
                 }
@@ -657,10 +663,17 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeCustomizeFooterButton(onClick: () -> Unit) {
+private fun HomeCustomizeFooterButton(
+    onClick: () -> Unit,
+    isScrollInProgress: () -> Boolean = { false },
+) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val bg = if (isDark) Color.White else Color(0xFF141418)
     val contentColor = if (isDark) Color.Black else Color.White
+    val tapGuard = rememberImmediateTapGuard()
+    val guardedOnClick: () -> Unit = {
+        if (!tapGuard.consumeIfDuplicate()) onClick()
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -671,7 +684,12 @@ private fun HomeCustomizeFooterButton(onClick: () -> Unit) {
             modifier = Modifier
                 .clip(CircleShape)
                 .background(bg, CircleShape)
-                .clickable(onClick = onClick)
+                .immediateTapDuringFling(
+                    isScrollInProgress = isScrollInProgress,
+                    onClick = onClick,
+                    guard = tapGuard,
+                )
+                .clickable(role = Role.Button, onClick = guardedOnClick)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
