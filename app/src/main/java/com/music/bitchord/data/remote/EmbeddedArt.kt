@@ -268,7 +268,7 @@ object EmbeddedArt {
 
     private data class Box(val start: Long, val end: Long)
 
-    private fun boxHeader(cursor: Cursor, at: Long): Triple<String, Long, Long>? {
+    private fun boxHeader(cursor: Cursor, at: Long, until: Long): Triple<String, Long, Long>? {
         cursor.seek(at)
         val head = cursor.bytes(8)
         if (head.size < 8) return null
@@ -282,21 +282,22 @@ object EmbeddedArt {
             headerLen = 16L
             if (size < headerLen) return null
         } else if (size == 0L) {
-            // To the end of the file — bounded like any other walk.
-            size = MAX_WALK_BYTES.toLong()
+            // To the end of the enclosing container/file.
+            size = (until - at).coerceAtLeast(headerLen)
         }
-        if (size < headerLen || size > MAX_WALK_BYTES * 4) return null
+        if (size < headerLen || at + size > until) return null
+        if (type != "mdat" && size > MAX_WALK_BYTES * 4) return null
         return Triple(type, at + headerLen, at + size)
     }
 
     private fun findBox(cursor: Cursor, from: Long, until: Long, want: Set<String>, depth: Int): Box? {
         if (depth > 8 || from >= until) return null
         var at = from
-        var walked = 0L
-        while (at + 8 <= until && walked < MAX_WALK_BYTES) {
-            val (type, payloadStart, payloadEnd) = boxHeader(cursor, at) ?: return null
+        var headersWalked = 0
+        while (at + 8 <= until && headersWalked < 4096) {
+            val (type, payloadStart, payloadEnd) = boxHeader(cursor, at, until) ?: return null
             if (type in want) return Box(payloadStart, payloadEnd)
-            walked += payloadEnd - at
+            headersWalked++
             at = payloadEnd
         }
         return null
@@ -430,11 +431,22 @@ object EmbeddedArt {
     private fun matroska(reader: Reader): Picture? {
         val total = reader.size
         if (total < 16) return null
-        val tailLen = minOf(total, 8L * 1024 * 1024).toInt()
-        val tailOffset = total - tailLen
-        val tail = reader.read(tailOffset, tailLen)
-        if (tail.isEmpty()) return null
-        return matroskaAttachmentFromBytes(tail)
+        // Check a bounded 2 MB window at the tail (where WebmTagger appends Attachments)
+        // and, for larger files, a bounded 2 MB window at the head (standard MKV layout).
+        val windowMax = 2L * 1024 * 1024
+        val tailLen = minOf(total, windowMax).toInt()
+        val tail = reader.read(total - tailLen, tailLen)
+        if (tail.isNotEmpty()) {
+            matroskaAttachmentFromBytes(tail)?.let { return it }
+        }
+        if (total > tailLen) {
+            val headLen = minOf(total - tailLen, windowMax).toInt()
+            val head = reader.read(0L, headLen)
+            if (head.isNotEmpty()) {
+                matroskaAttachmentFromBytes(head)?.let { return it }
+            }
+        }
+        return null
     }
 
     /**

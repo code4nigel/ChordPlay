@@ -44,7 +44,7 @@ internal class TrackWaveformExtractor(
     private val analyzer: TrackAnalyzer,
 ) {
     private val resolver by lazy { context.contentResolver }
-    private val diskCache = WaveformDiskCache { File(context.filesDir, WaveformDiskCache.DIRECTORY) }
+    private val diskCache = WaveformDiskCache(directoryOf = { File(context.filesDir, WaveformDiskCache.DIRECTORY) })
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "chordplay-wave-extractor").apply {
             isDaemon = true

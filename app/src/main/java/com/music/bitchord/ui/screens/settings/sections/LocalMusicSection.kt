@@ -38,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.LocalMediaRepository
@@ -75,7 +79,17 @@ internal fun LocalMusicSection(
     val selectedFolders by AppSettings.localMusicSelectedFolders.collectAsStateWithLifecycle()
     val customSafUris by AppSettings.localMusicCustomSafUris.collectAsStateWithLifecycle()
     val filter by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
-    val hasStoragePermission = remember(context) { LocalMediaRepository.hasStoragePermission(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasStoragePermission by remember(context) { mutableStateOf(LocalMediaRepository.hasStoragePermission(context)) }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasStoragePermission = LocalMediaRepository.hasStoragePermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var query by remember(initialSearchQuery) { mutableStateOf(initialSearchQuery) }
     var discoveredFolders by remember { mutableStateOf<List<LocalMediaRepository.DiscoveredAudioFolder>>(emptyList()) }

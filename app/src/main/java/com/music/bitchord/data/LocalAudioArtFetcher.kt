@@ -197,59 +197,57 @@ class LocalAudioArtFetcher private constructor(
 
         if (readableFile != null) {
             return runCatching {
-                val raf = RandomAccessFile(readableFile, "r")
-                val reader = object : EmbeddedArt.Reader {
-                    override val size: Long = raf.length()
-                    override fun read(offset: Long, length: Int): ByteArray {
-                        if (offset < 0 || offset >= size || length <= 0) return ByteArray(0)
-                        val count = minOf(length.toLong(), size - offset).toInt()
-                        val buf = ByteArray(count)
-                        raf.seek(offset)
-                        val n = raf.read(buf)
-                        return if (n <= 0) ByteArray(0) else if (n == count) buf else buf.copyOf(n)
+                RandomAccessFile(readableFile, "r").use { raf ->
+                    val reader = object : EmbeddedArt.Reader {
+                        override val size: Long = raf.length()
+                        override fun read(offset: Long, length: Int): ByteArray {
+                            if (offset < 0 || offset >= size || length <= 0) return ByteArray(0)
+                            val count = minOf(length.toLong(), size - offset).toInt()
+                            val buf = ByteArray(count)
+                            raf.seek(offset)
+                            val n = raf.read(buf)
+                            return if (n <= 0) ByteArray(0) else if (n == count) buf else buf.copyOf(n)
+                        }
+                        override fun close() {
+                            runCatching { raf.close() }
+                        }
                     }
-                    override fun close() {
-                        runCatching { raf.close() }
-                    }
-                }
-                try {
                     EmbeddedArt.extract(reader)
-                } finally {
-                    reader.close()
                 }
             }.getOrNull()
         }
 
         return runCatching {
             val afd = context.contentResolver.openAssetFileDescriptor(audioUri, "r") ?: return@runCatching null
-            val fis = FileInputStream(afd.fileDescriptor)
-            val channel = fis.channel
-            val baseOffset = afd.startOffset.coerceAtLeast(0L)
-            val declaredSize = if (afd.declaredLength > 0L) afd.declaredLength else (channel.size() - baseOffset).coerceAtLeast(0L)
-            val reader = object : EmbeddedArt.Reader {
-                override val size: Long = declaredSize
-                override fun read(offset: Long, length: Int): ByteArray {
-                    if (offset < 0 || offset >= size || length <= 0) return ByteArray(0)
-                    val count = minOf(length.toLong(), size - offset).toInt()
-                    val buffer = ByteBuffer.allocate(count)
-                    var pos = baseOffset + offset
-                    while (buffer.hasRemaining()) {
-                        val read = channel.read(buffer, pos)
-                        if (read <= 0) break
-                        pos += read
-                    }
-                    val total = buffer.position()
-                    return if (total <= 0) ByteArray(0) else buffer.array().copyOf(total)
-                }
-                override fun close() {
-                    runCatching { fis.close() }
-                    runCatching { afd.close() }
-                }
-            }
             try {
-                EmbeddedArt.extract(reader)
+                FileInputStream(afd.fileDescriptor).use { fis ->
+                    val channel = fis.channel
+                    val baseOffset = afd.startOffset.coerceAtLeast(0L)
+                    val declaredSize = if (afd.declaredLength > 0L) afd.declaredLength else (channel.size() - baseOffset).coerceAtLeast(0L)
+                    val reader = object : EmbeddedArt.Reader {
+                        override val size: Long = declaredSize
+                        override fun read(offset: Long, length: Int): ByteArray {
+                            if (offset < 0 || offset >= size || length <= 0) return ByteArray(0)
+                            val count = minOf(length.toLong(), size - offset).toInt()
+                            val buffer = ByteBuffer.allocate(count)
+                            var pos = baseOffset + offset
+                            while (buffer.hasRemaining()) {
+                                val read = channel.read(buffer, pos)
+                                if (read <= 0) break
+                                pos += read
+                            }
+                            val total = buffer.position()
+                            return if (total <= 0) ByteArray(0) else buffer.array().copyOf(total)
+                        }
+                        override fun close() {
+                            runCatching { fis.close() }
+                            runCatching { afd.close() }
+                        }
+                    }
+                    EmbeddedArt.extract(reader)
+                }
             } finally {
-                reader.close()
+                runCatching { afd.close() }
             }
         }.getOrNull()
     }
