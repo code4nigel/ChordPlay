@@ -260,6 +260,8 @@ import com.music.bitchord.playback.LinkRequest
 import com.music.bitchord.playback.MusicLink
 import com.music.bitchord.playback.OriginalVersion
 import com.music.bitchord.playback.PlayerDeepLink
+import com.music.bitchord.widget.SpeedDialTileKind
+import com.music.bitchord.widget.SpeedDialWidget
 import com.music.bitchord.playback.QueueBuilder
 import com.music.bitchord.playback.QueueCoordinator
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
@@ -603,6 +605,7 @@ class MainActivity : AppCompatActivity() {
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
         PlayerDeepLink.consume(intent)
+        SpeedDialWidget.consumeIntent(intent)
         JamInviteLink.consume(intent)
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         val handledByMusicLink = MusicLink.consume(intent)
@@ -806,6 +809,7 @@ class MainActivity : AppCompatActivity() {
         // one that just arrived and not the one the task was started with.
         setIntent(intent)
         PlayerDeepLink.consume(intent)
+        SpeedDialWidget.consumeIntent(intent)
         JamInviteLink.consume(intent)
         val handledByMusicLink = MusicLink.consume(intent)
         if (!handledByMusicLink) {
@@ -2469,6 +2473,156 @@ private fun BitChordApp(
             LinkRequest.Resume -> if (session.mediaItemCount > 0) session.play()
         }
         MusicLink.handled()
+    }
+
+    // ---- Speed Dial home-screen widget taps ----
+
+    val speedDialWidgetLabel = stringResource(R.string.widget_speed_dial_title)
+    val speedDialTileRequest by SpeedDialWidget.pendingTile.collectAsStateWithLifecycle()
+    LaunchedEffect(speedDialTileRequest, controller) {
+        val request = speedDialTileRequest ?: return@LaunchedEffect
+        if (controller == null) return@LaunchedEffect
+        when (request.kind) {
+            SpeedDialTileKind.ARTIST -> {
+                val browseId = request.browseId
+                if (browseId != null) {
+                    dismissPlayer()
+                    viewModel.openDetail(
+                        browseId = browseId,
+                        title = request.title,
+                        subtitle = request.subtitle,
+                        thumbnailUrl = request.thumbnailUrl,
+                        type = BrowseType.ARTIST,
+                    )
+                } else if (request.videoId != null) {
+                    val song = if (request.title.isNotBlank()) {
+                        Song(
+                            videoId = request.videoId,
+                            title = request.title,
+                            artist = InnertubeParser.artistFromSubtitle(request.subtitle),
+                            thumbnailUrl = request.thumbnailUrl,
+                        )
+                    } else {
+                        YtMusicRepository.trackLinks(request.videoId).getOrNull()
+                    }
+                    if (song != null) {
+                        playRadio(
+                            song,
+                            QueueSource(speedDialWidgetLabel, PlaybackSourceType.HOME, song.videoId),
+                        )
+                    }
+                }
+            }
+            SpeedDialTileKind.SONG -> {
+                val videoId = request.videoId
+                val browseId = request.browseId
+                if (videoId != null) {
+                    val song = if (request.title.isNotBlank()) {
+                        Song(
+                            videoId = videoId,
+                            title = request.title,
+                            artist = InnertubeParser.artistFromSubtitle(request.subtitle),
+                            thumbnailUrl = request.thumbnailUrl,
+                        )
+                    } else {
+                        YtMusicRepository.trackLinks(videoId).getOrNull()
+                    }
+                    if (song != null) {
+                        playRadio(
+                            song,
+                            QueueSource(speedDialWidgetLabel, PlaybackSourceType.HOME, song.videoId),
+                        )
+                    } else {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.couldnt_open_link),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                } else if (browseId != null) {
+                    dismissPlayer()
+                    viewModel.openDetail(
+                        browseId = browseId,
+                        title = request.title,
+                        subtitle = request.subtitle,
+                        thumbnailUrl = request.thumbnailUrl,
+                    )
+                }
+            }
+            SpeedDialTileKind.ALBUM,
+            SpeedDialTileKind.PLAYLIST -> {
+                val browseId = request.browseId
+                val videoId = request.videoId
+                val browseType = if (request.kind == SpeedDialTileKind.ALBUM) {
+                    BrowseType.ALBUM
+                } else {
+                    BrowseType.PLAYLIST
+                }
+                if (browseId != null && !browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
+                    val songs = YtMusicRepository.browseSongs(browseId).getOrNull()?.songs
+                    if (!songs.isNullOrEmpty()) {
+                        playFrom(
+                            songs,
+                            0,
+                            QueueSource(
+                                request.title.ifBlank { speedDialWidgetLabel },
+                                PlaybackSourceType.BROWSE,
+                                browseId,
+                            ),
+                        )
+                    } else {
+                        val mixSeed = videoId ?: browseId
+                            .removePrefix("VL")
+                            .removePrefix("RDAMVM")
+                            .takeIf { browseId.contains("RDAMVM") && it.isNotBlank() }
+                        if (mixSeed != null) {
+                            playRadio(
+                                Song(
+                                    videoId = mixSeed,
+                                    title = request.title,
+                                    artist = InnertubeParser.artistFromSubtitle(request.subtitle),
+                                    thumbnailUrl = request.thumbnailUrl,
+                                ),
+                                QueueSource(
+                                    request.title.ifBlank { speedDialWidgetLabel },
+                                    PlaybackSourceType.HOME,
+                                    mixSeed,
+                                ),
+                            )
+                        } else {
+                            dismissPlayer()
+                            viewModel.openDetail(
+                                browseId = browseId,
+                                title = request.title,
+                                subtitle = request.subtitle,
+                                thumbnailUrl = request.thumbnailUrl,
+                                type = browseType,
+                            )
+                        }
+                    }
+                } else if (browseId != null) {
+                    dismissPlayer()
+                    viewModel.openDetail(
+                        browseId = browseId,
+                        title = request.title,
+                        subtitle = request.subtitle,
+                        thumbnailUrl = request.thumbnailUrl,
+                        type = browseType,
+                    )
+                } else if (videoId != null) {
+                    playRadio(
+                        Song(
+                            videoId = videoId,
+                            title = request.title,
+                            artist = InnertubeParser.artistFromSubtitle(request.subtitle),
+                            thumbnailUrl = request.thumbnailUrl,
+                        ),
+                        QueueSource(speedDialWidgetLabel, PlaybackSourceType.HOME, videoId),
+                    )
+                }
+            }
+        }
+        SpeedDialWidget.handled()
     }
 
     // ---- Album / playlist menu ----

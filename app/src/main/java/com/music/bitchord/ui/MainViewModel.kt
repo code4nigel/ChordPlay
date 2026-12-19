@@ -2431,6 +2431,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!AppSettings.offlineMode.value) {
             loadHome()
         }
+        viewModelScope.launch(Dispatchers.Default) {
+            speedDialBaseItems.collect { items ->
+                if (items.isNotEmpty()) {
+                    com.music.bitchord.widget.SpeedDialWidgetSnapshot.updateFromShelfItems(
+                        getApplication(),
+                        items,
+                    )
+                }
+            }
+        }
         viewModelScope.launch {
             var wasOfflineMode = AppSettings.offlineMode.value
             AppSettings.offlineMode.collect { offline ->

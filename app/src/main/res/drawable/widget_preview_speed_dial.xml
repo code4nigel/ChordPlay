@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Picker artwork for the 4×2 Speed Dial widget on hosts older than API 31.
+  Shows the dark translucent card, header bar, and a 4×2 mix of rounded-square
+  and circular artist tiles.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp"
+    android:height="120dp"
+    android:viewportWidth="250"
+    android:viewportHeight="120">
+
+    <path
+        android:fillColor="#CC14161B"
+        android:pathData="M16,0L234,0A16,16 0,0 1,250 16L250,104A16,16 0,0 1,234 120L16,120A16,16 0,0 1,0 104L0,16A16,16 0,0 1,16 0Z"
+        android:strokeColor="#24FFFFFF"
+        android:strokeWidth="1" />
+
+    <!-- Header bar standing in for "Speed dial". -->
+    <path
+        android:pathData="M16,17L68,17"
+        android:strokeColor="#E6FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+
+    <!-- Row 1: rounded squares + artist circle on slot 4. -->
+    <path
+        android:fillColor="#FF2E3446"
+        android:pathData="M24,30L56,30A8,8 0,0 1,64 38L64,58A8,8 0,0 1,56 66L24,66A8,8 0,0 1,16 58L16,38A8,8 0,0 1,24 30Z" />
+    <path
+        android:fillColor="#FF232C40"
+        android:pathData="M80,30L112,30A8,8 0,0 1,120 38L120,58A8,8 0,0 1,112 66L80,66A8,8 0,0 1,72 58L72,38A8,8 0,0 1,80 30Z" />
+    <path
+        android:fillColor="#FF352C42"
+        android:pathData="M136,30L168,30A8,8 0,0 1,176 38L176,58A8,8 0,0 1,168 66L136,66A8,8 0,0 1,128 58L128,38A8,8 0,0 1,136 30Z" />
+    <path
+        android:fillColor="#FF28373F"
+        android:pathData="M208,30A18,18 0,1 1,208 66A18,18 0,1 1,208 30Z" />
+
+    <!-- Row 2: rounded squares + artist circle on slot 7. -->
+    <path
+        android:fillColor="#FF2B3544"
+        android:pathData="M24,74L56,74A8,8 0,0 1,64 82L64,102A8,8 0,0 1,56 110L24,110A8,8 0,0 1,16 102L16,82A8,8 0,0 1,24 74Z" />
+    <path
+        android:fillColor="#FF372E3B"
+        android:pathData="M80,74L112,74A8,8 0,0 1,120 82L120,102A8,8 0,0 1,112 110L80,110A8,8 0,0 1,72 102L72,82A8,8 0,0 1,80 74Z" />
+    <path
+        android:fillColor="#FF27343E"
+        android:pathData="M152,74A18,18 0,1 1,152 110A18,18 0,1 1,152 74Z" />
+    <path
+        android:fillColor="#FF2E3446"
+        android:pathData="M192,74L224,74A8,8 0,0 1,232 82L232,102A8,8 0,0 1,224 110L192,110A8,8 0,0 1,184 102L184,82A8,8 0,0 1,192 74Z" />
+</vector>
