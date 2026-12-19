@@ -2100,4 +2100,15 @@ Ao ativar esta opção, você concorda com estes termos.</string>
     <string name="offline_home_empty_subtitle">Baixe músicas ou permita o acesso ao armazenamento para ouvir offline.</string>
     <string name="grant_storage_access">Conceder acesso ao armazenamento</string>
     <string name="turn_off_offline_mode">Desativar modo offline</string>
+    <string name="add_custom_folder">+ Adicionar pasta personalizada</string>
+    <string name="add_custom_folder_subtitle">Escolha uma pasta extra ou diretório no cartão SD para verificar</string>
+    <string name="remove_folder">Remover pasta</string>
+    <string name="custom_folder_badge">Pasta personalizada</string>
+    <string name="selected_audio_folders">Pastas para verificar</string>
+    <string name="no_folders_selected">Nenhuma pasta selecionada</string>
+    <string name="no_folders_selected_subtitle">Conceda permissão de áudio ou adicione uma pasta personalizada</string>
+    <plurals name="folder_track_count">
+        <item quantity="one">%d música</item>
+        <item quantity="other">%d músicas</item>
+    </plurals>
 </resources>

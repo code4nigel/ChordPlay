@@ -2053,4 +2053,15 @@ Bu seçeneği etkinleştirerek bu koşulları kabul etmiş olursunuz.</string>
     <string name="offline_home_empty_subtitle">Çevrimdışı dinlemek için şarkı indirin veya depolama izni verin.</string>
     <string name="grant_storage_access">Depolama erişimi ver</string>
     <string name="turn_off_offline_mode">Çevrimdışı modu kapat</string>
+    <string name="add_custom_folder">+ Özel klasör ekle</string>
+    <string name="add_custom_folder_subtitle">Taramak için ek bir klasör veya SD kart dizini seçin</string>
+    <string name="remove_folder">Klasörü kaldır</string>
+    <string name="custom_folder_badge">Özel klasör</string>
+    <string name="selected_audio_folders">Taranacak klasörler</string>
+    <string name="no_folders_selected">Klasör seçilmedi</string>
+    <string name="no_folders_selected_subtitle">Ses izni verin veya taramak için özel bir klasör ekleyin</string>
+    <plurals name="folder_track_count">
+        <item quantity="one">%d şarkı</item>
+        <item quantity="other">%d şarkı</item>
+    </plurals>
 </resources>

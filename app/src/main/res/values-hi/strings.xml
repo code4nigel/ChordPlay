@@ -2140,4 +2140,15 @@
     <string name="offline_home_empty_subtitle">ऑफ़लाइन सुनने के लिए गाने डाउनलोड करें या स्टोरेज अनुमति दें।</string>
     <string name="grant_storage_access">स्टोरेज अनुमति दें</string>
     <string name="turn_off_offline_mode">ऑफ़लाइन मोड बंद करें</string>
+    <string name="add_custom_folder">+ कस्टम फ़ोल्डर जोड़ें</string>
+    <string name="add_custom_folder_subtitle">स्कैन करने के लिए कोई अतिरिक्त फ़ोल्डर या SD कार्ड निर्देशिका चुनें</string>
+    <string name="remove_folder">फ़ोल्डर हटाएँ</string>
+    <string name="custom_folder_badge">कस्टम फ़ोल्डर</string>
+    <string name="selected_audio_folders">स्कैन करने के लिए फ़ोल्डर</string>
+    <string name="no_folders_selected">कोई फ़ोल्डर चयनित नहीं</string>
+    <string name="no_folders_selected_subtitle">ऑडियो अनुमति दें या स्कैन करने के लिए कस्टम फ़ोल्डर जोड़ें</string>
+    <plurals name="folder_track_count">
+        <item quantity="one">%d गाना</item>
+        <item quantity="other">%d गाने</item>
+    </plurals>
 </resources>

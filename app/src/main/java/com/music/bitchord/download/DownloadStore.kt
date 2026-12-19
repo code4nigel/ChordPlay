@@ -347,8 +347,19 @@ object DownloadStore {
         val cacheKey = "$treeUri|$subfolderName"
         safSubfolderCache[cacheKey]?.let { return it }
         val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return null
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, rootDocId)
-        val found = runCatching {
+        val found = findSafSubfolderDocIdInParent(context, treeUri, rootDocId, subfolderName)
+        if (found != null) safSubfolderCache[cacheKey] = found
+        return found
+    }
+
+    private fun findSafSubfolderDocIdInParent(
+        context: Context,
+        treeUri: Uri,
+        parentDocId: String,
+        subfolderName: String,
+    ): String? {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        return runCatching {
             context.contentResolver.query(
                 childrenUri,
                 arrayOf(
@@ -377,8 +388,6 @@ object DownloadStore {
                 caseInsensitiveMatch
             }
         }.onFailure { Log.w(TAG, "SAF subfolder lookup failed for $subfolderName: ${it.message}") }.getOrNull()
-        if (found != null) safSubfolderCache[cacheKey] = found
-        return found
     }
 
     private fun ensureSafSubfolderDocId(
@@ -475,7 +484,9 @@ object DownloadStore {
 
     /**
      * Reads a companion file from the given SAF tree URI's [subfolderName] without
-     * creating any folder. Accepts either a tree URI or a document URI inside a tree.
+     * creating any folder. Accepts either a tree URI or a document URI inside a tree
+     * (including nested `<bundle>/Audio/<track>` hierarchies when the user picked a
+     * parent folder such as `Downloads` or `Music`).
      */
     fun readSafCompanionFile(
         context: Context,
@@ -484,14 +495,83 @@ object DownloadStore {
         fileName: String,
     ): ByteArray? {
         val treeUri = rootTreeUri(treeOrDocUri) ?: return null
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+
+        // 1. If treeOrDocUri points to a file inside a nested .../Audio/ folder, check sibling .../<subfolderName>/<fileName>.
+        val docId = runCatching { DocumentsContract.getDocumentId(treeOrDocUri) }.getOrNull()
+        if (!docId.isNullOrBlank() && docId != rootDocId && ':' in docId) {
+            val volume = docId.substringBefore(':')
+            val rel = docId.substringAfter(':').trim('/')
+            val parentRel = rel.substringBeforeLast('/', "")
+            if (parentRel.isNotEmpty() && parentRel.substringAfterLast('/').equals(SUBFOLDER_AUDIO, ignoreCase = true)) {
+                val bundleRel = parentRel.substringBeforeLast('/', "")
+                val bundleDocId = if (bundleRel.isEmpty()) "$volume:" else "$volume:$bundleRel"
+                val nestedFolderId = findSafSubfolderDocIdInParent(context, treeUri, bundleDocId, subfolderName)
+                if (nestedFolderId != null) {
+                    findSafDocumentInFolder(context, treeUri, nestedFolderId, fileName)?.let { nestedDoc ->
+                        readSafBytes(context, nestedDoc, "$subfolderName/$fileName")?.let { return it }
+                    }
+                }
+            }
+        }
+
+        // 2. Otherwise check <treeRoot>/<subfolderName>/<fileName>.
         val folderDocId = findSafSubfolderDocId(context, treeUri, subfolderName) ?: return null
         val docUri = findSafDocumentInFolder(context, treeUri, folderDocId, fileName) ?: return null
+        return readSafBytes(context, docUri, "$subfolderName/$fileName")
+    }
+
+    /**
+     * Reads a file sitting directly alongside [docUri] inside the same SAF directory
+     * (for example `Track.lrc` right beside `Track.m4a`).
+     */
+    fun readSafSameDirFile(
+        context: Context,
+        docUri: Uri,
+        fileName: String,
+    ): ByteArray? {
+        val treeUri = rootTreeUri(docUri) ?: return null
+        val docId = runCatching { DocumentsContract.getDocumentId(docUri) }.getOrNull() ?: return null
+        if (':' !in docId) return null
+        val volume = docId.substringBefore(':')
+        val rel = docId.substringAfter(':').trim('/')
+        if ('/' !in rel) return null
+        val parentRel = rel.substringBeforeLast('/', "")
+        val parentDocId = if (parentRel.isEmpty()) "$volume:" else "$volume:$parentRel"
+        val siblingUri = findSafDocumentInFolder(context, treeUri, parentDocId, fileName) ?: return null
+        return readSafBytes(context, siblingUri, fileName)
+    }
+
+    /** Best-effort filename stem (`Artist - Title`) for a SAF document URI. */
+    fun safDocumentStem(context: Context, docUri: Uri): String? {
+        val fromId = runCatching { DocumentsContract.getDocumentId(docUri) }.getOrNull()
+            ?.substringAfter(':', "")
+            ?.substringAfterLast('/')
+            ?.substringBeforeLast('.')
+            ?.takeIf { it.isNotBlank() }
+        if (fromId != null) return fromId
         return runCatching {
-            context.contentResolver.openInputStream(docUri)?.use { it.readBytes() }
-        }.onFailure {
-            Log.w(TAG, "SAF companion read failed for $subfolderName/$fileName: ${it.message}")
+            context.contentResolver.query(
+                docUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                if (nameCol < 0) return@use null
+                cursor.getString(nameCol)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+            }
         }.getOrNull()
     }
+
+    private fun readSafBytes(context: Context, docUri: Uri, label: String): ByteArray? =
+        runCatching {
+            context.contentResolver.openInputStream(docUri)?.use { it.readBytes() }
+        }.onFailure {
+            Log.w(TAG, "SAF companion read failed for $label: ${it.message}")
+        }.getOrNull()
 
     /**
      * Writes a companion file (`.lrc`, `.json`, `.jpg`) into the organized bundle

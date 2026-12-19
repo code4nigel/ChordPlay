@@ -2760,7 +2760,9 @@ private fun BitChordApp(
     // The Search tab's Local source reads the Local Music folder, so it asks
     // for the same permission opening that folder does.
     val onSearchSourceChange: (SearchSource) -> Unit = { source ->
-        if (source == SearchSource.LOCAL && !LocalMediaRepository.hasStoragePermission(context)) {
+        if (source == SearchSource.LOCAL &&
+            !AppSettings.hasAnyLocalFolderAccess(LocalMediaRepository.hasStoragePermission(context))
+        ) {
             mediaPermissionLauncher.launch(mediaPermission)
         }
         viewModel.setSearchSource(source)
@@ -4139,6 +4141,12 @@ private fun BitChordApp(
                         }
                         IsolatedScope {
                             val onDeviceEntries by viewModel.onDeviceEntries.collectAsStateWithLifecycle()
+                            val useAllLocalFolders by AppSettings.localMusicUseAllFolders.collectAsStateWithLifecycle()
+                            val selectedLocalFolders by AppSettings.localMusicSelectedFolders.collectAsStateWithLifecycle()
+                            val customLocalSafUris by AppSettings.localMusicCustomSafUris.collectAsStateWithLifecycle()
+                            val effectiveLocalAccess = hasStoragePermission ||
+                                (!useAllLocalFolders && selectedLocalFolders.isNotEmpty()) ||
+                                customLocalSafUris.isNotEmpty()
                             LocalMusicScreen(
                                 songs = localSongs,
                                 collections = downloadCollections,
@@ -4147,7 +4155,7 @@ private fun BitChordApp(
                                 sourceEntries = if (isUnifiedOnDevice) onDeviceEntries else emptyList(),
                                 initialSourceFilter = initialSourceFilter,
                                 localPlaylists = if (isUnifiedOnDevice) localPlaylists else emptyList(),
-                                hasStoragePermission = hasStoragePermission,
+                                hasStoragePermission = effectiveLocalAccess,
                                 onRequestStoragePermission = { mediaPermissionLauncher.launch(mediaPermission) },
                                 onOpenPlaylist = { entry ->
                                     val subtitle = when (entry.source) {

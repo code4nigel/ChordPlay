@@ -1,3 +1,13 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.data.remote
 
 /**
@@ -43,6 +53,8 @@ object EmbeddedArt {
                 magic[6] == 'y'.code.toByte() && magic[7] == 'p'.code.toByte() -> mp4(reader)
             magic[0] == 'O'.code.toByte() && magic[1] == 'g'.code.toByte() &&
                 magic[2] == 'g'.code.toByte() && magic[3] == 'S'.code.toByte() -> ogg(reader)
+            magic[0] == 0x1A.toByte() && magic[1] == 0x45.toByte() &&
+                magic[2] == 0xDF.toByte() && magic[3] == 0xA3.toByte() -> matroska(reader)
             else -> null
         }
     }.getOrNull()
@@ -411,6 +423,145 @@ object EmbeddedArt {
         val dataLen = u32be()
         if (dataLen <= 0 || dataLen > MAX_PICTURE_BYTES || pos + dataLen > payload.size) return null
         return picture(payload.copyOfRange(pos, (pos + dataLen).toInt()), mime)
+    }
+
+    // ── Matroska / WebM ───────────────────────────────────────────────────
+
+    private fun matroska(reader: Reader): Picture? {
+        val total = reader.size
+        if (total < 16) return null
+        val tailLen = minOf(total, 8L * 1024 * 1024).toInt()
+        val tailOffset = total - tailLen
+        val tail = reader.read(tailOffset, tailLen)
+        if (tail.isEmpty()) return null
+        return matroskaAttachmentFromBytes(tail)
+    }
+
+    /**
+     * Parses the first image `AttachedFile` inside a Matroska/WebM `Attachments`
+     * element (`0x1941A469` -> `0x61A7`).
+     */
+    internal fun matroskaAttachmentFromBytes(bytes: ByteArray): Picture? {
+        val idAttachments = byteArrayOf(0x19, 0x41, 0xA4.toByte(), 0x69)
+        val idAttachedFile = byteArrayOf(0x61, 0xA7.toByte())
+        val idFileName = byteArrayOf(0x46, 0x6E)
+        val idFileMime = byteArrayOf(0x46, 0x60)
+        val idFileData = byteArrayOf(0x46, 0x5C)
+
+        var searchFrom = 0
+        while (true) {
+            val attIdx = indexOfBytes(bytes, idAttachments, searchFrom, bytes.size) ?: return null
+            val attSize = readEbmlVint(bytes, attIdx + idAttachments.size)
+            if (attSize == null) {
+                searchFrom = attIdx + idAttachments.size
+                continue
+            }
+            val attStart = attIdx + idAttachments.size + attSize.second
+            val attEnd = (attStart + attSize.first).coerceAtMost(bytes.size.toLong()).toInt()
+            var pos = attStart
+            while (pos + 3 <= attEnd) {
+                if (pos + 2 <= attEnd && bytes[pos] == idAttachedFile[0] && bytes[pos + 1] == idAttachedFile[1]) {
+                    val fileSize = readEbmlVint(bytes, pos + 2) ?: break
+                    val fileStart = pos + 2 + fileSize.second
+                    val fileEnd = (fileStart + fileSize.first).coerceAtMost(attEnd.toLong()).toInt()
+                    var fPos = fileStart
+                    var mime: String? = null
+                    var fileName: String? = null
+                    var data: ByteArray? = null
+                    while (fPos + 2 <= fileEnd) {
+                        val elemIdLen = readEbmlIdWidth(bytes, fPos) ?: break
+                        if (fPos + elemIdLen > fileEnd) break
+                        val elemSize = readEbmlVint(bytes, fPos + elemIdLen) ?: break
+                        val payloadStart = fPos + elemIdLen + elemSize.second
+                        val payloadEnd = (payloadStart + elemSize.first).coerceAtMost(fileEnd.toLong()).toInt()
+                        if (payloadStart > fileEnd || elemSize.first < 0) break
+                        if (elemIdLen == 2) {
+                            when {
+                                bytes[fPos] == idFileName[0] && bytes[fPos + 1] == idFileName[1] ->
+                                    fileName = bytes.copyOfRange(payloadStart, payloadEnd).decodeToString()
+                                bytes[fPos] == idFileMime[0] && bytes[fPos + 1] == idFileMime[1] ->
+                                    mime = bytes.copyOfRange(payloadStart, payloadEnd).decodeToString().trim()
+                                bytes[fPos] == idFileData[0] && bytes[fPos + 1] == idFileData[1] -> {
+                                    val len = payloadEnd - payloadStart
+                                    if (len in 1..MAX_PICTURE_BYTES) {
+                                        data = bytes.copyOfRange(payloadStart, payloadEnd)
+                                    }
+                                }
+                            }
+                        }
+                        if (payloadEnd <= fPos) break
+                        fPos = payloadEnd
+                    }
+                    if (data != null) {
+                        val resolvedMime = mime?.takeIf { it.startsWith("image/", ignoreCase = true) }
+                            ?: sniffMime(data)
+                            ?: fileName?.lowercase()?.let { name ->
+                                when {
+                                    name.endsWith(".jpg") || name.endsWith(".jpeg") -> "image/jpeg"
+                                    name.endsWith(".png") -> "image/png"
+                                    name.endsWith(".webp") -> "image/webp"
+                                    name.endsWith(".gif") -> "image/gif"
+                                    else -> null
+                                }
+                            }
+                        if (resolvedMime != null) {
+                            return picture(data, resolvedMime)
+                        }
+                    }
+                    if (fileEnd <= pos) break
+                    pos = fileEnd
+                } else {
+                    val elemIdLen = readEbmlIdWidth(bytes, pos) ?: break
+                    val elemSize = readEbmlVint(bytes, pos + elemIdLen) ?: break
+                    val next = (pos + elemIdLen + elemSize.second + elemSize.first).coerceAtMost(attEnd.toLong()).toInt()
+                    if (next <= pos) break
+                    pos = next
+                }
+            }
+            searchFrom = maxOf(attIdx + idAttachments.size, attEnd)
+        }
+    }
+
+    private fun readEbmlIdWidth(bytes: ByteArray, offset: Int): Int? {
+        if (offset >= bytes.size) return null
+        val first = bytes[offset].toInt() and 0xFF
+        var width = 1
+        var mask = 0x80
+        while (width <= 4 && (first and mask) == 0) {
+            mask = mask shr 1
+            width++
+        }
+        return width.takeIf { it in 1..4 && offset + it <= bytes.size }
+    }
+
+    private fun readEbmlVint(bytes: ByteArray, offset: Int): Pair<Long, Int>? {
+        if (offset >= bytes.size) return null
+        val first = bytes[offset].toInt() and 0xFF
+        var width = 1
+        var mask = 0x80
+        while (width <= 8 && (first and mask) == 0) {
+            mask = mask shr 1
+            width++
+        }
+        if (width > 8 || offset + width > bytes.size) return null
+        var value = (first and (mask - 1)).toLong()
+        for (i in 1 until width) value = (value shl 8) or (bytes[offset + i].toLong() and 0xFF)
+        return value to width
+    }
+
+    private fun indexOfBytes(haystack: ByteArray, needle: ByteArray, from: Int, until: Int): Int? {
+        val last = minOf(until, haystack.size) - needle.size
+        var i = from.coerceAtLeast(0)
+        outer@ while (i <= last) {
+            for (j in needle.indices) {
+                if (haystack[i + j] != needle[j]) {
+                    i++
+                    continue@outer
+                }
+            }
+            return i
+        }
+        return null
     }
 
     // ── Small byte readers ────────────────────────────────────────────────

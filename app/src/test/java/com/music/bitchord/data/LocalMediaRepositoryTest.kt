@@ -10,6 +10,7 @@
  */
 package com.music.bitchord.data
 
+import com.music.bitchord.data.settings.AppSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -93,5 +94,102 @@ class LocalMediaRepositoryTest {
         assertEquals(1, LocalMediaRepository.parseTagIndex(" 01 "))
         assertNull(LocalMediaRepository.parseTagIndex("0/10"))
         assertNull(LocalMediaRepository.parseTagIndex(null))
+    }
+
+    @Test
+    fun matchesMultipleSelectedFoldersCaseInsensitively() {
+        val selected = setOf(
+            "/storage/emulated/0/Music/ChordPlay",
+            "/storage/emulated/0/Download/Music/ChordPlay/Downloads/Audio",
+        )
+        assertTrue(
+            LocalMediaRepository.isInAnySelectedFolder(
+                "/storage/emulated/0/music/chordplay/Track.m4a",
+                selected,
+            ),
+        )
+        assertTrue(
+            LocalMediaRepository.isInAnySelectedFolder(
+                "/storage/emulated/0/Download/Music/ChordPlay/Downloads/Audio/Sub/Track.flac",
+                selected,
+            ),
+        )
+        assertFalse(
+            LocalMediaRepository.isInAnySelectedFolder(
+                "/storage/emulated/0/Music/ChordPlayExtra/Track.m4a",
+                selected,
+            ),
+        )
+        assertFalse(LocalMediaRepository.isInAnySelectedFolder(null, selected))
+        assertFalse(
+            LocalMediaRepository.isInAnySelectedFolder(
+                "/storage/emulated/0/Music/ChordPlay/Track.m4a",
+                emptySet(),
+            ),
+        )
+    }
+
+    @Test
+    fun migratesLegacySingleFolderSettingOnce() {
+        val legacyUri = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
+
+        val migrated = AppSettings.migrateLegacyLocalFolder(
+            legacyUri = legacyUri,
+            hasUseAllKey = false,
+            savedUseAll = true,
+            savedSelected = null,
+            savedCustomSaf = null,
+        )
+        assertFalse(migrated.useAllFolders)
+        assertEquals(setOf(legacyUri), migrated.selectedFolders)
+        assertEquals(setOf(legacyUri), migrated.customSafUris)
+
+        val fresh = AppSettings.migrateLegacyLocalFolder(
+            legacyUri = "",
+            hasUseAllKey = false,
+            savedUseAll = true,
+            savedSelected = null,
+            savedCustomSaf = null,
+        )
+        assertTrue(fresh.useAllFolders)
+        assertTrue(fresh.selectedFolders.isEmpty())
+        assertTrue(fresh.customSafUris.isEmpty())
+
+        val alreadyMigrated = AppSettings.migrateLegacyLocalFolder(
+            legacyUri = legacyUri,
+            hasUseAllKey = true,
+            savedUseAll = true,
+            savedSelected = emptySet(),
+            savedCustomSaf = setOf("content://other/tree"),
+        )
+        assertTrue(alreadyMigrated.useAllFolders)
+        assertTrue(alreadyMigrated.selectedFolders.isEmpty())
+        assertEquals(setOf("content://other/tree"), alreadyMigrated.customSafUris)
+    }
+
+    @Test
+    fun evaluatesLocalFolderAccessForSafOnlyUsers() {
+        val oldUseAll = AppSettings.localMusicUseAllFolders.value
+        val oldSelected = AppSettings.localMusicSelectedFolders.value
+        val oldCustom = AppSettings.localMusicCustomSafUris.value
+        try {
+            AppSettings.localMusicUseAllFolders.value = true
+            AppSettings.localMusicSelectedFolders.value = emptySet()
+            AppSettings.localMusicCustomSafUris.value = emptySet()
+            assertFalse(AppSettings.hasAnyLocalFolderAccess(hasStoragePermission = false))
+            assertTrue(AppSettings.hasAnyLocalFolderAccess(hasStoragePermission = true))
+
+            AppSettings.localMusicCustomSafUris.value = setOf("content://tree/custom")
+            assertTrue(AppSettings.hasAnyLocalFolderAccess(hasStoragePermission = false))
+
+            AppSettings.localMusicCustomSafUris.value = emptySet()
+            AppSettings.localMusicUseAllFolders.value = false
+            AppSettings.localMusicSelectedFolders.value = setOf("content://tree/selected")
+            assertTrue(AppSettings.hasAnyLocalFolderAccess(hasStoragePermission = false))
+        } finally {
+            AppSettings.localMusicUseAllFolders.value = oldUseAll
+            AppSettings.localMusicSelectedFolders.value = oldSelected
+            AppSettings.localMusicCustomSafUris.value = oldCustom
+        }
     }
 }

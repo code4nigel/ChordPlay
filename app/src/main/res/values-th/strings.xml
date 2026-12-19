@@ -2078,4 +2078,14 @@
     <string name="offline_home_empty_subtitle">ดาวน์โหลดเพลงหรืออนุญาตการเข้าถึงพื้นที่เก็บข้อมูลเพื่อฟังแบบออฟไลน์</string>
     <string name="grant_storage_access">อนุญาตเข้าถึงพื้นที่เก็บข้อมูล</string>
     <string name="turn_off_offline_mode">ปิดโหมดออฟไลน์</string>
+    <string name="add_custom_folder">+ เพิ่มโฟลเดอร์ที่กำหนดเอง</string>
+    <string name="add_custom_folder_subtitle">เลือกโฟลเดอร์เพิ่มเติมหรือไดเรกทอรีในการ์ด SD เพื่อสแกน</string>
+    <string name="remove_folder">ลบโฟลเดอร์</string>
+    <string name="custom_folder_badge">โฟลเดอร์ที่กำหนดเอง</string>
+    <string name="selected_audio_folders">โฟลเดอร์ที่จะสแกน</string>
+    <string name="no_folders_selected">ยังไม่ได้เลือกโฟลเดอร์</string>
+    <string name="no_folders_selected_subtitle">อนุญาตสิทธิ์เสียงหรือเพิ่มโฟลเดอร์ที่กำหนดเองเพื่อสแกน</string>
+    <plurals name="folder_track_count">
+        <item quantity="other">%d เพลง</item>
+    </plurals>
 </resources>

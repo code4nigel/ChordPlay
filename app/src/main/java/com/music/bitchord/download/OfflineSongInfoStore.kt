@@ -208,37 +208,46 @@ object OfflineSongInfoStore {
         loadByVideoId(context, song.videoId)?.let { return@runCatching it }
 
         val stem = DownloadStore.stemFor(song)
+        val candidateStems = LinkedHashSet<String>()
 
-        // 2. Sibling ../Info/<stem>.json for file:// paths.
+        // 2. Sibling ../Info/<stem>.json for file:// paths (or MediaStore rows exposing localPath).
         val filePath = song.localPath?.takeIf { it.isNotBlank() }
             ?: song.localUri?.takeIf { it.startsWith("file:", ignoreCase = true) }
                 ?.let { runCatching { Uri.parse(it).path }.getOrNull() }
         if (!filePath.isNullOrBlank()) {
-            readPayloadFromAudioFile(File(filePath), stemOverride = stem)?.let { return@runCatching it }
+            val audioFile = File(filePath)
+            audioFile.nameWithoutExtension.takeIf { it.isNotBlank() }?.let(candidateStems::add)
+            readPayloadFromAudioFile(audioFile, stemOverride = stem)?.let { return@runCatching it }
         }
+        stem.takeIf { it.isNotBlank() }?.let(candidateStems::add)
 
         // 3. SAF tree sibling ../Info/<stem>.json when localUri is inside a tree URI.
         val localUriString = song.localUri
         if (!localUriString.isNullOrBlank()) {
             val parsedUri = runCatching { Uri.parse(localUriString) }.getOrNull()
             if (parsedUri != null && DocumentsContract.isTreeUri(parsedUri)) {
-                DownloadStore.readSafCompanionFile(
-                    context = context,
-                    treeOrDocUri = parsedUri,
-                    subfolderName = DownloadStore.SUBFOLDER_INFO,
-                    fileName = "$stem.json",
-                )?.let { bytes ->
-                    decode(bytes.decodeToString())?.let { return@runCatching it }
+                DownloadStore.safDocumentStem(context, parsedUri)?.let(candidateStems::add)
+                for (candidateStem in candidateStems) {
+                    DownloadStore.readSafCompanionFile(
+                        context = context,
+                        treeOrDocUri = parsedUri,
+                        subfolderName = DownloadStore.SUBFOLDER_INFO,
+                        fileName = "$candidateStem.json",
+                    )?.let { bytes ->
+                        decode(bytes.decodeToString())?.let { return@runCatching it }
+                    }
                 }
             }
 
             // 4. Default public bundle fallback (e.g. MediaStore.Downloads after reinstall).
-            DownloadStore.readCompanionFile(
-                context = context,
-                subfolderName = DownloadStore.SUBFOLDER_INFO,
-                fileName = "$stem.json",
-            )?.let { bytes ->
-                decode(bytes.decodeToString())?.let { return@runCatching it }
+            for (candidateStem in candidateStems) {
+                DownloadStore.readCompanionFile(
+                    context = context,
+                    subfolderName = DownloadStore.SUBFOLDER_INFO,
+                    fileName = "$candidateStem.json",
+                )?.let { bytes ->
+                    decode(bytes.decodeToString())?.let { return@runCatching it }
+                }
             }
         }
         null

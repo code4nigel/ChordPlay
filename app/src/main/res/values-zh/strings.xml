@@ -2074,4 +2074,14 @@
     <string name="offline_home_empty_subtitle">下载歌曲或允许存储访问权限即可在离线时收听。</string>
     <string name="grant_storage_access">授予存储权限</string>
     <string name="turn_off_offline_mode">关闭离线模式</string>
+    <string name="add_custom_folder">+ 添加自定义文件夹</string>
+    <string name="add_custom_folder_subtitle">选择要扫描的其他文件夹或 SD 卡目录</string>
+    <string name="remove_folder">移除文件夹</string>
+    <string name="custom_folder_badge">自定义文件夹</string>
+    <string name="selected_audio_folders">要扫描的文件夹</string>
+    <string name="no_folders_selected">未选择文件夹</string>
+    <string name="no_folders_selected_subtitle">授予音频权限或添加自定义文件夹以扫描</string>
+    <plurals name="folder_track_count">
+        <item quantity="other">%d 首歌曲</item>
+    </plurals>
 </resources>

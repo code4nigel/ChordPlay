@@ -2073,4 +2073,14 @@
     <string name="offline_home_empty_subtitle">オフラインで聴くには、曲をダウンロードするかストレージへのアクセスを許可してください。</string>
     <string name="grant_storage_access">ストレージへのアクセスを許可</string>
     <string name="turn_off_offline_mode">オフラインモードをオフにする</string>
+    <string name="add_custom_folder">+ カスタムフォルダを追加</string>
+    <string name="add_custom_folder_subtitle">スキャンする追加フォルダまたはSDカードディレクトリを選択</string>
+    <string name="remove_folder">フォルダを削除</string>
+    <string name="custom_folder_badge">カスタムフォルダ</string>
+    <string name="selected_audio_folders">スキャン対象フォルダ</string>
+    <string name="no_folders_selected">フォルダが選択されていません</string>
+    <string name="no_folders_selected_subtitle">オーディオ権限を許可するかカスタムフォルダを追加してください</string>
+    <plurals name="folder_track_count">
+        <item quantity="other">%d 曲</item>
+    </plurals>
 </resources>

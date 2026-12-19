@@ -831,6 +831,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         com.music.bitchord.data.spotify.LocalPlaylistStore.playlists,
         AppSettings.showCacheFolder,
         _hasStoragePermission,
+        AppSettings.localMusicUseAllFolders,
+        AppSettings.localMusicSelectedFolders,
+        AppSettings.localMusicCustomSafUris,
     ) { values ->
         val entries = values[0] as List<OnDeviceSongEntry>
         @Suppress("UNUSED_VARIABLE")
@@ -840,13 +843,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val localPlaylists = values[3] as List<LocalPlaylist>
         val showCacheFolder = values[4] as Boolean
         val hasStoragePermission = values[5] as Boolean
+        val useAllFolders = values[6] as Boolean
+        val selectedFolders = values[7] as Set<String>
+        val customSafUris = values[8] as Set<String>
+        val hasLocalAccess = hasStoragePermission ||
+            (!useAllFolders && selectedFolders.isNotEmpty()) ||
+            customSafUris.isNotEmpty()
         val downloadedCollections = Downloads.collectionsAmong(entries.map { it.song })
         buildOfflineHomeSnapshot(
             onDeviceEntries = entries,
             downloadedCollections = downloadedCollections,
             localPlaylists = localPlaylists,
             isCacheBrowseAvailable = showCacheFolder,
-            hasStoragePermission = hasStoragePermission,
+            hasStoragePermission = hasLocalAccess,
         )
     }
         .flowOn(Dispatchers.Default)
@@ -2474,7 +2483,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             merge(
                 Downloads.saved.drop(1),
                 Downloads.collections.drop(1),
-                AppSettings.localMusicFolderUri.drop(1),
+                AppSettings.localMusicUseAllFolders.drop(1),
+                AppSettings.localMusicSelectedFolders.drop(1),
+                AppSettings.localMusicCustomSafUris.drop(1),
                 AppSettings.filterNonMusicAudio.drop(1),
             )
                 .debounce(150)
@@ -2511,8 +2522,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             PlaybackTracker.registeredPlays.drop(1).collect { homeStale = true }
         }
         viewModelScope.launch {
-            combine(AppSettings.localMusicFolderUri, AppSettings.filterNonMusicAudio) { folder, filter ->
-                folder to filter
+            combine(
+                AppSettings.localMusicUseAllFolders,
+                AppSettings.localMusicSelectedFolders,
+                AppSettings.localMusicCustomSafUris,
+                AppSettings.filterNonMusicAudio,
+            ) { useAll, selected, customSaf, filter ->
+                listOf(useAll, selected, customSaf, filter)
             }.drop(1).collect {
                 searchCache.snapshot().keys.filter { it.startsWith("${SearchSource.LOCAL.name}:") }
                     .forEach(searchCache::remove)
@@ -3687,7 +3703,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         librarySongsJob?.cancel()
         librarySongsJob = viewModelScope.launch {
             val context = getApplication<Application>()
-            val state = if (!LocalMediaRepository.hasStoragePermission(context)) {
+            val state = if (!AppSettings.hasAnyLocalFolderAccess(LocalMediaRepository.hasStoragePermission(context))) {
                 UiState.Error(text(R.string.storage_required_read))
             } else {
                 runCatching { LocalMediaRepository.getLocalMusic(context) }.fold(
@@ -3762,8 +3778,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (isOfflineNow()) {
                     val context = getApplication<Application>()
                     ensureOfflineSearchData(context)
-                    val hasLocalPermission = LocalMediaRepository.hasStoragePermission(context) ||
-                        AppSettings.localMusicFolderUri.value.isNotBlank()
+                    val hasLocalPermission = AppSettings.hasAnyLocalFolderAccess(
+                        LocalMediaRepository.hasStoragePermission(context),
+                    )
                     val entries = _onDeviceEntries.value
                     val downloadedCollections = Downloads.collectionsAmong(entries.map { it.song })
                     val projected = projectOfflineSearch(
@@ -3800,7 +3817,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 when (request.source) {
                     SearchSource.LOCAL -> {
                         val context = getApplication<Application>()
-                        if (!LocalMediaRepository.hasStoragePermission(context)) {
+                        if (!AppSettings.hasAnyLocalFolderAccess(LocalMediaRepository.hasStoragePermission(context))) {
                             if (request.requestId != newestRequestId.get()) return@collectLatest
                             _results.value = UiState.Error(text(R.string.storage_required_read))
                             return@collectLatest
@@ -4784,8 +4801,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadOnDeviceEntries(context: android.content.Context): List<OnDeviceSongEntry> {
         val downloadedSongs = runCatching { Downloads.getDownloadedSongs(context) }.getOrDefault(emptyList())
-        val hasLocalAccess = LocalMediaRepository.hasStoragePermission(context) ||
-            AppSettings.localMusicFolderUri.value.isNotBlank()
+        val hasLocalAccess = AppSettings.hasAnyLocalFolderAccess(
+            LocalMediaRepository.hasStoragePermission(context),
+        )
         val localSongs = if (hasLocalAccess) {
             runCatching { LocalMediaRepository.getLocalMusic(context) }.getOrDefault(emptyList())
         } else {
@@ -5008,7 +5026,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         .ifEmpty { error(text(R.string.cached_songs_empty)) }
                 }
                 browseId == "local:all" -> runCatching {
-                    if (!LocalMediaRepository.hasStoragePermission(context)) {
+                    if (!AppSettings.hasAnyLocalFolderAccess(LocalMediaRepository.hasStoragePermission(context))) {
                         error(text(R.string.storage_required_read))
                     }
                     LocalMediaRepository.getLocalMusic(context)

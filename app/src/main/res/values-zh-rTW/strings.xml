@@ -2074,4 +2074,14 @@
     <string name="offline_home_empty_subtitle">下載歌曲或允許儲存空間存取權限，即可在離線時聆聽。</string>
     <string name="grant_storage_access">授予儲存空間權限</string>
     <string name="turn_off_offline_mode">關閉離線模式</string>
+    <string name="add_custom_folder">+ 新增自訂資料夾</string>
+    <string name="add_custom_folder_subtitle">選擇要掃描的其他資料夾或 SD 卡目錄</string>
+    <string name="remove_folder">移除資料夾</string>
+    <string name="custom_folder_badge">自訂資料夾</string>
+    <string name="selected_audio_folders">要掃描的資料夾</string>
+    <string name="no_folders_selected">尚未選擇資料夾</string>
+    <string name="no_folders_selected_subtitle">授予音訊權限或新增自訂資料夾以進行掃描</string>
+    <plurals name="folder_track_count">
+        <item quantity="other">%d 首歌曲</item>
+    </plurals>
 </resources>

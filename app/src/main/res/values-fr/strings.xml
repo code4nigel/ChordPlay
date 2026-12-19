@@ -2097,4 +2097,15 @@ En activant cette option, vous acceptez ces conditions.</string>
     <string name="offline_home_empty_subtitle">Téléchargez des titres ou autorisez l\'accès au stockage pour écouter hors ligne.</string>
     <string name="grant_storage_access">Autoriser l\'accès au stockage</string>
     <string name="turn_off_offline_mode">Désactiver le mode hors ligne</string>
+    <string name="add_custom_folder">+ Ajouter un dossier personnalisé</string>
+    <string name="add_custom_folder_subtitle">Choisissez un dossier supplémentaire ou un répertoire sur carte SD</string>
+    <string name="remove_folder">Supprimer le dossier</string>
+    <string name="custom_folder_badge">Dossier personnalisé</string>
+    <string name="selected_audio_folders">Dossiers à analyser</string>
+    <string name="no_folders_selected">Aucun dossier sélectionné</string>
+    <string name="no_folders_selected_subtitle">Autorisez l’accès audio ou ajoutez un dossier personnalisé</string>
+    <plurals name="folder_track_count">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
 </resources>

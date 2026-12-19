@@ -2100,4 +2100,15 @@
     <string name="offline_home_empty_subtitle">הורד שירים או אפשר גישה לאחסון כדי להאזין במצב אופליין.</string>
     <string name="grant_storage_access">הענק גישה לאחסון</string>
     <string name="turn_off_offline_mode">כבה מצב אופליין</string>
+    <string name="add_custom_folder">+ הוסף תיקייה מותאמת אישית</string>
+    <string name="add_custom_folder_subtitle">בחר תיקייה נוספת או ספרייה בכרטיס SD לסריקה</string>
+    <string name="remove_folder">הסר תיקייה</string>
+    <string name="custom_folder_badge">תיקייה מותאמת אישית</string>
+    <string name="selected_audio_folders">תיקיות לסריקה</string>
+    <string name="no_folders_selected">לא נבחרו תיקיות</string>
+    <string name="no_folders_selected_subtitle">אפשר הרשאת שמע או הוסף תיקייה מותאמת אישית לסריקה</string>
+    <plurals name="folder_track_count">
+        <item quantity="one">שיר %d</item>
+        <item quantity="other">%d שירים</item>
+    </plurals>
 </resources>

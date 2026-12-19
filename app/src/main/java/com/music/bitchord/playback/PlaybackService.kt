@@ -2847,8 +2847,9 @@ class PlaybackService : MediaLibraryService() {
         limit: Int,
     ): Result<List<Song>> = try {
         val downloaded = Downloads.getDownloadedSongs(this@PlaybackService)
-        val hasLocalPermission = LocalMediaRepository.hasStoragePermission(this@PlaybackService) ||
-            AppSettings.localMusicFolderUri.value.isNotBlank()
+        val hasLocalPermission = AppSettings.hasAnyLocalFolderAccess(
+            LocalMediaRepository.hasStoragePermission(this@PlaybackService),
+        )
         val local = if (hasLocalPermission) {
             LocalMediaRepository.getLocalMusic(this@PlaybackService)
         } else {

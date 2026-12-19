@@ -978,8 +978,20 @@ object AppSettings {
      */
     val detailSongSorts = MutableStateFlow<Map<String, SongSort>>(emptyMap())
 
-    /** Empty means every MediaStore folder; otherwise this is a persisted SAF tree URI. */
+    /**
+     * Legacy single-folder setting, kept only for one-time migration into
+     * [localMusicUseAllFolders], [localMusicSelectedFolders], and [localMusicCustomSafUris].
+     */
     val localMusicFolderUri = MutableStateFlow("")
+
+    /** When true, scan every MediaStore audio folder (plus any added custom SAF trees). */
+    val localMusicUseAllFolders = MutableStateFlow(true)
+
+    /** Checked normalized MediaStore folder paths and/or SAF `content://` tree URIs. */
+    val localMusicSelectedFolders = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Added SAF `content://` tree URIs so unchecked custom folders remain visible until removed. */
+    val localMusicCustomSafUris = MutableStateFlow<Set<String>>(emptySet())
 
     // ── WebDAV ────────────────────────────────────────────────────────────
 
@@ -1668,7 +1680,27 @@ object AppSettings {
         replayDurationFormat.value = prefs.getString(KEY_REPLAY_DURATION_FORMAT, null)
             ?.let { saved -> ReplayDurationFormat.entries.firstOrNull { it.name == saved } }
             ?: ReplayDurationFormat.MINUTES
-        localMusicFolderUri.value = prefs.getString(KEY_LOCAL_MUSIC_FOLDER_URI, "").orEmpty()
+        val legacyLocalFolder = prefs.getString(KEY_LOCAL_MUSIC_FOLDER_URI, "").orEmpty()
+        val hasUseAllKey = prefs.contains(KEY_LOCAL_MUSIC_USE_ALL_FOLDERS)
+        val migratedFolders = migrateLegacyLocalFolder(
+            legacyUri = legacyLocalFolder,
+            hasUseAllKey = hasUseAllKey,
+            savedUseAll = prefs.getBoolean(KEY_LOCAL_MUSIC_USE_ALL_FOLDERS, true),
+            savedSelected = prefs.getStringSet(KEY_LOCAL_MUSIC_SELECTED_FOLDERS, null),
+            savedCustomSaf = prefs.getStringSet(KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS, null),
+        )
+        localMusicUseAllFolders.value = migratedFolders.useAllFolders
+        localMusicSelectedFolders.value = migratedFolders.selectedFolders
+        localMusicCustomSafUris.value = migratedFolders.customSafUris
+        localMusicFolderUri.value = ""
+        if (!hasUseAllKey && legacyLocalFolder.isNotBlank()) {
+            prefs.edit()
+                .putBoolean(KEY_LOCAL_MUSIC_USE_ALL_FOLDERS, migratedFolders.useAllFolders)
+                .putStringSet(KEY_LOCAL_MUSIC_SELECTED_FOLDERS, HashSet(migratedFolders.selectedFolders))
+                .putStringSet(KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS, HashSet(migratedFolders.customSafUris))
+                .putString(KEY_LOCAL_MUSIC_FOLDER_URI, "")
+                .apply()
+        }
         webdavUrl.value = prefs.getString(KEY_WEBDAV_URL, "").orEmpty()
         webdavUsername.value = prefs.getString(KEY_WEBDAV_USERNAME, "").orEmpty()
         webdavPassword.value = authStore.webdavPassword.orEmpty()
@@ -3630,8 +3662,97 @@ object AppSettings {
     }
 
     fun setLocalMusicFolderUri(value: String) {
-        localMusicFolderUri.value = value
-        prefs.edit().putString(KEY_LOCAL_MUSIC_FOLDER_URI, value).apply()
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) {
+            setLocalMusicUseAllFolders(true)
+        } else {
+            addLocalMusicCustomSafUri(trimmed)
+            setLocalMusicUseAllFolders(false)
+        }
+        localMusicFolderUri.value = trimmed
+        prefs.edit().putString(KEY_LOCAL_MUSIC_FOLDER_URI, "").apply()
+    }
+
+    fun setLocalMusicUseAllFolders(value: Boolean) {
+        localMusicUseAllFolders.value = value
+        prefs.edit().putBoolean(KEY_LOCAL_MUSIC_USE_ALL_FOLDERS, value).apply()
+    }
+
+    fun setLocalMusicSelectedFolders(value: Set<String>) {
+        val cleaned = value.filter { it.isNotBlank() }.toSet()
+        localMusicSelectedFolders.value = cleaned
+        prefs.edit().putStringSet(KEY_LOCAL_MUSIC_SELECTED_FOLDERS, HashSet(cleaned)).apply()
+    }
+
+    fun toggleLocalMusicFolder(folderKey: String, selected: Boolean) {
+        if (folderKey.isBlank()) return
+        val updated = if (selected) {
+            localMusicSelectedFolders.value + folderKey
+        } else {
+            localMusicSelectedFolders.value - folderKey
+        }
+        setLocalMusicSelectedFolders(updated)
+    }
+
+    fun addLocalMusicCustomSafUri(uri: String) {
+        val trimmed = uri.trim()
+        if (trimmed.isEmpty()) return
+        val updatedCustom = localMusicCustomSafUris.value + trimmed
+        val updatedSelected = localMusicSelectedFolders.value + trimmed
+        localMusicCustomSafUris.value = updatedCustom
+        localMusicSelectedFolders.value = updatedSelected
+        prefs.edit()
+            .putStringSet(KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS, HashSet(updatedCustom))
+            .putStringSet(KEY_LOCAL_MUSIC_SELECTED_FOLDERS, HashSet(updatedSelected))
+            .apply()
+    }
+
+    fun removeLocalMusicCustomSafUri(uri: String) {
+        val trimmed = uri.trim()
+        if (trimmed.isEmpty()) return
+        val updatedCustom = localMusicCustomSafUris.value - trimmed
+        val updatedSelected = localMusicSelectedFolders.value - trimmed
+        localMusicCustomSafUris.value = updatedCustom
+        localMusicSelectedFolders.value = updatedSelected
+        prefs.edit()
+            .putStringSet(KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS, HashSet(updatedCustom))
+            .putStringSet(KEY_LOCAL_MUSIC_SELECTED_FOLDERS, HashSet(updatedSelected))
+            .apply()
+    }
+
+    fun hasAnyLocalFolderAccess(hasStoragePermission: Boolean): Boolean =
+        hasStoragePermission ||
+            (!localMusicUseAllFolders.value && localMusicSelectedFolders.value.isNotEmpty()) ||
+            localMusicCustomSafUris.value.isNotEmpty()
+
+    internal data class LocalFolderMigrationState(
+        val useAllFolders: Boolean,
+        val selectedFolders: Set<String>,
+        val customSafUris: Set<String>,
+    )
+
+    internal fun migrateLegacyLocalFolder(
+        legacyUri: String?,
+        hasUseAllKey: Boolean,
+        savedUseAll: Boolean,
+        savedSelected: Set<String>?,
+        savedCustomSaf: Set<String>?,
+    ): LocalFolderMigrationState {
+        val cleanLegacy = legacyUri?.trim().orEmpty()
+        val existingSelected = savedSelected?.filter { it.isNotBlank() }?.toSet().orEmpty()
+        val existingCustom = savedCustomSaf?.filter { it.isNotBlank() }?.toSet().orEmpty()
+        if (!hasUseAllKey && cleanLegacy.isNotEmpty()) {
+            return LocalFolderMigrationState(
+                useAllFolders = false,
+                selectedFolders = existingSelected + cleanLegacy,
+                customSafUris = existingCustom + cleanLegacy,
+            )
+        }
+        return LocalFolderMigrationState(
+            useAllFolders = if (hasUseAllKey) savedUseAll else true,
+            selectedFolders = existingSelected,
+            customSafUris = existingCustom,
+        )
     }
 
     fun setWebDavUrl(value: String) {
@@ -3983,6 +4104,9 @@ object AppSettings {
         "downloaded_tracks_metadata",
         "downloaded_collections",
         KEY_LOCAL_MUSIC_FOLDER_URI,
+        KEY_LOCAL_MUSIC_USE_ALL_FOLDERS,
+        KEY_LOCAL_MUSIC_SELECTED_FOLDERS,
+        KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS,
         KEY_LAST_VERSION_CODE,
     )
 
@@ -4191,6 +4315,9 @@ object AppSettings {
     private const val KEY_DOWNLOADED_MUSIC_VIEW_TYPE = "downloaded_music_view_type"
     private const val KEY_HOME_RECENTS_VIEW_TYPE = "home_recents_view_type"
     private const val KEY_LOCAL_MUSIC_FOLDER_URI = "local_music_folder_uri"
+    private const val KEY_LOCAL_MUSIC_USE_ALL_FOLDERS = "local_music_use_all_folders"
+    private const val KEY_LOCAL_MUSIC_SELECTED_FOLDERS = "local_music_selected_folders"
+    private const val KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS = "local_music_custom_saf_uris"
     private const val KEY_WEBDAV_URL = "webdav_url"
     private const val KEY_WEBDAV_USERNAME = "webdav_username"
     private const val KEY_SMB_HOST = "smb_host"

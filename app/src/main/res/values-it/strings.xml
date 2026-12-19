@@ -2035,4 +2035,15 @@ Abilitando questa opzione accetti questi termini.</string>
     <string name="offline_home_empty_subtitle">Scarica brani o consenti l\'accesso all\'archiviazione per ascoltare offline.</string>
     <string name="grant_storage_access">Concedi accesso all\'archiviazione</string>
     <string name="turn_off_offline_mode">Disattiva modalità offline</string>
+    <string name="add_custom_folder">+ Aggiungi cartella personalizzata</string>
+    <string name="add_custom_folder_subtitle">Scegli una cartella aggiuntiva o una directory su scheda SD</string>
+    <string name="remove_folder">Rimuovi cartella</string>
+    <string name="custom_folder_badge">Cartella personalizzata</string>
+    <string name="selected_audio_folders">Cartelle da scansionare</string>
+    <string name="no_folders_selected">Nessuna cartella selezionata</string>
+    <string name="no_folders_selected_subtitle">Concedi l’autorizzazione audio o aggiungi una cartella personalizzata</string>
+    <plurals name="folder_track_count">
+        <item quantity="one">%d brano</item>
+        <item quantity="other">%d brani</item>
+    </plurals>
 </resources>
