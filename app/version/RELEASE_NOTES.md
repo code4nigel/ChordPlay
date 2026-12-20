@@ -1,3 +1,37 @@
+# ChordPlay v2.3.7 — Surface Styles, Speed Dial Widget, Living Library, YouTube Comments & Unified Offline Release
+
+Welcome to ChordPlay v2.3.7! This release delivers a major leap across the entire app — global Surface Styles, a resizable `4×2`–`4×4` Speed Dial home-screen widget with atomic transitions, a living Library with source switching and activity sorting, read-only YouTube comments with timestamp seeking, a unified offline hub with OPUS AutoMix, and rock-solid player gestures and startup stability:
+
+### Highlights of v2.3.7:
+- **Global Surface Style Switcher**: Switch between **Liquid Glass**, **Frost**, and **Solid** globally from Appearance settings, with unbroken backdrop blur across playlist and save-queue overlays.
+- **Adaptive Speed Dial Widget & Atomic Transitions**:
+  - Brand-new resizable home-screen widget (`4×2` compact up to `4×4` full-page) with circular artist tiles, proportional rounded-square song/album/playlist tiles across all display densities, and filled Play/Pause bubble controls.
+  - Replaced multi-frame Binder bitmap wipe loops across all media and Speed Dial widgets with crisp single atomic updates per settled track.
+- **Living Library & Detail Experience**:
+  - Animated **Library Source Switcher** with a morphing header icon across All, YouTube Music, Downloads, and Local.
+  - Renamed `"Liked Music"` pinned to slot #1 in the 2×3 Hero Grid with 2×2 cover collages and deterministic gradient placeholders.
+  - **Activity Sorting**: Sort Library and Detail views by **Recently Played**, **Most Played**, **Recently Added**, and **Recently Modified** (persisted locally via `ActivityStatsStore`).
+  - Library tab state persistence across bottom-nav switches plus re-tap to pop to root or scroll to top.
+  - Elevated artwork-tinted **Play Orb** with radial caustic glow and in-place spring **Search Morph** on Detail pages.
+- **Now Playing & Player UX**:
+  - Scrolling **Action Pill Strip**, customizable Options Style setting, and **Paused Artwork Shrink**.
+  - Read-only **YouTube Comments Sheet** with clickable timestamp seeking right from the player.
+  - **Custom Sleep Timer** integrated into the `⋯` song actions menu.
+  - Selected lyrics font preset and weight applied consistently to the lyrics card.
+  - Fixed full-screen player **swipe-down dismissal** using un-translated screen-space velocity tracking, tuned distance/flick thresholds (`min(100dp, 16% travel)`, `40%` downward flick, `65%` upward-flick cancel), inner-scroll overshoot guard, and clean push-back-to-top reset.
+- **Unified Offline Hub, Downloads & Audio Engine**:
+  - Unified On-Device Hub with Offline Home feed, Offline Search with source badges, smart offline skip, and offline autoplay.
+  - Organized Download bundles with Gallery isolation and persistent offline song info.
+  - Multi-folder local music picker with reinstall metadata recovery.
+  - Reliable **OPUS/WebM AutoMix** transitions for local and downloaded tracks.
+  - Persistent **Waveform Disk Cache** with prefetching, sparse-seek decoding, and smooth morph transitions.
+- **Stability & Polish**:
+  - Fixed startup `VerifyError` crash in `MainActivityKt` by grouping transient UI flags under `BitChordTransientUiState` (well below DEX's 255-register ceiling).
+  - Deferred commits in Customize sheets for fluid dragging and immediate tap response during scroll/overscroll settle.
+  - Expanded unit test coverage across player motion, widget sizing/transitions, activity sorting, comments parsing, offline projections, and waveform caching.
+
+---
+
 # ChordPlay v2.1.0 — Global Localization, Dynamic Seasonal Engine & Rich Update Experience
 
 Welcome to ChordPlay v2.1.0! This release brings complete 18-language localization across all screens, a reactive remote festival and seasonal theming engine, and an enhanced update notice experience:

@@ -16,7 +16,7 @@
 
 <br/>
 
-[Overview](#overview) • [Demo Video](#demo-video) • [Screenshots](#screenshots) • [Key Features](#key-features) • [Design System](#design-system--aesthetics) • [Downloads](#downloads) • [Community](#community) • [Acknowledgments](#acknowledgments) • [Disclaimer](#disclaimer--legal-notice) • [License](#license) • [Support](#support-the-project)
+[Overview](#overview) • [Demo Video](#demo-video) • [Screenshots](#screenshots) • [Key Features](#key-features) • [Design System](#design-system--aesthetics) • [Changelog](CHANGELOG.md) • [Downloads](#downloads) • [Community](#community) • [Acknowledgments](#acknowledgments) • [Disclaimer](#disclaimer--legal-notice) • [License](#license) • [Support](#support-the-project)
 
 </div>
 
@@ -32,7 +32,7 @@
 ChordPlay is a modern, high-performance music client designed for listeners who care about both audio quality and visual craft. Engineered with Jetpack Compose and Kotlin Multiplatform, ChordPlay combines the extensive streaming catalog of YouTube Music with a fluid, tactile interface inspired by modern glassmorphic design systems.
 
 > [!NOTE]
-> ChordPlay is developed and maintained by **Shivanshu (code4nigel)**, featuring the original **ChordPlay Design System**, **Replay Year**, **ChordPlay Pass**, **Live Stations**, **Melody / Tuner**, **Automix Studio**, **Onboarding**, **Your Space**, and modular live-preview settings, built on top of the open-source streaming and audio baseline of [BitChord](https://github.com/kushagrasinghx/BitChord) by Kushagra Singh.
+> ChordPlay is developed and maintained by **Shivanshu (code4nigel)**, featuring the original **ChordPlay Design System**, **Global Surface Style Engine** (`Liquid Glass` / `Frost` / `Solid`), **Adaptive Speed Dial & Atomic Media Widgets**, **Living Library** (Source Switcher, 2×3 Hero Grid & Activity Sorting), **Scrolling Player Action Strip & YouTube Comments Sheet**, **Unified Offline Home/Search & OPUS AutoMix**, **Waveform Disk Cache**, **Replay Year**, **ChordPlay Pass**, **Live Stations**, **Melody / Tuner**, **Automix Studio**, **SpacePlay**, **WavePlay**, **Onboarding**, **Your Space**, and modular live-preview settings, built on top of the open-source streaming and audio baseline of [BitChord](https://github.com/kushagrasinghx/BitChord) by Kushagra Singh.
 
 ---
 
@@ -98,42 +98,55 @@ ChordPlay is a modern, high-performance music client designed for listeners who 
 
 ## Key Features
 
-### 1. Living Audio Stages
-- **Modern Ambient**: Breathing album-art aura lighting, floating frosted transport deck, and real-time audio bitrate badges (`OPUS` / `AAC`).
+### 1. Living Audio Stages & Enhanced Player UX
+- **Modern Ambient / WavePlay**: Breathing album-art aura lighting, floating frosted transport deck, seamless continuous waveform ring around the play button, and real-time audio bitrate badges (`OPUS` / `AAC`).
 - **Vinyl Turntable**: Interactive spinning vinyl with groove texture and an animated tone-arm pickup that moves on play/pause.
-- **Classic Clean**: Minimalist, distraction-free playback view.
+- **SpacePlay & Classic Clean**: Celestial meteor scrubber and revolving controls for podcasts & audiobooks, plus a minimalist distraction-free playback view.
+- **Scrolling Action Pill Strip & Options Style**: Compact horizontally scrolling player action pills paired with customizable options styling and subtle **Paused Artwork Shrink** feedback.
+- **Read-Only YouTube Comments Sheet**: View YouTube comments inside Now Playing and tap any timestamp to seek directly to that moment.
+- **Custom Sleep Timer & Lyrics Card Typography**: Direct custom sleep timer in the `⋯` song actions menu, plus selected lyrics font presets and weights rendered directly on the lyrics card.
+- **Fluid Screen-Space Swipe-Down Dismissal**: Un-translated screen-space gesture velocity tracking with inner-scroll overshoot protection, tuned flick/distance thresholds, and clean push-back-to-top reset.
 
-### 2. "Your Space" & Discovery
+### 2. Living Library, "Your Space" & Discovery
+- **Animated Library Source Switcher**: Morphing header icon toggling seamlessly between **All**, **YouTube Music**, **Downloads**, and **Local**.
+- **2×3 Library Hero Grid**: Pinned vibrant **Liked Music** tile in slot #1 alongside up to 5 deduplicated items, center-aligned non-clipping labels, 2×2 cover collages, and deterministic gradient+icon placeholders for missing playlist art.
+- **Smart Activity Sorting**: Local `ActivityStatsStore` tracks play counts, last-played timestamps, and playlist modification dates to power **Recently Played**, **Most Played**, **Recently Added**, and **Recently Modified** sorting in Library and Detail views.
+- **Library Tab State Persistence**: Active filters, search state, and detail sub-screens persist across bottom-nav tab switches; re-tapping Library pops to root or scrolls to top.
+- **Detail Play Orb & Spring Search Morph**: Elevated artwork-tinted Play orb with WCAG icon contrast and soft radial caustic glow, paired with an in-place spring search morph.
 - **"Your Space" Grid**: Distinct card styles for Artists (circular frames), Albums (vinyl sleeves), Playlists (stacked cards), and Tracks (squircles) with instant pinning and 1×4 track column list mode.
-- **Mixes & Radio**: Direct integration with custom mixes, quick picks, and contextual radios.
-- **Lucky Radio**: One-tap discovery dice with adaptive theming generating instant streaming mixes across 25+ genres.
-- **Home Shelves Reordering**: Full customization to toggle and reorder all home recommendation shelves—move community playlists, mixes, or genres right to the top.
+- **Mixes, Lucky Radio & Home Shelves**: Direct integration with custom mixes, quick picks, contextual radios, one-tap Lucky Radio discovery dice across 25+ genres, and full home shelf toggling/reordering.
 
-### 3. Dynamic Theming & Living Stages
-- **Modern Ambient**: Breathing album-art aura lighting, seamless continuous waveform ring around the play button, and real-time audio bitrate badges (`OPUS` / `AAC`).
+### 3. Home-Screen Widgets (Speed Dial & Atomic Now Playing)
+- **Adaptive Speed Dial Widget (`4×2`–`4×4`)**: Resizable home-screen widget scaling from compact `4×2` to full-page `4×4` with circular artist tiles, proportional rounded-square song/album/playlist tiles across all display densities, hero strip, playback progress, and filled Play/Pause bubble controls.
+- **Atomic Song Transitions**: Single atomic widget update per settled track across Now Playing (`MediaWidget`, `MediaWidgetPill`) and Speed Dial widgets — eliminating multi-frame Binder bitmap wipe stutter on rapid skips.
+
+### 4. Dynamic Theming & Global Surface Styles
+- **Global Surface Style Switcher**: Instantly switch the app's material language between **Liquid Glass**, **Frost**, and **Solid** with unbroken backdrop blur across overlays and sheets.
 - **Dynamic Artwork Palette**: Real-time theme extracting adaptive colors directly from whatever song is currently playing, with high-contrast text and adaptive top bar navigation.
 - **Morphing Transport Controls**: Player controls dynamically morph and expand when opening the queue, while repeat/shuffle gently fade.
 - **Preserve Style**: Freeze and save active dynamic artwork colorways as reusable custom presets directly from the Profile Selector.
-- **Liquid Glass**: Frosted-glass navigation with fluid spring micro-interactions and intensity slider.
+- **Liquid Glass Intensity & Tactile Motion**: Frosted-glass navigation with fluid spring micro-interactions, intensity slider, deferred-commit Customize sheets, and immediate tap responsiveness during scroll/overscroll settle.
 
-### 4. Fast Playlist Management & In-Playlist Search
+### 5. Fast Playlist Management & In-Playlist Search
 - **In-Playlist Direct Add**: Tap the `+` button directly within any playlist to search YouTube Music or suggested recommendations and add songs without leaving the page.
 - **Two-Way Reactive Toggling**: Easily check or uncheck songs to add or remove them instantly with haptic feedback.
 - **Height-Locked Sheet**: Bottom sheet stays fixed when the keyboard opens—no accidental collapses.
 - **Zero-Lag Performance**: Fast local caching, robust membership tracking, and optimistic UI eliminates stutter.
 
-### 5. Modular Settings & Checkout Hub
+### 6. Modular Settings & Checkout Hub
 - **Top Settings Search**: Clean pill search bar to instantly find any preference or option.
 - **Featured Checkout**: Fast access to Account & Integrations, Listen Together (Play Together), Spotify Login, and Liquid Glass intensity.
 - **Live Preview Cards**: Real-time interactive previews for Theme and Player settings before applying.
 - **Custom Typography**: Bundled **Poppins** (Indian Type Foundry) and **Parkinsans** (Red Stone & Indian Type Foundry) under SIL OFL 1.1, Serif, plus custom `.ttf`/`.otf` font file import.
 
-### 6. Audiophile Streaming, Offline Lyrics & Integrations
+### 7. Audiophile Streaming, Unified Offline Hub & Integrations
+- **Unified On-Device Hub & Offline Search**: Dedicated offline home feed and offline search with source badges for browsing downloaded and local music seamlessly without internet.
+- **Organized Download Bundles & Metadata Recovery**: Clean bundles with Gallery isolation, `OfflineSongInfoStore` persistence, multi-folder local music picker, and automatic metadata recovery after reinstalls.
+- **Waveform Disk Cache & OPUS/WebM AutoMix**: Persistent `WaveformDiskCache` with prefetching and sparse-seek decoding, plus reliable AutoMix transitions for local and downloaded OPUS/WebM tracks and smart offline skip/autoplay.
 - **Offline Synced Lyrics**: Save synchronized (word-by-word and line-by-line) lyrics offline alongside downloaded songs, with personal offline usage agreement.
 - **High-Bitrate Audio**: Streams up to 289K Opus & 256K AAC with gapless playback and crossfade.
 - **Synchronized Lyrics & Canvas**: Syllable-level and line-by-line animations via `lrc.red`, BiniLyrics, BetterLyrics, PaxSenix, LyricsPlus, Unison, KuGou, LRCLIB, Musixmatch, Genius, and community canvas via `vivimusicanvas` (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full provider and integration details).
 - **Unified Integrations Hub**: YouTube Music account, channel switching, Spotify, Discord Rich Presence, Listen Together, Last.fm, and ListenBrainz in one unnested screen.
-- **Offline Downloads & Library**: Robust offline playback for downloaded songs, albums, playlists, and local files even without an internet connection.
 
 ---
 
