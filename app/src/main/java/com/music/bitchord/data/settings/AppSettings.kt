@@ -289,6 +289,16 @@ enum class DockStyle(val label: String) {
     LIQUID("Liquid Glass"),
 }
 
+/**
+ * Global surface material applied across ChordPlay's floating chrome
+ * (dock, mini-player, top bars, sheets, alerts, and menus).
+ */
+enum class SurfaceStyle(val label: String) {
+    LIQUID_GLASS("Liquid Glass"),
+    FROST("Frost"),
+    SOLID("Solid"),
+}
+
 enum class ThemeMode(val label: String) {
     SYSTEM("System"), LIGHT("Light"), DARK("Dark")
 }
@@ -327,6 +337,8 @@ enum class LocalMusicSort {
  */
 enum class SongSort {
     DEFAULT,
+    RECENTLY_PLAYED,
+    MOST_PLAYED,
     TITLE_ASC,
     TITLE_DESC,
     DATE_ADDED_ASC,
@@ -404,14 +416,11 @@ object AppSettings {
      * tethered hotspot is Wi-Fi that costs money, and an unmetered home
      * connection is worth using whether or not it arrives over Wi-Fi.
      *
-     * On by default, and that is a deliberate change of behaviour for anyone
-     * updating. [downloadQuality] defaulting to Lossless means a tap that used
-     * to spend four megabytes of mobile data can now spend thirty-five, and of
-     * the two ways to get that wrong — silently overspending a data plan, or
-     * refusing with a sentence naming the switch that would allow it — only the
-     * second is recoverable by the person it happens to.
+     * Off by default so downloads work out of the box on both Wi-Fi and mobile
+     * data; users who want to avoid metered downloads can turn this on in
+     * Settings -> Downloads.
      */
-    val wifiOnlyDownloads = MutableStateFlow(true)
+    val wifiOnlyDownloads = MutableStateFlow(false)
 
     /**
      * Keep ordinary downloads in Music/BitChord where other music apps can see
@@ -423,7 +432,7 @@ object AppSettings {
 
     val saveToCustomDownloadLocation = MutableStateFlow(false)
     val customDownloadLocationUri = MutableStateFlow<String?>(null)
-    val downloadLyricsOffline = MutableStateFlow(false)
+    val downloadLyricsOffline = MutableStateFlow(true)
     val neverAskDownloadLyricsOffline = MutableStateFlow(false)
 
     /** Whether the active network charges for data. `null` while offline. */
@@ -721,6 +730,8 @@ object AppSettings {
 
     /** Navigation dock style. Defaults to [DockStyle.ADAPTIVE]. */
     val dockStyle = MutableStateFlow(DockStyle.ADAPTIVE)
+    /** Global glass/material style for dock, mini-player, top bar, sheets, alerts, and menus. */
+    val surfaceStyle = MutableStateFlow(SurfaceStyle.FROST)
     val adaptiveDockBlurIntensity = MutableStateFlow(DEFAULT_ADAPTIVE_DOCK_BLUR_INTENSITY)
     val liquidGlass = MutableStateFlow(false)
     val liquidGlassIntensity = MutableStateFlow(0.75f)
@@ -761,6 +772,9 @@ object AppSettings {
     val miniPlayerTimelineStyle = MutableStateFlow(MiniPlayerTimelineStyle.AURORA_WAVE)
     val playerWaveStyle = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
     val progressBarStyle = MutableStateFlow(ProgressBarStyle.AURORA_SILK)
+    val squiggleFrequency = MutableStateFlow(1.0f)
+    val squiggleStrokeWidthDp = MutableStateFlow(3.0f)
+    val squiggleSpeed = MutableStateFlow(1.0f)
     val playerElasticConfig = MutableStateFlow(PlayerElasticConfig())
     val activeTrackWaveform = MutableStateFlow<TrackAudioWaveform?>(null)
     val liveAudioLevel = MutableStateFlow(0f)
@@ -832,6 +846,8 @@ object AppSettings {
 
     /** Player screen layout: Modern Ambient with breathing aura vs Vinyl Turntable. */
     val playerLayoutMode = MutableStateFlow(PlayerLayoutMode.MODERN_AMBIENT)
+    /** Player quick options style: compact 3-dot capsule vs horizontal scrolling pill strip. */
+    val playerOptionsStyle = MutableStateFlow(PlayerOptionsStyle.COMPACT)
     val playerInterfaceStyle = MutableStateFlow(PlayerInterfaceStyle.WAVEPLAY)
 
     /** Presentation style for one-line lyrics in fullscreen Canvas / artwork mode. */
@@ -943,6 +959,7 @@ object AppSettings {
     val homeRecentsViewType = MutableStateFlow(LibraryViewType.LIST)
     val librarySort = MutableStateFlow(LibrarySort.DEFAULT)
     val libraryViewMode = MutableStateFlow(LibraryViewMode.GRID)
+    val librarySourceFilter = MutableStateFlow(LibrarySourceFilter.ALL)
     val speedDialLayoutMode = MutableStateFlow(SpeedDialLayoutMode.THREE_BY_THREE)
     val speedDialSource = MutableStateFlow(SpeedDialSource.SMART_BLEND)
     val speedDialTileStyle = MutableStateFlow(SpeedDialTileStyle.FROSTED_GLASS)
@@ -981,8 +998,20 @@ object AppSettings {
      */
     val detailSongSorts = MutableStateFlow<Map<String, SongSort>>(emptyMap())
 
-    /** Empty means every MediaStore folder; otherwise this is a persisted SAF tree URI. */
+    /**
+     * Legacy single-folder setting, kept only for one-time migration into
+     * [localMusicUseAllFolders], [localMusicSelectedFolders], and [localMusicCustomSafUris].
+     */
     val localMusicFolderUri = MutableStateFlow("")
+
+    /** When true, scan every MediaStore audio folder (plus any added custom SAF trees). */
+    val localMusicUseAllFolders = MutableStateFlow(true)
+
+    /** Checked normalized MediaStore folder paths and/or SAF `content://` tree URIs. */
+    val localMusicSelectedFolders = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Added SAF `content://` tree URIs so unchecked custom folders remain visible until removed. */
+    val localMusicCustomSafUris = MutableStateFlow<Set<String>>(emptySet())
 
     // ── WebDAV ────────────────────────────────────────────────────────────
 
@@ -1277,14 +1306,14 @@ object AppSettings {
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
         downloadFormat.value = readDownloadFormat()
-        wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
+        wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, false)
         offlineMode.value = prefs.getBoolean(KEY_OFFLINE_MODE, false)
         spokenPlaybackSpeed.value = prefs.getFloat(KEY_SPOKEN_PLAYBACK_SPEED, 1.0f).coerceIn(0.5f, 3.0f)
         podcastVideoEnabled.value = prefs.getBoolean(KEY_PODCAST_VIDEO_ENABLED, false)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         saveToCustomDownloadLocation.value = prefs.getBoolean(KEY_SAVE_TO_CUSTOM_DOWNLOAD_LOCATION, false)
         customDownloadLocationUri.value = prefs.getString(KEY_CUSTOM_DOWNLOAD_LOCATION_URI, null)
-        downloadLyricsOffline.value = prefs.getBoolean(KEY_DOWNLOAD_LYRICS_OFFLINE, false)
+        downloadLyricsOffline.value = prefs.getBoolean(KEY_DOWNLOAD_LYRICS_OFFLINE, true)
         neverAskDownloadLyricsOffline.value = prefs.getBoolean(KEY_NEVER_ASK_DOWNLOAD_LYRICS_OFFLINE, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         crossfadeCurve.value = runCatching {
@@ -1375,10 +1404,21 @@ object AppSettings {
         videoFullBleed.value = prefs.getBoolean(KEY_VIDEO_FULL_BLEED, true)
         videoFill.value = prefs.getBoolean(KEY_VIDEO_FILL, false)
         smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
-        liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
+        val legacyLiquidGlass = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         dockStyle.value = prefs.getString(KEY_DOCK_STYLE, null)?.let {
             runCatching { DockStyle.valueOf(it) }.getOrNull()
-        } ?: if (liquidGlass.value) DockStyle.LIQUID else DockStyle.ADAPTIVE
+        } ?: if (legacyLiquidGlass) DockStyle.LIQUID else DockStyle.ADAPTIVE
+        val migratedSurfaceStyle = prefs.getString(KEY_SURFACE_STYLE, null)?.let {
+            runCatching { SurfaceStyle.valueOf(it) }.getOrNull()
+        } ?: when {
+            legacyLiquidGlass || dockStyle.value == DockStyle.LIQUID -> SurfaceStyle.LIQUID_GLASS
+            dockStyle.value == DockStyle.NORMAL -> SurfaceStyle.SOLID
+            else -> SurfaceStyle.FROST
+        }.also { migrated ->
+            prefs.edit().putString(KEY_SURFACE_STYLE, migrated.name).apply()
+        }
+        surfaceStyle.value = migratedSurfaceStyle
+        liquidGlass.value = migratedSurfaceStyle == SurfaceStyle.LIQUID_GLASS
         adaptiveDockBlurIntensity.value = prefs.getFloat(
             KEY_ADAPTIVE_DOCK_BLUR_INTENSITY,
             DEFAULT_ADAPTIVE_DOCK_BLUR_INTENSITY,
@@ -1421,6 +1461,9 @@ object AppSettings {
         } else {
             ProgressBarStyle.fromStorage(rawProgressBarStyle)
         }
+        squiggleFrequency.value = prefs.getFloat(KEY_SQUIGGLE_FREQUENCY, 1.0f).coerceIn(0.5f, 2.2f)
+        squiggleStrokeWidthDp.value = prefs.getFloat(KEY_SQUIGGLE_STROKE_WIDTH_DP, 3.0f).coerceIn(1.8f, 5.5f)
+        squiggleSpeed.value = prefs.getFloat(KEY_SQUIGGLE_SPEED, 1.0f).coerceIn(0.0f, 2.2f)
         playerElasticConfig.value = PlayerElasticConfig(
             enabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_ENABLED, true),
             podcastEnabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_PODCAST_ENABLED, true),
@@ -1468,6 +1511,9 @@ object AppSettings {
         playerLayoutMode.value = runCatching {
             PlayerLayoutMode.valueOf(prefs.getString(KEY_PLAYER_LAYOUT_MODE, null) ?: PlayerLayoutMode.MODERN_AMBIENT.name)
         }.getOrDefault(PlayerLayoutMode.MODERN_AMBIENT)
+        playerOptionsStyle.value = runCatching {
+            PlayerOptionsStyle.valueOf(prefs.getString(KEY_PLAYER_OPTIONS_STYLE, null) ?: PlayerOptionsStyle.COMPACT.name)
+        }.getOrDefault(PlayerOptionsStyle.COMPACT)
         fullscreenArtworkLyricsStyle.value = runCatching {
             FullscreenArtworkLyricsStyle.valueOf(prefs.getString(KEY_FULLSCREEN_ARTWORK_LYRICS_STYLE, null) ?: FullscreenArtworkLyricsStyle.PLAYER_STRIP.name)
         }.getOrDefault(FullscreenArtworkLyricsStyle.PLAYER_STRIP)
@@ -1590,6 +1636,9 @@ object AppSettings {
         libraryViewMode.value = prefs.getString(KEY_LIBRARY_VIEW_MODE, null)
             ?.let { saved -> LibraryViewMode.entries.firstOrNull { it.name == saved } }
             ?: LibraryViewMode.GRID
+        librarySourceFilter.value = prefs.getString(KEY_LIBRARY_SOURCE_FILTER, null)
+            ?.let { saved -> LibrarySourceFilter.entries.firstOrNull { it.name == saved } }
+            ?: LibrarySourceFilter.ALL
         speedDialLayoutMode.value = prefs.getString(KEY_SPEED_DIAL_LAYOUT_MODE, null)
             ?.let { saved ->
                 when (saved) {
@@ -1671,7 +1720,27 @@ object AppSettings {
         replayDurationFormat.value = prefs.getString(KEY_REPLAY_DURATION_FORMAT, null)
             ?.let { saved -> ReplayDurationFormat.entries.firstOrNull { it.name == saved } }
             ?: ReplayDurationFormat.MINUTES
-        localMusicFolderUri.value = prefs.getString(KEY_LOCAL_MUSIC_FOLDER_URI, "").orEmpty()
+        val legacyLocalFolder = prefs.getString(KEY_LOCAL_MUSIC_FOLDER_URI, "").orEmpty()
+        val hasUseAllKey = prefs.contains(KEY_LOCAL_MUSIC_USE_ALL_FOLDERS)
+        val migratedFolders = migrateLegacyLocalFolder(
+            legacyUri = legacyLocalFolder,
+            hasUseAllKey = hasUseAllKey,
+            savedUseAll = prefs.getBoolean(KEY_LOCAL_MUSIC_USE_ALL_FOLDERS, true),
+            savedSelected = prefs.getStringSet(KEY_LOCAL_MUSIC_SELECTED_FOLDERS, null),
+            savedCustomSaf = prefs.getStringSet(KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS, null),
+        )
+        localMusicUseAllFolders.value = migratedFolders.useAllFolders
+        localMusicSelectedFolders.value = migratedFolders.selectedFolders
+        localMusicCustomSafUris.value = migratedFolders.customSafUris
+        localMusicFolderUri.value = ""
+        if (!hasUseAllKey && legacyLocalFolder.isNotBlank()) {
+            prefs.edit()
+                .putBoolean(KEY_LOCAL_MUSIC_USE_ALL_FOLDERS, migratedFolders.useAllFolders)
+                .putStringSet(KEY_LOCAL_MUSIC_SELECTED_FOLDERS, HashSet(migratedFolders.selectedFolders))
+                .putStringSet(KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS, HashSet(migratedFolders.customSafUris))
+                .putString(KEY_LOCAL_MUSIC_FOLDER_URI, "")
+                .apply()
+        }
         webdavUrl.value = prefs.getString(KEY_WEBDAV_URL, "").orEmpty()
         webdavUsername.value = prefs.getString(KEY_WEBDAV_USERNAME, "").orEmpty()
         webdavPassword.value = authStore.webdavPassword.orEmpty()
@@ -2577,28 +2646,18 @@ object AppSettings {
         applyPerformancePolicy(syncLinked = false)
     }
 
-    fun setDockStyle(value: DockStyle) {
-        dockStyle.value = value
-        val editor = prefs.edit().putString(KEY_DOCK_STYLE, value.name)
-        if (value != DockStyle.LIQUID) {
-            editor.putString(KEY_PREVIOUS_DOCK_STYLE, value.name)
-            liquidGlass.value = false
-            editor.putBoolean(KEY_LIQUID_GLASS, false)
-        } else {
-            liquidGlass.value = true
-            editor.putBoolean(KEY_LIQUID_GLASS, true)
-        }
-        editor.apply()
-    }
-
-    fun setLiquidGlass(value: Boolean) {
-        liquidGlass.value = value
-        val editor = prefs.edit().putBoolean(KEY_LIQUID_GLASS, value)
-        if (value && dockStyle.value != DockStyle.LIQUID) {
+    fun setSurfaceStyle(value: SurfaceStyle) {
+        val isLiquid = value == SurfaceStyle.LIQUID_GLASS
+        surfaceStyle.value = value
+        liquidGlass.value = isLiquid
+        val editor = prefs.edit()
+            .putString(KEY_SURFACE_STYLE, value.name)
+            .putBoolean(KEY_LIQUID_GLASS, isLiquid)
+        if (isLiquid && dockStyle.value != DockStyle.NORMAL && dockStyle.value != DockStyle.LIQUID) {
             editor.putString(KEY_PREVIOUS_DOCK_STYLE, dockStyle.value.name)
             dockStyle.value = DockStyle.LIQUID
             editor.putString(KEY_DOCK_STYLE, DockStyle.LIQUID.name)
-        } else if (!value && dockStyle.value == DockStyle.LIQUID) {
+        } else if (!isLiquid && dockStyle.value == DockStyle.LIQUID) {
             val restored = prefs.getString(KEY_PREVIOUS_DOCK_STYLE, null)
                 ?.let { runCatching { DockStyle.valueOf(it) }.getOrNull() }
                 ?.takeIf { it != DockStyle.LIQUID }
@@ -2607,6 +2666,41 @@ object AppSettings {
             editor.putString(KEY_DOCK_STYLE, restored.name)
         }
         editor.apply()
+    }
+
+    fun setDockStyle(value: DockStyle) {
+        dockStyle.value = value
+        val editor = prefs.edit().putString(KEY_DOCK_STYLE, value.name)
+        if (value != DockStyle.LIQUID) {
+            editor.putString(KEY_PREVIOUS_DOCK_STYLE, value.name)
+            if (surfaceStyle.value == SurfaceStyle.LIQUID_GLASS) {
+                val nextSurface = if (value == DockStyle.NORMAL) SurfaceStyle.SOLID else SurfaceStyle.FROST
+                surfaceStyle.value = nextSurface
+                editor.putString(KEY_SURFACE_STYLE, nextSurface.name)
+            }
+            liquidGlass.value = false
+            editor.putBoolean(KEY_LIQUID_GLASS, false)
+        } else {
+            surfaceStyle.value = SurfaceStyle.LIQUID_GLASS
+            liquidGlass.value = true
+            editor.putString(KEY_SURFACE_STYLE, SurfaceStyle.LIQUID_GLASS.name)
+            editor.putBoolean(KEY_LIQUID_GLASS, true)
+        }
+        editor.apply()
+    }
+
+    fun setLiquidGlass(value: Boolean) {
+        val targetSurface = if (value) {
+            SurfaceStyle.LIQUID_GLASS
+        } else {
+            val fallbackDock = prefs.getString(KEY_PREVIOUS_DOCK_STYLE, null)
+                ?.let { runCatching { DockStyle.valueOf(it) }.getOrNull() }
+                ?.takeIf { it != DockStyle.LIQUID }
+                ?: dockStyle.value.takeIf { it != DockStyle.LIQUID }
+                ?: DockStyle.ADAPTIVE
+            if (fallbackDock == DockStyle.NORMAL) SurfaceStyle.SOLID else SurfaceStyle.FROST
+        }
+        setSurfaceStyle(targetSurface)
     }
 
     fun setAdaptiveDockBlurIntensity(value: Float) {
@@ -2804,6 +2898,24 @@ object AppSettings {
         }
     }
 
+    fun setSquiggleFrequency(value: Float) {
+        val clamped = value.coerceIn(0.5f, 2.2f)
+        squiggleFrequency.value = clamped
+        prefs.edit().putFloat(KEY_SQUIGGLE_FREQUENCY, clamped).apply()
+    }
+
+    fun setSquiggleStrokeWidthDp(value: Float) {
+        val clamped = value.coerceIn(1.8f, 5.5f)
+        squiggleStrokeWidthDp.value = clamped
+        prefs.edit().putFloat(KEY_SQUIGGLE_STROKE_WIDTH_DP, clamped).apply()
+    }
+
+    fun setSquiggleSpeed(value: Float) {
+        val clamped = value.coerceIn(0.0f, 2.2f)
+        squiggleSpeed.value = clamped
+        prefs.edit().putFloat(KEY_SQUIGGLE_SPEED, clamped).apply()
+    }
+
     fun setPlayerElasticConfig(value: PlayerElasticConfig) {
         playerElasticConfig.value = value
         prefs.edit()
@@ -2916,6 +3028,13 @@ object AppSettings {
     }
 
 
+
+    fun setPlayerOptionsStyle(value: PlayerOptionsStyle) {
+        playerOptionsStyle.value = value
+        if (this::prefs.isInitialized) {
+            prefs.edit().putString(KEY_PLAYER_OPTIONS_STYLE, value.name).apply()
+        }
+    }
 
     fun setPlayerInterfaceStyle(value: PlayerInterfaceStyle) {
         playerInterfaceStyle.value = value
@@ -3165,8 +3284,8 @@ object AppSettings {
 
     fun customDownloadLocationDisplay(): String {
         val uri = customDownloadLocationUri.value
-        if (uri.isNullOrBlank()) return "Download/Music/ChordPlay"
-        return LocalMediaRepository.selectedFolderLabel(uri) ?: "Download/Music/ChordPlay"
+        if (uri.isNullOrBlank()) return "Download/Music/ChordPlay/Downloads"
+        return LocalMediaRepository.selectedFolderLabel(uri) ?: "Download/Music/ChordPlay/Downloads"
     }
 
     fun setLastfmPrimaryArtistOnly(value: Boolean) {
@@ -3467,6 +3586,13 @@ object AppSettings {
         prefs.edit().putString(KEY_LIBRARY_VIEW_MODE, value.name).apply()
     }
 
+    fun setLibrarySourceFilter(value: LibrarySourceFilter) {
+        librarySourceFilter.value = value
+        if (this::prefs.isInitialized) {
+            prefs.edit().putString(KEY_LIBRARY_SOURCE_FILTER, value.name).apply()
+        }
+    }
+
     fun setSpeedDialLayoutMode(value: SpeedDialLayoutMode) {
         speedDialLayoutMode.value = value
         if (this::prefs.isInitialized) {
@@ -3633,8 +3759,97 @@ object AppSettings {
     }
 
     fun setLocalMusicFolderUri(value: String) {
-        localMusicFolderUri.value = value
-        prefs.edit().putString(KEY_LOCAL_MUSIC_FOLDER_URI, value).apply()
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) {
+            setLocalMusicUseAllFolders(true)
+        } else {
+            addLocalMusicCustomSafUri(trimmed)
+            setLocalMusicUseAllFolders(false)
+        }
+        localMusicFolderUri.value = trimmed
+        prefs.edit().putString(KEY_LOCAL_MUSIC_FOLDER_URI, "").apply()
+    }
+
+    fun setLocalMusicUseAllFolders(value: Boolean) {
+        localMusicUseAllFolders.value = value
+        prefs.edit().putBoolean(KEY_LOCAL_MUSIC_USE_ALL_FOLDERS, value).apply()
+    }
+
+    fun setLocalMusicSelectedFolders(value: Set<String>) {
+        val cleaned = value.filter { it.isNotBlank() }.toSet()
+        localMusicSelectedFolders.value = cleaned
+        prefs.edit().putStringSet(KEY_LOCAL_MUSIC_SELECTED_FOLDERS, HashSet(cleaned)).apply()
+    }
+
+    fun toggleLocalMusicFolder(folderKey: String, selected: Boolean) {
+        if (folderKey.isBlank()) return
+        val updated = if (selected) {
+            localMusicSelectedFolders.value + folderKey
+        } else {
+            localMusicSelectedFolders.value - folderKey
+        }
+        setLocalMusicSelectedFolders(updated)
+    }
+
+    fun addLocalMusicCustomSafUri(uri: String) {
+        val trimmed = uri.trim()
+        if (trimmed.isEmpty()) return
+        val updatedCustom = localMusicCustomSafUris.value + trimmed
+        val updatedSelected = localMusicSelectedFolders.value + trimmed
+        localMusicCustomSafUris.value = updatedCustom
+        localMusicSelectedFolders.value = updatedSelected
+        prefs.edit()
+            .putStringSet(KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS, HashSet(updatedCustom))
+            .putStringSet(KEY_LOCAL_MUSIC_SELECTED_FOLDERS, HashSet(updatedSelected))
+            .apply()
+    }
+
+    fun removeLocalMusicCustomSafUri(uri: String) {
+        val trimmed = uri.trim()
+        if (trimmed.isEmpty()) return
+        val updatedCustom = localMusicCustomSafUris.value - trimmed
+        val updatedSelected = localMusicSelectedFolders.value - trimmed
+        localMusicCustomSafUris.value = updatedCustom
+        localMusicSelectedFolders.value = updatedSelected
+        prefs.edit()
+            .putStringSet(KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS, HashSet(updatedCustom))
+            .putStringSet(KEY_LOCAL_MUSIC_SELECTED_FOLDERS, HashSet(updatedSelected))
+            .apply()
+    }
+
+    fun hasAnyLocalFolderAccess(hasStoragePermission: Boolean): Boolean =
+        hasStoragePermission ||
+            (!localMusicUseAllFolders.value && localMusicSelectedFolders.value.isNotEmpty()) ||
+            localMusicCustomSafUris.value.isNotEmpty()
+
+    internal data class LocalFolderMigrationState(
+        val useAllFolders: Boolean,
+        val selectedFolders: Set<String>,
+        val customSafUris: Set<String>,
+    )
+
+    internal fun migrateLegacyLocalFolder(
+        legacyUri: String?,
+        hasUseAllKey: Boolean,
+        savedUseAll: Boolean,
+        savedSelected: Set<String>?,
+        savedCustomSaf: Set<String>?,
+    ): LocalFolderMigrationState {
+        val cleanLegacy = legacyUri?.trim().orEmpty()
+        val existingSelected = savedSelected?.filter { it.isNotBlank() }?.toSet().orEmpty()
+        val existingCustom = savedCustomSaf?.filter { it.isNotBlank() }?.toSet().orEmpty()
+        if (!hasUseAllKey && cleanLegacy.isNotEmpty()) {
+            return LocalFolderMigrationState(
+                useAllFolders = false,
+                selectedFolders = existingSelected + cleanLegacy,
+                customSafUris = existingCustom + cleanLegacy,
+            )
+        }
+        return LocalFolderMigrationState(
+            useAllFolders = if (hasUseAllKey) savedUseAll else true,
+            selectedFolders = existingSelected,
+            customSafUris = existingCustom,
+        )
     }
 
     fun setWebDavUrl(value: String) {
@@ -3986,6 +4201,9 @@ object AppSettings {
         "downloaded_tracks_metadata",
         "downloaded_collections",
         KEY_LOCAL_MUSIC_FOLDER_URI,
+        KEY_LOCAL_MUSIC_USE_ALL_FOLDERS,
+        KEY_LOCAL_MUSIC_SELECTED_FOLDERS,
+        KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS,
         KEY_LAST_VERSION_CODE,
     )
 
@@ -4101,6 +4319,7 @@ object AppSettings {
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
+    private const val KEY_SURFACE_STYLE = "surface_style"
     private const val KEY_DOCK_STYLE = "dock_style"
     private const val KEY_PREVIOUS_DOCK_STYLE = "previous_non_liquid_dock_style"
     private const val KEY_ADAPTIVE_DOCK_BLUR_INTENSITY = "adaptive_dock_blur_intensity"
@@ -4114,6 +4333,9 @@ object AppSettings {
     private const val KEY_MINIPLAYER_TIMELINE_STYLE = "miniplayer_timeline_style"
     private const val KEY_PLAYER_WAVE_STYLE = "player_wave_style"
     private const val KEY_PROGRESS_BAR_STYLE = "progress_bar_style"
+    private const val KEY_SQUIGGLE_FREQUENCY = "squiggle_frequency"
+    private const val KEY_SQUIGGLE_STROKE_WIDTH_DP = "squiggle_stroke_width_dp"
+    private const val KEY_SQUIGGLE_SPEED = "squiggle_speed"
     private const val KEY_PLAYER_ELASTIC_ENABLED = "player_elastic_enabled"
     private const val KEY_PLAYER_ELASTIC_PODCAST_ENABLED = "player_elastic_podcast_enabled"
     private const val KEY_PLAYER_ELASTIC_PLAY_PILL = "player_elastic_play_pill"
@@ -4137,6 +4359,7 @@ object AppSettings {
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LIVE_BLUR = "live_blur"
     private const val KEY_PLAYER_LAYOUT_MODE = "player_layout_mode"
+    private const val KEY_PLAYER_OPTIONS_STYLE = "player_options_style"
     private const val KEY_PLAYER_INTERFACE_STYLE = "player_interface_style"
     private const val KEY_FULLSCREEN_ARTWORK_LYRICS_STYLE = "fullscreen_artwork_lyrics_style"
     private const val KEY_LYRICS_FONT_CHOICE = "lyrics_font_choice"
@@ -4169,6 +4392,7 @@ object AppSettings {
     private const val KEY_DOWNLOADED_MUSIC_SORT = "downloaded_music_sort"
     private const val KEY_LIBRARY_SORT = "library_sort"
     private const val KEY_LIBRARY_VIEW_MODE = "library_view_mode"
+    private const val KEY_LIBRARY_SOURCE_FILTER = "library_source_filter"
     private const val KEY_SPEED_DIAL_LAYOUT_MODE = "speed_dial_layout_mode"
     private const val KEY_SPEED_DIAL_SOURCE = "speed_dial_source"
     private const val KEY_SPEED_DIAL_TILE_STYLE = "speed_dial_tile_style"
@@ -4194,6 +4418,9 @@ object AppSettings {
     private const val KEY_DOWNLOADED_MUSIC_VIEW_TYPE = "downloaded_music_view_type"
     private const val KEY_HOME_RECENTS_VIEW_TYPE = "home_recents_view_type"
     private const val KEY_LOCAL_MUSIC_FOLDER_URI = "local_music_folder_uri"
+    private const val KEY_LOCAL_MUSIC_USE_ALL_FOLDERS = "local_music_use_all_folders"
+    private const val KEY_LOCAL_MUSIC_SELECTED_FOLDERS = "local_music_selected_folders"
+    private const val KEY_LOCAL_MUSIC_CUSTOM_SAF_URIS = "local_music_custom_saf_uris"
     private const val KEY_WEBDAV_URL = "webdav_url"
     private const val KEY_WEBDAV_USERNAME = "webdav_username"
     private const val KEY_SMB_HOST = "smb_host"

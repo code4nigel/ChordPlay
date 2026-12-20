@@ -1825,6 +1825,11 @@ private fun BottomGlyph(
 
         // Pure borderless translucent frosted glass droplet (40.dp inside 48.dp hit box)
         val dropletIdleAlpha = 0.072f * (1f - activeGlow.coerceIn(0f, 1f))
+        val glyphGlassMod = PlayerPlatform.host.playerControlGlassModifier(
+            shape = CircleShape,
+            accentColor = accentColor ?: primaryGlow,
+            showBorder = false,
+        )
         Box(
             modifier = Modifier
                 .size(BOTTOM_DROPLET_SIZE)
@@ -1833,6 +1838,7 @@ private fun BottomGlyph(
                     scaleY = dropletScaleY
                 }
                 .clip(CircleShape)
+                .then(glyphGlassMod ?: Modifier)
                 .background(
                     brush = Brush.verticalGradient(
                         colors = listOf(

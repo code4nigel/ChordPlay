@@ -1,6 +1,17 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord
 
 import com.music.bitchord.data.remote.EmbeddedArt
+import com.music.bitchord.download.WebmTagger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -249,5 +260,25 @@ class EmbeddedArtTest {
         val payload = byteArrayOf(0) + "\u0000".toByteArray() + byteArrayOf(3) + "d\u0000".toByteArray() + jpeg
         val file = id3File(3, apicFrame(payload, v24 = false)) + ByteArray(64)
         assertEquals("image/jpeg", EmbeddedArt.extract(MemReader(file))?.mime)
+    }
+
+    @Test
+    fun `matroska webm attachment extracts cover written by WebmTagger`() {
+        val webm = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()) +
+            byteArrayOf(0x84.toByte()) + ByteArray(4) +
+            byteArrayOf(0x18, 0x53, 0x80.toByte(), 0x67, 0x01, 0, 0, 0, 0, 0, 0, 8) +
+            ByteArray(8)
+        val tagged = WebmTagger.tag(
+            bytes = webm,
+            title = "Track",
+            artist = "Artist",
+            album = null,
+            lyrics = null,
+            cover = jpeg,
+            coverMime = "image/jpeg",
+        )
+        val pic = EmbeddedArt.extract(MemReader(tagged))
+        assertEquals("image/jpeg", pic?.mime)
+        assertTrue(pic?.bytes?.contentEquals(jpeg) == true)
     }
 }

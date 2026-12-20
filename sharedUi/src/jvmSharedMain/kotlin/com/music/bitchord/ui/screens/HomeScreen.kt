@@ -13,6 +13,8 @@ package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.components.AnimatedDiya
+import com.music.bitchord.ui.components.immediateTapDuringFling
+import com.music.bitchord.ui.components.rememberImmediateTapGuard
 import com.music.bitchord.ui.utils.FestivalTheme
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.sharedui.resources.*
@@ -47,6 +49,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import com.music.bitchord.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.items
@@ -75,7 +79,10 @@ import com.music.bitchord.ui.theme.LocalSeasonalTheme
 import com.music.bitchord.ui.theme.SeasonalTheme
 import com.music.bitchord.ui.components.YourSpacePinBadge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.launch
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -99,6 +106,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
@@ -258,8 +266,33 @@ fun HomeScreen(
     val homeReplayVisible by AppUi.host.homeReplayVisible.collectAsStateWithLifecycle()
     val hideHomeVideos by AppUi.host.hideHomeVideos.collectAsStateWithLifecycle()
     val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
-    val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
+    val reduceAnimation by AppUi.host.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerPlatform.host.settings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val irisSettled by AppUi.host.launchIrisSettled.collectAsStateWithLifecycle()
+    val chipWave = remember { Animatable(if (irisSettled || reduceAnimation) 1f else 0f) }
+    val feedWave = remember { Animatable(if (irisSettled || reduceAnimation) 1f else 0f) }
+    LaunchedEffect(irisSettled, reduceAnimation) {
+        if (irisSettled) {
+            if (reduceAnimation) {
+                chipWave.snapTo(1f)
+                feedWave.snapTo(1f)
+            } else if (chipWave.value < 1f || feedWave.value < 1f) {
+                launch {
+                    chipWave.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                    )
+                }
+                launch {
+                    delay(55L)
+                    feedWave.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                    )
+                }
+            }
+        }
+    }
     var localSelectedMood by remember { mutableStateOf(HomeMood.ALL) }
     val selectedMood = selectedHomeMood ?: localSelectedMood
     val isMoodFeedActive = designStyle == AppDesignStyle.CHORDPLAY && selectedMood != HomeMood.ALL
@@ -552,28 +585,35 @@ fun HomeScreen(
                             accentColors = chipAccents,
                             replayYear = replayYear,
                             seasonalWinter = isWinterTheme,
-                            modifier = Modifier.padding(bottom = 4.dp),
+                            modifier = Modifier
+                                .padding(bottom = 4.dp)
+                                .graphicsLayer {
+                                    val p = chipWave.value
+                                    alpha = p
+                                    translationY = (1f - p) * 8.dp.toPx()
+                                },
                         )
                     }
                 }
+            val feedScope = WaveSettlingListScope(this) { feedWave.value }
             if (!signedIn && onSignIn != null) {
-                item(key = "home:sign-in", contentType = LazyContent.MESSAGE) {
+                feedScope.item(key = "home:sign-in", contentType = LazyContent.MESSAGE) {
                     SignInBanner(onSignIn = onSignIn, modifier = Modifier.padding(bottom = 8.dp))
                 }
             }
             when (effectiveState) {
                 is UiState.Loading -> {
                     if (recentlyPlayedLoading && !isMoodFeedActive) {
-                        recentlyPlayedSkeleton(listLayout = recentsViewType == LibraryViewType.LIST)
+                        feedScope.recentlyPlayedSkeleton(listLayout = recentsViewType == LibraryViewType.LIST)
                         // Recents owns the leading layout while its request is
                         // pending, so the feed behind it starts with ordinary
                         // shelf placeholders rather than another hero card.
-                        feedSkeleton(firstIsHero = false)
+                        feedScope.feedSkeleton(firstIsHero = false)
                     } else {
-                        feedSkeleton(firstIsHero = leadHero && !isMoodFeedActive)
+                        feedScope.feedSkeleton(firstIsHero = leadHero && !isMoodFeedActive)
                     }
                 }
-                is UiState.Error -> item(key = "home:error", contentType = LazyContent.MESSAGE) {
+                is UiState.Error -> feedScope.item(key = "home:error", contentType = LazyContent.MESSAGE) {
                     MessageState(
                         effectiveState.message,
                         actionLabel = stringResource(Res.string.retry),
@@ -584,13 +624,13 @@ fun HomeScreen(
                 }
                 is UiState.Success -> {
                     if (recentlyPlayedLoading && !isMoodFeedActive) {
-                        recentlyPlayedSkeleton(listLayout = recentsViewType == LibraryViewType.LIST)
+                        feedScope.recentlyPlayedSkeleton(listLayout = recentsViewType == LibraryViewType.LIST)
                     }
                     // The loading skeleton already owns the hero slot. Until
                     // Recently Played lands, every real shelf must retain its
                     // compact-card layout instead of briefly becoming a hero.
 
-                    itemsHomeEntries(
+                    feedScope.itemsHomeEntries(
                         entries = orderedEntries,
                         speedDialItems = speedDialItems,
                         mixesDialItems = effectiveMixesDialItems,
@@ -624,10 +664,13 @@ fun HomeScreen(
                         onFindMoodClick = onFindMoodClick,
                         onFindMoodShowAll = onFindMoodShowAll,
                     )
-                    if (activeLoadingMore) feedMoreSkeleton()
+                    if (activeLoadingMore) feedScope.feedMoreSkeleton()
                     if (!activeLoadingMore && onCustomize != null) {
-                        item(key = "home:customize_footer", contentType = "customize-footer") {
-                            HomeCustomizeFooterButton(onClick = onCustomize)
+                        feedScope.item(key = "home:customize_footer", contentType = "customize-footer") {
+                            HomeCustomizeFooterButton(
+                                onClick = onCustomize,
+                                isScrollInProgress = { listState.isScrollInProgress },
+                            )
                         }
                     }
                 }
@@ -657,10 +700,17 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeCustomizeFooterButton(onClick: () -> Unit) {
+private fun HomeCustomizeFooterButton(
+    onClick: () -> Unit,
+    isScrollInProgress: () -> Boolean = { false },
+) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val bg = if (isDark) Color.White else Color(0xFF141418)
     val contentColor = if (isDark) Color.Black else Color.White
+    val tapGuard = rememberImmediateTapGuard()
+    val guardedOnClick: () -> Unit = {
+        if (!tapGuard.consumeIfDuplicate()) onClick()
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -671,7 +721,12 @@ private fun HomeCustomizeFooterButton(onClick: () -> Unit) {
             modifier = Modifier
                 .clip(CircleShape)
                 .background(bg, CircleShape)
-                .clickable(onClick = onClick)
+                .immediateTapDuringFling(
+                    isScrollInProgress = isScrollInProgress,
+                    onClick = onClick,
+                    guard = tapGuard,
+                )
+                .clickable(role = Role.Button, onClick = guardedOnClick)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -687,6 +742,55 @@ private fun HomeCustomizeFooterButton(onClick: () -> Unit) {
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = contentColor,
             )
+        }
+    }
+}
+
+/**
+ * Wraps emitted feed items in a lightweight [graphicsLayer] driven by the
+ * post-iris settle wave so the header and chip row stay independently timed
+ * without recomposing on each animation frame.
+ */
+private class WaveSettlingListScope(
+    private val delegate: LazyListScope,
+    private val wave: () -> Float,
+) : LazyListScope by delegate {
+    override fun item(
+        key: Any?,
+        contentType: Any?,
+        content: @Composable LazyItemScope.() -> Unit,
+    ) {
+        val getWave = wave
+        delegate.item(key, contentType) {
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val p = getWave()
+                    alpha = p
+                    translationY = (1f - p) * 8.dp.toPx()
+                },
+            ) {
+                content()
+            }
+        }
+    }
+
+    override fun items(
+        count: Int,
+        key: ((index: Int) -> Any)?,
+        contentType: (index: Int) -> Any?,
+        itemContent: @Composable LazyItemScope.(index: Int) -> Unit,
+    ) {
+        val getWave = wave
+        delegate.items(count, key, contentType) { index ->
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val p = getWave()
+                    alpha = p
+                    translationY = (1f - p) * 8.dp.toPx()
+                },
+            ) {
+                itemContent(index)
+            }
         }
     }
 }
@@ -2137,6 +2241,11 @@ internal fun libraryTileStyle(item: ShelfItem): LibraryTileStyle? {
     }
     val id = item.browseId
     return when {
+        id == "local:on_device" || item.title.equals("On-Device Music", ignoreCase = true) -> LibraryTileStyle(
+            key = "local:on_device",
+            colors = listOf(Color(0xFF1E3C72), Color(0xFF2A5298)),
+            icon = Icons.Rounded.LibraryMusic,
+        )
         id == "local:all" || item.title.equals("Local Music", ignoreCase = true) -> LibraryTileStyle(
             key = "local:all",
             colors = listOf(Color(0xFF134E5E), Color(0xFF71B280)),
@@ -2270,9 +2379,49 @@ private fun ServiceCard(
     }
 }
 
+@Composable
+fun LibraryBadgePill(
+    badge: LibraryItemBadge,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val (labelRes, container, content) = when (badge) {
+        LibraryItemBadge.DOWNLOADED -> Triple(
+            Res.string.downloaded,
+            scheme.primary.copy(alpha = 0.14f),
+            scheme.primary,
+        )
+        LibraryItemBadge.LOCAL -> Triple(
+            Res.string.library_badge_local,
+            scheme.secondaryContainer.copy(alpha = 0.85f),
+            scheme.onSecondaryContainer,
+        )
+        LibraryItemBadge.ONLINE_ONLY -> Triple(
+            Res.string.library_badge_online_only,
+            scheme.surfaceVariant.copy(alpha = 0.9f),
+            scheme.onSurfaceVariant,
+        )
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(container)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = content,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ShelfCard(
+fun ShelfCard(
     item: ShelfItem,
     onClick: () -> Unit,
     onLongPress: (() -> Unit)? = null,
@@ -2290,11 +2439,14 @@ internal fun ShelfCard(
     artwork: (@Composable () -> Unit)? = null,
     artworkModifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
+    badge: LibraryItemBadge? = null,
+    dimmed: Boolean = false,
 ) {
     val squareVideoThumbnails by AppUi.host.squareVideoThumbnails.collectAsStateWithLifecycle()
     val specialTile = if (artwork == null) libraryTileStyle(item) else null
     Column(
         modifier = modifier
+            .alpha(if (dimmed) 0.52f else 1f)
             .press3D(enabled = enableTilt)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
@@ -2381,15 +2533,28 @@ internal fun ShelfCard(
             )
         }
         val cleanSub = localizeCardSubtitle(item.subtitle)
-        if (cleanSub.isNotBlank() && !cleanSub.equals(item.title, ignoreCase = true)) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = cleanSub,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        val hasSubtitle = cleanSub.isNotBlank() && !cleanSub.equals(item.title, ignoreCase = true)
+        if (badge != null || hasSubtitle) {
+            Spacer(Modifier.height(3.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (badge != null) {
+                    LibraryBadgePill(badge)
+                }
+                if (hasSubtitle) {
+                    Text(
+                        text = cleanSub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            }
         }
     }
 }

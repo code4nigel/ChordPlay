@@ -16,11 +16,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.bitchord.data.settings.AppDesignStyle
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.data.settings.LibrarySourceFilter
 import com.music.bitchord.data.settings.LibraryViewMode
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.SpeedDialLayoutMode
 import com.music.bitchord.data.settings.SpeedDialSource
 import com.music.bitchord.data.settings.SpeedDialTileStyle
+import com.music.bitchord.data.stats.ActivityStatsSnapshot
 import com.music.bitchord.data.model.ShelfItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,11 +71,21 @@ interface AppUiHost {
 
     fun setLibrarySort(value: LibrarySort) {}
 
+    /** Local song/collection play counts, lastPlayedAt, and modifiedAt timestamps. */
+    val activityStats: StateFlow<ActivityStatsSnapshot>
+        get() = MutableStateFlow(ActivityStatsSnapshot())
+
     /** Display mode for a Library "Show all" page: grid cards or full-width list rows. */
     val libraryViewMode: StateFlow<LibraryViewMode>
         get() = MutableStateFlow(LibraryViewMode.GRID)
 
     fun setLibraryViewMode(value: LibraryViewMode) {}
+
+    /** Active top-level source filter for the Library screen switcher. */
+    val librarySourceFilter: StateFlow<LibrarySourceFilter>
+        get() = MutableStateFlow(LibrarySourceFilter.ALL)
+
+    fun setLibrarySourceFilter(value: LibrarySourceFilter) {}
 
     /** Layout mode for the Speed Dial section on Home. */
     val speedDialLayoutMode: StateFlow<SpeedDialLayoutMode>
@@ -169,10 +181,16 @@ interface AppUiHost {
     val idleAnimationFrameMs: StateFlow<Long>
         get() = MutableStateFlow(0L)
 
+    /** Fires once when the launch splash iris (or crossfade) settles. */
+    val launchIrisSettled: StateFlow<Boolean>
+        get() = DefaultIrisSettled
+
     /** Video ids of the tracks already downloaded, for the mark on their rows. */
     @Composable
     fun downloadedIds(): Set<String>
 }
+
+private val DefaultIrisSettled = MutableStateFlow(true)
 
 object AppUi {
     @Volatile

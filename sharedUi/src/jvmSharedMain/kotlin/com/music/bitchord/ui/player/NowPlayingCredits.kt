@@ -14,6 +14,7 @@ package com.music.bitchord.ui.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -54,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.sharedui.resources.Res
@@ -114,8 +115,11 @@ internal fun PortraitCredits(
     lyricsOpen: Boolean = false,
     canShareLyrics: Boolean = false,
     onShareLyrics: (() -> Unit)? = null,
+    useScrollingPills: Boolean = false,
     reduceAnimation: Boolean = false,
+    palette: MeshPalette = remember { MeshPalette(emptyList()) },
 ) {
+    val pillAccent = rememberLiftedArtworkAccents(palette).primary
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -142,13 +146,7 @@ internal fun PortraitCredits(
     ) {
         Box(
             modifier = Modifier
-                .weight(1f)
-                .graphicsLayer {
-                    val scale = 1f - 0.2f * p()
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TransformOrigin(0f, 0.5f)
-                },
+                .weight(1f),
         ) {
             var titleOverflowing by remember { mutableStateOf(false) }
             Crossfade(
@@ -157,11 +155,12 @@ internal fun PortraitCredits(
                 label = "playerCredits",
             ) {
                 val scrolling = scrolls()
+                val collapseP = p()
                 Column {
                     MarqueeText(
                         text = song.title,
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = if (isWavePlay) 24.sp else 20.sp,
+                            fontSize = lerp(if (isWavePlay) 24.sp else 20.sp, 18.sp, collapseP),
                             fontWeight = FontWeight.Bold,
                         ),
                         color = Color.White,
@@ -181,7 +180,7 @@ internal fun PortraitCredits(
                         },
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.W500,
-                            fontSize = if (isWavePlay) 16.sp else 20.sp,
+                            fontSize = lerp(if (isWavePlay) 16.sp else 20.sp, 13.5.sp, collapseP),
                         ),
                         color = Color.White.copy(alpha = if (isWavePlay) 0.65f else 0.55f),
                         enabled = scrolling,
@@ -203,14 +202,27 @@ internal fun PortraitCredits(
             }
         }
         Spacer(Modifier.width(10.dp))
+        val showShareLyrics = lyricsOpen && canShareLyrics && onShareLyrics != null
+        val showAddToPlaylist = !useScrollingPills && onAddToPlaylist != null && (song.localUri == null || isModernOrVinyl)
+        val standaloneCircle = useScrollingPills && !showShareLyrics
         Row(
             modifier = Modifier
-                .videoDockGlassPill(hazeState = playerHaze)
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .animateContentSize(
+                    animationSpec = if (reduceAnimation) {
+                        snap()
+                    } else {
+                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                    },
+                )
+                .videoDockGlassPill(hazeState = playerHaze, accentColor = pillAccent)
+                .padding(
+                    horizontal = if (standaloneCircle) 0.dp else 4.dp,
+                    vertical = if (standaloneCircle) 0.dp else 2.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (signedIn && song.localUri == null) {
+            if (!useScrollingPills && signedIn && song.localUri == null) {
                 val liked = likeStatus == LikeStatus.LIKE
                 val heartTint by animateColorAsState(
                     targetValue = if (liked) Color(0xFFFF2D55) else Color.White.copy(alpha = 0.85f),
@@ -253,8 +265,6 @@ internal fun PortraitCredits(
                     )
                 }
             }
-            val showShareLyrics = lyricsOpen && canShareLyrics && onShareLyrics != null
-            val showAddToPlaylist = onAddToPlaylist != null && (song.localUri == null || isModernOrVinyl)
             if (showShareLyrics || showAddToPlaylist) {
                 AnimatedContent(
                     targetState = showShareLyrics,
@@ -317,7 +327,7 @@ internal fun PortraitCredits(
             }
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(if (standaloneCircle) lerp(40.dp, 38.dp, p()) else 34.dp)
                     .menuAnchor()
                     .clip(CircleShape)
                     .clickable(

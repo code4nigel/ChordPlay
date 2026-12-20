@@ -30,6 +30,7 @@ import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.util.Log
+import java.io.FileDescriptor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -213,6 +214,7 @@ object AudioDecoder {
         val actualStartSeconds: Double,
         val effectiveDurationSeconds: Double,
         val reachedEos: Boolean,
+        val isSparseSampled: Boolean = false,
     )
 
     fun decodeRegion(
@@ -253,6 +255,91 @@ object AudioDecoder {
     }
 
     /**
+     * Fast sparse-seek waveform extractor backed by a direct [FileDescriptor] so
+     * `MediaExtractor` reads stay in native code without Binder-IPC `MediaDataSource` callbacks.
+     *
+     * Seeks across [binCount] evenly spaced windows, decodes ~40 ms per bin directly from raw
+     * PCM [ByteBuffer]s (no full float arrays), and falls back to sequential [decodeWaveformBins]
+     * if the container is unseekable, duration is unknown, or seeks collapse onto too few sync points.
+     */
+    fun decodeWaveformBinsFast(
+        fileDescriptor: FileDescriptor,
+        binCount: Int,
+        durationHintSeconds: Double,
+        abort: () -> Boolean = { false },
+        onProgress: ((bins: FloatArray, hasData: BooleanArray, measuredFraction: Float, effectiveDurationSec: Double) -> Unit)? = null,
+    ): WaveformBinResult? {
+        var aborted = false
+        val sparse = decodeWaveformBinsFastInternal(
+            configureExtractor = { it.setDataSource(fileDescriptor) },
+            binCount = binCount,
+            durationHintSeconds = durationHintSeconds,
+            abort = {
+                val shouldAbort = abort()
+                if (shouldAbort) aborted = true
+                shouldAbort
+            },
+        )
+        if (sparse != null) return sparse
+        if (aborted) return null
+        return decodeWaveformBinsInternal(
+            configureExtractor = { it.setDataSource(fileDescriptor) },
+            binCount = binCount,
+            durationHintSeconds = durationHintSeconds,
+            abort = abort,
+            onProgress = onProgress,
+        )
+    }
+
+    /**
+     * Fast sparse-seek waveform extractor over a [MediaDataSource] (e.g., cached streams),
+     * falling back to sequential [decodeWaveformBins] when sparse seeking is unsuitable.
+     */
+    fun decodeWaveformBinsFast(
+        source: MediaDataSource,
+        binCount: Int,
+        durationHintSeconds: Double,
+        abort: () -> Boolean = { false },
+        onProgress: ((bins: FloatArray, hasData: BooleanArray, measuredFraction: Float, effectiveDurationSec: Double) -> Unit)? = null,
+    ): WaveformBinResult? {
+        var aborted = false
+        val sparse = decodeWaveformBinsFastInternal(
+            configureExtractor = { it.setDataSource(source) },
+            binCount = binCount,
+            durationHintSeconds = durationHintSeconds,
+            abort = {
+                val shouldAbort = abort()
+                if (shouldAbort) aborted = true
+                shouldAbort
+            },
+        )
+        if (sparse != null) return sparse
+        if (aborted) return null
+        return decodeWaveformBinsInternal(
+            configureExtractor = { it.setDataSource(source) },
+            binCount = binCount,
+            durationHintSeconds = durationHintSeconds,
+            abort = abort,
+            onProgress = onProgress,
+        )
+    }
+
+    /** Direct [FileDescriptor] overload of sequential [decodeWaveformBins]. */
+    fun decodeWaveformBins(
+        fileDescriptor: FileDescriptor,
+        binCount: Int,
+        durationHintSeconds: Double,
+        abort: () -> Boolean = { false },
+        onProgress: ((bins: FloatArray, hasData: BooleanArray, measuredFraction: Float, effectiveDurationSec: Double) -> Unit)? = null,
+    ): WaveformBinResult? = decodeWaveformBinsInternal(
+        configureExtractor = { it.setDataSource(fileDescriptor) },
+        binCount = binCount,
+        durationHintSeconds = durationHintSeconds,
+        abort = abort,
+        onProgress = onProgress,
+    )
+
+    /**
      * Streaming whole-track waveform extractor that reduces PCM buffers directly into
      * [binCount] RMS/Peak amplitude bins in-place (< 32 KB heap, zero 40 MB PCM arrays).
      *
@@ -265,12 +352,340 @@ object AudioDecoder {
         durationHintSeconds: Double,
         abort: () -> Boolean = { false },
         onProgress: ((bins: FloatArray, hasData: BooleanArray, measuredFraction: Float, effectiveDurationSec: Double) -> Unit)? = null,
+    ): WaveformBinResult? = decodeWaveformBinsInternal(
+        configureExtractor = { it.setDataSource(source) },
+        binCount = binCount,
+        durationHintSeconds = durationHintSeconds,
+        abort = abort,
+        onProgress = onProgress,
+    )
+
+    private fun decodeWaveformBinsFastInternal(
+        configureExtractor: (MediaExtractor) -> Unit,
+        binCount: Int,
+        durationHintSeconds: Double,
+        abort: () -> Boolean,
     ): WaveformBinResult? {
         if (binCount <= 0) return null
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            extractor.setDataSource(source)
+            configureExtractor(extractor)
+            val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
+                extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            } ?: return null
+            extractor.selectTrack(trackIndex)
+            val format = extractor.getTrackFormat(trackIndex)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: return null
+            val containerDurSec = format.longOrNull(MediaFormat.KEY_DURATION)
+                ?.takeIf { it > 0L }
+                ?.div(1_000_000.0)
+            val effectiveDuration = when {
+                containerDurSec != null && containerDurSec.isFinite() && containerDurSec > 0.0 -> containerDurSec
+                durationHintSeconds.isFinite() && durationHintSeconds > 0.0 -> durationHintSeconds
+                else -> return null
+            }
+
+            codec = runCatching { MediaCodec.createDecoderByType(mime) }
+                .onFailure { Log.w(TAG, "No decoder for $mime", it) }
+                .getOrNull() ?: return null
+            codec.configure(format, null, null, 0)
+            codec.start()
+
+            val binSumSq = DoubleArray(binCount)
+            val binPeak = FloatArray(binCount)
+            val binCountSamples = IntArray(binCount)
+            val distinctSyncBuckets = HashSet<Long>(binCount)
+
+            val bufferInfo = MediaCodec.BufferInfo()
+            var outputChannels = max(1, format.intOrNull(MediaFormat.KEY_CHANNEL_COUNT) ?: 1)
+            var outputRate = format.intOrNull(MediaFormat.KEY_SAMPLE_RATE) ?: 0
+            var pcmEncoding = format.intOrNull(MediaFormat.KEY_PCM_ENCODING) ?: AudioFormat.ENCODING_PCM_16BIT
+            var totalFrames = 0L
+            val maxSeekUs = max(0L, ((effectiveDuration - 0.15).coerceAtLeast(0.0) * 1_000_000.0).toLong())
+            val maxExpectedDistinct = max(2, (effectiveDuration / 0.25).toInt())
+            val minDistinctRequired = minOf(SPARSE_MIN_DISTINCT_SEEKS, maxExpectedDistinct, max(2, binCount / 4))
+            val earlyBailBin = max(4, binCount / 3)
+
+            for (b in 0 until binCount) {
+                if (abort()) return null
+                val targetUs = (((b + 0.5) / binCount) * effectiveDuration * 1_000_000.0)
+                    .toLong()
+                    .coerceIn(0L, maxSeekUs)
+                if (b > 0) {
+                    val flushed = runCatching { codec.flush() }.isSuccess
+                    if (!flushed) return null
+                }
+                extractor.seekTo(targetUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                var sampleTimeUs = extractor.sampleTime
+                // On containers with coarse cluster cues (e.g., WebM Opus), advance compressed
+                // packets up to just before targetUs so adjacent bins don't read the same cue.
+                if (sampleTimeUs >= 0L && targetUs - sampleTimeUs > SPARSE_COARSE_SEEK_THRESHOLD_US) {
+                    val primeStartUs = max(0L, targetUs - SPARSE_PRIME_LEAD_US)
+                    var skipped = 0
+                    var prevTimeUs = sampleTimeUs
+                    while (skipped < SPARSE_MAX_SKIP_PACKETS && sampleTimeUs in 0L until primeStartUs) {
+                        if (!extractor.advance()) break
+                        val nextTimeUs = extractor.sampleTime
+                        if (nextTimeUs < 0L || nextTimeUs <= prevTimeUs) break
+                        prevTimeUs = nextTimeUs
+                        sampleTimeUs = nextTimeUs
+                        skipped++
+                    }
+                }
+                if (sampleTimeUs >= 0L) {
+                    distinctSyncBuckets.add(sampleTimeUs / 50_000L)
+                }
+
+                val minFramesForWindow = if (outputRate > 0) {
+                    max(256, (outputRate * SPARSE_WINDOW_SECONDS).roundToInt())
+                } else {
+                    1_764
+                }
+                var windowFrames = 0
+                var fedPackets = 0
+                var outputBuffers = 0
+                var inputDone = false
+                var outputDone = false
+                var windowIdle = 0
+
+                while (windowFrames < minFramesForWindow &&
+                    !outputDone &&
+                    outputBuffers < SPARSE_MAX_OUTPUT_BUFFERS &&
+                    windowIdle < SPARSE_MAX_IDLE_SPINS
+                ) {
+                    if (abort()) return null
+                    var madeProgress = false
+
+                    var fed = 0
+                    while (!inputDone && fedPackets < SPARSE_MAX_WINDOW_PACKETS && fed < 2) {
+                        val inputIndex = codec.dequeueInputBuffer(0L)
+                        if (inputIndex < 0) break
+                        fed++
+                        val inputBuffer = codec.getInputBuffer(inputIndex)
+                        if (inputBuffer == null) {
+                            codec.queueInputBuffer(inputIndex, 0, 0, 0, 0)
+                            break
+                        }
+                        madeProgress = true
+                        val sampleSize = extractor.readSampleData(inputBuffer, 0)
+                        val packetTimeUs = extractor.sampleTime
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(inputIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(inputIndex, 0, sampleSize, packetTimeUs, 0)
+                            fedPackets++
+                            extractor.advance()
+                        }
+                    }
+
+                    var firstOutputWait = if (madeProgress) 0L else IDLE_TIMEOUT_US
+                    while (!outputDone &&
+                        windowFrames < minFramesForWindow &&
+                        outputBuffers < SPARSE_MAX_OUTPUT_BUFFERS
+                    ) {
+                        if (abort()) return null
+                        val outputIndex = codec.dequeueOutputBuffer(bufferInfo, firstOutputWait)
+                        firstOutputWait = 0L
+                        when {
+                            outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                                madeProgress = true
+                                val newFormat = codec.outputFormat
+                                outputRate = newFormat.intOrNull(MediaFormat.KEY_SAMPLE_RATE) ?: outputRate
+                                outputChannels = max(1, newFormat.intOrNull(MediaFormat.KEY_CHANNEL_COUNT) ?: outputChannels)
+                                pcmEncoding = newFormat.intOrNull(MediaFormat.KEY_PCM_ENCODING) ?: pcmEncoding
+                            }
+                            outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER ||
+                                outputIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> break
+                            outputIndex >= 0 -> {
+                                madeProgress = true
+                                if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                                    outputDone = true
+                                }
+                                if (bufferInfo.size > 0 && outputRate > 0) {
+                                    codec.getOutputBuffer(outputIndex)?.let { output ->
+                                        val frames = accumulateRawPcmIntoBin(
+                                            buffer = output,
+                                            info = bufferInfo,
+                                            channels = outputChannels,
+                                            pcmEncoding = pcmEncoding,
+                                            binIndex = b,
+                                            binSumSq = binSumSq,
+                                            binPeak = binPeak,
+                                            binCountSamples = binCountSamples,
+                                        )
+                                        if (frames > 0) {
+                                            windowFrames += frames
+                                            totalFrames += frames
+                                            outputBuffers++
+                                        }
+                                    }
+                                }
+                                codec.releaseOutputBuffer(outputIndex, false)
+                            }
+                        }
+                    }
+
+                    if (madeProgress) {
+                        windowIdle = 0
+                    } else {
+                        windowIdle++
+                    }
+                }
+
+                if (b == earlyBailBin && distinctSyncBuckets.size <= 2 && minDistinctRequired > 2) {
+                    return null
+                }
+            }
+
+            if (outputRate <= 0 || totalFrames <= 0L) return null
+            val measuredCount = binCountSamples.count { it > 0 }
+            if (distinctSyncBuckets.size < minDistinctRequired ||
+                measuredCount < (binCount * SPARSE_MIN_COVERAGE).toInt()
+            ) {
+                return null
+            }
+
+            val bins = FloatArray(binCount)
+            val hasData = BooleanArray(binCount)
+            for (b in 0 until binCount) {
+                val cnt = binCountSamples[b]
+                if (cnt > 0) {
+                    val rms = sqrt(binSumSq[b] / cnt).toFloat()
+                    bins[b] = 0.62f * rms + 0.38f * binPeak[b]
+                    hasData[b] = true
+                }
+            }
+            // Bridge any isolated empty bin (e.g. near EOF) from its closest measured neighbor.
+            if (measuredCount < binCount && measuredCount >= (binCount * 0.75f).toInt()) {
+                for (b in 0 until binCount) {
+                    if (hasData[b]) continue
+                    val prev = (b - 1 downTo 0).firstOrNull { hasData[it] }
+                    val next = (b + 1 until binCount).firstOrNull { hasData[it] }
+                    val fill = when {
+                        prev != null && next != null -> 0.5f * (bins[prev] + bins[next])
+                        prev != null -> bins[prev]
+                        next != null -> bins[next]
+                        else -> continue
+                    }
+                    bins[b] = fill
+                    hasData[b] = true
+                }
+            }
+            return WaveformBinResult(
+                bins = bins,
+                hasData = hasData,
+                decodedSeconds = totalFrames.toDouble() / outputRate,
+                actualStartSeconds = 0.0,
+                effectiveDurationSeconds = effectiveDuration,
+                reachedEos = measuredCount >= (binCount * 0.75f).toInt(),
+                isSparseSampled = true,
+            )
+        } catch (error: Exception) {
+            Log.w(TAG, "Sparse waveform decode failed, falling back to sequential", error)
+            return null
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { extractor.release() }
+        }
+    }
+
+    /**
+     * Computes RMS/peak stats directly from a raw PCM [ByteBuffer] without allocating
+     * intermediate float/short/byte arrays. Returns the number of decoded audio frames.
+     */
+    private fun accumulateRawPcmIntoBin(
+        buffer: ByteBuffer,
+        info: MediaCodec.BufferInfo,
+        channels: Int,
+        pcmEncoding: Int,
+        binIndex: Int,
+        binSumSq: DoubleArray,
+        binPeak: FloatArray,
+        binCountSamples: IntArray,
+    ): Int {
+        val safeChannels = max(1, channels)
+        val startOffset = info.offset.coerceAtLeast(0)
+        val endOffset = (startOffset + info.size.coerceAtLeast(0)).coerceAtMost(buffer.capacity())
+        val byteCount = (endOffset - startOffset).coerceAtLeast(0)
+        val bytesPerSample = when (pcmEncoding) {
+            AudioFormat.ENCODING_PCM_FLOAT, ENCODING_PCM_32BIT -> 4
+            ENCODING_PCM_24BIT_PACKED -> 3
+            AudioFormat.ENCODING_PCM_8BIT -> 1
+            else -> 2
+        }
+        val frameStrideBytes = bytesPerSample * safeChannels
+        val frames = byteCount / frameStrideBytes
+        if (frames <= 0) return 0
+
+        val step = max(1, frames / 48)
+        val invCh = 1f / safeChannels
+        var sumSq = binSumSq[binIndex]
+        var peak = binPeak[binIndex]
+        var count = binCountSamples[binIndex]
+        var f = 0
+        while (f < frames) {
+            val frameOffset = startOffset + f * frameStrideBytes
+            var chSum = 0f
+            for (c in 0 until safeChannels) {
+                val pos = frameOffset + c * bytesPerSample
+                val sample = when (pcmEncoding) {
+                    AudioFormat.ENCODING_PCM_FLOAT -> {
+                        val bits = (buffer.get(pos).toInt() and 0xFF) or
+                            ((buffer.get(pos + 1).toInt() and 0xFF) shl 8) or
+                            ((buffer.get(pos + 2).toInt() and 0xFF) shl 16) or
+                            ((buffer.get(pos + 3).toInt() and 0xFF) shl 24)
+                        val v = Float.fromBits(bits)
+                        if (v.isFinite()) v else 0f
+                    }
+                    AudioFormat.ENCODING_PCM_8BIT -> ((buffer.get(pos).toInt() and 0xFF) - 128) / 128f
+                    ENCODING_PCM_24BIT_PACKED -> {
+                        val raw = (buffer.get(pos).toInt() and 0xFF) or
+                            ((buffer.get(pos + 1).toInt() and 0xFF) shl 8) or
+                            (buffer.get(pos + 2).toInt() shl 16)
+                        raw / 8_388_608f
+                    }
+                    ENCODING_PCM_32BIT -> {
+                        val raw = (buffer.get(pos).toInt() and 0xFF) or
+                            ((buffer.get(pos + 1).toInt() and 0xFF) shl 8) or
+                            ((buffer.get(pos + 2).toInt() and 0xFF) shl 16) or
+                            (buffer.get(pos + 3).toInt() shl 24)
+                        (raw.toDouble() / 2_147_483_648.0).toFloat()
+                    }
+                    else -> {
+                        val lo = buffer.get(pos).toInt() and 0xFF
+                        val hi = buffer.get(pos + 1).toInt()
+                        ((hi shl 8) or lo) / 32768f
+                    }
+                }
+                chSum += sample
+            }
+            val a = abs(chSum * invCh)
+            sumSq += (a * a).toDouble()
+            if (a > peak) peak = a
+            count++
+            f += step
+        }
+        binSumSq[binIndex] = sumSq
+        binPeak[binIndex] = peak
+        binCountSamples[binIndex] = count
+        return frames
+    }
+
+    private fun decodeWaveformBinsInternal(
+        configureExtractor: (MediaExtractor) -> Unit,
+        binCount: Int,
+        durationHintSeconds: Double,
+        abort: () -> Boolean = { false },
+        onProgress: ((bins: FloatArray, hasData: BooleanArray, measuredFraction: Float, effectiveDurationSec: Double) -> Unit)? = null,
+    ): WaveformBinResult? {
+        if (binCount <= 0) return null
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            configureExtractor(extractor)
             val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
                 extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: return null
@@ -823,6 +1238,15 @@ object AudioDecoder {
     private const val IDLE_TIMEOUT_US = 2_000L
     private const val MAX_IDLE_SPINS = 1_500
     private const val MAX_PEAK_BINS = 12_000
+    private const val SPARSE_WINDOW_SECONDS = 0.04
+    private const val SPARSE_MAX_WINDOW_PACKETS = 10
+    private const val SPARSE_MAX_OUTPUT_BUFFERS = 4
+    private const val SPARSE_MAX_IDLE_SPINS = 60
+    private const val SPARSE_MIN_DISTINCT_SEEKS = 12
+    private const val SPARSE_MIN_COVERAGE = 0.65f
+    private const val SPARSE_COARSE_SEEK_THRESHOLD_US = 250_000L
+    private const val SPARSE_PRIME_LEAD_US = 60_000L
+    private const val SPARSE_MAX_SKIP_PACKETS = 300
     private const val ENCODING_PCM_24BIT_PACKED = 21
     private const val ENCODING_PCM_32BIT = 22
 }

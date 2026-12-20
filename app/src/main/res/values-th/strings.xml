@@ -2046,4 +2046,46 @@
     <string name="player_card_song_info">ข้อมูลเพลง</string>
     <string name="player_card_artist">เกี่ยวกับศิลปิน</string>
     <string name="playlist_short">เพลย์ลิสต์</string>
+    <string name="playlist_type_local">ในเครื่อง (บนอุปกรณ์)</string>
+    <string name="saved_on_device">บันทึกไว้ในอุปกรณ์นี้แล้ว</string>
+    <string name="songs_added_to_playlist_skipped_local">เพิ่ม %1$d เพลงไปยัง %2$s แล้ว (ข้ามเพลงในเครื่อง %3$d เพลง)</string>
+    <string name="offline_mode_song_not_downloaded">โหมดออฟไลน์เปิดอยู่ — เพลงนี้ยังไม่ได้ดาวน์โหลด</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="other">ข้าม %1$d เพลงออนไลน์ในโหมดออฟไลน์</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">ไม่มีเพลงออฟไลน์เหลืออยู่ในคิว</string>
+    <string name="on_device_music">เพลงในเครื่อง</string>
+    <string name="on_device_music_subtitle">เพลงที่ดาวน์โหลดและไฟล์เสียงในเครื่อง</string>
+    <string name="on_device_filter_all">ทั้งหมด</string>
+    <string name="on_device_filter_local">ในเครื่อง</string>
+    <string name="new_local_playlist">เพลย์ลิสต์ในเครื่องใหม่</string>
+    <string name="on_device_storage_permission_prompt">อนุญาตการเข้าถึงเสียงเพื่อรวมไฟล์เพลงในเครื่องของคุณ</string>
+    <string name="grant_access">อนุญาตการเข้าถึง</string>
+    <string name="no_on_device_music">ยังไม่มีเพลงในเครื่อง</string>
+    <string name="no_local_playlists">ยังไม่มีเพลย์ลิสต์ในเครื่องนี้</string>
+    <string name="create">สร้าง</string>
+    <string name="no_downloaded_tracks">ไม่มีเพลงที่ดาวน์โหลด</string>
+    <string name="online_only">ออนไลน์เท่านั้น</string>
+    <string name="offline_detail_unavailable">ไม่พร้อมใช้งานแบบออฟไลน์</string>
+    <string name="offline_home">หน้าหลักออฟไลน์</string>
+    <string name="offline_mode_banner_title">เปิดโหมดออฟไลน์อยู่</string>
+    <string name="offline_mode_banner_subtitle">แสดงเฉพาะเพลงที่มีในอุปกรณ์นี้</string>
+    <string name="go_online">ออนไลน์</string>
+    <string name="shuffle_all">สุ่มเล่นทั้งหมด</string>
+    <string name="offline_playlists">เพลย์ลิสต์ออฟไลน์</string>
+    <string name="on_device_albums">อัลบั้มในอุปกรณ์</string>
+    <string name="on_device_songs">เพลงในอุปกรณ์</string>
+    <string name="offline_home_empty_subtitle">ดาวน์โหลดเพลงหรืออนุญาตการเข้าถึงพื้นที่เก็บข้อมูลเพื่อฟังแบบออฟไลน์</string>
+    <string name="grant_storage_access">อนุญาตเข้าถึงพื้นที่เก็บข้อมูล</string>
+    <string name="turn_off_offline_mode">ปิดโหมดออฟไลน์</string>
+    <string name="add_custom_folder">+ เพิ่มโฟลเดอร์ที่กำหนดเอง</string>
+    <string name="add_custom_folder_subtitle">เลือกโฟลเดอร์เพิ่มเติมหรือไดเรกทอรีในการ์ด SD เพื่อสแกน</string>
+    <string name="remove_folder">ลบโฟลเดอร์</string>
+    <string name="custom_folder_badge">โฟลเดอร์ที่กำหนดเอง</string>
+    <string name="selected_audio_folders">โฟลเดอร์ที่จะสแกน</string>
+    <string name="no_folders_selected">ยังไม่ได้เลือกโฟลเดอร์</string>
+    <string name="no_folders_selected_subtitle">อนุญาตสิทธิ์เสียงหรือเพิ่มโฟลเดอร์ที่กำหนดเองเพื่อสแกน</string>
+    <plurals name="folder_track_count">
+        <item quantity="other">%d เพลง</item>
+    </plurals>
 </resources>

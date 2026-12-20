@@ -37,4 +37,10 @@
     <dimen name="widget_pill_height">78dp</dimen>
     <dimen name="widget_pill_art">64dp</dimen>
     <dimen name="widget_button_pill">38dp</dimen>
+
+    <!-- The 4×2 Speed Dial grid widget spacing and tile corner radius. -->
+    <dimen name="widget_speed_dial_tile_radius">12dp</dimen>
+    <dimen name="widget_speed_dial_tile_gap">8dp</dimen>
+    <dimen name="widget_speed_dial_padding_h">12dp</dimen>
+    <dimen name="widget_speed_dial_padding_v">10dp</dimen>
 </resources>

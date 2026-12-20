@@ -63,7 +63,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -146,6 +145,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -236,6 +236,9 @@ import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.SPOTIFY_BROWSE_ID
 import com.music.bitchord.ui.screens.libraryLinks
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
+import com.music.bitchord.ui.screens.ON_DEVICE_BROWSE_ID
+import com.music.bitchord.ui.screens.OnDevicePlaylistSource
+import com.music.bitchord.ui.screens.OnDeviceSourceFilter
 import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.PartyServerEditor
 import com.music.bitchord.data.settings.NavPage
@@ -258,6 +261,8 @@ import com.music.bitchord.playback.LinkRequest
 import com.music.bitchord.playback.MusicLink
 import com.music.bitchord.playback.OriginalVersion
 import com.music.bitchord.playback.PlayerDeepLink
+import com.music.bitchord.widget.SpeedDialTileKind
+import com.music.bitchord.widget.SpeedDialWidget
 import com.music.bitchord.playback.QueueBuilder
 import com.music.bitchord.playback.QueueCoordinator
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
@@ -283,6 +288,7 @@ import com.music.bitchord.playback.revertToOriginal
 import com.music.bitchord.playback.swapToVersion
 import com.music.bitchord.playback.smart.VersionAudioAligner
 import com.music.bitchord.download.DownloadSession
+import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.DownloadStore
 import com.music.bitchord.download.MediaTagger
 import com.music.bitchord.download.DownloadTarget
@@ -304,11 +310,8 @@ import com.music.bitchord.ui.components.ReorderPlaylistSheet
 import com.music.bitchord.ui.components.LongPressOrigin
 import com.music.bitchord.ui.components.MenuAnchor
 import com.music.bitchord.ui.components.IosMenuPopover
-import com.music.bitchord.ui.components.applyElasticMenuTouch
 import com.music.bitchord.ui.components.elasticMenuTouch
 import com.music.bitchord.ui.components.iosMenuPanel
-import com.music.bitchord.ui.components.observeElasticMenuTouch
-import com.music.bitchord.ui.components.rememberElasticMenuTouch
 import com.music.bitchord.ui.components.backdrop.backdrops.SnapshotBackdrop
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import com.music.bitchord.ui.utils.containSheetGestures
@@ -347,6 +350,10 @@ import com.music.bitchord.ui.components.LocalAppBackdropFrozen
 import com.music.bitchord.ui.components.LocalAppHazeState
 import com.music.bitchord.ui.components.LocalFrostedGlassDensity
 import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
+import com.music.bitchord.ui.components.LocalSurfaceStyle
+import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
+import com.music.bitchord.ui.components.resolveEffectiveSurfaceStyle
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.ui.components.LocalPageActive
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
@@ -364,6 +371,7 @@ import com.music.bitchord.ui.components.TopBarAccountButton
 import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.components.SearchField
 import com.music.bitchord.sharedui.resources.Res as SharedRes
+import com.music.bitchord.sharedui.resources.offline_search_hint
 import com.music.bitchord.sharedui.resources.search_hint
 import com.music.bitchord.sharedui.resources.search_library_hint
 import com.music.bitchord.sharedui.resources.search_addons_hint
@@ -389,6 +397,7 @@ import com.music.bitchord.ui.player.AudioImportSheet
 import com.music.bitchord.ui.player.NowPlayingScreen
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.ui.player.NowPlayingQueueTools
+import com.music.bitchord.ui.player.PlayerDownloadUiState
 import com.music.bitchord.ui.player.PlayerPanelHost
 import com.music.bitchord.ui.player.rememberFullArtworkBlurImage
 import com.music.bitchord.ui.player.FullArtworkBlurBackdrop
@@ -420,13 +429,18 @@ import com.music.bitchord.ui.screens.DetailScreen
 import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.LocalMusicScreen
 import com.music.bitchord.ui.screens.HomeScreen
+import com.music.bitchord.ui.screens.OfflineHomeScreen
+import com.music.bitchord.ui.screens.buildOfflineSearchQueue
 import com.music.bitchord.data.podcasts.PodcastsDial
 import com.music.bitchord.ui.screens.settings.sections.HomeShelvesCustomizeSheet
 import com.music.bitchord.ui.screens.settings.sections.PlayerCustomizeSheet
 import com.music.bitchord.ui.screens.settings.sections.PodcastShelvesCustomizeSheet
+import com.music.bitchord.data.model.DetailPage
+import com.music.bitchord.ui.screens.LibraryFilter
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
 import com.music.bitchord.ui.screens.LibrarySortMenu
+import com.music.bitchord.ui.screens.PlaylistSourceFilter
 import com.music.bitchord.ui.screens.MelodySaveDialog
 import com.music.bitchord.ui.screens.MelodyScreen
 import com.music.bitchord.ui.screens.MoodGenrePlaylistsScreen
@@ -437,9 +451,12 @@ import com.music.bitchord.data.melody.MelodyMood
 import com.music.bitchord.data.melody.MelodyRules
 import com.music.bitchord.data.melody.MelodyStore
 import com.music.bitchord.data.settings.AppDesignStyle
+import com.music.bitchord.data.settings.LibrarySourceFilter
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.HomeBrandLockupConfig
+import com.music.bitchord.ui.components.LibrarySourceLockupConfig
+import com.music.bitchord.ui.components.LibrarySourceSwitcher
 import com.music.bitchord.ui.components.WinterSnowOverlay
 import com.music.bitchord.ui.player.rememberArtworkColors
 import com.music.bitchord.ui.replay.ReplayScreen
@@ -572,9 +589,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var handledNativeSplashTransition = false
+    private val splashHydrationReady = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
+        if (savedInstanceState == null && !OnboardingState.shouldShow(this)) {
+            val gateDeadlineMs = android.os.SystemClock.elapsedRealtime() + 350L
+            splashScreen.setKeepOnScreenCondition {
+                !splashHydrationReady.get() &&
+                    android.os.SystemClock.elapsedRealtime() < gateDeadlineMs
+            }
+        } else {
+            splashHydrationReady.set(true)
+        }
         super.onCreate(savedInstanceState)
         handledNativeSplashTransition = attachLaunchSplashTransition(splashScreen, savedInstanceState)
         AndroidPlayerHost.setInPipMode(isInPictureInPictureMode)
@@ -601,6 +628,7 @@ class MainActivity : AppCompatActivity() {
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
         PlayerDeepLink.consume(intent)
+        SpeedDialWidget.consumeIntent(intent)
         JamInviteLink.consume(intent)
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         val handledByMusicLink = MusicLink.consume(intent)
@@ -611,6 +639,7 @@ class MainActivity : AppCompatActivity() {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val performancePolicy by AppSettings.performancePolicy.collectAsStateWithLifecycle()
             val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+            val surfaceStyle by AppSettings.surfaceStyle.collectAsStateWithLifecycle()
             val iosOverscrollFactory = rememberIosOverscrollFactory()
             val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
             val displayDensityScale by AppSettings.displayDensityScale.collectAsStateWithLifecycle()
@@ -660,16 +689,24 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                 val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+                val adaptiveBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
+                val reduceDynamicBlurRoot by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+                val effectiveSurfaceStyle = resolveEffectiveSurfaceStyle(
+                    selected = surfaceStyle,
+                    glassSupported = isGlassSupported(),
+                    reduceDynamicBlur = reduceDynamicBlurRoot,
+                )
                 val seasonalTheme by SeasonalThemeState.current.collectAsStateWithLifecycle()
-                val frostedGlassDensity = if (liquidGlassEnabled && isGlassSupported()) {
-                    (0.65f + 0.55f * liquidGlassIntensity).coerceIn(0.55f, 1.25f)
-                } else {
-                    1f
+                val frostedGlassDensity = when (effectiveSurfaceStyle) {
+                    SurfaceStyle.LIQUID_GLASS -> (0.65f + 0.55f * liquidGlassIntensity).coerceIn(0.55f, 1.25f)
+                    SurfaceStyle.FROST -> (0.78f + 0.40f * adaptiveBlurIntensity).coerceIn(0.65f, 1.18f)
+                    SurfaceStyle.SOLID -> 1f
                 }
                 CompositionLocalProvider(
                     LocalDensity provides scaledDensity,
                     LocalOverscrollFactory provides iosOverscrollFactory,
-                    LocalLiquidGlassEnabled provides liquidGlassEnabled,
+                    LocalLiquidGlassEnabled provides (effectiveSurfaceStyle == SurfaceStyle.LIQUID_GLASS),
+                    LocalSurfaceStyle provides surfaceStyle,
                     LocalFrostedGlassDensity provides frostedGlassDensity,
                     LocalSeasonalTheme provides seasonalTheme,
                     LocalAppBackdrop provides appBackdrop,
@@ -695,6 +732,10 @@ class MainActivity : AppCompatActivity() {
                 var onboardingReveal by remember { mutableFloatStateOf(0f) }
                 var launchAnimDone by rememberSaveable {
                     mutableStateOf(handledNativeSplashTransition || savedInstanceState != null)
+                }
+                LaunchedEffect(Unit) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    splashHydrationReady.set(true)
                 }
                 LaunchedEffect(showOnboarding) {
                     if (showOnboarding) {
@@ -804,12 +845,164 @@ class MainActivity : AppCompatActivity() {
         // one that just arrived and not the one the task was started with.
         setIntent(intent)
         PlayerDeepLink.consume(intent)
+        SpeedDialWidget.consumeIntent(intent)
         JamInviteLink.consume(intent)
         val handledByMusicLink = MusicLink.consume(intent)
         if (!handledByMusicLink) {
             AudioImportLink.consume(this, intent)
         }
     }
+}
+
+private fun buildAudioVersionToggle(
+    song: Song,
+    hasAlternateVersion: Boolean,
+    switchingAudioVersion: Boolean,
+    versionAlignmentInProgress: Boolean,
+    pendingVersionTargetIsVideo: Boolean?,
+    optimisticVersionSong: Song?,
+    convertedFromVideo: Song?,
+    convertedFromAudio: Song?,
+    convertedAudioId: String?,
+    convertedVideoId: String?,
+    keepVideoId: String?,
+    currentMediaId: String?,
+    hasController: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope,
+    onSetPendingTarget: (Boolean?) -> Unit,
+    onSetKeepVideoId: (String?) -> Unit,
+    onSetConvertedFromVideo: (Song?) -> Unit,
+    onSetConvertedAudioId: (String?) -> Unit,
+    onSetConvertedFromAudio: (Song?) -> Unit,
+    onSetConvertedVideoId: (String?) -> Unit,
+    onSetOptimisticVersionSong: (Song?) -> Unit,
+    onSwapToVersion: (Song) -> Unit,
+    onSwitchToMusicOnly: suspend (Song) -> Unit,
+    onSwitchToVideo: suspend (Song) -> Unit,
+): Pair<Boolean, (() -> Unit)?> {
+    val versionEffectiveSong = optimisticVersionSong?.takeIf {
+        it.videoId == convertedAudioId || it.videoId == convertedVideoId || it.videoId == keepVideoId ||
+            it.videoId == YtMusicRepository.cachedAudioVersion(song.videoId)?.videoId ||
+            it.videoId == YtMusicRepository.cachedVideoVersion(song.videoId)?.videoId
+    } ?: song
+    fun versionAlignmentPending(targetId: String): Boolean =
+        AppSettings.smartVersionAlignment.value &&
+            VersionAudioAligner.getCachedOffsetMs(song.videoId, targetId) == null
+    val versionSwitchBusy = switchingAudioVersion || versionAlignmentInProgress
+    val isAudio = when {
+        pendingVersionTargetIsVideo != null -> !pendingVersionTargetIsVideo
+        optimisticVersionSong != null -> !optimisticVersionSong.isVideo
+        else -> !song.isVideo && convertedVideoId != song.videoId
+    }
+    val toggle: (() -> Unit)? = if (hasAlternateVersion &&
+        (currentMediaId == song.videoId || versionSwitchBusy)
+    ) {
+        {
+            if (!versionSwitchBusy) {
+                onSetPendingTarget(isAudio)
+                when {
+                    !hasController -> onSetPendingTarget(null)
+                    convertedFromVideo != null && (
+                        convertedAudioId == song.videoId ||
+                            convertedAudioId == versionEffectiveSong.videoId ||
+                            convertedAudioId == optimisticVersionSong?.videoId
+                        ) -> {
+                        val original = convertedFromVideo
+                        onSetKeepVideoId(original.videoId)
+                        com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(original.videoId)
+                        onSetConvertedFromVideo(null)
+                        onSetConvertedAudioId(null)
+                        if (!versionAlignmentPending(original.videoId)) onSetOptimisticVersionSong(original)
+                        onSwapToVersion(original)
+                    }
+                    convertedFromAudio != null && (
+                        convertedVideoId == song.videoId ||
+                            convertedVideoId == versionEffectiveSong.videoId ||
+                            convertedVideoId == optimisticVersionSong?.videoId
+                        ) -> {
+                        val originalAudio = convertedFromAudio
+                        onSetKeepVideoId(null)
+                        com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(null)
+                        onSetConvertedFromAudio(null)
+                        onSetConvertedVideoId(null)
+                        if (!versionAlignmentPending(originalAudio.videoId)) onSetOptimisticVersionSong(originalAudio)
+                        onSwapToVersion(originalAudio)
+                    }
+                    versionEffectiveSong.isVideo || song.isVideo -> {
+                        val cached = YtMusicRepository.cachedAudioVersion(song.videoId)
+                            ?: YtMusicRepository.cachedAudioVersion(versionEffectiveSong.videoId)
+                        if (cached != null && cached.videoId != song.videoId &&
+                            !versionAlignmentPending(cached.videoId)
+                        ) {
+                            onSetKeepVideoId(null)
+                            com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(null)
+                            onSetOptimisticVersionSong(
+                                cached.copy(
+                                    isVideoOrigin = true,
+                                    queueTier = song.queueTier,
+                                    queueEntryId = song.queueEntryId,
+                                    radioName = song.radioName,
+                                    playbackSource = song.playbackSource,
+                                    playbackSourceType = song.playbackSourceType,
+                                    playbackSourceId = song.playbackSourceId,
+                                ),
+                            )
+                        }
+                        scope.launch { onSwitchToMusicOnly(song) }
+                    }
+                    else -> {
+                        val cached = YtMusicRepository.cachedVideoVersion(song.videoId)
+                            ?: YtMusicRepository.cachedVideoVersion(versionEffectiveSong.videoId)
+                        if (cached != null && cached.videoId != song.videoId &&
+                            !versionAlignmentPending(cached.videoId)
+                        ) {
+                            onSetKeepVideoId(cached.videoId)
+                            com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(cached.videoId)
+                            onSetOptimisticVersionSong(
+                                cached.copy(
+                                    queueTier = song.queueTier,
+                                    queueEntryId = song.queueEntryId,
+                                    radioName = song.radioName,
+                                    playbackSource = song.playbackSource,
+                                    playbackSourceType = song.playbackSourceType,
+                                    playbackSourceId = song.playbackSourceId,
+                                ),
+                            )
+                        }
+                        scope.launch { onSwitchToVideo(song) }
+                    }
+                }
+            }
+        }
+    } else {
+        null
+    }
+    return isAudio to toggle
+}
+
+@Stable
+private class BitChordTransientUiState {
+    var showSpotifyCanvasAuth by mutableStateOf(false)
+    var editingSource by mutableStateOf<SourceConfig?>(null)
+    var confirmJioSaavn by mutableStateOf(false)
+    var editingPartyServer by mutableStateOf(false)
+    var editingSignatureApi by mutableStateOf(false)
+    var showHistory by mutableStateOf(false)
+    var showMelodySave by mutableStateOf(false)
+    var melodySaveName by mutableStateOf("My Melody")
+    var savedLibraryDetailStack by mutableStateOf<List<DetailPage>>(emptyList())
+    var savedLibraryShowAll by mutableStateOf<HomeShelf?>(null)
+    var librarySortMenuOpen by mutableStateOf(false)
+    var showLyricsSources by mutableStateOf(false)
+    var showAppLanguage by mutableStateOf(false)
+    var showTranslationLanguage by mutableStateOf(false)
+    var showAccountSelector by mutableStateOf(false)
+    var showListenBrainzLogin by mutableStateOf(false)
+    var showLastfmLogin by mutableStateOf(false)
+    var showWebDavEditor by mutableStateOf(false)
+    var showSmbEditor by mutableStateOf(false)
+    var showDownloadManager by mutableStateOf(false)
+    var showDiscord by mutableStateOf(false)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -830,6 +1023,10 @@ private fun BitChordApp(
     appBackdrop: LayerBackdrop,
     viewModel: MainViewModel = viewModel(),
 ) {
+    val context = LocalContext.current
+    var hasStoragePermission by remember {
+        mutableStateOf(LocalMediaRepository.hasStoragePermission(context))
+    }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -837,6 +1034,20 @@ private fun BitChordApp(
                 androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
                     viewModel.checkLocaleChange()
                     viewModel.playlistDownloadSync.setForeground(true)
+                    val granted = LocalMediaRepository.hasStoragePermission(context)
+                    if (granted && !hasStoragePermission) {
+                        hasStoragePermission = true
+                        viewModel.reloadLocalDetail(ON_DEVICE_BROWSE_ID)
+                        viewModel.reloadLocalDetail("local:all")
+                        viewModel.reloadLocalDetail("local:downloads")
+                        viewModel.loadLibrarySongs()
+                        viewModel.refreshOfflineHome()
+                    } else {
+                        hasStoragePermission = granted
+                        if (AppSettings.offlineMode.value) {
+                            viewModel.refreshOfflineHome()
+                        }
+                    }
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> viewModel.playlistDownloadSync.setForeground(false)
                 else -> Unit
@@ -848,7 +1059,6 @@ private fun BitChordApp(
             viewModel.playlistDownloadSync.setForeground(false)
         }
     }
-    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val hazeState = remember { HazeState() }
     // Recording the backdrop layer costs a draw pass, so it only runs when a
@@ -857,7 +1067,8 @@ private fun BitChordApp(
     val isCarMode = isCarConnected || (context.getSystemService(android.content.Context.UI_MODE_SERVICE) as? android.app.UiModeManager)?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_CAR
     val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
     val useIntegratedDock = dockStyle != DockStyle.NORMAL
-    val glassActive = (dockStyle == DockStyle.LIQUID || LocalLiquidGlassEnabled.current) && isGlassSupported()
+    val effectiveSurfaceStyle = rememberEffectiveSurfaceStyle()
+    val glassActive = effectiveSurfaceStyle == SurfaceStyle.LIQUID_GLASS
     // "Reduce dynamic blur" keeps the glass bar's *shape* — the folding
     // now-playing-and-tabs component is a layout, not an effect, and dropping
     // back to the two stacked bars would be answering a question about material
@@ -899,6 +1110,7 @@ private fun BitChordApp(
      */
     var showNowPlaying by remember { mutableStateOf(false) }
     var openPlayAlongNonce by remember { mutableIntStateOf(0) }
+    var openCommentsNonce by remember { mutableIntStateOf(0) }
     var queueSaveOpen by rememberSaveable { mutableStateOf(false) }
     // Where the two ends of opening and closing the player meet: the mini
     // player's cover reports itself here, the sheet its offset, and the player
@@ -927,6 +1139,7 @@ private fun BitChordApp(
     val activeDock = playerDock.takeIf { !reducePlayerMotion }
     playerSheetMotion.animationSpeed = miniplayerAnimationSpeed
     playerSheetMotion.flingVelocity = with(LocalDensity.current) { PLAYER_PULL_FLING_VELOCITY.toPx() }
+    playerSheetMotion.dismissDistancePx = with(LocalDensity.current) { PLAYER_PULL_DISMISS_DISTANCE.toPx() }
     // How the app takes the player down, whatever for: a back press, or a page
     // opened from inside it. Set straight to false, the sheet left in one frame
     // on its window's own exit animation — the old fast drop, with a copy of the
@@ -976,37 +1189,25 @@ private fun BitChordApp(
     var showSources by rememberSaveable { mutableStateOf(false) }
     var showListenTogether by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
-    var showSpotifyCanvasAuth by remember { mutableStateOf(false) }
+    val transientUi = remember { BitChordTransientUiState() }
 
     // Hosted here rather than inside SourcesScreen so its frosted card has
     // something to blur: that screen is drawn inside the `hazeSource` subtree,
     // and a haze effect sampling the layer it is itself part of renders with no
     // background at all. Hosting it here also puts the scrim over the tab bar
     // and the mini player, like every other alert in the app.
-    var editingSource by remember { mutableStateOf<SourceConfig?>(null) }
-    var confirmJioSaavn by remember { mutableStateOf(false) }
-    var editingPartyServer by remember { mutableStateOf(false) }
-    var editingSignatureApi by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
     var showMelody by rememberSaveable { mutableStateOf(false) }
     var showYourSpaceCustomize by rememberSaveable { mutableStateOf(false) }
     var showGenres by rememberSaveable { mutableStateOf(false) }
     var showAllLiveStations by rememberSaveable { mutableStateOf(false) }
-    var showMelodySave by remember { mutableStateOf(false) }
-    var melodySaveName by remember { mutableStateOf("My Melody") }
     // A Library shelf's "Show all" — the shelf it was opened from, so its own
     // cards can be laid out again as a full-screen grid. See [LibraryGridPage].
     var libraryShowAll by remember { mutableStateOf<HomeShelf?>(null) }
+    var librarySelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var libraryPlaylistSourceFilter by rememberSaveable { mutableStateOf(PlaylistSourceFilter.ALL) }
+    var librarySearchQuery by rememberSaveable { mutableStateOf("") }
+    var librarySearchExpanded by rememberSaveable { mutableStateOf(false) }
     var detailActiveShelf by remember { mutableStateOf<HomeShelf?>(null) }
-    var librarySortMenuOpen by remember { mutableStateOf(false) }
-    var showLyricsSources by remember { mutableStateOf(false) }
-    var showAppLanguage by remember { mutableStateOf(false) }
-    var showTranslationLanguage by remember { mutableStateOf(false) }
-    var showAccountSelector by remember { mutableStateOf(false) }
-    var showListenBrainzLogin by remember { mutableStateOf(false) }
-    var showLastfmLogin by remember { mutableStateOf(false) }
-    var showWebDavEditor by remember { mutableStateOf(false) }
-    var showSmbEditor by remember { mutableStateOf(false) }
     /**
      * Whether the download manager is open.
      *
@@ -1014,12 +1215,10 @@ private fun BitChordApp(
      * either (see [com.music.bitchord.download.DownloadSession]), and a sheet
      * restored over an empty one would be a manager with nothing to manage.
      */
-    var showDownloadManager by remember { mutableStateOf(false) }
     // Discord Rich Presence: its own page under Account & integrations, its own
     // full-screen sign-in, and one slot for whichever of its alerts is open.
     // The alerts live out here rather than on the page because their scrim has
     // to cover the tab bar and mini player, which are drawn after it.
-    var showDiscord by remember { mutableStateOf(false) }
     var showSpotify by remember { mutableStateOf(false) }
     var showDiscordLogin by remember { mutableStateOf(false) }
     var showSpotifyLogin by remember { mutableStateOf(false) }
@@ -1131,7 +1330,6 @@ private fun BitChordApp(
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
     val podcastsFeedState by viewModel.podcastsFeed.collectAsStateWithLifecycle()
-    val podcastsLoadingMore by viewModel.podcastsLoadingMore.collectAsStateWithLifecycle()
     val podcastShelfTitles = remember(podcastsFeedState) {
         (podcastsFeedState as? UiState.Success)?.data
             ?.let { PodcastsDial.shelvesUnder(it).map { shelf -> shelf.title } }
@@ -1214,7 +1412,6 @@ private fun BitChordApp(
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
-    val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
     val incomingJamInvite by JamInviteLink.pending.collectAsStateWithLifecycle()
     var activeJamInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1235,10 +1432,10 @@ private fun BitChordApp(
         showAccountScrobbling = false
         showSources = false
         showEqualizer = false
-        showHistory = false
+        transientUi.showHistory = false
         showMelody = false
         showGenres = false
-        showDiscord = false
+        transientUi.showDiscord = false
         showSpotify = false
         libraryShowAll = null
         viewModel.clearDetail()
@@ -1263,12 +1460,7 @@ private fun BitChordApp(
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
     val lyricsChecked by viewModel.lyricsChecked.collectAsStateWithLifecycle()
     val lyricsProviderStates by viewModel.lyricsProviderStates.collectAsStateWithLifecycle()
-    val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
-    val searchSuggestions by viewModel.suggestions.collectAsStateWithLifecycle()
-    val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
-    val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
     val detailStack by viewModel.detailStack.collectAsStateWithLifecycle()
-    val releaseLibrary by viewModel.releaseLibrary.collectAsStateWithLifecycle()
     val detail = detailStack.lastOrNull()
     LaunchedEffect(detail?.browseId) {
         detailSelectionMode = false
@@ -1328,6 +1520,7 @@ private fun BitChordApp(
     // on it — and now that the page groups by artist and album, a stale list is
     // stale counts and a missing row in three places rather than one. So it is
     // taken again whenever the record of what's on disk changes.
+    val activeDownloads by Downloads.active.collectAsStateWithLifecycle()
     val savedDownloads by Downloads.saved.collectAsStateWithLifecycle()
     val webdavUrl by AppSettings.webdavUrl.collectAsStateWithLifecycle()
     val smbHost by AppSettings.smbHost.collectAsStateWithLifecycle()
@@ -1350,6 +1543,8 @@ private fun BitChordApp(
     // shelf. Read off both records: the collection record is what says a
     // release was downloaded whole, and what is on disk is what says it still
     // has anything left to open.
+    val offlineMode by AppSettings.offlineMode.collectAsStateWithLifecycle()
+    val isOffline = offlineMode || !com.music.bitchord.data.NetworkMonitor.online.collectAsStateWithLifecycle().value
     val downloadedReleases = remember(savedCollections, savedDownloads) {
         Downloads.savedReleases()
     }
@@ -1364,6 +1559,7 @@ private fun BitChordApp(
             videoId = null,
             browseId = playlist.browseId,
             libraryAddedAt = playlist.id.removePrefix("sp_local_").toLongOrNull(),
+            browseType = BrowseType.PLAYLIST,
         )
     }
     // What a browse id is recorded under in Downloads.collections, when it names
@@ -1386,7 +1582,8 @@ private fun BitChordApp(
         // out entirely, which is worth saying rather than leaving rows behind
         // that play nothing.
         if (openPage.songs !is UiState.Loading &&
-            (open == "local:downloads" || open == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
+            (open == ON_DEVICE_BROWSE_ID || open == "local:downloads" || open == "local:all" ||
+                open == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
                 com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(open) != null)
         ) {
             viewModel.reloadLocalDetail(open)
@@ -1543,16 +1740,20 @@ private fun BitChordApp(
     }
 
     val homeListState = rememberLazyListState()
+    val offlineHomeListState = rememberLazyListState()
     val appDesignStyle by AppSettings.appDesignStyle.collectAsStateWithLifecycle()
+    val librarySourceFilter by AppSettings.librarySourceFilter.collectAsStateWithLifecycle()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val spotifyLinked = spotifyToken.isNotBlank()
     val festivalThemeType by FestivalTheme.festivalThemeType.collectAsStateWithLifecycle()
     val homeUserName = remember(account?.name) {
         OnboardingState.name(context).takeIf { it.isNotBlank() } ?: account?.name
     }
-    val homeCollapseRangePx = with(LocalDensity.current) { 78.dp.toPx() }
-    val homeBrandCollapse by remember(homeListState, homeCollapseRangePx) {
+    val brandCollapseRangePx = with(LocalDensity.current) { 72.dp.toPx() }
+    val homeBrandCollapse by remember(homeListState, brandCollapseRangePx) {
         derivedStateOf {
             if (homeListState.firstVisibleItemIndex > 0) 1f
-            else (homeListState.firstVisibleItemScrollOffset / homeCollapseRangePx).coerceIn(0f, 1f)
+            else (homeListState.firstVisibleItemScrollOffset / brandCollapseRangePx).coerceIn(0f, 1f)
         }
     }
     var homeSpeedDialPage by rememberSaveable { mutableIntStateOf(0) }
@@ -1562,16 +1763,34 @@ private fun BitChordApp(
     val moodGenreListState = rememberLazyListState()
     val melodyListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
+    val libraryVerticalListState = rememberLazyListState()
     val podcastsListState = rememberLazyListState()
+    val activeBrandListState = when (selectedTab) {
+        TAB_HOME -> homeListState
+        TAB_RADIO -> radioListState
+        TAB_PODCASTS -> podcastsListState
+        TAB_LIBRARY -> if (libraryViewMode == LibraryViewMode.LIST) libraryVerticalListState else libraryListState
+        else -> homeListState
+    }
+    val brandCollapseProgress by remember(activeBrandListState, brandCollapseRangePx) {
+        derivedStateOf {
+            if (activeBrandListState.firstVisibleItemIndex > 0) 1f
+            else (activeBrandListState.firstVisibleItemScrollOffset / brandCollapseRangePx).coerceIn(0f, 1f)
+        }
+    }
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
     val searchListState = rememberLazyListState()
     val currentListState = when {
         showMelody && detail == null -> melodyListState
         showGenres && detail == null -> if (selectedMoodGenre == null) genresListState else moodGenreListState
-        selectedTab == TAB_HOME -> if (selectedMoodGenre == null) homeListState else moodGenreListState
+        selectedTab == TAB_HOME -> when {
+            selectedMoodGenre != null -> moodGenreListState
+            offlineMode -> offlineHomeListState
+            else -> homeListState
+        }
         selectedTab == TAB_RADIO -> if (selectedMoodGenre == null) radioListState else moodGenreListState
-        selectedTab == TAB_LIBRARY -> libraryListState
+        selectedTab == TAB_LIBRARY -> if (libraryViewMode == LibraryViewMode.LIST) libraryVerticalListState else libraryListState
         selectedTab == TAB_PODCASTS -> podcastsListState
         else -> searchListState
     }
@@ -1585,7 +1804,7 @@ private fun BitChordApp(
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val currentFeed = when {
         showSettings || showAccountScrobbling || showMelody || detail != null -> null
-        selectedTab == TAB_HOME -> MainViewModel.Feed.HOME
+        selectedTab == TAB_HOME -> if (offlineMode) null else MainViewModel.Feed.HOME
         selectedTab == TAB_RADIO || showGenres -> MainViewModel.Feed.EXPLORE
         selectedTab == TAB_LIBRARY -> MainViewModel.Feed.LIBRARY
         selectedTab == TAB_PODCASTS -> MainViewModel.Feed.PODCASTS
@@ -1661,8 +1880,10 @@ private fun BitChordApp(
     val detailListState = detail?.browseId?.let { browseId ->
         detailListStates.getOrPut(browseId) { LazyListState() }
     } ?: remember { LazyListState() }
-    LaunchedEffect(detailStack.map { it.browseId }) {
-        detailListStates.keys.retainAll(detailStack.mapTo(HashSet()) { it.browseId })
+    LaunchedEffect(detailStack.map { it.browseId }, transientUi.savedLibraryDetailStack.map { it.browseId }) {
+        val activeIds = detailStack.mapTo(HashSet()) { it.browseId }
+        transientUi.savedLibraryDetailStack.forEach { activeIds.add(it.browseId) }
+        detailListStates.keys.retainAll(activeIds)
     }
     val detailTitleDrop = with(LocalDensity.current) { DETAIL_TITLE_DROP.toPx() }
     val detailScrolled by remember(detailListState, detailTitleDrop) {
@@ -1918,6 +2139,7 @@ private fun BitChordApp(
         val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
         playRequestGeneration++
         activeRadioSeed = null
+        com.music.bitchord.data.stats.ActivityStatsStore.setActiveCollection(source.id)
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
@@ -2046,6 +2268,7 @@ private fun BitChordApp(
     val playRadio: (Song, QueueSource) -> Unit = { song, source ->
         playRequestGeneration++
         activeRadioSeed = null
+        com.music.bitchord.data.stats.ActivityStatsStore.setActiveCollection(source.id)
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
@@ -2072,7 +2295,15 @@ private fun BitChordApp(
      * destroy the queue already playing. Once ready, the whole old queue is
      * replaced in one Media3 operation.
      */
-    val startRadio: (Song) -> Unit = { song ->
+    val startRadio: (Song) -> Unit = startRadio@{ song ->
+        if (AppSettings.offlineMode.value || !com.music.bitchord.data.NetworkMonitor.online.value) {
+            playFrom(
+                listOf(song),
+                0,
+                QueueSource(song.title, PlaybackSourceType.SHARED_LINK, song.videoId),
+            )
+            return@startRadio
+        }
         val originalController = controller
         if (originalController != null && !refusedByHost()) {
             val request = ++playRequestGeneration
@@ -2417,7 +2648,8 @@ private fun BitChordApp(
                 viewModel.openDetail(request.browseId, title = "")
             }
             is LinkRequest.Search -> {
-                val songs = if (!request.play) null else {
+                val offlineNow = AppSettings.offlineMode.value || !com.music.bitchord.data.NetworkMonitor.online.value
+                val songs = if (!request.play || offlineNow) null else {
                     YtMusicRepository.search(request.query, SearchFilter.SONGS).getOrNull()
                         ?.filterIsInstance<SearchResult.Track>()
                 }
@@ -2439,6 +2671,156 @@ private fun BitChordApp(
             LinkRequest.Resume -> if (session.mediaItemCount > 0) session.play()
         }
         MusicLink.handled()
+    }
+
+    // ---- Speed Dial home-screen widget taps ----
+
+    val speedDialWidgetLabel = stringResource(R.string.widget_speed_dial_title)
+    val speedDialTileRequest by SpeedDialWidget.pendingTile.collectAsStateWithLifecycle()
+    LaunchedEffect(speedDialTileRequest, controller) {
+        val request = speedDialTileRequest ?: return@LaunchedEffect
+        if (controller == null) return@LaunchedEffect
+        when (request.kind) {
+            SpeedDialTileKind.ARTIST -> {
+                val browseId = request.browseId
+                if (browseId != null) {
+                    dismissPlayer()
+                    viewModel.openDetail(
+                        browseId = browseId,
+                        title = request.title,
+                        subtitle = request.subtitle,
+                        thumbnailUrl = request.thumbnailUrl,
+                        type = BrowseType.ARTIST,
+                    )
+                } else if (request.videoId != null) {
+                    val song = if (request.title.isNotBlank()) {
+                        Song(
+                            videoId = request.videoId,
+                            title = request.title,
+                            artist = InnertubeParser.artistFromSubtitle(request.subtitle),
+                            thumbnailUrl = request.thumbnailUrl,
+                        )
+                    } else {
+                        YtMusicRepository.trackLinks(request.videoId).getOrNull()
+                    }
+                    if (song != null) {
+                        playRadio(
+                            song,
+                            QueueSource(speedDialWidgetLabel, PlaybackSourceType.HOME, song.videoId),
+                        )
+                    }
+                }
+            }
+            SpeedDialTileKind.SONG -> {
+                val videoId = request.videoId
+                val browseId = request.browseId
+                if (videoId != null) {
+                    val song = if (request.title.isNotBlank()) {
+                        Song(
+                            videoId = videoId,
+                            title = request.title,
+                            artist = InnertubeParser.artistFromSubtitle(request.subtitle),
+                            thumbnailUrl = request.thumbnailUrl,
+                        )
+                    } else {
+                        YtMusicRepository.trackLinks(videoId).getOrNull()
+                    }
+                    if (song != null) {
+                        playRadio(
+                            song,
+                            QueueSource(speedDialWidgetLabel, PlaybackSourceType.HOME, song.videoId),
+                        )
+                    } else {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.couldnt_open_link),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                } else if (browseId != null) {
+                    dismissPlayer()
+                    viewModel.openDetail(
+                        browseId = browseId,
+                        title = request.title,
+                        subtitle = request.subtitle,
+                        thumbnailUrl = request.thumbnailUrl,
+                    )
+                }
+            }
+            SpeedDialTileKind.ALBUM,
+            SpeedDialTileKind.PLAYLIST -> {
+                val browseId = request.browseId
+                val videoId = request.videoId
+                val browseType = if (request.kind == SpeedDialTileKind.ALBUM) {
+                    BrowseType.ALBUM
+                } else {
+                    BrowseType.PLAYLIST
+                }
+                if (browseId != null && !browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
+                    val songs = YtMusicRepository.browseSongs(browseId).getOrNull()?.songs
+                    if (!songs.isNullOrEmpty()) {
+                        playFrom(
+                            songs,
+                            0,
+                            QueueSource(
+                                request.title.ifBlank { speedDialWidgetLabel },
+                                PlaybackSourceType.BROWSE,
+                                browseId,
+                            ),
+                        )
+                    } else {
+                        val mixSeed = videoId ?: browseId
+                            .removePrefix("VL")
+                            .removePrefix("RDAMVM")
+                            .takeIf { browseId.contains("RDAMVM") && it.isNotBlank() }
+                        if (mixSeed != null) {
+                            playRadio(
+                                Song(
+                                    videoId = mixSeed,
+                                    title = request.title,
+                                    artist = InnertubeParser.artistFromSubtitle(request.subtitle),
+                                    thumbnailUrl = request.thumbnailUrl,
+                                ),
+                                QueueSource(
+                                    request.title.ifBlank { speedDialWidgetLabel },
+                                    PlaybackSourceType.HOME,
+                                    mixSeed,
+                                ),
+                            )
+                        } else {
+                            dismissPlayer()
+                            viewModel.openDetail(
+                                browseId = browseId,
+                                title = request.title,
+                                subtitle = request.subtitle,
+                                thumbnailUrl = request.thumbnailUrl,
+                                type = browseType,
+                            )
+                        }
+                    }
+                } else if (browseId != null) {
+                    dismissPlayer()
+                    viewModel.openDetail(
+                        browseId = browseId,
+                        title = request.title,
+                        subtitle = request.subtitle,
+                        thumbnailUrl = request.thumbnailUrl,
+                        type = browseType,
+                    )
+                } else if (videoId != null) {
+                    playRadio(
+                        Song(
+                            videoId = videoId,
+                            title = request.title,
+                            artist = InnertubeParser.artistFromSubtitle(request.subtitle),
+                            thumbnailUrl = request.thumbnailUrl,
+                        ),
+                        QueueSource(speedDialWidgetLabel, PlaybackSourceType.HOME, videoId),
+                    )
+                }
+            }
+        }
+        SpeedDialWidget.handled()
     }
 
     // ---- Album / playlist menu ----
@@ -2711,10 +3093,13 @@ private fun BitChordApp(
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        hasStoragePermission = granted
         if (granted) {
+            viewModel.reloadLocalDetail(ON_DEVICE_BROWSE_ID)
             viewModel.reloadLocalDetail("local:all")
             viewModel.reloadLocalDetail("local:downloads")
             viewModel.loadLibrarySongs()
+            viewModel.refreshOfflineHome()
         } else {
             Toast.makeText(context, context.getString(R.string.storage_required_read), Toast.LENGTH_SHORT).show()
         }
@@ -2727,7 +3112,9 @@ private fun BitChordApp(
     // The Search tab's Local source reads the Local Music folder, so it asks
     // for the same permission opening that folder does.
     val onSearchSourceChange: (SearchSource) -> Unit = { source ->
-        if (source == SearchSource.LOCAL && !LocalMediaRepository.hasStoragePermission(context)) {
+        if (source == SearchSource.LOCAL &&
+            !AppSettings.hasAnyLocalFolderAccess(LocalMediaRepository.hasStoragePermission(context))
+        ) {
             mediaPermissionLauncher.launch(mediaPermission)
         }
         viewModel.setSearchSource(source)
@@ -2739,9 +3126,6 @@ private fun BitChordApp(
             if (id == SPOTIFY_BROWSE_ID) {
                 showSpotify = true
                 return@let
-            }
-            if ((id == "local:all" || id == "local:downloads") && !LocalMediaRepository.hasStoragePermission(context)) {
-                mediaPermissionLauncher.launch(mediaPermission)
             }
             // Left set rather than cleared: a card opened from a shelf's
             // "Show all" page stacks a detail page over it exactly as one
@@ -3087,6 +3471,35 @@ private fun BitChordApp(
         }
     }
 
+    val resolveAudioVersionToggle: (Song) -> Pair<Boolean, (() -> Unit)?> = { song ->
+        buildAudioVersionToggle(
+            song = song,
+            hasAlternateVersion = hasAlternateVersion,
+            switchingAudioVersion = switchingAudioVersion,
+            versionAlignmentInProgress = versionAlignmentInProgress,
+            pendingVersionTargetIsVideo = pendingVersionTargetIsVideo,
+            optimisticVersionSong = optimisticVersionSong,
+            convertedFromVideo = convertedFromVideo,
+            convertedFromAudio = convertedFromAudio,
+            convertedAudioId = convertedAudioId,
+            convertedVideoId = convertedVideoId,
+            keepVideoId = keepVideoId,
+            currentMediaId = controller?.currentMediaItem?.mediaId,
+            hasController = controller != null,
+            scope = scope,
+            onSetPendingTarget = { pendingVersionTargetIsVideo = it },
+            onSetKeepVideoId = { keepVideoId = it },
+            onSetConvertedFromVideo = { convertedFromVideo = it },
+            onSetConvertedAudioId = { convertedAudioId = it },
+            onSetConvertedFromAudio = { convertedFromAudio = it },
+            onSetConvertedVideoId = { convertedVideoId = it },
+            onSetOptimisticVersionSong = { optimisticVersionSong = it },
+            onSwapToVersion = { controller?.swapToVersion(it) },
+            onSwitchToMusicOnly = { switchToMusicOnly(it, pauseWhileResolving = false) },
+            onSwitchToVideo = { switchToVideo(it, pauseWhileResolving = false) },
+        )
+    }
+
     // The player's whole parameter list, kept apart from the sheet that
     // mounts it so the sheet's own setup reads on its own.
     val nowPlaying: @Composable (Song) -> Unit = { song ->
@@ -3118,6 +3531,7 @@ private fun BitChordApp(
                         it.memberId == playback.startedBy
                     }?.displayName?.takeIf(String::isNotBlank)
             }
+        val (playerIsAudioVersion, onTogglePlayerVersion) = resolveAudioVersionToggle(song)
         NowPlayingScreen(
             song = displayedSong,
             playedBy = playedBy,
@@ -3255,31 +3669,8 @@ private fun BitChordApp(
                     queueSaveOpen = true
                 },
                 saveOpen = queueSaveOpen && queueSaveState != null,
-                saveContent = {
-                    queueSaveState?.takeIf { queueSaveOpen }?.let { state ->
-                        QueuePlaylistSaveDialog(
-                            state = state,
-                            onDismiss = { queueSaveOpen = false },
-                            onSignIn = {
-                                queueSaveOpen = false
-                                dismissPlayer()
-                                webSession = WebSessionMode.SIGN_IN
-                            },
-                            onCreate = viewModel::createQueuePlaylist,
-                            onVerify = viewModel::retryQueuePlaylistVerification,
-                            onFinish = {
-                                queueSaveOpen = false
-                                viewModel.finishQueuePlaylistSave()
-                            },
-                            onOpen = { browseId, title ->
-                                queueSaveOpen = false
-                                viewModel.finishQueuePlaylistSave()
-                                dismissPlayer()
-                                viewModel.openDetail(browseId, title, type = BrowseType.PLAYLIST)
-                            },
-                        )
-                    }
-                },
+                // Hosted in renderPlaylistOverlays so it shares the in-window player/page backdrop.
+                saveContent = {},
             ),
             onRemoveFromQueue = { controller?.removeMediaItem(it) },
             onMoveInQueue = { from, to -> controller?.moveMediaItem(from, to) },
@@ -3296,6 +3687,31 @@ private fun BitChordApp(
             onShareSong = {
                 shareSongTarget = song
             },
+            isDownloaded = song.videoId in savedDownloads,
+            downloadState = when (val activeDownload = activeDownloads[song.videoId]) {
+                is DownloadState.Queued -> PlayerDownloadUiState.Queued
+                is DownloadState.Running -> PlayerDownloadUiState.Downloading(activeDownload.fraction)
+                is DownloadState.Failed -> PlayerDownloadUiState.Failed(activeDownload.reason)
+                null -> if (song.videoId in savedDownloads) {
+                    PlayerDownloadUiState.Downloaded
+                } else {
+                    PlayerDownloadUiState.Idle
+                }
+            },
+            onDownloadSong = {
+                when (activeDownloads[song.videoId]) {
+                    is DownloadState.Queued,
+                    is DownloadState.Running,
+                    -> Downloads.cancel(song.videoId)
+                    is DownloadState.Failed -> {
+                        Downloads.dismissFailure(song.videoId)
+                        downloadSong(song)
+                    }
+                    null -> downloadSong(song)
+                }
+            },
+            isAudioVersion = playerIsAudioVersion,
+            onToggleAudioVersion = onTogglePlayerVersion,
             onAddToPlaylist = {
                 viewModel.loadPlaylists()
                 playlistTarget = song
@@ -3368,10 +3784,10 @@ private fun BitChordApp(
                 showEqualizer = false
                 showReplay = false
                 settingsSubScreen = null
-                showHistory = false
+                transientUi.showHistory = false
                 showMelody = false
                 showGenres = false
-                showDiscord = false
+                transientUi.showDiscord = false
                 showSpotify = false
                 libraryShowAll = null
 
@@ -3389,7 +3805,7 @@ private fun BitChordApp(
                         viewModel.closeMoodGenre()
                         selectedTab = TAB_SEARCH
                     }
-                    PlaybackSourceType.HISTORY -> showHistory = true
+                    PlaybackSourceType.HISTORY -> transientUi.showHistory = true
                     PlaybackSourceType.REPLAY -> {
                         replayLandingPage = ReplayStoryPage.INTRO
                         showReplay = true
@@ -3422,6 +3838,7 @@ private fun BitChordApp(
             lyricsOffsetOpen = showLyricsOffset,
             onDismissLyricsOffset = { showLyricsOffset = false },
             openPlayAlongNonce = openPlayAlongNonce,
+            openCommentsNonce = openCommentsNonce,
             onCustomizePlayerCards = { showPlayerCardsCustomizeDialog = true },
             onListenTogether = {
                 // The player is a sheet over the page, so it has to come down
@@ -3555,13 +3972,13 @@ private fun BitChordApp(
         BackHandler(enabled = showAllLiveStations && detail == null && !showSettings && !showReplay && !showMelody) {
             showAllLiveStations = false
         }
-        BackHandler(enabled = showDiscord) {
-            showDiscord = false
+        BackHandler(enabled = transientUi.showDiscord) {
+            transientUi.showDiscord = false
         }
         BackHandler(enabled = showSpotify && detail == null) {
             showSpotify = false
         }
-        BackHandler(enabled = showAccountScrobbling && !showDiscord && !showSpotify) {
+        BackHandler(enabled = showAccountScrobbling && !transientUi.showDiscord && !showSpotify) {
             showAccountScrobbling = false
             if (settingsSubScreen == "account_scrobbling") settingsSubScreen = null
         }
@@ -3600,13 +4017,13 @@ private fun BitChordApp(
         }
         BackHandler(enabled = showDiwaliDialog) { dismissDiwaliDialog() }
         BackHandler(enabled = showUpdateDialog) { showUpdateDialog = false }
-        BackHandler(enabled = showListenBrainzLogin) { showListenBrainzLogin = false }
-        BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
+        BackHandler(enabled = transientUi.showListenBrainzLogin) { transientUi.showListenBrainzLogin = false }
+        BackHandler(enabled = transientUi.showLastfmLogin) { transientUi.showLastfmLogin = false }
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
-        BackHandler(enabled = editingSource != null) { editingSource = null }
-        BackHandler(enabled = editingPartyServer) { editingPartyServer = false }
-        BackHandler(enabled = editingSignatureApi) { editingSignatureApi = false }
-        BackHandler(enabled = showHistory) { showHistory = false }
+        BackHandler(enabled = transientUi.editingSource != null) { transientUi.editingSource = null }
+        BackHandler(enabled = transientUi.editingPartyServer) { transientUi.editingPartyServer = false }
+        BackHandler(enabled = transientUi.editingSignatureApi) { transientUi.editingSignatureApi = false }
+        BackHandler(enabled = transientUi.showHistory) { transientUi.showHistory = false }
         // Disabled while a detail page is open over the grid: that one's own
         // BackHandler below has to close first, or back would skip past it
         // straight to Library. See [onLibraryItemClick].
@@ -3648,8 +4065,8 @@ private fun BitChordApp(
             ) {
                 val pageDestination = when {
                     showSpotify && detail == null -> "spotify"
-                    showDiscord -> "discord"
-                    showHistory -> "history"
+                    transientUi.showDiscord -> "discord"
+                    transientUi.showHistory -> "history"
                     showMelody && detail == null -> "melody"
                     showGenres && detail == null -> if (selectedMoodGenre != null) "genre:${selectedMoodGenre?.browseId}:${selectedMoodGenre?.params}" else "genres"
                     selectedMoodGenre != null && detail == null -> "genre:${selectedMoodGenre?.browseId}:${selectedMoodGenre?.params}"
@@ -3826,12 +4243,12 @@ private fun BitChordApp(
                                     likeStatuses[it.videoId] == LikeStatus.LIKE
                                 } == true,
                                 onSave = {
-                                    melodySaveName = if (melodyMood == MelodyMood.MELODY) {
+                                    transientUi.melodySaveName = if (melodyMood == MelodyMood.MELODY) {
                                         "My Melody"
                                     } else {
                                         "Melody · ${melodyMood.label}"
                                     }
-                                    showMelodySave = true
+                                    transientUi.showMelodySave = true
                                 },
                                 onApply = { mood, discovery, memory, excluded, similarLiked ->
                                     viewModel.applyMelodyConfig(mood, discovery, memory, excluded, similarLiked)
@@ -3918,22 +4335,33 @@ private fun BitChordApp(
                             contentPadding = listPadding,
                         )
                     } else if (key == "library_show_all") {
-                        libraryShowAll?.let { shelf ->
-                            LibraryGridPage(
-                                richLibraryCards = true,
-                                shelf = shelf,
-                                gridState = libraryShowAllGridState,
-                                onItemClick = onLibraryItemClick,
-                                onItemLongPress = onBrowseLongPress,
-                                // Only the Playlists shelf can grow one — see
-                                // [PlaylistShelf].
-                                onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
-                                    { creatingPlaylist = true }
-                                } else {
-                                    null
-                                },
-                                contentPadding = listPadding,
-                            )
+                        IsolatedScope {
+                            val downloadedCollectionIds = remember(downloadedReleases) {
+                                downloadedReleases.mapTo(HashSet()) { it.id }
+                            }
+                            val localPlaylistIds = remember(localPlaylists) {
+                                localPlaylists.mapTo(HashSet()) { it.id }
+                            }
+                            libraryShowAll?.let { shelf ->
+                                LibraryGridPage(
+                                    richLibraryCards = true,
+                                    shelf = shelf,
+                                    gridState = libraryShowAllGridState,
+                                    onItemClick = onLibraryItemClick,
+                                    onItemLongPress = onBrowseLongPress,
+                                    // Only the Playlists shelf can grow one — see
+                                    // [PlaylistShelf].
+                                    onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
+                                        { creatingPlaylist = true }
+                                    } else {
+                                        null
+                                    },
+                                    contentPadding = listPadding,
+                                    isOffline = isOffline,
+                                    downloadedCollectionIds = downloadedCollectionIds,
+                                    localPlaylistIds = localPlaylistIds,
+                                )
+                            }
                         }
                     } else if (key == "replay") {
                         ReplayScreen(
@@ -3976,7 +4404,7 @@ private fun BitChordApp(
                                 )
                             },
                             onOpenLogin = { showSpotifyLogin = true },
-                            onOpenTokenSetup = { showSpotifyCanvasAuth = true },
+                            onOpenTokenSetup = { transientUi.showSpotifyCanvasAuth = true },
                             contentPadding = listPadding,
                         )
                     } else if (key == "discord") {
@@ -4002,22 +4430,22 @@ private fun BitChordApp(
                             },
                             onSwitchChannel = {
                                 viewModel.loadChannels()
-                                showAccountSelector = true
+                                transientUi.showAccountSelector = true
                             },
                             onSignOut = { viewModel.signOut() },
-                            onOpenListenBrainzLogin = { showListenBrainzLogin = true },
-                            onOpenLastfmLogin = { showLastfmLogin = true },
-                            onOpenDiscord = { showDiscord = true },
+                            onOpenListenBrainzLogin = { transientUi.showListenBrainzLogin = true },
+                            onOpenLastfmLogin = { transientUi.showLastfmLogin = true },
+                            onOpenDiscord = { transientUi.showDiscord = true },
                             onOpenSpotify = { showSpotify = true },
                             contentPadding = listPadding,
                         )
                     } else if (key == "sources") {
                         SourcesScreen(
                             contentPadding = listPadding,
-                            onEditSource = { editingSource = it },
-                            onEditWebDav = { showWebDavEditor = true },
-                            onEditSmb = { showSmbEditor = true },
-                            onConfirmJioSaavn = { confirmJioSaavn = true },
+                            onEditSource = { transientUi.editingSource = it },
+                            onEditWebDav = { transientUi.showWebDavEditor = true },
+                            onEditSmb = { transientUi.showSmbEditor = true },
+                            onConfirmJioSaavn = { transientUi.confirmJioSaavn = true },
                         )
                     } else if (key == "listen_together") {
                         ListenTogetherScreen(
@@ -4034,7 +4462,7 @@ private fun BitChordApp(
                                 webSession = WebSessionMode.SIGN_IN
                             },
                             contentPadding = listPadding,
-                            onEditServer = { editingPartyServer = true },
+                            onEditServer = { transientUi.editingPartyServer = true },
                         )
                     } else if (key == "equalizer") {
                         EqualizerScreen(contentPadding = listPadding)
@@ -4051,11 +4479,11 @@ private fun BitChordApp(
                             onSignOut = { viewModel.signOut() },
                             onSwitchChannel = {
                                 viewModel.loadChannels()
-                                showAccountSelector = true
+                                transientUi.showAccountSelector = true
                             },
-                            onOpenListenBrainzLogin = { showListenBrainzLogin = true },
-                            onOpenLastfmLogin = { showLastfmLogin = true },
-                            onOpenDiscord = { showDiscord = true },
+                            onOpenListenBrainzLogin = { transientUi.showListenBrainzLogin = true },
+                            onOpenLastfmLogin = { transientUi.showLastfmLogin = true },
+                            onOpenDiscord = { transientUi.showDiscord = true },
                             onOpenSpotify = { showSpotify = true },
                             onAccountScrobbling = {
                                 settingsSubScreen = "account_scrobbling"
@@ -4070,8 +4498,8 @@ private fun BitChordApp(
                                 replayLandingPage = ReplayStoryPage.INTRO
                                 showReplay = true
                             },
-                            onLyricsSources = { showLyricsSources = true },
-                            onTranslationLanguage = { showTranslationLanguage = true },
+                            onLyricsSources = { transientUi.showLyricsSources = true },
+                            onTranslationLanguage = { transientUi.showTranslationLanguage = true },
                             onSources = {
                                 settingsSubScreen = "sources"
                                 showSources = true
@@ -4080,9 +4508,9 @@ private fun BitChordApp(
                                 settingsSubScreen = "listen_together"
                                 showListenTogether = true
                             },
-                            onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
-                            onEditSignatureApi = { editingSignatureApi = true },
-                            onAppLanguage = { showAppLanguage = true },
+                            onSpotifyCanvasAuth = { transientUi.showSpotifyCanvasAuth = true },
+                            onEditSignatureApi = { transientUi.editingSignatureApi = true },
+                            onAppLanguage = { transientUi.showAppLanguage = true },
                             onShowUpdate = { showUpdateDialog = true },
                             contentPadding = listPadding,
                             homeShelfTitles = homeShelfTitles,
@@ -4104,24 +4532,80 @@ private fun BitChordApp(
                         val localState = page.songs
                         val localSongs = (localState as? com.music.bitchord.data.model.UiState.Success)
                             ?.data.orEmpty()
-                        // Only the Downloads folder has releases behind it: Local
-                        // Music is files this app never asked for, so there is
-                        // nothing on record about how they were grouped. Keyed on
-                        // the record as well as the list, so downloading an album
-                        // while its folder is open adds the folder rather than
-                        // waiting for the page to be reopened.
-                        val downloadCollections = remember(localSongs, savedCollections) {
-                            if (page.browseId == "local:downloads") {
+                        val isUnifiedOnDevice = page.browseId == ON_DEVICE_BROWSE_ID ||
+                            page.browseId == "local:downloads" ||
+                            page.browseId == "local:all"
+                        val initialSourceFilter = when (page.browseId) {
+                            "local:downloads" -> OnDeviceSourceFilter.DOWNLOADED
+                            "local:all" -> OnDeviceSourceFilter.LOCAL
+                            else -> OnDeviceSourceFilter.ALL
+                        }
+                        val downloadCollections = remember(localSongs, savedCollections, isUnifiedOnDevice) {
+                            if (isUnifiedOnDevice) {
                                 Downloads.collectionsAmong(localSongs)
                             } else {
                                 emptyList()
                             }
                         }
                         IsolatedScope {
+                            val onDeviceEntries by viewModel.onDeviceEntries.collectAsStateWithLifecycle()
+                            val useAllLocalFolders by AppSettings.localMusicUseAllFolders.collectAsStateWithLifecycle()
+                            val selectedLocalFolders by AppSettings.localMusicSelectedFolders.collectAsStateWithLifecycle()
+                            val customLocalSafUris by AppSettings.localMusicCustomSafUris.collectAsStateWithLifecycle()
+                            val effectiveLocalAccess = hasStoragePermission ||
+                                (!useAllLocalFolders && selectedLocalFolders.isNotEmpty()) ||
+                                customLocalSafUris.isNotEmpty()
                             LocalMusicScreen(
                                 songs = localSongs,
                                 collections = downloadCollections,
                                 isDownloads = page.browseId == "local:downloads",
+                                unifiedMode = isUnifiedOnDevice,
+                                sourceEntries = if (isUnifiedOnDevice) onDeviceEntries else emptyList(),
+                                initialSourceFilter = initialSourceFilter,
+                                localPlaylists = if (isUnifiedOnDevice) localPlaylists else emptyList(),
+                                hasStoragePermission = effectiveLocalAccess,
+                                onRequestStoragePermission = { mediaPermissionLauncher.launch(mediaPermission) },
+                                onOpenPlaylist = { entry ->
+                                    val subtitle = when (entry.source) {
+                                        OnDevicePlaylistSource.LOCAL -> context.getString(
+                                            R.string.local_playlist_subtitle,
+                                            entry.songs.size,
+                                        )
+                                        OnDevicePlaylistSource.DOWNLOADED -> entry.subtitle.ifBlank {
+                                            context.getString(R.string.downloaded_playlist)
+                                        }
+                                    }
+                                    viewModel.openDetail(
+                                        browseId = entry.browseId,
+                                        title = entry.title,
+                                        subtitle = subtitle,
+                                        thumbnailUrl = entry.thumbnailUrl,
+                                        type = BrowseType.PLAYLIST,
+                                    )
+                                },
+                                onPlaylistLongPress = { entry ->
+                                    val subtitle = when (entry.source) {
+                                        OnDevicePlaylistSource.LOCAL -> context.getString(
+                                            R.string.local_playlist_subtitle,
+                                            entry.songs.size,
+                                        )
+                                        OnDevicePlaylistSource.DOWNLOADED -> entry.subtitle.ifBlank {
+                                            context.getString(R.string.downloaded_playlist)
+                                        }
+                                    }
+                                    openBrowseMenu(
+                                        BrowseTarget(
+                                            browseId = entry.browseId,
+                                            title = entry.title,
+                                            subtitle = subtitle,
+                                            thumbnailUrl = entry.thumbnailUrl,
+                                            type = BrowseType.PLAYLIST,
+                                            songs = entry.songs,
+                                            downloadId = downloadIdFor(entry.browseId),
+                                        ),
+                                    )
+                                },
+                                onCreateLocalPlaylist = { title -> viewModel.createLocalPlaylist(title) },
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
                                 onDeleteDownloads = { selected ->
@@ -4244,6 +4728,7 @@ private fun BitChordApp(
                                     else -> executeSongSwipeAction(action, song)
                                 }
                             }
+                            val releaseLibrary by viewModel.releaseLibrary.collectAsStateWithLifecycle()
                             DetailScreen(
                                 page = page,
                                 currentSong = player.song,
@@ -4363,6 +4848,126 @@ private fun BitChordApp(
                         }
                     } else when (key.removePrefix(TAB_KEY).toIntOrNull() ?: selectedTab) {
                         TAB_HOME -> IsolatedScope {
+                            if (offlineMode) {
+                                val offlineSnapshot by viewModel.offlineHomeSnapshot.collectAsStateWithLifecycle()
+                                val offlineHomeSongs = remember(offlineSnapshot.songs) {
+                                    offlineSnapshot.songs.map { it.song }
+                                }
+                                CompositionLocalProvider(LocalPageActive provides !pageHiddenByPlayer) {
+                                    OfflineHomeScreen(
+                                        snapshot = offlineSnapshot,
+                                        listState = offlineHomeListState,
+                                        currentSong = player.song,
+                                        isPlaying = player.isPlaying,
+                                        contentPadding = listPadding,
+                                        onGoOnline = { AppSettings.setOfflineMode(false) },
+                                        onOpenOnDeviceMusic = {
+                                            viewModel.openDetail(
+                                                browseId = ON_DEVICE_BROWSE_ID,
+                                                title = context.getString(R.string.on_device_music),
+                                                subtitle = context.getString(R.string.on_device_music_subtitle),
+                                            )
+                                        },
+                                        onShuffleAll = {
+                                            if (offlineHomeSongs.isNotEmpty()) {
+                                                QueueShuffle.enableForNextQueue()
+                                                playFrom(
+                                                    offlineHomeSongs,
+                                                    offlineHomeSongs.indices.random(),
+                                                    QueueSource(
+                                                        context.getString(R.string.offline_home),
+                                                        PlaybackSourceType.BROWSE,
+                                                        ON_DEVICE_BROWSE_ID,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                        onOpenCachedSongs = {
+                                            viewModel.openDetail(
+                                                browseId = CACHE_FOLDER_BROWSE_ID,
+                                                title = context.getString(R.string.cached_songs),
+                                                subtitle = context.getString(R.string.cached_songs_subtitle),
+                                            )
+                                        },
+                                        onPlaylistClick = { playlist ->
+                                            val entry = playlist.entry
+                                            val subtitle = when (entry.source) {
+                                                OnDevicePlaylistSource.LOCAL -> context.getString(
+                                                    R.string.local_playlist_subtitle,
+                                                    entry.songs.size,
+                                                )
+                                                OnDevicePlaylistSource.DOWNLOADED -> entry.subtitle.ifBlank {
+                                                    context.getString(R.string.downloaded_playlist)
+                                                }
+                                            }
+                                            viewModel.openDetail(
+                                                browseId = entry.browseId,
+                                                title = entry.title,
+                                                subtitle = subtitle,
+                                                thumbnailUrl = entry.thumbnailUrl,
+                                                type = BrowseType.PLAYLIST,
+                                            )
+                                        },
+                                        onPlaylistLongPress = { playlist ->
+                                            val entry = playlist.entry
+                                            val subtitle = when (entry.source) {
+                                                OnDevicePlaylistSource.LOCAL -> context.getString(
+                                                    R.string.local_playlist_subtitle,
+                                                    entry.songs.size,
+                                                )
+                                                OnDevicePlaylistSource.DOWNLOADED -> entry.subtitle.ifBlank {
+                                                    context.getString(R.string.downloaded_playlist)
+                                                }
+                                            }
+                                            openBrowseMenu(
+                                                BrowseTarget(
+                                                    browseId = entry.browseId,
+                                                    title = entry.title,
+                                                    subtitle = subtitle,
+                                                    thumbnailUrl = entry.thumbnailUrl,
+                                                    type = BrowseType.PLAYLIST,
+                                                    songs = entry.songs,
+                                                    downloadId = downloadIdFor(entry.browseId),
+                                                ),
+                                            )
+                                        },
+                                        onAlbumClick = { album ->
+                                            viewModel.openLocalAlbum(album.entry)
+                                        },
+                                        onAlbumLongPress = { album ->
+                                            val entry = album.entry
+                                            val collectionId = if (entry.asked) entry.key.removePrefix("asked:") else null
+                                            openBrowseMenu(
+                                                BrowseTarget(
+                                                    browseId = Downloads.ALBUM_PREFIX + (collectionId ?: entry.key),
+                                                    title = entry.title,
+                                                    subtitle = entry.artist,
+                                                    thumbnailUrl = entry.thumbnailUrl,
+                                                    type = BrowseType.ALBUM,
+                                                    songs = entry.songs,
+                                                    downloadId = collectionId,
+                                                ),
+                                            )
+                                        },
+                                        onSongClick = { songs, index ->
+                                            playFrom(
+                                                songs,
+                                                index,
+                                                QueueSource(
+                                                    context.getString(R.string.offline_home),
+                                                    PlaybackSourceType.BROWSE,
+                                                    ON_DEVICE_BROWSE_ID,
+                                                ),
+                                            )
+                                        },
+                                        onSongLongPress = openSongMenu,
+                                        onSongSwipe = onSongSwipe,
+                                        onSongSwipeRight = onSongSwipeRight,
+                                        onSongSwipeLeft = onSongSwipeLeft,
+                                        onGrantStorageAccess = { mediaPermissionLauncher.launch(mediaPermission) },
+                                    )
+                                }
+                            } else {
                             val speedDialBase by viewModel.speedDialBaseItems.collectAsStateWithLifecycle()
                             val mixesDialItems by viewModel.mixesDialItems.collectAsStateWithLifecycle()
                             val artistDialItems by viewModel.artistDialItems.collectAsStateWithLifecycle()
@@ -4554,6 +5159,7 @@ private fun BitChordApp(
                                     onFindMoodShowAll = { showGenres = true },
                                 )
                             }
+                            }
                         }
                         TAB_RADIO -> if (showAllLiveStations) {
                             LiveStationsScreen(
@@ -4673,8 +5279,22 @@ private fun BitChordApp(
                             onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
                             pullState = radioPull,
                             contentPadding = listPadding,
+                            externalBrandLockup = appDesignStyle == AppDesignStyle.CHORDPLAY,
                         )
-                        TAB_SEARCH -> SearchScreen(
+                        TAB_SEARCH -> IsolatedScope {
+                            val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
+                            val searchSuggestions by viewModel.suggestions.collectAsStateWithLifecycle()
+                            val offlineSongBadges by viewModel.offlineSongBadges.collectAsStateWithLifecycle()
+                            val offlineBrowseBadges by viewModel.offlineBrowseBadges.collectAsStateWithLifecycle()
+                            val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
+                            val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
+                            val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
+                            LaunchedEffect(isOffline) {
+                                if (isOffline) {
+                                    viewModel.refreshOfflineSearchIndex()
+                                }
+                            }
+                            SearchScreen(
                             query = query,
                             onQueryChange = viewModel::onQueryChange,
                             filter = filter,
@@ -4688,8 +5308,9 @@ private fun BitChordApp(
                             scrollResetTrigger = searchScrollReset,
                             focusRequested = searchFocusRequested,
                             onFocusHandled = { searchFocusRequested = false },
-                            // Search hits are alternatives to each other, not a running
-                            // order — play the one tapped and build a station from it.
+                            // Search hits are alternatives to each other online, not a running
+                            // order — play the one tapped and build a station from it. When offline,
+                            // start playback directly from the on-device queue (backed by Offline AutoPlay).
                             onSongClick = { songs, index ->
                                 songs.getOrNull(index)?.let { song ->
                                     viewModel.recordEntity(SearchHistoryEntity(
@@ -4699,7 +5320,16 @@ private fun BitChordApp(
                                         artworkUrl = song.thumbnailUrl,
                                         entityType = EntityType.TRACK,
                                     ))
-                                    playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                    if (isOffline) {
+                                        val offlineQueue = buildOfflineSearchQueue(songs, index)
+                                        playFrom(
+                                            offlineQueue.songs,
+                                            offlineQueue.startIndex,
+                                            QueueSource(searchLabel, PlaybackSourceType.SEARCH),
+                                        )
+                                    } else {
+                                        playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                    }
                                 }
                             },
                             onSongLongPress = openSongMenu,
@@ -4712,7 +5342,29 @@ private fun BitChordApp(
                                     artworkUrl = song.thumbnailUrl,
                                     entityType = EntityType.TRACK,
                                 ))
-                                playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                if (isOffline) {
+                                    val currentSongs = (results as? UiState.Success)?.data
+                                        ?.mapNotNull { row ->
+                                            when (row) {
+                                                is SearchResult.TopTrack -> row.song
+                                                is SearchResult.Track -> row.song
+                                                is SearchResult.Browse -> null
+                                            }
+                                        }
+                                        .orEmpty()
+                                    val tappedIdx = currentSongs.indexOfFirst { it.videoId == song.videoId }.takeIf { it >= 0 } ?: 0
+                                    val offlineQueue = buildOfflineSearchQueue(
+                                        matchingSongs = if (currentSongs.isNotEmpty()) currentSongs else listOf(song),
+                                        tappedIndex = tappedIdx,
+                                    )
+                                    playFrom(
+                                        offlineQueue.songs,
+                                        offlineQueue.startIndex,
+                                        QueueSource(searchLabel, PlaybackSourceType.SEARCH),
+                                    )
+                                } else {
+                                    playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                }
                             },
                             onTopResultPlaylist = { song ->
                                 viewModel.recordEntity(SearchHistoryEntity(
@@ -4775,16 +5427,26 @@ private fun BitChordApp(
                                 // must not update its timestamp and push it to the top.
                                 when (entity.entityType) {
                                     EntityType.TRACK -> {
-                                        // Play the track by its video id
-                                        playRadio(
-                                            com.music.bitchord.data.model.Song(
-                                                videoId = entity.id,
-                                                title = entity.title,
-                                                artist = entity.subtitle,
-                                                thumbnailUrl = entity.artworkUrl,
-                                            ),
-                                            QueueSource(entity.title, PlaybackSourceType.SEARCH),
+                                        val resolvedSong = viewModel.onDeviceEntries.value.firstOrNull {
+                                            it.song.videoId == entity.id || it.song.localUri == entity.id
+                                        }?.song ?: com.music.bitchord.data.model.Song(
+                                            videoId = entity.id,
+                                            title = entity.title,
+                                            artist = entity.subtitle,
+                                            thumbnailUrl = entity.artworkUrl,
                                         )
+                                        if (isOffline) {
+                                            playFrom(
+                                                listOf(resolvedSong),
+                                                0,
+                                                QueueSource(entity.title, PlaybackSourceType.SEARCH),
+                                            )
+                                        } else {
+                                            playRadio(
+                                                resolvedSong,
+                                                QueueSource(entity.title, PlaybackSourceType.SEARCH),
+                                            )
+                                        }
                                     }
                                     EntityType.ALBUM, EntityType.ARTIST, EntityType.PLAYLIST -> {
                                         viewModel.openDetail(
@@ -4825,26 +5487,43 @@ private fun BitChordApp(
                             // The same queue opening the Local Music folder and
                             // tapping the row there would give.
                             onLibrarySongClick = { songs, index ->
-                                playFrom(
-                                    songs,
-                                    index,
-                                    if (searchSource == SearchSource.ADDONS) {
-                                        QueueSource(
-                                            context.getString(R.string.search_source_addons),
-                                            PlaybackSourceType.BROWSE,
-                                            "addons:search",
-                                        )
-                                    } else {
-                                        QueueSource(
-                                            context.getString(R.string.local_music),
-                                            PlaybackSourceType.BROWSE,
-                                            "local:all",
-                                        )
-                                    },
-                                )
+                                if (isOffline) {
+                                    val offlineQueue = buildOfflineSearchQueue(songs, index)
+                                    playFrom(
+                                        offlineQueue.songs,
+                                        offlineQueue.startIndex,
+                                        QueueSource(searchLabel, PlaybackSourceType.SEARCH),
+                                    )
+                                } else {
+                                    playFrom(
+                                        songs,
+                                        index,
+                                        if (searchSource == SearchSource.ADDONS) {
+                                            QueueSource(
+                                                context.getString(R.string.search_source_addons),
+                                                PlaybackSourceType.BROWSE,
+                                                "addons:search",
+                                            )
+                                        } else {
+                                            QueueSource(
+                                                context.getString(R.string.local_music),
+                                                PlaybackSourceType.BROWSE,
+                                                "local:all",
+                                            )
+                                        },
+                                    )
+                                }
                             },
+                            isOffline = isOffline,
+                            offlineModeEnabled = offlineMode,
+                            onGoOnline = if (offlineMode) ({ AppSettings.setOfflineMode(false) }) else null,
+                            songBadges = offlineSongBadges,
+                            browseBadges = offlineBrowseBadges,
                         )
-                        TAB_PODCASTS -> com.music.bitchord.ui.screens.PodcastsScreen(
+                        }
+                        TAB_PODCASTS -> IsolatedScope {
+                            val podcastsLoadingMore by viewModel.podcastsLoadingMore.collectAsStateWithLifecycle()
+                            com.music.bitchord.ui.screens.PodcastsScreen(
                             feedState = podcastsFeedState,
                             loadingMore = podcastsLoadingMore,
                             refreshing = MainViewModel.Feed.PODCASTS in refreshing,
@@ -4853,6 +5532,7 @@ private fun BitChordApp(
                             currentSong = player.song,
                             isPlaying = player.isPlaying,
                             contentPadding = listPadding,
+                            externalBrandLockup = appDesignStyle == AppDesignStyle.CHORDPLAY,
                             onRetry = viewModel::loadPodcasts,
                             onRefresh = { viewModel.refresh(MainViewModel.Feed.PODCASTS) },
                             onLoadMore = viewModel::loadMorePodcasts,
@@ -4904,11 +5584,36 @@ private fun BitChordApp(
                                 }
                             },
                         )
-                        else -> LibraryScreen(
+                        }
+                        else -> IsolatedScope {
+                            val downloadedCollectionIds = remember(downloadedReleases) {
+                                downloadedReleases.mapTo(HashSet()) { it.id }
+                            }
+                            val localPlaylistIds = remember(localPlaylists) {
+                                localPlaylists.mapTo(HashSet()) { it.id }
+                            }
+                            val libraryArtworkColors = rememberArtworkColors(currentSong?.thumbnailUrl)
+                            LibraryScreen(
                             richLibraryCards = true,
                             signedIn = signedIn,
                             state = libraryState,
                             listState = libraryListState,
+                            verticalListState = libraryVerticalListState,
+                            externalBrandLockup = appDesignStyle == AppDesignStyle.CHORDPLAY,
+                            header = if (appDesignStyle == AppDesignStyle.CHORDPLAY) {
+                                null
+                            } else {
+                                {
+                                    LibrarySourceSwitcher(
+                                        selectedSource = librarySourceFilter,
+                                        onSelectSource = { AppSettings.setLibrarySourceFilter(it) },
+                                        showSpotify = spotifyLinked,
+                                        artworkAccentColor = libraryArtworkColors.colors.firstOrNull(),
+                                        hazeState = hazeState,
+                                    )
+                                }
+                            },
+                            spotifyLinked = spotifyLinked,
                             onShelfItemClick = onLibraryItemClick,
                             // Every shelf here has a menu behind it now — the account's
                             // own playlists get rename and delete on top of what a saved
@@ -4930,6 +5635,19 @@ private fun BitChordApp(
                             },
                             onOpenSpotify = { showSpotify = true },
                             onShowAll = { shelf -> libraryShowAll = shelf },
+                            showReplayRow = libraryReplayVisible,
+                            selectedFilter = librarySelectedFilter,
+                            onSelectedFilterChange = { librarySelectedFilter = it },
+                            playlistSourceFilter = libraryPlaylistSourceFilter,
+                            onPlaylistSourceFilterChange = { libraryPlaylistSourceFilter = it },
+                            searchQuery = librarySearchQuery,
+                            onSearchQueryChange = { librarySearchQuery = it },
+                            searchExpanded = librarySearchExpanded,
+                            onSearchExpandedChange = { librarySearchExpanded = it },
+                            onOpenReplay = {
+                                replayLandingPage = ReplayStoryPage.INTRO
+                                showReplay = true
+                            },
                             replay = {
                                 if (libraryReplayVisible) {
                                     LibraryReplayEntry(
@@ -4952,7 +5670,11 @@ private fun BitChordApp(
                             contentPadding = listPadding,
                             links = libraryLinks(),
                             deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+                            isOffline = isOffline,
+                            downloadedCollectionIds = downloadedCollectionIds,
+                            localPlaylistIds = localPlaylistIds,
                         )
+                        }
                     }
                 }
 
@@ -4969,7 +5691,7 @@ private fun BitChordApp(
                 // Discord (pushed over Account) was covered by the page it opened
                 // from — hence skipped while it is up.
                 IsolatedScope {
-                when (settingsSubScreen.takeUnless { showDiscord || showSpotify }) {
+                when (settingsSubScreen.takeUnless { transientUi.showDiscord || showSpotify }) {
                     "account_scrobbling" -> {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
@@ -4986,12 +5708,12 @@ private fun BitChordApp(
                                 },
                                 onSwitchChannel = {
                                     viewModel.loadChannels()
-                                    showAccountSelector = true
+                                    transientUi.showAccountSelector = true
                                 },
                                 onSignOut = { viewModel.signOut() },
-                                onOpenListenBrainzLogin = { showListenBrainzLogin = true },
-                                onOpenLastfmLogin = { showLastfmLogin = true },
-                                onOpenDiscord = { showDiscord = true },
+                                onOpenListenBrainzLogin = { transientUi.showListenBrainzLogin = true },
+                                onOpenLastfmLogin = { transientUi.showLastfmLogin = true },
+                                onOpenDiscord = { transientUi.showDiscord = true },
                                 onOpenSpotify = { showSpotify = true },
                                 contentPadding = listPadding,
                             )
@@ -5004,10 +5726,10 @@ private fun BitChordApp(
                         ) {
                             SourcesScreen(
                                 contentPadding = listPadding,
-                                onEditSource = { editingSource = it },
-                                onEditWebDav = { showWebDavEditor = true },
-                                onEditSmb = { showSmbEditor = true },
-                                onConfirmJioSaavn = { confirmJioSaavn = true },
+                                onEditSource = { transientUi.editingSource = it },
+                                onEditWebDav = { transientUi.showWebDavEditor = true },
+                                onEditSmb = { transientUi.showSmbEditor = true },
+                                onConfirmJioSaavn = { transientUi.confirmJioSaavn = true },
                             )
                         }
                     }
@@ -5030,7 +5752,7 @@ private fun BitChordApp(
                                     webSession = WebSessionMode.SIGN_IN
                                 },
                                 contentPadding = listPadding,
-                                onEditServer = { editingPartyServer = true },
+                                onEditServer = { transientUi.editingPartyServer = true },
                             )
                         }
                     }
@@ -5087,7 +5809,7 @@ private fun BitChordApp(
                     (detail.type == BrowseType.ALBUM ||
                         detail.type == BrowseType.PLAYLIST ||
                         detail.type == BrowseType.ARTIST) &&
-                    !isLocalDetail && !showDiscord && !showHistory && !showMelody && !showGenres && !showSettings &&
+                    !isLocalDetail && !transientUi.showDiscord && !transientUi.showHistory && !showMelody && !showGenres && !showSettings &&
                     !showAccountScrobbling && !showSources && !showListenTogether && !showEqualizer && !showReplay
                 val chromePageColor = if (isDetailVisible) {
                     detailPalette.background
@@ -5105,17 +5827,37 @@ private fun BitChordApp(
                 val artistListState = detail
                     ?.takeIf { isDetailVisible && it.type == BrowseType.ARTIST }
                     ?.let { detailListStates.getOrPut(it.browseId) { LazyListState() } }
-                val isHomeChordPlayHero = appDesignStyle == AppDesignStyle.CHORDPLAY &&
-                    selectedTab == TAB_HOME &&
+                val isRootBrandLockupActive = appDesignStyle == AppDesignStyle.CHORDPLAY &&
                     detail == null &&
                     !showSettings && !showAccountScrobbling && !showSources && !showListenTogether &&
-                    !showEqualizer && !showReplay && !showSpotify && !showDiscord && !showHistory &&
-                    !showMelody && !showGenres && libraryShowAll == null && selectedMoodGenre == null
+                    !showEqualizer && !showReplay && !showSpotify && !transientUi.showDiscord && !transientUi.showHistory &&
+                    !showMelody && !showGenres && libraryShowAll == null && selectedMoodGenre == null &&
+                    !showAllLiveStations &&
+                    when (selectedTab) {
+                        TAB_HOME -> !offlineMode
+                        TAB_RADIO, TAB_PODCASTS, TAB_LIBRARY -> true
+                        else -> false
+                    }
+                val brandLockupTitle = when (selectedTab) {
+                    TAB_RADIO -> stringResource(R.string.radio)
+                    TAB_PODCASTS -> stringResource(R.string.podcasts)
+                    TAB_LIBRARY -> when (librarySourceFilter) {
+                        LibrarySourceFilter.ALL -> stringResource(R.string.library)
+                        LibrarySourceFilter.YOUTUBE_MUSIC -> stringResource(R.string.library_source_youtube_music)
+                        LibrarySourceFilter.LOCAL -> stringResource(R.string.library_source_local)
+                        LibrarySourceFilter.SPOTIFY -> if (spotifyLinked) {
+                            stringResource(R.string.library_source_spotify)
+                        } else {
+                            stringResource(R.string.library)
+                        }
+                    }
+                    else -> "ChordPlay"
+                }
                 val homeArtworkColors = rememberArtworkColors(currentSong?.thumbnailUrl)
-                val topFadeAlpha by remember(artistListState, isHomeChordPlayHero, homeBrandCollapse) {
+                val topFadeAlpha by remember(artistListState, isRootBrandLockupActive, brandCollapseProgress) {
                     derivedStateOf {
-                        if (isHomeChordPlayHero) {
-                            return@derivedStateOf (homeBrandCollapse * 1.15f).coerceIn(0f, 1f)
+                        if (isRootBrandLockupActive) {
+                            return@derivedStateOf (brandCollapseProgress * 1.15f).coerceIn(0f, 1f)
                         }
                         val list = artistListState ?: return@derivedStateOf 1f
                         if (list.firstVisibleItemIndex > 0) return@derivedStateOf 1f
@@ -5136,21 +5878,32 @@ private fun BitChordApp(
 
                 val settingsSearchActive = showSettings && settingsSubScreen == null &&
                     !showAccountScrobbling && !showSources && !showListenTogether &&
-                    !showEqualizer && !showReplay && !showDiscord && !showSpotify
+                    !showEqualizer && !showReplay && !transientUi.showDiscord && !showSpotify
 
                 FrostedTopBar(
-                    homeBrandLockup = if (isHomeChordPlayHero) {
+                    homeBrandLockup = if (isRootBrandLockupActive) {
                         HomeBrandLockupConfig(
-                            collapseProgress = homeBrandCollapse,
+                            title = brandLockupTitle,
+                            collapseProgress = brandCollapseProgress,
                             primaryGlowColor = homeArtworkColors.colors.firstOrNull(),
-                            isFestivalActive = isFestivalActive,
+                            isFestivalActive = isFestivalActive && selectedTab == TAB_HOME,
                             festivalThemeType = festivalThemeType,
                             onFestivalClick = { FestivalTheme.triggerFestivalPopup() },
-                            replayYear = replayYearBadge,
+                            replayYear = if (selectedTab == TAB_HOME) replayYearBadge else null,
                             onCollapsedClick = {
                                 playerSheetScope.launch {
-                                    homeListState.animateScrollToItem(0)
+                                    activeBrandListState.animateScrollToItem(0)
                                 }
+                            },
+                            sourceSwitcher = if (selectedTab == TAB_LIBRARY) {
+                                LibrarySourceLockupConfig(
+                                    selectedSource = librarySourceFilter,
+                                    showSpotify = spotifyLinked,
+                                    onSelectSource = { AppSettings.setLibrarySourceFilter(it) },
+                                    artworkAccentColor = homeArtworkColors.colors.firstOrNull(),
+                                )
+                            } else {
+                                null
                             },
                         )
                     } else {
@@ -5158,8 +5911,8 @@ private fun BitChordApp(
                     },
                     title = when {
                         showSpotify && detail == null -> stringResource(R.string.spotify)
-                        showDiscord -> "Discord"
-                        showHistory -> stringResource(R.string.history)
+                        transientUi.showDiscord -> "Discord"
+                        transientUi.showHistory -> stringResource(R.string.history)
                         showMelody && detail == null -> stringResource(R.string.melody)
                         showGenres && selectedMoodGenre == null && detail == null -> stringResource(R.string.explore)
                         showAllLiveStations && detail == null -> stringResource(R.string.live_stations)
@@ -5174,6 +5927,7 @@ private fun BitChordApp(
                         detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
                         detail != null -> detail.title
                         selectedMoodGenre != null -> selectedMoodGenre?.title.orEmpty()
+                        selectedTab == TAB_HOME && offlineMode -> stringResource(R.string.offline_home)
                         else -> pageTabs.getValue(selectedTab).let {
                             if (it.label == "Play") stringResource(R.string.listen_now) else it.label
                         }
@@ -5189,7 +5943,7 @@ private fun BitChordApp(
                     scrolled = when {
                         showSettings || showAccountScrobbling || showSources || showListenTogether ||
                             showEqualizer ||
-                            showDiscord || showHistory || showGenres || showAllLiveStations ||
+                            transientUi.showDiscord || transientUi.showHistory || showGenres || showAllLiveStations ||
                             (libraryShowAll != null && detail == null) ||
                             (detail != null && detailActiveShelf != null) ||
                             selectedMoodGenre != null -> true
@@ -5206,8 +5960,8 @@ private fun BitChordApp(
                     onBack = when {
                         detail != null && showSpotify -> ({ viewModel.closeDetail(); Unit })
                         showSpotify && detail == null -> ({ showSpotify = false })
-                        showDiscord -> ({ showDiscord = false })
-                        showHistory -> ({ showHistory = false })
+                        transientUi.showDiscord -> ({ transientUi.showDiscord = false })
+                        transientUi.showHistory -> ({ transientUi.showHistory = false })
                         showMelody && detail == null -> ({ showMelody = false })
                         showGenres && detail == null -> ({
                             if (selectedMoodGenre != null) viewModel.closeMoodGenre() else showGenres = false
@@ -5277,11 +6031,12 @@ private fun BitChordApp(
                                     onSubmit = viewModel::submitSearch,
                                     focusRequester = searchFieldFocus,
                                     placeholder = org.jetbrains.compose.resources.stringResource(
-                                        when (searchSource) {
-                                            SearchSource.LOCAL -> SharedRes.string.search_library_hint
-                                            SearchSource.LIBRARY -> SharedRes.string.search_library_hint
-                                            SearchSource.ADDONS -> SharedRes.string.search_addons_hint
-                                            SearchSource.YOUTUBE -> SharedRes.string.search_hint
+                                        when {
+                                            isOffline -> SharedRes.string.offline_search_hint
+                                            searchSource == SearchSource.LOCAL -> SharedRes.string.search_library_hint
+                                            searchSource == SearchSource.LIBRARY -> SharedRes.string.search_library_hint
+                                            searchSource == SearchSource.ADDONS -> SharedRes.string.search_addons_hint
+                                            else -> SharedRes.string.search_hint
                                         },
                                     ),
                                 )
@@ -5373,12 +6128,12 @@ private fun BitChordApp(
                             // Left of the account photo, and only on Library itself:
                             // a history is a record of what was played, which reads
                             // as that tab's business rather than every tab's.
-                            if (!showHistory && !showReplay && !showDiscord && libraryShowAll == null &&
+                            if (!transientUi.showHistory && !showReplay && !transientUi.showDiscord && libraryShowAll == null &&
                                 detail == null && selectedTab == TAB_LIBRARY
                             ) {
                                 IconButton(
                                     onClick = {
-                                        showHistory = true
+                                        transientUi.showHistory = true
                                         viewModel.loadHistory()
                                     },
                                 ) {
@@ -5415,7 +6170,7 @@ private fun BitChordApp(
                                     )
                                 }
                                 Box {
-                                    IconButton(onClick = { librarySortMenuOpen = true }) {
+                                    IconButton(onClick = { transientUi.librarySortMenuOpen = true }) {
                                         Icon(
                                             Icons.Rounded.Sort,
                                             contentDescription = stringResource(R.string.sort_library),
@@ -5423,10 +6178,10 @@ private fun BitChordApp(
                                         )
                                     }
                                     LibrarySortMenu(
-                                        expanded = librarySortMenuOpen,
+                                        expanded = transientUi.librarySortMenuOpen,
                                         selected = librarySort,
                                         onSelect = AppSettings::setLibrarySort,
-                                        onDismiss = { librarySortMenuOpen = false },
+                                        onDismiss = { transientUi.librarySortMenuOpen = false },
                                     )
                                 }
                             }
@@ -5528,13 +6283,13 @@ private fun BitChordApp(
                             // there is a batch to report on — see
                             // [TopBarDownloadButton], which decides that for
                             // itself rather than being told.
-                            TopBarDownloadButton(onClick = { showDownloadManager = true })
+                            TopBarDownloadButton(onClick = { transientUi.showDownloadManager = true })
                             TopBarAccountButton(
                                 account = account,
                                 onClick = {
                                     if (signedIn) {
                                         viewModel.loadChannels()
-                                        showAccountSelector = true
+                                        transientUi.showAccountSelector = true
                                     } else showSettings = true
                                 },
                                 onSwipeProfile = { forward -> viewModel.stepProfile(forward) },
@@ -5564,17 +6319,45 @@ private fun BitChordApp(
                 val tabScrollJob = remember { arrayOfNulls<Job>(1) }
                 // One tab handler, whichever bar is drawing it.
                 val onTabSelected: (Int) -> Unit = { index ->
-                    if (index == selectedTab && detail == null && !showSettings && !showSpotify && !showDiscord && !showHistory && !showMelody && !showGenres && !showAllLiveStations && !showReplay && libraryShowAll == null) {
-                        tabScrollJob[0]?.cancel()
-                        tabScrollJob[0] = scope.launch {
-                            if (currentListState.firstVisibleItemIndex > 8) {
-                                currentListState.scrollToItem(6)
+                    val atRoot = detail == null && !showSettings && !showSpotify && !transientUi.showDiscord &&
+                        !transientUi.showHistory && !showMelody && !showGenres && !showAllLiveStations &&
+                        !showReplay && libraryShowAll == null
+                    if (index == selectedTab) {
+                        if (atRoot) {
+                            tabScrollJob[0]?.cancel()
+                            tabScrollJob[0] = scope.launch {
+                                if (currentListState.firstVisibleItemIndex > 8) {
+                                    currentListState.scrollToItem(6)
+                                }
+                                currentListState.animateScrollToItem(0)
                             }
-                            currentListState.animateScrollToItem(0)
+                        }
+                        viewModel.clearDetail()
+                        viewModel.closeMoodGenre()
+                        libraryShowAll = null
+                        if (index == TAB_LIBRARY) {
+                            transientUi.savedLibraryDetailStack = emptyList()
+                            transientUi.savedLibraryShowAll = null
+                        }
+                    } else {
+                        if (selectedTab == TAB_LIBRARY) {
+                            transientUi.savedLibraryDetailStack = detailStack
+                            transientUi.savedLibraryShowAll = libraryShowAll
+                        }
+                        viewModel.clearDetail()
+                        viewModel.closeMoodGenre()
+                        libraryShowAll = null
+                        if (index == TAB_LIBRARY) {
+                            if (transientUi.savedLibraryDetailStack.isNotEmpty()) {
+                                viewModel.restoreDetailStack(transientUi.savedLibraryDetailStack)
+                                transientUi.savedLibraryDetailStack = emptyList()
+                            }
+                            if (transientUi.savedLibraryShowAll != null) {
+                                libraryShowAll = transientUi.savedLibraryShowAll
+                                transientUi.savedLibraryShowAll = null
+                            }
                         }
                     }
-                    viewModel.clearDetail()
-                    viewModel.closeMoodGenre()
                     showSettings = false
                     showAccountScrobbling = false
                     showSources = false
@@ -5582,13 +6365,12 @@ private fun BitChordApp(
                     showEqualizer = false
                     showReplay = false
                     settingsSubScreen = null
-                    showHistory = false
+                    transientUi.showHistory = false
                     showMelody = false
                     showGenres = false
                     showAllLiveStations = false
-                    showDiscord = false
+                    transientUi.showDiscord = false
                     showSpotify = false
-                    libraryShowAll = null
                     selectedTab = index
                     GlassMotion.nav.moved()
 
@@ -5847,103 +6629,8 @@ private fun BitChordApp(
             // in-flight optimistic swap is still read off [optimisticVersionSong]
             // so a menu opened mid-switch describes the version actually
             // becoming current, not the one about to be left.
-            val versionEffectiveSong = optimisticVersionSong?.takeIf {
-                it.videoId == convertedAudioId || it.videoId == convertedVideoId || it.videoId == keepVideoId ||
-                    it.videoId == YtMusicRepository.cachedAudioVersion(song.videoId)?.videoId ||
-                    it.videoId == YtMusicRepository.cachedVideoVersion(song.videoId)?.videoId
-            } ?: song
-            fun versionAlignmentPending(targetId: String): Boolean =
-                AppSettings.smartVersionAlignment.value &&
-                    VersionAudioAligner.getCachedOffsetMs(song.videoId, targetId) == null
             val versionSwitchBusy = switchingAudioVersion || versionAlignmentInProgress
-            val menuIsAudioVersion = when {
-                pendingVersionTargetIsVideo != null -> !pendingVersionTargetIsVideo!!
-                optimisticVersionSong != null -> !optimisticVersionSong!!.isVideo
-                else -> !song.isVideo && convertedVideoId != song.videoId
-            }
-            val onToggleVersion: (() -> Unit)? = if (hasAlternateVersion &&
-                (controller?.currentMediaItem?.mediaId == song.videoId || versionSwitchBusy)
-            ) {
-                {
-                    if (!versionSwitchBusy) {
-                        val c = controller
-                        val targetIsVideo = menuIsAudioVersion
-                        pendingVersionTargetIsVideo = targetIsVideo
-                        val original = convertedFromVideo
-                        val originalAudio = convertedFromAudio
-                        when {
-                            c == null -> {
-                                pendingVersionTargetIsVideo = null
-                            }
-                            original != null && (
-                                convertedAudioId == song.videoId ||
-                                    convertedAudioId == versionEffectiveSong.videoId ||
-                                    convertedAudioId == optimisticVersionSong?.videoId
-                                ) -> {
-                                keepVideoId = original.videoId
-                                com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(original.videoId)
-                                convertedFromVideo = null
-                                convertedAudioId = null
-                                if (!versionAlignmentPending(original.videoId)) optimisticVersionSong = original
-                                c.swapToVersion(original)
-                            }
-                            originalAudio != null && (
-                                convertedVideoId == song.videoId ||
-                                    convertedVideoId == versionEffectiveSong.videoId ||
-                                    convertedVideoId == optimisticVersionSong?.videoId
-                                ) -> {
-                                keepVideoId = null
-                                com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(null)
-                                convertedFromAudio = null
-                                convertedVideoId = null
-                                if (!versionAlignmentPending(originalAudio.videoId)) optimisticVersionSong = originalAudio
-                                c.swapToVersion(originalAudio)
-                            }
-                            versionEffectiveSong.isVideo || song.isVideo -> {
-                                val cached = YtMusicRepository.cachedAudioVersion(song.videoId)
-                                    ?: YtMusicRepository.cachedAudioVersion(versionEffectiveSong.videoId)
-                                if (cached != null && cached.videoId != song.videoId &&
-                                    !versionAlignmentPending(cached.videoId)
-                                ) {
-                                    keepVideoId = null
-                                    com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(null)
-                                    optimisticVersionSong = cached.copy(
-                                        isVideoOrigin = true,
-                                        queueTier = song.queueTier,
-                                        queueEntryId = song.queueEntryId,
-                                        radioName = song.radioName,
-                                        playbackSource = song.playbackSource,
-                                        playbackSourceType = song.playbackSourceType,
-                                        playbackSourceId = song.playbackSourceId,
-                                    )
-                                }
-                                scope.launch { switchToMusicOnly(song, pauseWhileResolving = false) }
-                            }
-                            else -> {
-                                val cached = YtMusicRepository.cachedVideoVersion(song.videoId)
-                                    ?: YtMusicRepository.cachedVideoVersion(versionEffectiveSong.videoId)
-                                if (cached != null && cached.videoId != song.videoId &&
-                                    !versionAlignmentPending(cached.videoId)
-                                ) {
-                                    keepVideoId = cached.videoId
-                                    com.music.bitchord.ui.player.MusicVideoEngine.setExplicitVideoOverride(cached.videoId)
-                                    optimisticVersionSong = cached.copy(
-                                        queueTier = song.queueTier,
-                                        queueEntryId = song.queueEntryId,
-                                        radioName = song.radioName,
-                                        playbackSource = song.playbackSource,
-                                        playbackSourceType = song.playbackSourceType,
-                                        playbackSourceId = song.playbackSourceId,
-                                    )
-                                }
-                                scope.launch { switchToVideo(song, pauseWhileResolving = false) }
-                            }
-                        }
-                    }
-                }
-            } else {
-                null
-            }
+            val (menuIsAudioVersion, onToggleVersion) = resolveAudioVersionToggle(song)
             // The library toggle needs tokens only YouTube can mint, and the
             // rating it comes back with is more authoritative than anything
             // the library feed knew — so the menu asks as it opens.
@@ -6109,11 +6796,32 @@ private fun BitChordApp(
                     null
                 },
                 onLyricsOffset = null,
+                onOpenComments = if (fromPlayer && song.localUri == null &&
+                    com.music.bitchord.data.comments.TrackCommentsRepository.isValidYouTubeVideoId(song.videoId)
+                ) {
+                    {
+                        songActions = null
+                        openCommentsNonce++
+                    }
+                } else {
+                    null
+                },
             )
         }
 
         val renderPlaylistOverlays: @Composable (com.music.bitchord.ui.components.backdrop.Backdrop, HazeState?) -> Unit = { overlayBackdrop, overlayHaze ->
             val pinnedPlaylists by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
+            val pickerPlaylists = remember(localPlaylists, playlists, context) {
+                val localAsUserPlaylists = localPlaylists.map { lp ->
+                    UserPlaylist(
+                        playlistId = lp.browseId,
+                        title = lp.title,
+                        subtitle = context.getString(R.string.local_playlist_subtitle, lp.songs.size),
+                        thumbnailUrl = lp.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                    )
+                }
+                localAsUserPlaylists + playlists.filterNot { it.playlistId.startsWith("local:playlist:") }
+            }
             val songRequest = if (playlistTarget != null || creatingPlaylist) {
                 SongPlaylistSheetRequest(
                     song = playlistTarget,
@@ -6136,7 +6844,7 @@ private fun BitChordApp(
             ) { req ->
                 val target = req.song
                 key(target?.videoId, activeAccountId, activeProfileId) {
-                    val membership = if (target == null || req.startCreating) {
+                    val membership = if (target == null || req.startCreating || target.isLocalOnly) {
                         com.music.bitchord.ui.PlaylistPickerMembershipState()
                     } else {
                         val state = remember { viewModel.observePickerMembership(target.videoId) }
@@ -6144,7 +6852,7 @@ private fun BitChordApp(
                         state.collectAsStateWithLifecycle().value
                     }
                     PlaylistPickerSheet(
-                        playlists = playlists,
+                        playlists = pickerPlaylists,
                         loading = playlistsLoading,
                         song = target,
                         membership = membership,
@@ -6153,7 +6861,7 @@ private fun BitChordApp(
                         onDismiss = dismissSongOverlay,
                         onCommit = { toAdd, toRemove ->
                             target?.let { song ->
-                                viewModel.updatePlaylistsForSong(toAdd, toRemove, song) { added, removed ->
+                                viewModel.updatePlaylistsForSong(toAdd, toRemove, song) { added, removed, alreadyThere, failed ->
                                     showQueueNotice(
                                         when {
                                             added > 0 && removed > 0 -> context.getString(R.string.playlists_updated)
@@ -6162,7 +6870,8 @@ private fun BitChordApp(
                                             )
                                             added == 1 -> context.getString(R.string.song_added_to_playlist)
                                             removed > 0 -> context.getString(R.string.song_removed_from_playlist)
-                                            else -> context.getString(R.string.song_already_in_playlist)
+                                            alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
+                                            else -> context.getString(R.string.failed)
                                         },
                                     )
                                 }
@@ -6191,6 +6900,16 @@ private fun BitChordApp(
                             viewModel.createPlaylist(title, privacy, target)
                             dismissSongOverlay()
                         },
+                        isSignedIn = signedIn,
+                        onCreateLocal = { title ->
+                            viewModel.createLocalPlaylist(title, listOfNotNull(target))
+                            showQueueNotice(
+                                context.getString(
+                                    if (target != null) R.string.song_added_to_playlist else R.string.new_playlist,
+                                ),
+                            )
+                            dismissSongOverlay()
+                        },
                     )
                 }
             }
@@ -6205,7 +6924,7 @@ private fun BitChordApp(
                 onDismiss = dismissCollectionOverlay,
             ) { col ->
                 PlaylistPickerSheet(
-                    playlists = playlists,
+                    playlists = pickerPlaylists,
                     loading = playlistsLoading,
                     song = null,
                     collectionTitle = col.title,
@@ -6223,13 +6942,20 @@ private fun BitChordApp(
                                 playlists = picked,
                                 songs = col.songs,
                                 onProgress = { p -> bulkAddProgress = p },
-                                onResult = { added, alreadyThere, failed ->
+                                onResult = { added, alreadyThere, failed, skippedLocal ->
+                                    val names = picked.joinToString(", ") { it.title }
                                     showQueueNotice(
                                         when {
+                                            added > 0 && skippedLocal > 0 -> context.getString(
+                                                R.string.songs_added_to_playlist_skipped_local,
+                                                added,
+                                                names,
+                                                skippedLocal,
+                                            )
                                             added > 0 -> context.getString(
                                                 R.string.songs_added_to_playlist,
                                                 added,
-                                                picked.joinToString(", ") { it.title },
+                                                names,
                                             )
                                             alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
                                             else -> context.getString(R.string.failed)
@@ -6246,13 +6972,20 @@ private fun BitChordApp(
                                 playlists = toAdd,
                                 songs = col.songs,
                                 onProgress = { p -> bulkAddProgress = p },
-                                onResult = { added, alreadyThere, failed ->
+                                onResult = { added, alreadyThere, failed, skippedLocal ->
+                                    val names = toAdd.joinToString(", ") { it.title }
                                     showQueueNotice(
                                         when {
+                                            added > 0 && skippedLocal > 0 -> context.getString(
+                                                R.string.songs_added_to_playlist_skipped_local,
+                                                added,
+                                                names,
+                                                skippedLocal,
+                                            )
                                             added > 0 -> context.getString(
                                                 R.string.songs_added_to_playlist,
                                                 added,
-                                                toAdd.joinToString(", ") { it.title },
+                                                names,
                                             )
                                             alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
                                             else -> context.getString(R.string.failed)
@@ -6264,7 +6997,7 @@ private fun BitChordApp(
                     },
                     onCreate = { title, privacy ->
                         dismissCollectionOverlay()
-                        val videoIds = col.songs.map { it.videoId }.filter { it.isNotBlank() && !it.startsWith("local:") }
+                        val videoIds = col.songs.filter { it.videoId.isNotBlank() && !it.isLocalOnly }.map { it.videoId }
                         viewModel.createPlaylistWithVideoIds(
                             title = title,
                             privacy = privacy,
@@ -6282,13 +7015,54 @@ private fun BitChordApp(
                             },
                         )
                     },
+                    isSignedIn = signedIn,
+                    onCreateLocal = { title ->
+                        dismissCollectionOverlay()
+                        viewModel.createLocalPlaylist(title, col.songs)
+                        showQueueNotice(
+                            context.getString(
+                                R.string.songs_added_to_playlist,
+                                col.songs.size,
+                                title.trim().ifBlank { context.getString(R.string.new_playlist) },
+                            ),
+                        )
+                    },
                 )
+            }
+            if (queueSaveOpen) {
+                val activeQueueSave by viewModel.queuePlaylistSave.collectAsStateWithLifecycle()
+                activeQueueSave?.let { state ->
+                    QueuePlaylistSaveDialog(
+                        state = state,
+                        backdrop = overlayBackdrop.takeIf { overlayBackdrop !== effectiveAppBackdrop || glassSamplesBackdrop },
+                        hazeState = overlayHaze,
+                        onDismiss = { queueSaveOpen = false },
+                        onSignIn = {
+                            queueSaveOpen = false
+                            dismissPlayer()
+                            webSession = WebSessionMode.SIGN_IN
+                        },
+                        onCreate = viewModel::createQueuePlaylist,
+                        onVerify = viewModel::retryQueuePlaylistVerification,
+                        onFinish = {
+                            queueSaveOpen = false
+                            viewModel.finishQueuePlaylistSave()
+                        },
+                        onOpen = { browseId, title ->
+                            queueSaveOpen = false
+                            viewModel.finishQueuePlaylistSave()
+                            dismissPlayer()
+                            viewModel.openDetail(browseId, title, type = BrowseType.PLAYLIST)
+                        },
+                    )
+                }
             }
         }
 
         // ---- Now Playing ----
         if (showNowPlaying && playerSong != null) {
             IsolatedScope {
+                val activeQueueSave by viewModel.queuePlaylistSave.collectAsStateWithLifecycle()
                 PlayerPanelHost(
                     song = playerSong,
                     motion = playerSheetMotion,
@@ -6308,7 +7082,7 @@ private fun BitChordApp(
                     menuAnchor = songMenuAnchor,
                     onDismissMenu = { songActions = null },
                     songMenuBody = songMenuBody,
-                    extraOverlaysActive = playlistTarget != null || creatingPlaylist || shareSongTarget != null,
+                    extraOverlaysActive = playlistTarget != null || creatingPlaylist || shareSongTarget != null || (queueSaveOpen && activeQueueSave != null),
                     renderExtraOverlays = renderPlaylistOverlays,
                     nowPlaying = nowPlaying,
                     onDismiss = { showNowPlaying = false },
@@ -6475,9 +7249,9 @@ private fun BitChordApp(
         // it is what marks the batch seen, and marking it on the way *out*
         // rather than on the way in is deliberate: it is the outcome the user is
         // signing off on, and while the sheet is up there may not be one yet.
-        if (showDownloadManager) {
+        if (transientUi.showDownloadManager) {
             val closeDownloadManager = {
-                showDownloadManager = false
+                transientUi.showDownloadManager = false
                 DownloadSession.markSeen()
             }
             BackHandler(onBack = closeDownloadManager)
@@ -6758,8 +7532,20 @@ private fun BitChordApp(
                         browseActions = null
                         viewModel.renamePlaylist(p, name)
                     }
+                } ?: localPlaylist?.let { lp ->
+                    { name: String ->
+                        browseActions = null
+                        viewModel.renameLocalPlaylist(lp.browseId, name)
+                    }
                 },
-                onReorder = playlist?.let { p ->
+                onReorder = (playlist ?: localPlaylist?.let { lp ->
+                    UserPlaylist(
+                        playlistId = lp.browseId,
+                        title = lp.title,
+                        subtitle = context.getString(R.string.local_playlist_subtitle, lp.songs.size),
+                        thumbnailUrl = lp.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                    )
+                })?.let { p ->
                     {
                         browseActions = null
                         reorderTarget = p
@@ -6943,12 +7729,12 @@ private fun BitChordApp(
             }
         }
 
-        if (showMelodySave) {
+        if (transientUi.showMelodySave) {
             MelodySaveDialog(
-                initial = melodySaveName,
-                onDismiss = { showMelodySave = false },
+                initial = transientUi.melodySaveName,
+                onDismiss = { transientUi.showMelodySave = false },
                 onConfirm = { name ->
-                    showMelodySave = false
+                    transientUi.showMelodySave = false
                     viewModel.saveMelody(name)
                 },
             )
@@ -7034,44 +7820,44 @@ private fun BitChordApp(
             showUpdateDialog = showUpdateDialog,
             onDismissUpdateDialog = { showUpdateDialog = false },
             updateNotice = updateNotice,
-            showLyricsSources = showLyricsSources,
-            onDismissLyricsSources = { showLyricsSources = false },
+            showLyricsSources = transientUi.showLyricsSources,
+            onDismissLyricsSources = { transientUi.showLyricsSources = false },
             songSortMenuOpen = songSortMenuOpen,
             onDismissSongSortMenu = { songSortMenuOpen = false },
             songSort = songSort,
             detailBrowseId = detail?.browseId,
-            showAccountSelector = showAccountSelector,
-            onDismissAccountSelector = { showAccountSelector = false },
+            showAccountSelector = transientUi.showAccountSelector,
+            onDismissAccountSelector = { transientUi.showAccountSelector = false },
             onOpenSettings = { showSettings = true },
-            showAppLanguage = showAppLanguage,
-            onDismissAppLanguage = { showAppLanguage = false },
-            showTranslationLanguage = showTranslationLanguage,
-            onDismissTranslationLanguage = { showTranslationLanguage = false },
-            showListenBrainzLogin = showListenBrainzLogin,
-            onDismissListenBrainzLogin = { showListenBrainzLogin = false },
+            showAppLanguage = transientUi.showAppLanguage,
+            onDismissAppLanguage = { transientUi.showAppLanguage = false },
+            showTranslationLanguage = transientUi.showTranslationLanguage,
+            onDismissTranslationLanguage = { transientUi.showTranslationLanguage = false },
+            showListenBrainzLogin = transientUi.showListenBrainzLogin,
+            onDismissListenBrainzLogin = { transientUi.showListenBrainzLogin = false },
             listenBrainzToken = listenBrainzToken,
-            showLastfmLogin = showLastfmLogin,
-            onDismissLastfmLogin = { showLastfmLogin = false },
-            showWebDavEditor = showWebDavEditor,
-            onDismissWebDavEditor = { showWebDavEditor = false },
-            showSmbEditor = showSmbEditor,
-            onDismissSmbEditor = { showSmbEditor = false },
+            showLastfmLogin = transientUi.showLastfmLogin,
+            onDismissLastfmLogin = { transientUi.showLastfmLogin = false },
+            showWebDavEditor = transientUi.showWebDavEditor,
+            onDismissWebDavEditor = { transientUi.showWebDavEditor = false },
+            showSmbEditor = transientUi.showSmbEditor,
+            onDismissSmbEditor = { transientUi.showSmbEditor = false },
             showDiscordLogin = showDiscordLogin,
             onDismissDiscordLogin = { showDiscordLogin = false },
             showSpotifyLogin = showSpotifyLogin,
             onDismissSpotifyLogin = { showSpotifyLogin = false },
-        showSpotifyCanvasAuth = showSpotifyCanvasAuth,
-        onDismissSpotifyCanvasAuth = { showSpotifyCanvasAuth = false },
+        showSpotifyCanvasAuth = transientUi.showSpotifyCanvasAuth,
+        onDismissSpotifyCanvasAuth = { transientUi.showSpotifyCanvasAuth = false },
         discordDialog = discordDialog,
         onDismissDiscordDialog = { discordDialog = null },
-        editingPartyServer = editingPartyServer,
-        onDismissPartyServer = { editingPartyServer = false },
-        editingSignatureApi = editingSignatureApi,
-        onDismissSignatureApi = { editingSignatureApi = false },
-        editingSource = editingSource,
-        onDismissEditingSource = { editingSource = null },
-        confirmJioSaavn = confirmJioSaavn,
-        onDismissConfirmJioSaavn = { confirmJioSaavn = false },
+        editingPartyServer = transientUi.editingPartyServer,
+        onDismissPartyServer = { transientUi.editingPartyServer = false },
+        editingSignatureApi = transientUi.editingSignatureApi,
+        onDismissSignatureApi = { transientUi.editingSignatureApi = false },
+        editingSource = transientUi.editingSource,
+        onDismissEditingSource = { transientUi.editingSource = null },
+        confirmJioSaavn = transientUi.confirmJioSaavn,
+        onDismissConfirmJioSaavn = { transientUi.confirmJioSaavn = false },
         shareSongTarget = shareSongTarget,
         onDismissShareSong = { shareSongTarget = null },
     )
@@ -7118,7 +7904,9 @@ private fun tween(durationMillis: Int) =
  * gets. See [Downloads.PLAYLIST_PREFIX] for why they share a namespace at all.
  */
 private fun String?.isDeviceFolder(): Boolean =
-    this != null && startsWith("local:") && !startsWith(Downloads.PLAYLIST_PREFIX)
+    this != null && startsWith("local:") &&
+        !startsWith(Downloads.PLAYLIST_PREFIX) &&
+        !startsWith(Downloads.ALBUM_PREFIX)
 
 /**
  * Whether [videoId] is the track playing, and is known to be playing YouTube's
@@ -7172,6 +7960,9 @@ private val DETAIL_TITLE_DROP = 320.dp
  * the distance it covered.
  */
 private val PLAYER_PULL_FLING_VELOCITY = 400.dp
+
+/** Distance threshold cap for slow pull-down dismissal on the full-screen player. */
+private val PLAYER_PULL_DISMISS_DISTANCE = 100.dp
 
 private const val TAB_HOME = 0
 private const val TAB_RADIO = 1
@@ -7231,7 +8022,7 @@ private fun <T : Any> AnimatedPlaylistOverlaySheet(
     val animationSpeed by AppSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
     val reduceMotion by rememberUpdatedState(reduceAnimation)
     val speed = animationSpeed.coerceIn(0.5f, 2.0f)
-    val isLiquidGlassActive = LocalLiquidGlassEnabled.current && isGlassSupported() && !reduceDynamicBlur
+    val isLiquidGlassActive = rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS
     val artworkPalette = thumbnailUrl(shown)?.takeIf { it.isNotBlank() }?.let {
         rememberArtworkPalette(imageUrl = it)
     }
@@ -7423,7 +8214,6 @@ private fun <T : Any> AnimatedPlaylistOverlaySheet(
                         onClick = onDismiss,
                     ),
             )
-            val elasticTouch = rememberElasticMenuTouch(enabled = !reduceMotion)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -7433,7 +8223,6 @@ private fun <T : Any> AnimatedPlaylistOverlaySheet(
                     .padding(horizontal = 8.dp, vertical = 8.dp)
                     .heightIn(max = 620.dp)
                     .onSizeChanged { sheetHeight = it.height }
-                    .observeElasticMenuTouch(elasticTouch)
                     .graphicsLayer {
                         val p = progress.value.coerceIn(0f, 1f)
                         if (!readyToSlide && !reduceMotion) {
@@ -7453,8 +8242,6 @@ private fun <T : Any> AnimatedPlaylistOverlaySheet(
                             translationY = if (reduceMotion) 0f else dragOffset + (1f - p) * remainingTravel
                             alpha = if (reduceMotion) p else (p * 1.8f).coerceIn(0f, 1f)
                         }
-                        applyElasticMenuTouch(elasticTouch)
-                        compositingStrategy = CompositingStrategy.Offscreen
                     }
                     .shadow(
                         elevation = 24.dp,

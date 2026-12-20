@@ -17,10 +17,14 @@ import com.music.bitchord.R
 import com.music.bitchord.playback.PlayerDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 
 /**
@@ -67,10 +71,14 @@ abstract class MediaWidget : AppWidgetProvider() {
 
     /** A widget that has been dragged off the home screen has no last cover. */
     override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) lastArt.remove(id)
+        for (id in ids) {
+            renderCoordinator.cancel(id)
+            lastArt.remove(id)
+        }
     }
 
     override fun onDisabled(context: Context) {
+        renderCoordinator.cancelAll()
         MediaWidgetArt.clear()
         lastArt.clear()
     }
@@ -130,6 +138,7 @@ abstract class MediaWidget : AppWidgetProvider() {
         fun refresh(context: Context) {
             val app = context.applicationContext
             MediaWidgetPill.refresh(app)
+            SpeedDialWidget.refresh(app)
             scope.launch {
                 val manager = runCatching { AppWidgetManager.getInstance(app) }.getOrNull() ?: return@launch
                 for ((provider, fallbackWidthDp) in PROVIDERS) {
@@ -166,6 +175,7 @@ abstract class MediaWidget : AppWidgetProvider() {
             // Keyed on the artwork rather than the track: two tracks off one
             // album are one picture, so moving through an album redraws nothing.
             val key = snapshot.artworkUrl ?: KEY_NO_ARTWORK
+            val jobs = mutableListOf<Job>()
             for (id in ids) {
                 val budget = when (deadline) {
                     null -> RENDER_TIMEOUT_MS
@@ -174,12 +184,19 @@ abstract class MediaWidget : AppWidgetProvider() {
                 // Out of time. The widgets left keep what they are already
                 // showing, which is the same thing they would keep if their
                 // render had timed out.
-                if (budget <= 0L) return
-                withTimeoutOrNull(budget) { render(context, manager, id, snapshot, key, fallbackWidthDp) }
+                if (budget <= 0L) break
+                jobs += renderCoordinator.launchRender(scope, id) {
+                    withTimeoutOrNull(budget) {
+                        renderInstance(context, manager, id, snapshot, key, fallbackWidthDp)
+                    }
+                }
+            }
+            if (deadline != null) {
+                jobs.joinAll()
             }
         }
 
-        private suspend fun render(
+        private suspend fun renderInstance(
             context: Context,
             manager: AppWidgetManager,
             id: Int,
@@ -189,23 +206,6 @@ abstract class MediaWidget : AppWidgetProvider() {
         ) {
             val size = measure(context, manager, id, fallbackWidthDp)
             val cached = MediaWidgetArt.peek(key, size.widthPx, size.heightPx, size.bandPx)
-            if (cached == null) {
-                // The picture still has to be drawn, and that can mean a network
-                // fetch. Push the transport now so a tap is answered in a frame;
-                // the artwork catches up below.
-                //
-                // With the cover this widget last drew, not with nothing. A
-                // RemoteViews replaces the whole tree, so leaving widget_art
-                // unset does not leave it alone — it clears it, and the layout's
-                // placeholder background shows through. That is only correct if
-                // the render below then succeeds; when it fails, or times out, or
-                // never gets a turn, the wipe is all that happens and the widget
-                // sits on a gradient until something else refreshes it. Holding
-                // the old cover for the fraction of a second the new one takes is
-                // the smaller wrong: it is briefly the wrong picture rather than
-                // durably no picture.
-                manager.push(id, views(context, snapshot, size, lastArt[id]))
-            }
             val art = cached ?: MediaWidgetArt.render(
                 context = context,
                 artworkUrl = snapshot.artworkUrl,
@@ -215,6 +215,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                 key = key,
                 cornerRadiusPx = size.cornerRadiusPx,
             )
+            coroutineContext.ensureActive()
             lastArt[id] = art
             manager.push(id, views(context, snapshot, size, art))
         }
@@ -449,6 +450,7 @@ abstract class MediaWidget : AppWidgetProvider() {
          * is on screen, and dropped when the widget is.
          */
         private val lastArt = ConcurrentHashMap<Int, Bitmap>()
+        private val renderCoordinator = WidgetRenderCoordinator()
 
         private const val MAX_BITMAP_PX = 1_200f
 

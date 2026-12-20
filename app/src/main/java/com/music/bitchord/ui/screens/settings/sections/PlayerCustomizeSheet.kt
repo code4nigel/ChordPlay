@@ -10,12 +10,17 @@
  */
 package com.music.bitchord.ui.screens.settings.sections
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,20 +42,26 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +75,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -80,8 +92,11 @@ import com.music.bitchord.data.settings.CanvasProvider
 import com.music.bitchord.data.settings.CoverAnimationMode
 import com.music.bitchord.data.settings.OrderedToggle
 import com.music.bitchord.data.settings.PlayerLayoutMode
+import com.music.bitchord.data.settings.PlayerOptionsStyle
 import com.music.bitchord.data.settings.ProgressBarStyle
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.player.PlayerCardSlot
 import com.music.bitchord.ui.player.orderPlayerCardIds
 import com.music.bitchord.ui.screens.ROW_INSET
@@ -90,9 +105,14 @@ import com.music.bitchord.ui.screens.RowDivider
 import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.screens.SettingsGroup
 import com.music.bitchord.ui.screens.SettingsRow
+import com.music.bitchord.ui.screens.settings.localizedDescription
 import com.music.bitchord.ui.screens.settings.localizedDetail
 import com.music.bitchord.ui.screens.settings.localizedLabel
 import kotlin.math.PI
+import kotlin.math.cos
+import java.util.Locale
+import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -107,21 +127,136 @@ fun PlayerCustomizeSheet(
 ) {
     if (!visible) return
 
-    val progressBarStyle by AppSettings.progressBarStyle.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val playerLayoutMode by AppSettings.playerLayoutMode.collectAsStateWithLifecycle()
-    val coverAnimation by AppSettings.coverAnimation.collectAsStateWithLifecycle()
-    val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
-    val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
-    val tapToToggleFullScreen by AppSettings.tapArtworkToToggleFullScreen.collectAsStateWithLifecycle()
-    val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
-    val canvasOrder by AppSettings.canvasProviderOrder.collectAsStateWithLifecycle()
-    val disabledCanvasProviders by AppSettings.disabledCanvasProviders.collectAsStateWithLifecycle()
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val liquidGlassSupported = isGlassSupported()
     val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
-    val playerCardOrder by AppSettings.playerCardOrder.collectAsStateWithLifecycle()
-    val hiddenPlayerCards by AppSettings.hiddenPlayerCards.collectAsStateWithLifecycle()
 
-    val orderedCards = remember(playerCardOrder) { orderPlayerCardIds(playerCardOrder) }
+    val initialProgressBarStyle = remember { AppSettings.progressBarStyle.value }
+    val initialSquiggleFrequency = remember { AppSettings.squiggleFrequency.value }
+    val initialSquiggleStrokeWidthDp = remember { AppSettings.squiggleStrokeWidthDp.value }
+    val initialSquiggleSpeed = remember { AppSettings.squiggleSpeed.value }
+    val initialPlayerLayoutMode = remember { AppSettings.playerLayoutMode.value }
+    val initialSurfaceStyle = remember { AppSettings.surfaceStyle.value }
+    val initialPlayerOptionsStyle = remember { AppSettings.playerOptionsStyle.value }
+    val initialCoverAnimation = remember { AppSettings.coverAnimation.value }
+    val initialHideLyricsPreview = remember { AppSettings.hideLyricsPreview.value }
+    val initialHideSongStatus = remember { AppSettings.hideSongStatus.value }
+    val initialTapToToggleFullScreen = remember { AppSettings.tapArtworkToToggleFullScreen.value }
+    val initialAnimatedCanvas = remember { AppSettings.animatedCanvas.value }
+    val initialCanvasOrder = remember { AppSettings.canvasProviderOrder.value }
+    val initialDisabledCanvasProviders = remember { AppSettings.disabledCanvasProviders.value }
+    val initialPlayerCardOrder = remember { orderPlayerCardIds(AppSettings.playerCardOrder.value) }
+    val initialHiddenPlayerCards = remember { AppSettings.hiddenPlayerCards.value }
+
+    var draftProgressBarStyle by remember { mutableStateOf(initialProgressBarStyle) }
+    var draftSquiggleFrequency by remember { mutableStateOf(initialSquiggleFrequency) }
+    var draftSquiggleStrokeWidthDp by remember { mutableStateOf(initialSquiggleStrokeWidthDp) }
+    var draftSquiggleSpeed by remember { mutableStateOf(initialSquiggleSpeed) }
+    var draftPlayerLayoutMode by remember { mutableStateOf(initialPlayerLayoutMode) }
+    var draftSurfaceStyle by remember { mutableStateOf(initialSurfaceStyle) }
+    var draftPlayerOptionsStyle by remember { mutableStateOf(initialPlayerOptionsStyle) }
+    var draftCoverAnimation by remember { mutableStateOf(initialCoverAnimation) }
+    var draftHideLyricsPreview by remember { mutableStateOf(initialHideLyricsPreview) }
+    var draftHideSongStatus by remember { mutableStateOf(initialHideSongStatus) }
+    var draftTapToToggleFullScreen by remember { mutableStateOf(initialTapToToggleFullScreen) }
+    var draftAnimatedCanvas by remember { mutableStateOf(initialAnimatedCanvas) }
+    var draftCanvasOrder by remember { mutableStateOf(initialCanvasOrder) }
+    var draftDisabledCanvasProviders by remember { mutableStateOf(initialDisabledCanvasProviders) }
+    var draftPlayerCardOrder by remember { mutableStateOf(initialPlayerCardOrder) }
+    var draftHiddenPlayerCards by remember { mutableStateOf(initialHiddenPlayerCards) }
+    var resetPlayerCards by remember { mutableStateOf(false) }
+    var resetCanvasProviders by remember { mutableStateOf(false) }
+
+    val committed = remember { booleanArrayOf(false) }
+    fun commitOnce() {
+        if (committed[0]) return
+        committed[0] = true
+        if (draftProgressBarStyle != initialProgressBarStyle) {
+            AppSettings.setProgressBarStyle(draftProgressBarStyle)
+        }
+        if (draftSquiggleFrequency != initialSquiggleFrequency) {
+            AppSettings.setSquiggleFrequency(draftSquiggleFrequency)
+        }
+        if (draftSquiggleStrokeWidthDp != initialSquiggleStrokeWidthDp) {
+            AppSettings.setSquiggleStrokeWidthDp(draftSquiggleStrokeWidthDp)
+        }
+        if (draftSquiggleSpeed != initialSquiggleSpeed) {
+            AppSettings.setSquiggleSpeed(draftSquiggleSpeed)
+        }
+        if (draftPlayerLayoutMode != initialPlayerLayoutMode) {
+            AppSettings.setPlayerLayoutMode(draftPlayerLayoutMode)
+        }
+        if (draftSurfaceStyle != initialSurfaceStyle) {
+            AppSettings.setSurfaceStyle(draftSurfaceStyle)
+        }
+        if (draftPlayerOptionsStyle != initialPlayerOptionsStyle) {
+            AppSettings.setPlayerOptionsStyle(draftPlayerOptionsStyle)
+        }
+        if (draftCoverAnimation != initialCoverAnimation) {
+            AppSettings.setCoverAnimation(draftCoverAnimation)
+        }
+        if (draftHideLyricsPreview != initialHideLyricsPreview) {
+            AppSettings.setHideLyricsPreview(draftHideLyricsPreview)
+        }
+        if (draftHideSongStatus != initialHideSongStatus) {
+            AppSettings.setHideSongStatus(draftHideSongStatus)
+        }
+        if (draftTapToToggleFullScreen != initialTapToToggleFullScreen) {
+            AppSettings.setTapArtworkToToggleFullScreen(draftTapToToggleFullScreen)
+        }
+        if (draftAnimatedCanvas != initialAnimatedCanvas) {
+            AppSettings.setAnimatedCanvas(draftAnimatedCanvas)
+        }
+        if (resetCanvasProviders &&
+            draftCanvasOrder == CanvasProvider.defaultOrder &&
+            draftDisabledCanvasProviders.isEmpty()
+        ) {
+            if (initialCanvasOrder != CanvasProvider.defaultOrder || initialDisabledCanvasProviders.isNotEmpty()) {
+                AppSettings.resetCanvasProviderOrder()
+            }
+        } else {
+            if (draftCanvasOrder != initialCanvasOrder) {
+                AppSettings.setCanvasProviderOrder(draftCanvasOrder)
+            }
+            if (draftDisabledCanvasProviders != initialDisabledCanvasProviders) {
+                val changedProviders = (initialDisabledCanvasProviders - draftDisabledCanvasProviders) +
+                    (draftDisabledCanvasProviders - initialDisabledCanvasProviders)
+                changedProviders.forEach { provider ->
+                    AppSettings.setCanvasProviderEnabled(provider, provider !in draftDisabledCanvasProviders)
+                }
+            }
+        }
+        if (resetPlayerCards &&
+            draftPlayerCardOrder == PlayerCardSlot.DEFAULT_ORDER &&
+            draftHiddenPlayerCards.isEmpty()
+        ) {
+            if (initialPlayerCardOrder != PlayerCardSlot.DEFAULT_ORDER || initialHiddenPlayerCards.isNotEmpty()) {
+                AppSettings.resetPlayerCards()
+            }
+        } else {
+            if (draftPlayerCardOrder != initialPlayerCardOrder) {
+                AppSettings.setPlayerCardOrder(draftPlayerCardOrder)
+            }
+            if (draftHiddenPlayerCards != initialHiddenPlayerCards) {
+                if (draftHiddenPlayerCards.isEmpty()) {
+                    AppSettings.showAllPlayerCards()
+                } else {
+                    val changedCards = (initialHiddenPlayerCards - draftHiddenPlayerCards) +
+                        (draftHiddenPlayerCards - initialHiddenPlayerCards)
+                    changedCards.forEach { id ->
+                        AppSettings.setPlayerCardHidden(id, id in draftHiddenPlayerCards)
+                    }
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { commitOnce() }
+    }
+
+    val draftOrderedCards = remember(draftPlayerCardOrder) { orderPlayerCardIds(draftPlayerCardOrder) }
     val lyricsLabel = stringResource(R.string.player_card_lyrics)
     val playAlongLabel = stringResource(R.string.player_card_play_along)
     val songInfoLabel = stringResource(R.string.player_card_song_info)
@@ -130,15 +265,22 @@ fun PlayerCustomizeSheet(
     var draggingCards by remember { mutableStateOf(false) }
     var draggingCanvasSources by remember { mutableStateOf(false) }
     val isDragging = draggingCards || draggingCanvasSources
+    val latestIsDragging by rememberUpdatedState(isDragging)
+    val confirmValueChange = remember {
+        { target: SheetValue -> !latestIsDragging || target != SheetValue.Hidden }
+    }
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { target -> !isDragging || target != SheetValue.Hidden },
+        confirmValueChange = confirmValueChange,
     )
     val haptics = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            commitOnce()
+            onDismiss()
+        },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.background,
@@ -157,7 +299,7 @@ fun PlayerCustomizeSheet(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
 
-            // 1. Visual 2x3 Live Progress Bar Style Picker
+            // 1. Visual 2x4 Live Progress Bar Style Picker
             Text(
                 text = "Progress Bar",
                 style = MaterialTheme.typography.labelLarge.copy(
@@ -168,15 +310,41 @@ fun PlayerCustomizeSheet(
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
             )
             ProgressBarStyleGrid(
-                selectedStyle = progressBarStyle,
+                selectedStyle = draftProgressBarStyle,
                 isDark = isDark,
                 reduceAnimation = reduceAnimation,
+                squiggleFrequency = draftSquiggleFrequency,
+                squiggleStrokeWidthDp = draftSquiggleStrokeWidthDp,
+                squiggleSpeed = draftSquiggleSpeed,
                 onSelect = { style ->
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    AppSettings.setProgressBarStyle(style)
+                    draftProgressBarStyle = style
                 },
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
+
+            AnimatedVisibility(
+                visible = draftProgressBarStyle == ProgressBarStyle.SQUIGGLE,
+                enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
+                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(140)),
+            ) {
+                SquiggleCustomizationPanel(
+                    frequency = draftSquiggleFrequency,
+                    onFrequencyChange = { draftSquiggleFrequency = it },
+                    strokeWidthDp = draftSquiggleStrokeWidthDp,
+                    onStrokeWidthChange = { draftSquiggleStrokeWidthDp = it },
+                    speed = draftSquiggleSpeed,
+                    onSpeedChange = { raw ->
+                        draftSquiggleSpeed = when {
+                            raw < 0.1f -> 0f
+                            raw < 0.2f -> 0.2f
+                            else -> raw
+                        }
+                    },
+                    isDark = isDark,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                )
+            }
 
             Spacer(Modifier.height(14.dp))
 
@@ -187,8 +355,8 @@ fun PlayerCustomizeSheet(
             ) {
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     ReorderableToggleList(
-                        items = orderedCards.map { id ->
-                            OrderedToggle(item = id, enabled = id !in hiddenPlayerCards)
+                        items = draftOrderedCards.map { id ->
+                            OrderedToggle(item = id, enabled = id !in draftHiddenPlayerCards)
                         },
                         label = { id ->
                             when (id) {
@@ -200,10 +368,9 @@ fun PlayerCustomizeSheet(
                             }
                         },
                         onChange = { updated ->
-                            AppSettings.setPlayerCardOrder(updated.map { it.item })
-                            updated.forEach { entry ->
-                                AppSettings.setPlayerCardHidden(entry.item, !entry.enabled)
-                            }
+                            resetPlayerCards = false
+                            draftPlayerCardOrder = updated.map { it.item }
+                            draftHiddenPlayerCards = updated.filterNot { it.enabled }.map { it.item }.toSet()
                         },
                         scrollable = false,
                         onDraggingChange = { draggingCards = it },
@@ -217,13 +384,22 @@ fun PlayerCustomizeSheet(
                     .padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             ) {
-                if (hiddenPlayerCards.isNotEmpty()) {
-                    TextButton(onClick = AppSettings::showAllPlayerCards) {
+                if (draftHiddenPlayerCards.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            resetPlayerCards = false
+                            draftHiddenPlayerCards = emptySet()
+                        },
+                    ) {
                         Text(stringResource(R.string.shelves_show_all))
                     }
                 }
                 OutlinedButton(
-                    onClick = AppSettings::resetPlayerCards,
+                    onClick = {
+                        resetPlayerCards = true
+                        draftPlayerCardOrder = PlayerCardSlot.DEFAULT_ORDER
+                        draftHiddenPlayerCards = emptySet()
+                    },
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(stringResource(R.string.reset_to_default))
@@ -247,8 +423,8 @@ fun PlayerCustomizeSheet(
                             },
                         )
                     },
-                    selectedIndex = coverModes.indexOf(coverAnimation).coerceAtLeast(0),
-                    onSelect = { index -> AppSettings.setCoverAnimation(coverModes[index]) },
+                    selectedIndex = coverModes.indexOf(draftCoverAnimation).coerceAtLeast(0),
+                    onSelect = { index -> draftCoverAnimation = coverModes[index] },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
                 RowDivider()
@@ -258,24 +434,38 @@ fun PlayerCustomizeSheet(
                     subtitle = stringResource(R.string.animated_cover_art_subtitle),
                     trailing = {
                         IosSwitch(
-                            checked = animatedCanvas,
-                            onCheckedChange = AppSettings::setAnimatedCanvas,
+                            checked = draftAnimatedCanvas,
+                            onCheckedChange = { draftAnimatedCanvas = it },
                         )
                     },
-                    onClick = { AppSettings.setAnimatedCanvas(!animatedCanvas) },
+                    onClick = { draftAnimatedCanvas = !draftAnimatedCanvas },
                 )
-                if (animatedCanvas) {
+                if (draftAnimatedCanvas) {
                     RowDivider()
                     CoverPriorityHeader(
-                        canReset = canvasOrder != CanvasProvider.defaultOrder || disabledCanvasProviders.isNotEmpty(),
-                        onReset = AppSettings::resetCanvasProviderOrder,
+                        canReset = draftCanvasOrder != CanvasProvider.defaultOrder || draftDisabledCanvasProviders.isNotEmpty(),
+                        onReset = {
+                            resetCanvasProviders = true
+                            draftCanvasOrder = CanvasProvider.defaultOrder
+                            draftDisabledCanvasProviders = emptySet()
+                        },
                     )
                     CoverPriorityList(
-                        order = canvasOrder,
-                        disabledProviders = disabledCanvasProviders,
+                        order = draftCanvasOrder,
+                        disabledProviders = draftDisabledCanvasProviders,
                         spotifyConfigured = spotifyToken.isNotBlank(),
-                        onReorder = AppSettings::setCanvasProviderOrder,
-                        onToggleProvider = AppSettings::setCanvasProviderEnabled,
+                        onReorder = { updatedOrder ->
+                            resetCanvasProviders = false
+                            draftCanvasOrder = updatedOrder
+                        },
+                        onToggleProvider = { provider, enabled ->
+                            resetCanvasProviders = false
+                            draftDisabledCanvasProviders = if (enabled) {
+                                draftDisabledCanvasProviders - provider
+                            } else {
+                                draftDisabledCanvasProviders + provider
+                            }
+                        },
                         onDraggingChange = { draggingCanvasSources = it },
                     )
                 }
@@ -286,12 +476,42 @@ fun PlayerCustomizeSheet(
                 SettingsRow(
                     icon = Icons.Rounded.GraphicEq,
                     title = stringResource(R.string.player_layout),
-                    subtitle = playerLayoutMode.localizedDetail(),
+                    subtitle = draftPlayerLayoutMode.localizedDetail(),
                 )
                 SegmentedControl(
                     options = PlayerLayoutMode.entries.map { it.localizedLabel() },
-                    selectedIndex = PlayerLayoutMode.entries.indexOf(playerLayoutMode),
-                    onSelect = { AppSettings.setPlayerLayoutMode(PlayerLayoutMode.entries[it]) },
+                    selectedIndex = PlayerLayoutMode.entries.indexOf(draftPlayerLayoutMode),
+                    onSelect = { draftPlayerLayoutMode = PlayerLayoutMode.entries[it] },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+                RowDivider()
+                val surfaceStyleSubtitle = when {
+                    reduceDynamicBlur -> stringResource(R.string.surface_style_blur_reduced)
+                    draftSurfaceStyle == SurfaceStyle.LIQUID_GLASS && !liquidGlassSupported ->
+                        stringResource(R.string.surface_style_unavailable)
+                    else -> draftSurfaceStyle.localizedDescription()
+                }
+                SettingsRow(
+                    icon = Icons.Rounded.WaterDrop,
+                    title = stringResource(R.string.surface_style),
+                    subtitle = surfaceStyleSubtitle,
+                )
+                SegmentedControl(
+                    options = SurfaceStyle.entries.map { it.localizedLabel() },
+                    selectedIndex = SurfaceStyle.entries.indexOf(draftSurfaceStyle),
+                    onSelect = { draftSurfaceStyle = SurfaceStyle.entries[it] },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+                RowDivider()
+                SettingsRow(
+                    icon = Icons.Rounded.ViewCarousel,
+                    title = stringResource(R.string.player_options_style),
+                    subtitle = draftPlayerOptionsStyle.localizedDetail(),
+                )
+                SegmentedControl(
+                    options = PlayerOptionsStyle.entries.map { it.localizedLabel() },
+                    selectedIndex = PlayerOptionsStyle.entries.indexOf(draftPlayerOptionsStyle),
+                    onSelect = { draftPlayerOptionsStyle = PlayerOptionsStyle.entries[it] },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
                 RowDivider()
@@ -301,11 +521,11 @@ fun PlayerCustomizeSheet(
                     subtitle = stringResource(R.string.hide_lyrics_on_player_subtitle),
                     trailing = {
                         IosSwitch(
-                            checked = hideLyricsPreview,
-                            onCheckedChange = AppSettings::setHideLyricsPreview,
+                            checked = draftHideLyricsPreview,
+                            onCheckedChange = { draftHideLyricsPreview = it },
                         )
                     },
-                    onClick = { AppSettings.setHideLyricsPreview(!hideLyricsPreview) },
+                    onClick = { draftHideLyricsPreview = !draftHideLyricsPreview },
                 )
                 RowDivider()
                 SettingsRow(
@@ -314,11 +534,11 @@ fun PlayerCustomizeSheet(
                     subtitle = stringResource(R.string.hide_song_status_subtitle),
                     trailing = {
                         IosSwitch(
-                            checked = hideSongStatus,
-                            onCheckedChange = AppSettings::setHideSongStatus,
+                            checked = draftHideSongStatus,
+                            onCheckedChange = { draftHideSongStatus = it },
                         )
                     },
-                    onClick = { AppSettings.setHideSongStatus(!hideSongStatus) },
+                    onClick = { draftHideSongStatus = !draftHideSongStatus },
                 )
                 RowDivider()
                 SettingsRow(
@@ -327,11 +547,11 @@ fun PlayerCustomizeSheet(
                     subtitle = stringResource(R.string.tap_artwork_toggle_fullscreen_subtitle),
                     trailing = {
                         IosSwitch(
-                            checked = tapToToggleFullScreen,
-                            onCheckedChange = AppSettings::setTapArtworkToToggleFullScreen,
+                            checked = draftTapToToggleFullScreen,
+                            onCheckedChange = { draftTapToToggleFullScreen = it },
                         )
                     },
-                    onClick = { AppSettings.setTapArtworkToToggleFullScreen(!tapToToggleFullScreen) },
+                    onClick = { draftTapToToggleFullScreen = !draftTapToToggleFullScreen },
                 )
             }
         }
@@ -343,12 +563,16 @@ private fun ProgressBarStyleGrid(
     selectedStyle: ProgressBarStyle,
     isDark: Boolean,
     reduceAnimation: Boolean,
+    squiggleFrequency: Float,
+    squiggleStrokeWidthDp: Float,
+    squiggleSpeed: Float,
     onSelect: (ProgressBarStyle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val rows = remember {
         listOf(
             ProgressBarStyle.OG_WAVE to ProgressBarStyle.AURORA_SILK,
+            ProgressBarStyle.NEON_WAVE to ProgressBarStyle.SILK_STRANDS,
             ProgressBarStyle.AUDIO_GRAPH to ProgressBarStyle.GLOW,
             ProgressBarStyle.PLAIN to ProgressBarStyle.SQUIGGLE,
         )
@@ -382,6 +606,10 @@ private fun ProgressBarStyleGrid(
                     selected = selectedStyle == left,
                     isDark = isDark,
                     phase = phase,
+                    reduceAnimation = reduceAnimation,
+                    squiggleFrequency = squiggleFrequency,
+                    squiggleStrokeWidthDp = squiggleStrokeWidthDp,
+                    squiggleSpeed = squiggleSpeed,
                     onClick = { onSelect(left) },
                     modifier = Modifier.weight(1f),
                 )
@@ -390,6 +618,10 @@ private fun ProgressBarStyleGrid(
                     selected = selectedStyle == right,
                     isDark = isDark,
                     phase = phase,
+                    reduceAnimation = reduceAnimation,
+                    squiggleFrequency = squiggleFrequency,
+                    squiggleStrokeWidthDp = squiggleStrokeWidthDp,
+                    squiggleSpeed = squiggleSpeed,
                     onClick = { onSelect(right) },
                     modifier = Modifier.weight(1f),
                 )
@@ -404,6 +636,10 @@ private fun ProgressBarStyleCard(
     selected: Boolean,
     isDark: Boolean,
     phase: Float,
+    reduceAnimation: Boolean,
+    squiggleFrequency: Float,
+    squiggleStrokeWidthDp: Float,
+    squiggleSpeed: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -449,6 +685,10 @@ private fun ProgressBarStyleCard(
                         phase = phase,
                         isDark = isDark,
                         accent = accentColor,
+                        reduceAnimation = reduceAnimation,
+                        squiggleFrequency = squiggleFrequency,
+                        squiggleStrokeWidthDp = squiggleStrokeWidthDp,
+                        squiggleSpeed = squiggleSpeed,
                     )
                 }
             }
@@ -471,6 +711,10 @@ private fun DrawScope.drawProgressStylePreview(
     phase: Float,
     isDark: Boolean,
     accent: Color,
+    reduceAnimation: Boolean = false,
+    squiggleFrequency: Float = 1.0f,
+    squiggleStrokeWidthDp: Float = 3.0f,
+    squiggleSpeed: Float = 1.0f,
 ) {
     val w = size.width
     val h = size.height
@@ -482,6 +726,314 @@ private fun DrawScope.drawProgressStylePreview(
 
     when (style) {
         ProgressBarStyle.OG_WAVE -> {
+            val midWaveY = h * 0.62f
+            val maxAmp = h * 0.44f
+            val orbRadius = 3.8.dp.toPx()
+            val split = (orbRadius + 0.56f * (w - 2f * orbRadius)).coerceIn(orbRadius, w - orbRadius)
+            val steps = 64
+
+            fun samplePeak(t: Float): Float {
+                val p1 = 0.72f * exp(-((t - 0.16f) / 0.08f).pow(2))
+                val p2 = 0.96f * exp(-((t - 0.36f) / 0.09f).pow(2))
+                val p3 = 0.68f * exp(-((t - 0.58f) / 0.08f).pow(2))
+                val p4 = 0.88f * exp(-((t - 0.80f) / 0.09f).pow(2))
+                val detail = 0.06f * sin(t * 18f) + 0.04f * cos(t * 27f)
+                val taper = sin((t * PI).toFloat()).coerceIn(0f, 1f)
+                val breath = 0.05f * sin(t * 12f + phase)
+                return ((0.14f + p1 + p2 + p3 + p4 + detail) * (0.35f + 0.65f * taper) + breath).coerceIn(0.06f, 1.0f)
+            }
+
+            val upperPath = Path()
+            val upperFillPath = Path()
+            val lowerPath = Path()
+            upperFillPath.moveTo(0f, midWaveY)
+            for (i in 0..steps) {
+                val t = i.toFloat() / steps
+                val x = t * w
+                val env = samplePeak(t)
+                val uy = midWaveY - env * maxAmp
+                val ly = midWaveY + (env * 0.44f + 0.03f * cos(t * 14f - phase)) * maxAmp
+                if (i == 0) {
+                    upperPath.moveTo(x, uy)
+                    lowerPath.moveTo(x, ly)
+                } else {
+                    upperPath.lineTo(x, uy)
+                    lowerPath.lineTo(x, ly)
+                }
+                upperFillPath.lineTo(x, uy)
+            }
+            upperFillPath.lineTo(w, midWaveY)
+            upperFillPath.close()
+
+            clipRect(left = split, top = 0f, right = w, bottom = h) {
+                drawLine(
+                    color = track,
+                    start = Offset(0f, midWaveY),
+                    end = Offset(w, midWaveY),
+                    strokeWidth = 1.2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawPath(
+                    path = upperFillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(contentLineAlpha(isDark, 0.12f), Color.Transparent),
+                        startY = midWaveY - maxAmp,
+                        endY = midWaveY,
+                    ),
+                )
+                drawPath(
+                    path = upperPath,
+                    color = contentLineAlpha(isDark, 0.26f),
+                    style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = lowerPath,
+                    color = contentLineAlpha(isDark, 0.16f),
+                    style = Stroke(width = 1.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+
+            clipRect(left = 0f, top = 0f, right = split, bottom = h) {
+                drawPath(
+                    path = upperFillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(glowAccent.copy(alpha = 0.56f), accent.copy(alpha = 0.20f), Color.Transparent),
+                        startY = midWaveY - maxAmp,
+                        endY = midWaveY + 2.dp.toPx(),
+                    ),
+                )
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(glowAccent, accent),
+                        startX = 0f,
+                        endX = split.coerceAtLeast(1f),
+                    ),
+                    start = Offset(0f, midWaveY),
+                    end = Offset(split, midWaveY),
+                    strokeWidth = 1.9.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawPath(
+                    path = upperPath,
+                    color = glowAccent.copy(alpha = 0.36f),
+                    style = Stroke(width = 3.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = upperPath,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(glowAccent, active),
+                        startX = 0f,
+                        endX = split.coerceAtLeast(1f),
+                    ),
+                    style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+
+            val crest = Offset(split, midWaveY)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(glowAccent.copy(alpha = 0.60f), Color.Transparent),
+                    center = crest,
+                    radius = orbRadius * 2.3f,
+                ),
+                radius = orbRadius * 2.3f,
+                center = crest,
+            )
+            drawCircle(
+                color = glowAccent,
+                radius = orbRadius,
+                center = crest,
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.94f),
+                radius = orbRadius,
+                center = crest,
+                style = Stroke(width = 1.3.dp.toPx()),
+            )
+        }
+
+        ProgressBarStyle.AURORA_SILK -> {
+            val midWaveY = h * 0.62f
+            val maxAmp = h * 0.46f
+            val orbRadius = 3.6.dp.toPx()
+            val split = (orbRadius + 0.56f * (w - 2f * orbRadius)).coerceIn(orbRadius, w - orbRadius)
+            val steps = 64
+
+            fun sampleSilkBase(t: Float): Float {
+                val p1 = 0.66f * exp(-((t - 0.18f) / 0.10f).pow(2))
+                val p2 = 0.92f * exp(-((t - 0.40f) / 0.11f).pow(2))
+                val p3 = 0.72f * exp(-((t - 0.64f) / 0.10f).pow(2))
+                val p4 = 0.78f * exp(-((t - 0.84f) / 0.09f).pow(2))
+                val taper = sin((t * PI).toFloat()).coerceAtLeast(0f).pow(0.68f)
+                return ((0.16f + p1 + p2 + p3 + p4) * (0.40f + 0.60f * taper)).coerceIn(0.06f, 1.0f)
+            }
+
+            val upperPath = Path()
+            val upperFillPath = Path()
+            val veilPath = Path()
+            val lowerPath = Path()
+            upperFillPath.moveTo(0f, midWaveY)
+            for (i in 0..steps) {
+                val u = i.toFloat() / steps
+                val x = u * w
+                val env = sin(PI * u).toFloat().coerceAtLeast(0f).pow(0.68f)
+                val base = sampleSilkBase(u)
+                val ripple = 0.055f * (sin(u * 13f - phase) + 0.45f * cos(u * 21f + phase * 0.72f))
+                val upperAmp = (base + ripple * env).coerceIn(0.06f, 1.04f)
+                val uy = (midWaveY - upperAmp * maxAmp).coerceIn(1.dp.toPx(), h - 1.dp.toPx())
+                val veilOffset = 0.12f * sin(u * 11f + phase * 0.85f + 1.4f) * env
+                val veilAmp = (base * 0.74f + veilOffset).coerceIn(0.04f, 0.94f)
+                val vy = (midWaveY - veilAmp * maxAmp).coerceIn(1.dp.toPx(), h - 1.dp.toPx())
+                val lowerAmp = (base * 0.34f + 0.04f * cos(u * 15f - phase * 0.7f) * env).coerceIn(0.02f, 0.50f)
+                val ly = (midWaveY + lowerAmp * maxAmp).coerceIn(midWaveY, h - 1.dp.toPx())
+
+                if (i == 0) {
+                    upperPath.moveTo(x, uy)
+                    veilPath.moveTo(x, vy)
+                    lowerPath.moveTo(x, ly)
+                } else {
+                    upperPath.lineTo(x, uy)
+                    veilPath.lineTo(x, vy)
+                    lowerPath.lineTo(x, ly)
+                }
+                upperFillPath.lineTo(x, uy)
+            }
+            upperFillPath.lineTo(w, midWaveY)
+            upperFillPath.close()
+
+            clipRect(left = split, top = 0f, right = w, bottom = h) {
+                drawLine(
+                    color = track,
+                    start = Offset(0f, midWaveY),
+                    end = Offset(w, midWaveY),
+                    strokeWidth = 1.1.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawPath(
+                    path = upperFillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(contentLineAlpha(isDark, 0.10f), Color.Transparent),
+                        startY = midWaveY - maxAmp,
+                        endY = midWaveY,
+                    ),
+                )
+                drawPath(
+                    path = veilPath,
+                    color = contentLineAlpha(isDark, 0.14f),
+                    style = Stroke(width = 0.95.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = upperPath,
+                    color = contentLineAlpha(isDark, 0.25f),
+                    style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = lowerPath,
+                    color = contentLineAlpha(isDark, 0.14f),
+                    style = Stroke(width = 0.9.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+
+            clipRect(left = 0f, top = 0f, right = split, bottom = h) {
+                val endX = split.coerceAtLeast(1f)
+                drawPath(
+                    path = upperFillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(glowAccent.copy(alpha = 0.48f), accent.copy(alpha = 0.18f), Color.Transparent),
+                        startY = midWaveY - maxAmp,
+                        endY = midWaveY + 2.dp.toPx(),
+                    ),
+                )
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        0.00f to accent.copy(alpha = 0.72f),
+                        0.65f to glowAccent,
+                        1.00f to active,
+                        startX = 0f,
+                        endX = endX,
+                    ),
+                    start = Offset(0f, midWaveY),
+                    end = Offset(split, midWaveY),
+                    strokeWidth = 1.8.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawPath(
+                    path = lowerPath,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(accent.copy(alpha = 0.24f), glowAccent.copy(alpha = 0.42f)),
+                        startX = 0f,
+                        endX = endX,
+                    ),
+                    style = Stroke(width = 1.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = veilPath,
+                    brush = Brush.horizontalGradient(
+                        0.00f to glowAccent.copy(alpha = 0.30f),
+                        0.70f to accent.copy(alpha = 0.64f),
+                        1.00f to active.copy(alpha = 0.78f),
+                        startX = 0f,
+                        endX = endX,
+                    ),
+                    style = Stroke(width = 1.35.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = upperPath,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(accent.copy(alpha = 0.30f), glowAccent.copy(alpha = 0.48f)),
+                        startX = 0f,
+                        endX = endX,
+                    ),
+                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = upperPath,
+                    brush = Brush.horizontalGradient(
+                        0.00f to accent,
+                        0.60f to glowAccent,
+                        1.00f to active,
+                        startX = 0f,
+                        endX = endX,
+                    ),
+                    style = Stroke(width = 1.65.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = upperPath,
+                    brush = Brush.horizontalGradient(
+                        0.00f to accent.copy(alpha = 0.24f),
+                        0.65f to glowAccent.copy(alpha = 0.76f),
+                        1.00f to Color.White.copy(alpha = 0.94f),
+                        startX = 0f,
+                        endX = endX,
+                    ),
+                    style = Stroke(width = 0.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+
+            val crest = Offset(split, midWaveY)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(glowAccent.copy(alpha = 0.62f), accent.copy(alpha = 0.22f), Color.Transparent),
+                    center = crest,
+                    radius = orbRadius * 2.5f,
+                ),
+                radius = orbRadius * 2.5f,
+                center = crest,
+            )
+            drawCircle(
+                color = glowAccent,
+                radius = orbRadius,
+                center = crest,
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.94f),
+                radius = orbRadius,
+                center = crest,
+                style = Stroke(width = 1.3.dp.toPx()),
+            )
+        }
+
+        ProgressBarStyle.NEON_WAVE -> {
             val split = splitBase + sin(phase) * 2.5.dp.toPx()
             drawLine(
                 color = track,
@@ -521,7 +1073,7 @@ private fun DrawScope.drawProgressStylePreview(
             )
         }
 
-        ProgressBarStyle.AURORA_SILK -> {
+        ProgressBarStyle.SILK_STRANDS -> {
             val split = splitBase
             val unplayedPath = Path()
             val unplayedSteps = 26
@@ -671,37 +1223,153 @@ private fun DrawScope.drawProgressStylePreview(
 
         ProgressBarStyle.SQUIGGLE -> {
             val split = splitBase
-            drawLine(
-                color = track,
-                start = Offset(split + 4.dp.toPx(), midY),
-                end = Offset(w, midY),
-                strokeWidth = 2.8.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
+            val dotRadius = 4.2.dp.toPx()
+            val rightStart = split + dotRadius * 1.2f
+            if (rightStart < w) {
+                drawLine(
+                    color = track,
+                    start = Offset(rightStart, midY),
+                    end = Offset(w, midY),
+                    strokeWidth = 2.8.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
             val path = Path()
-            val steps = 48
+            val steps = 72
             val amp = 3.6.dp.toPx()
-            val span = (split - 2.dp.toPx()).coerceAtLeast(1f)
+            val span = (split - dotRadius * 0.9f).coerceAtLeast(1f)
+            val cycles = 3.0f * squiggleFrequency.coerceIn(0.5f, 2.2f)
+            val phaseOffset = if (reduceAnimation || squiggleSpeed <= 0.01f) 0f else phase * squiggleSpeed * 2f
             for (i in 0..steps) {
                 val t = i.toFloat() / steps
                 val x = t * span
                 val env = (t * 5f).coerceAtMost(1f) * ((1f - t) * 5f).coerceAtMost(1f)
-                val y = midY + sin(t * 2f * Math.PI.toFloat() * 3.0f - phase * 2f) * amp * env
+                val y = midY + sin(t * 2f * Math.PI.toFloat() * cycles - phaseOffset) * amp * env
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             drawPath(
                 path = path,
                 color = active,
-                style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = Stroke(
+                    width = squiggleStrokeWidthDp.coerceIn(1.8f, 5.5f).dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
             )
-            val thumbW = 3.dp.toPx()
-            val thumbH = 12.dp.toPx()
-            drawRoundRect(
+            val dotCenter = Offset(split, midY)
+            drawCircle(
+                color = active.copy(alpha = 0.28f),
+                radius = dotRadius * 1.9f,
+                center = dotCenter,
+            )
+            drawCircle(
                 color = active,
-                topLeft = Offset(split - thumbW / 2f, midY - thumbH / 2f),
-                size = Size(thumbW, thumbH),
-                cornerRadius = CornerRadius(thumbW / 2f),
+                radius = dotRadius,
+                center = dotCenter,
             )
         }
     }
 }
+
+@Composable
+private fun SquiggleCustomizationPanel(
+    frequency: Float,
+    onFrequencyChange: (Float) -> Unit,
+    strokeWidthDp: Float,
+    onStrokeWidthChange: (Float) -> Unit,
+    speed: Float,
+    onSpeedChange: (Float) -> Unit,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val cardBg = if (isDark) Color(0xFF252529) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
+    val accent = if (isDark) Color.White else MaterialTheme.colorScheme.primary
+    val inactive = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.14f)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            SquiggleSliderRow(
+                label = "Wave Frequency",
+                valueText = String.format(Locale.US, "%.1fx", frequency),
+                value = frequency,
+                valueRange = 0.5f..2.2f,
+                onValueChange = onFrequencyChange,
+                activeColor = accent,
+                inactiveColor = inactive,
+            )
+            SquiggleSliderRow(
+                label = "Stroke Width",
+                valueText = String.format(Locale.US, "%.1f dp", strokeWidthDp),
+                value = strokeWidthDp,
+                valueRange = 1.8f..5.5f,
+                onValueChange = onStrokeWidthChange,
+                activeColor = accent,
+                inactiveColor = inactive,
+            )
+            SquiggleSliderRow(
+                label = "Animation Speed",
+                valueText = if (speed <= 0.01f) "Off" else String.format(Locale.US, "%.1fx", speed),
+                value = speed,
+                valueRange = 0.0f..2.2f,
+                onValueChange = onSpeedChange,
+                activeColor = accent,
+                inactiveColor = inactive,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SquiggleSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    activeColor: Color,
+    inactiveColor: Color,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            colors = SliderDefaults.colors(
+                thumbColor = activeColor,
+                activeTrackColor = activeColor,
+                inactiveTrackColor = inactiveColor,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private fun contentLineAlpha(isDark: Boolean, alpha: Float): Color =
+    if (isDark) Color.White.copy(alpha = alpha) else Color.Black.copy(alpha = alpha * 0.85f)

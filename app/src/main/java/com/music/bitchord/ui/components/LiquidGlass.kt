@@ -1,4 +1,13 @@
 /*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * The glass rendering itself is Kyant0/backdrop (Apache-2.0), vendored at
  * [com.music.bitchord.ui.components.backdrop] — see that package for the
  * upstream attribution. This file is the integration glue, adapted from
@@ -23,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -32,8 +42,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.util.lerp
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DockStyle
+import com.music.bitchord.data.settings.SurfaceStyle
 import androidx.compose.material3.surfaceColorAtElevation
 import com.music.bitchord.ui.components.backdrop.Backdrop
+import com.music.bitchord.ui.components.backdrop.BackdropEffectScope
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.bitchord.ui.components.backdrop.drawBackdrop
 import com.music.bitchord.ui.components.backdrop.effects.blur
@@ -51,6 +63,84 @@ import dev.chrisbanes.haze.HazeTint
 /** Whether the liquid glass nav bar is turned on — see [AppSettings.liquidGlass]. */
 val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
 
+/** Global surface style — see [AppSettings.surfaceStyle]. */
+val LocalSurfaceStyle = staticCompositionLocalOf { SurfaceStyle.FROST }
+
+/**
+ * Resolves the effective [SurfaceStyle] after accounting for hardware blur support
+ * and the user's [AppSettings.reduceDynamicBlur] accessibility preference.
+ *
+ * - [SurfaceStyle.LIQUID_GLASS] falls back to [SurfaceStyle.FROST] when optical glass
+ *   is unsupported (Android < 12), and to [SurfaceStyle.SOLID] under `reduceDynamicBlur`.
+ * - [SurfaceStyle.FROST] falls back to [SurfaceStyle.SOLID] under `reduceDynamicBlur`.
+ * - [SurfaceStyle.SOLID] always remains [SurfaceStyle.SOLID].
+ */
+fun resolveEffectiveSurfaceStyle(
+    selected: SurfaceStyle,
+    glassSupported: Boolean,
+    reduceDynamicBlur: Boolean,
+): SurfaceStyle = when (selected) {
+    SurfaceStyle.LIQUID_GLASS -> when {
+        reduceDynamicBlur -> SurfaceStyle.SOLID
+        !glassSupported -> SurfaceStyle.FROST
+        else -> SurfaceStyle.LIQUID_GLASS
+    }
+    SurfaceStyle.FROST -> if (reduceDynamicBlur) SurfaceStyle.SOLID else SurfaceStyle.FROST
+    SurfaceStyle.SOLID -> SurfaceStyle.SOLID
+}
+
+/** Reads the active [SurfaceStyle] directly from [AppSettings] with runtime fallbacks applied. */
+@Composable
+fun rememberEffectiveSurfaceStyle(): SurfaceStyle {
+    val selected by AppSettings.surfaceStyle.collectAsStateWithLifecycle()
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    return resolveEffectiveSurfaceStyle(
+        selected = selected,
+        glassSupported = isGlassSupported(),
+        reduceDynamicBlur = reduceDynamicBlur,
+    )
+}
+
+/** Shared `1.dp` directional specular rim brush for Frosted Acrylic surfaces (`chordplay_ui_v2`). */
+@Composable
+internal fun rememberFrostSpecularRimBrush(isLightSurface: Boolean): Brush = remember(isLightSurface) {
+    if (isLightSurface) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.72f),
+                Color.White.copy(alpha = 0.34f),
+                Color.White.copy(alpha = 0.48f),
+            ),
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.38f),
+                Color.White.copy(alpha = 0.12f),
+                Color.White.copy(alpha = 0.22f),
+            ),
+        )
+    }
+}
+
+/** Shared soft matte fill + hairline border for [SurfaceStyle.SOLID] and `reduceDynamicBlur` fallbacks. */
+@Composable
+internal fun Modifier.solidSurface(
+    shape: CornerBasedShape,
+    color: Color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
+): Modifier {
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val borderColor = if (isLightSurface) {
+        Color.Black.copy(alpha = 0.10f)
+    } else {
+        Color.White.copy(alpha = 0.12f)
+    }
+    return this
+        .clip(shape)
+        .background(color.copy(alpha = 0.96f), shape)
+        .border(GLASS_EDGE_WIDTH, borderColor, shape)
+}
+
 /** The backdrop content (app UI) that a liquid glass surface samples from. */
 val LocalAppBackdrop = staticCompositionLocalOf<Backdrop> { error("No AppBackdrop provided") }
 
@@ -65,6 +155,13 @@ val LocalAppHazeState = staticCompositionLocalOf<HazeState?> { null }
  * (Audio options, Audio Pipeline, Cast, Video quality, Lyrics style).
  */
 val LocalPlayerOverlayBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
+ * Recorded player backdrop layer (mesh/artwork/video/canvas ONLY, sibling to controls)
+ * so always-visible player controls can apply real optical Liquid Glass lens refraction
+ * without recursive self-capture.
+ */
+val LocalPlayerControlBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 /**
  * Where a [liquidGlass] surface composed under it also records the glass it
@@ -160,68 +257,88 @@ internal fun resolveDockIndicatorColor(
 @Composable
 fun glassIndicatorColor(): Color {
     val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
-    val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     return resolveDockIndicatorColor(
         dockStyle = dockStyle,
-        liquidGlassEnabled = liquidGlassEnabled || (dockStyle != DockStyle.ADAPTIVE && LocalLiquidGlassEnabled.current),
+        liquidGlassEnabled = effectiveStyle == SurfaceStyle.LIQUID_GLASS,
         isLightSurface = isLightSurface,
     )
 }
 
 /**
- * A lightweight visual match for liquid glass over a stable background.
+ * A lightweight visual match for the active [SurfaceStyle] over a stable background.
  *
- * This keeps the same translucent tint, directional highlight and hairline as
- * [liquidGlass], but intentionally performs no backdrop capture, blur, lens
- * refraction or shadow rendering. When Liquid Glass is disabled or unsupported,
- * [fallbackColor] preserves the control's existing filled appearance.
+ * - [SurfaceStyle.LIQUID_GLASS]: translucent tint + directional highlight + hairline.
+ * - [SurfaceStyle.FROST]: diffused milky/dark acrylic wash + subtle `1.dp` specular rim.
+ * - [SurfaceStyle.SOLID]: crisp [fallbackColor] + subtle hairline.
  */
 @Composable
 fun Modifier.lightweightLiquidGlass(
     shape: CornerBasedShape,
     fallbackColor: Color,
 ): Modifier {
-    val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
     val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
-    val glassTint = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color(0xFFFAFAFA)
-    } else {
-        Color(0xFF121212)
-    }
-    val shapeProvider = ShapeProvider { shape }
-    val alpha = (SURFACE_OPACITY * (0.6f + 0.5f * intensity)).coerceIn(0.15f, 0.85f)
+    val frostIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val shapeProvider = remember(shape) { ShapeProvider { shape } }
 
-    return clip(shape)
-        .background(
-            color = if (useGlass) glassTint.copy(alpha = alpha) else fallbackColor,
-            shape = shape,
-        )
-        .then(
-            if (useGlass) {
-                HighlightElement(
-                    shapeProvider = shapeProvider,
-                    highlight = { Highlight.Default },
+    return when (effectiveStyle) {
+        SurfaceStyle.LIQUID_GLASS -> {
+            val glassTint = if (isLightSurface) Color(0xFFFAFAFA) else Color(0xFF121212)
+            val alpha = (SURFACE_OPACITY * (0.6f + 0.5f * intensity)).coerceIn(0.15f, 0.85f)
+            clip(shape)
+                .background(color = glassTint.copy(alpha = alpha), shape = shape)
+                .then(
+                    HighlightElement(
+                        shapeProvider = shapeProvider,
+                        highlight = { Highlight.Default },
+                    ),
                 )
-            } else {
-                Modifier
-            },
-        )
-        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+                .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+        }
+        SurfaceStyle.FROST -> {
+            val clamped = frostIntensity.coerceIn(0f, 1f)
+            val frostWash = remember(isLightSurface, clamped) {
+                if (isLightSurface) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = lerp(0.84f, 0.60f, clamped)),
+                            Color(0xFFF3F5F8).copy(alpha = lerp(0.78f, 0.52f, clamped)),
+                        ),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = lerp(0.12f, 0.19f, clamped)),
+                            Color(0xFF1A1C22).copy(alpha = lerp(0.72f, 0.50f, clamped)),
+                        ),
+                    )
+                }
+            }
+            val rimBrush = rememberFrostSpecularRimBrush(isLightSurface)
+            clip(shape)
+                .background(brush = frostWash, shape = shape)
+                .border(width = 1.dp, brush = rimBrush, shape = shape)
+        }
+        SurfaceStyle.SOLID -> {
+            val borderColor = if (isLightSurface) Color.Black.copy(alpha = 0.08f) else GLASS_EDGE_COLOR
+            clip(shape)
+                .background(color = fallbackColor, shape = shape)
+                .border(GLASS_EDGE_WIDTH, borderColor, shape)
+        }
+    }
 }
 
 /**
- * Renders this composable as a liquid glass surface sampling [LocalAppBackdrop]:
- * vibrancy, blur and lens refraction, then a theme-adaptive surface tint (light
- * glass on light theme, dark on dark). Returns the receiver unchanged on devices
- * without RenderEffect support — callers should still gate on [isGlassSupported]
- * to fall back to the regular Haze treatment there.
+ * Renders this composable using the active global [SurfaceStyle]:
+ * - [SurfaceStyle.LIQUID_GLASS]: optical backdrop refraction (`lens()` + blur + specular highlight).
+ * - [SurfaceStyle.FROST]: smooth diffused frosted acrylic blur (backdrop `blur()` WITHOUT `lens()`,
+ *   soft milky/dark tint, subtle `1.dp` directional specular rim) preserving high text legibility.
+ * - [SurfaceStyle.SOLID]: crisp matte surface fill with hairline border and minimal GPU overhead.
  *
- * Under "reduce dynamic blur" the surface is filled solid instead, which is what
- * that setting promises everywhere else in the app. It is checked here rather
- * than at each call site so there is one answer to it: [MainActivity] also stops
- * recording the backdrop layer when it is on, and a surface that still tried to
- * sample would be sampling a layer nothing is drawing into.
+ * Respects [AppSettings.reduceDynamicBlur] and falls back cleanly on Android < 12.
  *
  * [shape] is restricted to [CornerBasedShape] because the backdrop's lens effect
  * throws for any other shape type.
@@ -230,6 +347,7 @@ fun Modifier.lightweightLiquidGlass(
 fun Modifier.liquidGlass(
     shape: CornerBasedShape,
     backdrop: Backdrop? = null,
+    hazeStateOverride: HazeState? = null,
     frozen: () -> Boolean = LocalAppBackdropFrozen.current,
     freezeGeometry: () -> Boolean = { false },
     surfaceTintOverride: Color? = null,
@@ -238,74 +356,124 @@ fun Modifier.liquidGlass(
 ): Modifier {
     val isSupported = isGlassSupported()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
     val adaptiveBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
-    val liquidGlassActive = AppSettings.liquidGlass.collectAsStateWithLifecycle().value
-    val hazeState = LocalAppHazeState.current
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val hazeState = hazeStateOverride ?: LocalAppHazeState.current
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
 
-    // Adaptive Dock mode: apply real backdrop-sampling Haze blur when dynamic blur is enabled,
-    // scaled by the user's Adaptive dock blur intensity slider in Appearance settings.
-    if (backdrop == null && dockStyle == DockStyle.ADAPTIVE && !reduceDynamicBlur && hazeState != null && adaptiveBlurIntensity > 0.01f) {
-        val surfaceColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-        val clamped = adaptiveBlurIntensity.coerceIn(0f, 1f)
-        val blurRadius = lerp(6f, 32f, clamped).dp
-        val tintAlpha = lerp(0.76f, 0.34f, clamped)
-        val adaptiveStyle = HazeStyle(
-            backgroundColor = surfaceColor,
-            tints = listOf(HazeTint(surfaceColor.copy(alpha = tintAlpha))),
-            blurRadius = blurRadius,
-            noiseFactor = 0.05f,
-            fallbackTint = HazeTint(surfaceColor),
-        )
-        return this
-            .clip(shape)
-            .optimizedHazeEffect(state = hazeState, style = adaptiveStyle)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        surfaceColor.copy(alpha = lerp(0.32f, 0.14f, clamped)),
-                        surfaceColor.copy(alpha = lerp(0.22f, 0.08f, clamped)),
-                    ),
-                ),
-                shape,
-            )
-            .border(
-                width = 0.8.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.22f),
-                        Color.White.copy(alpha = 0.06f),
-                    ),
-                ),
-                shape = shape,
-            )
+    // Solid mode or Reduce Dynamic Blur: crisp matte high-contrast fill, zero blur/lens cost.
+    if (effectiveStyle == SurfaceStyle.SOLID || reduceDynamicBlur) {
+        val surfaceColor = surfaceTintOverride ?: MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+        return solidSurface(shape = shape, color = surfaceColor)
     }
 
-    // If device doesn't support AGSL lens or user selected Adaptive/Normal Dock (with blur reduced/off),
-    // provide a clean translucent surface with elevation and subtle glass rim.
-    if (!isSupported || reduceDynamicBlur || (!liquidGlassActive && dockStyle != DockStyle.LIQUID)) {
-        val surfaceColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-        return this
-            .clip(shape)
-            .background(
+    // Frost mode: smooth diffused frosted acrylic blur WITHOUT optical lens refraction.
+    if (effectiveStyle == SurfaceStyle.FROST) {
+        val clamped = adaptiveBlurIntensity.coerceIn(0f, 1f)
+        val surfaceColor = surfaceTintOverride ?: MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+        val rimBrush = rememberFrostSpecularRimBrush(isLightSurface)
+        val acrylicWash = remember(surfaceColor, isLightSurface, clamped) {
+            if (isLightSurface) {
                 Brush.verticalGradient(
                     listOf(
-                        surfaceColor.copy(alpha = 0.90f),
-                        surfaceColor.copy(alpha = 0.84f),
+                        Color.White.copy(alpha = lerp(0.56f, 0.30f, clamped)),
+                        surfaceColor.copy(alpha = lerp(0.42f, 0.22f, clamped)),
                     ),
-                ),
-                shape,
-            )
-            .border(
-                width = 0.8.dp,
-                brush = Brush.verticalGradient(
+                )
+            } else {
+                Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.06f),
+                        Color.White.copy(alpha = lerp(0.11f, 0.16f, clamped)),
+                        surfaceColor.copy(alpha = lerp(0.44f, 0.24f, clamped)),
                     ),
-                ),
-                shape = shape,
+                )
+            }
+        }
+
+        // Prefer explicit recorded backdrop blur (no lens()) when a backdrop is supplied (e.g. player overlays).
+        if (backdrop != null && isSupported) {
+            val density = LocalDensity.current
+            val blurPx = with(density) { lerp(10f, 28f, clamped).dp.toPx() } * GLASS_RESOLUTION_SCALE
+            val frostTintAlpha = surfaceOpacityOverride ?: if (isLightSurface) {
+                lerp(0.72f, 0.46f, clamped)
+            } else {
+                lerp(0.68f, 0.42f, clamped)
+            }
+            val frostTintColor = remember(surfaceColor, frostTintAlpha) {
+                surfaceColor.copy(alpha = frostTintAlpha)
+            }
+            val shapeProvider = remember(shape) { { shape } }
+            val frostEffects = remember(blurPx) {
+                val block: BackdropEffectScope.() -> Unit = {
+                    colorControls(saturation = 1.15f)
+                    blur(blurPx)
+                }
+                block
+            }
+            val onDrawSurface = remember(frostTintColor) {
+                val block: DrawScope.() -> Unit = {
+                    drawRect(color = frostTintColor, size = size)
+                }
+                block
+            }
+            val shadowProvider = remember(castsShadow) { { if (castsShadow) Shadow.Default else null } }
+            return drawBackdrop(
+                backdrop = backdrop,
+                shape = shapeProvider,
+                effects = frostEffects,
+                highlight = null,
+                shadow = shadowProvider,
+                onDrawSurface = onDrawSurface,
+                backdropScale = GLASS_RESOLUTION_SCALE,
+                frozen = {
+                    GlassMotion.sheet.frozen() ||
+                        GlassMotion.nav.frozen() ||
+                        GlassMotion.scroll.frozen() ||
+                        frozen()
+                },
+                freezeGeometry = freezeGeometry,
             )
+                .background(acrylicWash, shape)
+                .border(width = 1.dp, brush = rimBrush, shape = shape)
+        }
+
+        // Live Haze frosted acrylic blur (works on API 31+ with RenderEffect and degrades cleanly on older Android).
+        if (hazeState != null && clamped > 0.01f) {
+            val blurRadius = lerp(8f, 34f, clamped).dp
+            val tintAlpha = surfaceOpacityOverride ?: if (isLightSurface) {
+                lerp(0.84f, 0.58f, clamped)
+            } else {
+                lerp(0.80f, 0.48f, clamped)
+            }
+            val frostStyle = remember(surfaceColor, blurRadius, tintAlpha) {
+                HazeStyle(
+                    backgroundColor = surfaceColor,
+                    tints = listOf(HazeTint(surfaceColor.copy(alpha = tintAlpha))),
+                    blurRadius = blurRadius,
+                    noiseFactor = 0.04f,
+                    fallbackTint = HazeTint(surfaceColor),
+                )
+            }
+            return this
+                .clip(shape)
+                .optimizedHazeEffect(state = hazeState, style = frostStyle)
+                .background(acrylicWash, shape)
+                .border(width = 1.dp, brush = rimBrush, shape = shape)
+        }
+
+        // Graceful fallback when neither backdrop nor hazeState is available (or blur intensity is 0%).
+        val fallbackAlpha = if (isLightSurface) 0.90f else 0.88f
+        return this
+            .clip(shape)
+            .background(surfaceColor.copy(alpha = fallbackAlpha), shape)
+            .background(acrylicWash, shape)
+            .border(width = 1.dp, brush = rimBrush, shape = shape)
+    }
+
+    // Optical Liquid Glass mode (requires API 31+; safe guard in case called directly).
+    if (!isSupported) {
+        val surfaceColor = surfaceTintOverride ?: MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+        return solidSurface(shape = shape, color = surfaceColor)
     }
     val activeBackdrop = backdrop ?: LocalAppBackdrop.current
     val exportedBackdrop = LocalGlassExport.current
@@ -320,11 +488,9 @@ fun Modifier.liquidGlass(
         Color(0xFF121212)
     }
     val surfaceOpacity = surfaceOpacityOverride ?: SURFACE_OPACITY
-
-    return drawBackdrop(
-        backdrop = activeBackdrop,
-        shape = { shape },
-        effects = {
+    val shapeProvider = remember(shape) { { shape } }
+    val effects = remember(blurPx, lensHeightPx, lensAmountPx) {
+        val block: BackdropEffectScope.() -> Unit = {
             colorControls(saturation = 1f + 0.5f * VIBRANCY)
             blur(blurPx)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -335,12 +501,28 @@ fun Modifier.liquidGlass(
                     chromaticAberration = true,
                 )
             }
-        },
-        highlight = { Highlight.Default },
-        shadow = { if (castsShadow) Shadow.Default else null },
-        onDrawSurface = {
-            drawRect(color = surfaceTintColor.copy(alpha = surfaceOpacity), size = size)
-        },
+        }
+        block
+    }
+    val highlightProvider = remember { { Highlight.Default } }
+    val shadowProvider = remember(castsShadow) { { if (castsShadow) Shadow.Default else null } }
+    val surfaceColorWithAlpha = remember(surfaceTintColor, surfaceOpacity) {
+        surfaceTintColor.copy(alpha = surfaceOpacity)
+    }
+    val onDrawSurface = remember(surfaceColorWithAlpha) {
+        val block: DrawScope.() -> Unit = {
+            drawRect(color = surfaceColorWithAlpha, size = size)
+        }
+        block
+    }
+
+    return drawBackdrop(
+        backdrop = activeBackdrop,
+        shape = shapeProvider,
+        effects = effects,
+        highlight = highlightProvider,
+        shadow = shadowProvider,
+        onDrawSurface = onDrawSurface,
         exportedBackdrop = exportedBackdrop,
         backdropScale = GLASS_RESOLUTION_SCALE,
         frozen = {
@@ -366,33 +548,38 @@ internal fun rememberPlayerLiquidGlassSurfaceModifier(
     freezeGeometry: () -> Boolean = { false },
     castsShadow: Boolean = false,
 ): Modifier? {
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
-    val liquidGlassActive by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val enabled = (liquidGlassActive || dockStyle == DockStyle.LIQUID || LocalLiquidGlassEnabled.current) &&
-        isGlassSupported() &&
-        !reduceDynamicBlur
-    if (!enabled) return null
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    if (effectiveStyle == SurfaceStyle.SOLID) return null
 
     val effectiveAccent = accentColor ?: Color(0xFF4F5D8A)
     val tintedDarkBase = remember(effectiveAccent) {
         lerpColor(Color(0xFF13141B), effectiveAccent, 0.18f)
     }
-    val washGradient = remember(effectiveAccent, tintedDarkBase) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.13f),
-                effectiveAccent.copy(alpha = 0.09f),
-                tintedDarkBase.copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.04f),
-            ),
-        )
+    val washGradient = remember(effectiveAccent, tintedDarkBase, effectiveStyle) {
+        if (effectiveStyle == SurfaceStyle.FROST) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.11f),
+                    effectiveAccent.copy(alpha = 0.08f),
+                    tintedDarkBase.copy(alpha = 0.30f),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.13f),
+                    effectiveAccent.copy(alpha = 0.09f),
+                    tintedDarkBase.copy(alpha = 0.22f),
+                    Color.White.copy(alpha = 0.04f),
+                ),
+            )
+        }
     }
-    val rimBrush = remember(effectiveAccent) {
+    val rimBrush = remember(effectiveAccent, effectiveStyle) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.44f),
-                effectiveAccent.copy(alpha = 0.20f),
+                Color.White.copy(alpha = if (effectiveStyle == SurfaceStyle.FROST) 0.36f else 0.44f),
+                effectiveAccent.copy(alpha = 0.18f),
                 Color.White.copy(alpha = 0.14f),
             ),
         )
@@ -406,7 +593,7 @@ internal fun rememberPlayerLiquidGlassSurfaceModifier(
             backdrop = activeBackdrop,
             freezeGeometry = freezeGeometry,
             surfaceTintOverride = tintedDarkBase,
-            surfaceOpacityOverride = 0.36f,
+            surfaceOpacityOverride = if (effectiveStyle == SurfaceStyle.FROST) 0.52f else 0.36f,
             castsShadow = castsShadow,
         )
         .background(washGradient, shape)
@@ -414,10 +601,15 @@ internal fun rememberPlayerLiquidGlassSurfaceModifier(
 }
 
 /**
- * Lightweight Liquid Glass modifier for always-visible player controls (top bar buttons,
- * bottom quality pill, and header action pill). Uses directional specular highlighting and
- * intensity-scaled translucent glass tint without per-frame backdrop re-capture.
- * Returns `null` when Liquid Glass is disabled or unsupported.
+ * Optical Liquid Glass / artwork-tinted Frost modifier for always-visible player controls
+ * (top bar buttons, bottom quality pill, header capsule, action pills, and transport droplets).
+ * - [SurfaceStyle.LIQUID_GLASS]: real optical `drawBackdrop` + `blur` + `lens()` refraction
+ *   against [LocalPlayerControlBackdrop] with curved specular highlight and zero border when
+ *   [showBorder] is `false`. Falls back to translucent artwork-tinted wash + highlight when
+ *   backdrop capture is unavailable (e.g. API < 31 or `reduceDynamicBlur`).
+ * - [SurfaceStyle.FROST]: artwork-derived acrylic wash scaled by frost intensity (no dark
+ *   hardcoded charcoal gray over bright artworks).
+ * - [SurfaceStyle.SOLID]: returns `null` so callers render their matte artwork-tinted fill.
  */
 @Composable
 internal fun rememberPlayerControlLiquidGlassModifier(
@@ -425,42 +617,124 @@ internal fun rememberPlayerControlLiquidGlassModifier(
     accentColor: Color? = null,
     showBorder: Boolean = true,
 ): Modifier? {
-    val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
-    val liquidGlassActive by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val enabled = (liquidGlassActive || dockStyle == DockStyle.LIQUID || LocalLiquidGlassEnabled.current) &&
-        isGlassSupported()
-    if (!enabled) return null
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    if (effectiveStyle == SurfaceStyle.SOLID) return null
 
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+    val frostIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val baseGlass = if (isLightSurface) Color(0xFFFAFAFA) else Color(0xFF141418)
-    val glassTint = remember(baseGlass, accentColor) {
-        if (accentColor != null) lerpColor(baseGlass, accentColor, 0.14f) else baseGlass
+
+    if (effectiveStyle == SurfaceStyle.FROST) {
+        val clamped = frostIntensity.coerceIn(0f, 1f)
+        val frostBase = remember(accentColor, isLightSurface) {
+            if (accentColor != null) {
+                lerpColor(Color(0xFF22242C), accentColor, 0.45f)
+            } else if (isLightSurface) {
+                Color(0xFFFAFAFA)
+            } else {
+                Color(0xFF22242C)
+            }
+        }
+        val frostAlpha = lerp(0.64f, 0.40f, clamped)
+        val frostSheen = remember(accentColor, isLightSurface) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (isLightSurface) 0.34f else 0.14f),
+                    (accentColor ?: Color.White).copy(alpha = 0.08f),
+                    Color.Transparent,
+                ),
+            )
+        }
+        val rimBrush = rememberFrostSpecularRimBrush(isLightSurface)
+        return Modifier
+            .clip(shape)
+            .background(frostBase.copy(alpha = frostAlpha), shape)
+            .background(frostSheen, shape)
+            .then(
+                if (showBorder) Modifier.border(1.dp, rimBrush, shape) else Modifier,
+            )
     }
-    val tintAlpha = (0.30f * (0.65f + 0.45f * intensity)).coerceIn(0.18f, 0.52f)
-    val sheenBrush = remember(accentColor) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.16f),
-                (accentColor ?: Color.White).copy(alpha = 0.05f),
-                Color.Transparent,
-            ),
-        )
-    }
+
+    val controlBackdrop = LocalPlayerControlBackdrop.current
     val shapeProvider = remember(shape) { ShapeProvider { shape } }
     val controlHighlight = remember(showBorder) {
         val base = Highlight(
             style = HighlightStyle.Default(
-                color = Color.White.copy(alpha = 0.50f),
+                color = Color.White.copy(alpha = 0.56f),
                 blendMode = BlendMode.SrcOver,
             ),
         )
-        if (showBorder) base else base.copy(alpha = 0.55f)
+        if (showBorder) base else base.copy(alpha = 0.62f)
+    }
+    val glassWash = remember(accentColor, intensity) {
+        (accentColor ?: Color.White).copy(
+            alpha = (0.10f + 0.08f * intensity).coerceIn(0.08f, 0.22f),
+        )
+    }
+
+    if (controlBackdrop != null && isGlassSupported() && !reduceDynamicBlur) {
+        val density = LocalDensity.current
+        val blurPx = with(density) { (BLUR_RADIUS_DP * (0.4f + 0.8f * intensity)).dp.toPx() } * GLASS_RESOLUTION_SCALE
+        val lensHeightPx = with(density) { (LENS_HEIGHT * LENS_MAX_DP * intensity).dp.toPx() } * GLASS_RESOLUTION_SCALE
+        val lensAmountPx = with(density) { (LENS_AMOUNT * LENS_MAX_DP * intensity).dp.toPx() } * GLASS_RESOLUTION_SCALE
+        val effects = remember(blurPx, lensHeightPx, lensAmountPx) {
+            val block: BackdropEffectScope.() -> Unit = {
+                colorControls(saturation = 1f + 0.5f * VIBRANCY)
+                blur(blurPx)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    lens(
+                        refractionHeight = lensHeightPx,
+                        refractionAmount = lensAmountPx,
+                        depthEffect = true,
+                        chromaticAberration = true,
+                    )
+                }
+            }
+            block
+        }
+        val highlightProvider = remember(controlHighlight) { { controlHighlight } }
+        val onDrawSurface = remember(glassWash) {
+            val block: DrawScope.() -> Unit = {
+                drawRect(color = glassWash, size = size)
+            }
+            block
+        }
+        return Modifier.drawBackdrop(
+            backdrop = controlBackdrop,
+            shape = { shape },
+            effects = effects,
+            highlight = highlightProvider,
+            shadow = null,
+            onDrawSurface = onDrawSurface,
+            backdropScale = GLASS_RESOLUTION_SCALE,
+            frozen = {
+                GlassMotion.sheet.frozen() ||
+                    GlassMotion.nav.frozen() ||
+                    GlassMotion.scroll.frozen()
+            },
+        ).then(
+            if (showBorder) {
+                Modifier.border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+            } else {
+                Modifier
+            },
+        )
+    }
+
+    val sheenBrush = remember(accentColor) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.18f),
+                (accentColor ?: Color.White).copy(alpha = 0.08f),
+                Color.Transparent,
+            ),
+        )
     }
 
     return Modifier
         .clip(shape)
-        .background(glassTint.copy(alpha = tintAlpha), shape)
+        .background(glassWash, shape)
         .background(sheenBrush, shape)
         .then(
             HighlightElement(

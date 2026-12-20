@@ -1,3 +1,13 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.ui.screens
 
 import androidx.compose.animation.AnimatedContent
@@ -82,6 +92,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +123,8 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.SearchField
 import com.music.bitchord.ui.components.ShelfRow
+import com.music.bitchord.ui.components.immediateTapDuringFling
+import com.music.bitchord.ui.components.rememberImmediateTapGuard
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -153,6 +166,7 @@ fun PodcastsScreen(
     onItemLongPress: (ShelfItem) -> Unit,
     onPlayAudiobook: (List<Song>, Int, Long) -> Unit,
     onCustomize: (() -> Unit)? = null,
+    externalBrandLockup: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     var sectionIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = Podcasts, 1 = Audiobooks
@@ -314,6 +328,15 @@ fun PodcastsScreen(
         stringResource(R.string.audiobooks_search_hint)
     }
 
+    val effectiveContentPadding = if (externalBrandLockup) {
+        PaddingValues(
+            top = (contentPadding.calculateTopPadding() - 60.dp).coerceAtLeast(0.dp),
+            bottom = contentPadding.calculateBottomPadding(),
+        )
+    } else {
+        contentPadding
+    }
+
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         PullToRefreshBox(
             isRefreshing = refreshing && sectionIndex == 0,
@@ -323,7 +346,7 @@ fun PodcastsScreen(
         ) {
             LazyColumn(
                 state = listState,
-                contentPadding = contentPadding,
+                contentPadding = effectiveContentPadding,
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
@@ -342,6 +365,7 @@ fun PodcastsScreen(
                             if (sectionIndex == 0) podcastQuery = newText else audiobookQuery = newText
                         },
                         searchPlaceholder = activeSearchPlaceholder,
+                        externalBrandLockup = externalBrandLockup,
                     )
                 }
 
@@ -530,7 +554,10 @@ fun PodcastsScreen(
                             }
                             if (onCustomize != null && !loadingMore) {
                                 item(key = "podcasts_customize_footer") {
-                                    PodcastsCustomizeFooterButton(onClick = onCustomize)
+                                    PodcastsCustomizeFooterButton(
+                                        onClick = onCustomize,
+                                        isScrollInProgress = { listState.isScrollInProgress },
+                                    )
                                 }
                             }
                         }
@@ -777,9 +804,12 @@ private fun PodcastsTopSectionHeader(
     query: String,
     onQueryChange: (String) -> Unit,
     searchPlaceholder: String,
+    externalBrandLockup: Boolean = false,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+    val reservedLockupHeight = with(density) { 30.sp.toDp() }
     val containerBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.66f else 0.88f)
     val containerBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
     val dividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.12f else 0.10f)
@@ -798,24 +828,28 @@ private fun PodcastsTopSectionHeader(
             .padding(horizontal = PAGE_GUTTER),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AnimatedContent(
-            targetState = title,
-            transitionSpec = {
-                if (reduceAnimation) {
-                    fadeIn(snap()) togetherWith fadeOut(snap())
-                } else {
-                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 5 }) togetherWith
-                        (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 5 })
-                }
-            },
-            label = "podcastsTitleMorph",
-        ) { currentTitle ->
-            Text(
-                text = currentTitle,
-                style = MaterialTheme.typography.displayLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+        if (externalBrandLockup) {
+            Spacer(Modifier.height(44.dp + 6.dp + reservedLockupHeight + 6.dp))
+        } else {
+            AnimatedContent(
+                targetState = title,
+                transitionSpec = {
+                    if (reduceAnimation) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 5 }) togetherWith
+                            (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 5 })
+                    }
+                },
+                label = "podcastsTitleMorph",
+            ) { currentTitle ->
+                Text(
+                    text = currentTitle,
+                    style = MaterialTheme.typography.displayLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
 
         // Single continuous unified frosted capsule containing [Podcasts | Search | Audiobooks]
@@ -940,10 +974,17 @@ private fun MorphingTabSegment(
 }
 
 @Composable
-private fun PodcastsCustomizeFooterButton(onClick: () -> Unit) {
+private fun PodcastsCustomizeFooterButton(
+    onClick: () -> Unit,
+    isScrollInProgress: () -> Boolean = { false },
+) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val bg = if (isDark) Color.White else Color(0xFF141418)
     val contentColor = if (isDark) Color.Black else Color.White
+    val tapGuard = rememberImmediateTapGuard()
+    val guardedOnClick: () -> Unit = {
+        if (!tapGuard.consumeIfDuplicate()) onClick()
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -954,7 +995,12 @@ private fun PodcastsCustomizeFooterButton(onClick: () -> Unit) {
             modifier = Modifier
                 .clip(CircleShape)
                 .background(bg, CircleShape)
-                .clickable(role = Role.Button, onClick = onClick)
+                .immediateTapDuringFling(
+                    isScrollInProgress = isScrollInProgress,
+                    onClick = onClick,
+                    guard = tapGuard,
+                )
+                .clickable(role = Role.Button, onClick = guardedOnClick)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),

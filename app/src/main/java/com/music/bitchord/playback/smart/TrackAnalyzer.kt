@@ -30,6 +30,7 @@ import android.net.Uri
 import android.os.Process
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
+import com.music.bitchord.data.NetworkMonitor
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.SearchFilter
@@ -98,6 +99,8 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * the work already running instead of only the work not yet queued.
      */
     private val stopped: Boolean get() = ListenTogether.state.value.inParty
+
+    private fun isOffline(): Boolean = AppSettings.offlineMode.value || !NetworkMonitor.online.value
 
     /**
      * Resolved on first use, not at construction, for the reason [AnalysisStore]
@@ -224,12 +227,13 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * large PCM arrays or blocking on BeatTracker / VocalTracker ONNX passes.
      */
     fun requestFastWaveform(trackId: String, playbackUri: Uri, duration: Double) {
-        if (trackId.isBlank() || stopped) return
+        if (trackId.isBlank() || stopped || LocalAudioSource.isManifest(playbackUri)) return
         val existingWave = analysisFor(trackId).waveform
         if (existingWave != null && duration > 0.0 && (existingWave.end - existingWave.start) >= duration * 0.90) {
             return
         }
         val analysisUri = analysisUriFor(trackId, playbackUri) ?: return
+        if (LocalAudioSource.isManifest(analysisUri)) return
         val local = LocalAudioSource.isLocal(analysisUri)
         val prefixKey = if (local) {
             Long.MAX_VALUE
@@ -322,6 +326,15 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         }
     }
 
+    /** Returns in-memory or persisted [TrackAnalysis] for [trackId] without blocking on ONNX work. */
+    internal fun loadPersistedAnalysis(trackId: String): TrackAnalysis? {
+        if (trackId.isBlank()) return null
+        results[trackId]?.let { return it }
+        val stored = store.load(trackId) ?: return null
+        results.putIfAbsent(trackId, stored)
+        return stored
+    }
+
     /** True once [trackId] has a result, including a failure. Nothing more will arrive. */
     fun isAnalysed(trackId: String): Boolean = results.containsKey(trackId)
 
@@ -367,8 +380,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // Before anything else this would spend: [analysisUriFor] alone can put
         // a catalogue match on the network for a track the party will never
         // mix. See [stopped].
-        if (stopped) return
+        if (stopped || LocalAudioSource.isManifest(uri)) return
         val analysisUri = analysisUriFor(trackId, uri) ?: return
+        if (LocalAudioSource.isManifest(analysisUri)) return
 
         // Only the canonical YouTube rendition of this recording will do, not
         // the source substitute the player happens to be on: see
@@ -438,7 +452,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             // rest, and a queued track reaches its own transition carrying an
             // entry-only estimate: no content end, no mix-out anchor, no vocal
             // mask, which is most of what the outgoing half of a blend reads.
-            if (trackId in provisional && !usableComplete) cache.requestAnalysisHead(analysisUri)
+            if (trackId in provisional && !usableComplete && !isOffline()) {
+                cache.requestAnalysisHead(analysisUri)
+            }
             return
         }
         // The strike count belongs to the attempt that was given up on, not to
@@ -457,7 +473,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             // never fetches it at all — see [AudioCache.requestAnalysisHead],
             // which is a no-op after the first call and for anything that isn't
             // a YouTube-backed track.
-            cache.requestAnalysisHead(analysisUri)
+            if (!isOffline()) {
+                cache.requestAnalysisHead(analysisUri)
+            }
             return
         }
         if (!running.add(trackId)) return
@@ -918,13 +936,17 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * fills and reads the separately pinned YouTube Opus entry.
      */
     private fun analysisUriFor(trackId: String, playbackUri: Uri): Uri? {
+        if (LocalAudioSource.isManifest(playbackUri)) return null
         if (playbackUri.getQueryParameter("v") != null || playbackUri.authority != "source") return playbackUri
         sourceAnalysisUris[trackId]?.let { return it }
-        if (trackId in sourceResolutionAttempted) return null
+        if (trackId in sourceResolutionAttempted || isOffline()) return null
         if (!sourceResolutions.add(trackId)) return null
         val target = SourceResolver.targetIn(playbackUri)
         sourceResolutionScope.launch {
+            var attempted = false
             try {
+                if (isOffline()) return@launch
+                attempted = true
                 val match = findYouTubeMatch(target)
                 if (match != null) {
                     sourceAnalysisUris[trackId] = Uri.parse(AutomixAnalysisSource.opusUri(match.videoId))
@@ -935,7 +957,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             } catch (error: Throwable) {
                 Log.d(TAG, "YouTube match failed for Automix analysis of $trackId: ${error.message}")
             } finally {
-                sourceResolutionAttempted.add(trackId)
+                if (attempted) sourceResolutionAttempted.add(trackId)
                 sourceResolutions.remove(trackId)
             }
         }
@@ -943,7 +965,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     }
 
     private suspend fun findYouTubeMatch(target: TrackMatcher.Target): com.music.bitchord.data.model.Song? {
-        if (target.title.isBlank()) return null
+        if (isOffline() || target.title.isBlank()) return null
         for (query in TrackMatcher.queries(target)) {
             val candidates = YtMusicRepository.search(query, SearchFilter.SONGS)
                 .getOrNull()

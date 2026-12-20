@@ -19,21 +19,41 @@ import kotlin.math.hypot
 class ChordPlayLaunchTimingTest {
 
     @Test
-    fun timingConstantsMatchAuroraIrisSpec() {
-        assertEquals(280L, ChordPlayLaunchTimings.STAGE_1_PULSE_MS)
-        assertEquals(680L, ChordPlayLaunchTimings.STAGE_2_IRIS_MS)
+    fun timingConstantsMatchSonicResonanceSpec() {
+        assertEquals(320L, ChordPlayLaunchTimings.STAGE_1_PULSE_MS)
+        assertEquals(640L, ChordPlayLaunchTimings.STAGE_2_IRIS_MS)
         assertEquals(180L, ChordPlayLaunchTimings.REDUCED_FADE_MS)
     }
 
     @Test
-    fun stage1PulseScaleBreathesSoftlyAndSettlesNear102() {
+    fun stage1PulseScaleInhalesThenSwellsElastically() {
         val start = ChordPlayLaunchTimings.computeStage1PulseScale(0f)
-        val mid = ChordPlayLaunchTimings.computeStage1PulseScale(0.5f)
+        val inhale = ChordPlayLaunchTimings.computeStage1PulseScale(0.28f)
+        val peak = ChordPlayLaunchTimings.computeStage1PulseScale(0.68f)
         val end = ChordPlayLaunchTimings.computeStage1PulseScale(1f)
 
         assertEquals(1.0f, start, 0.001f)
-        assertTrue("Mid pulse $mid should exceed start $start", mid > 1.04f)
-        assertEquals(1.02f, end, 0.002f)
+        assertEquals(0.965f, inhale, 0.002f)
+        assertTrue("Elastic swell peak $peak should overshoot 1.04", peak > 1.04f)
+        assertEquals(1.04f, end, 0.002f)
+    }
+
+    @Test
+    fun wavefrontRingsStaggerAndAdvanceCleanly() {
+        assertEquals(3, ChordPlayLaunchTimings.WAVEFRONT_COUNT)
+        for (i in 0 until ChordPlayLaunchTimings.WAVEFRONT_COUNT) {
+            assertEquals(0f, ChordPlayLaunchTimings.computeWavefrontProgress(i, 0f, 0f), 0.001f)
+        }
+
+        val r0Mid = ChordPlayLaunchTimings.computeWavefrontProgress(0, 0.5f, 0f)
+        val r1Mid = ChordPlayLaunchTimings.computeWavefrontProgress(1, 0.5f, 0f)
+        val r2Mid = ChordPlayLaunchTimings.computeWavefrontProgress(2, 0.5f, 0f)
+        assertTrue("Rings should be strictly staggered at stage1=0.5: $r0Mid > $r1Mid > $r2Mid", r0Mid > r1Mid && r1Mid > r2Mid)
+
+        val r0Stage2 = ChordPlayLaunchTimings.computeWavefrontProgress(0, 1f, 0.5f)
+        val r2Stage2 = ChordPlayLaunchTimings.computeWavefrontProgress(2, 1f, 0.5f)
+        assertTrue("Ring 0 should advance monotonically into stage 2", r0Stage2 >= ChordPlayLaunchTimings.computeWavefrontProgress(0, 1f, 0f))
+        assertTrue("Ring 2 should advance monotonically into stage 2", r2Stage2 >= ChordPlayLaunchTimings.computeWavefrontProgress(2, 1f, 0f))
     }
 
     @Test

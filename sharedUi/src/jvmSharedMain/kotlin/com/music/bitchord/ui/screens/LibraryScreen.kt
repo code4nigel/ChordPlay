@@ -26,9 +26,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -46,6 +48,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,6 +60,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -70,11 +74,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
@@ -82,6 +90,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -100,9 +109,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -111,8 +122,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -126,13 +139,26 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.data.settings.LibrarySourceFilter
 import com.music.bitchord.data.settings.LibraryViewMode
+import com.music.bitchord.data.stats.ActivityStatsSnapshot
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.albums
 import com.music.bitchord.sharedui.resources.clear_search
+import com.music.bitchord.sharedui.resources.library_badge_local
+import com.music.bitchord.sharedui.resources.library_empty_local_albums
+import com.music.bitchord.sharedui.resources.library_empty_local_artists
+import com.music.bitchord.sharedui.resources.library_empty_spotify_albums
+import com.music.bitchord.sharedui.resources.library_empty_spotify_artists
+import com.music.bitchord.sharedui.resources.library_empty_spotify_downloads
+import com.music.bitchord.sharedui.resources.library_empty_ytm_downloads
+import com.music.bitchord.sharedui.resources.library_filter_all
+import com.music.bitchord.sharedui.resources.library_filter_on_device
 import com.music.bitchord.sharedui.resources.library_search_hint
+import com.music.bitchord.sharedui.resources.no_local_playlists
+import com.music.bitchord.sharedui.resources.no_on_device_playlists
 import com.music.bitchord.sharedui.resources.sort_library
 import com.music.bitchord.sharedui.resources.sort_default
 import com.music.bitchord.sharedui.resources.sort_date_added
@@ -146,8 +172,6 @@ import com.music.bitchord.sharedui.resources.downloaded
 import com.music.bitchord.sharedui.resources.import_csv
 import com.music.bitchord.sharedui.resources.import_csv_subtitle
 import com.music.bitchord.sharedui.resources.import_spotify
-import com.music.bitchord.sharedui.resources.import_csv
-import com.music.bitchord.sharedui.resources.import_csv_subtitle
 import com.music.bitchord.sharedui.resources.import_spotify_subtitle
 import com.music.bitchord.sharedui.resources.library
 import com.music.bitchord.sharedui.resources.library_sign_in_description
@@ -196,12 +220,6 @@ enum class LibraryFilter(val label: String) {
     DOWNLOADS("Downloads"),
 }
 
-private enum class PlaylistSourceFilter(val label: String) {
-    ALL("All"),
-    YOUTUBE("YouTube"),
-    SPOTIFY("Spotify"),
-}
-
 /**
  * The signed-in library redesigned to YouTube Music's vertical stack UI.
  * Features top search bar, sorting, grid/list view switcher, category filter selector tabs,
@@ -236,28 +254,101 @@ fun LibraryScreen(
     deviceItems: List<ShelfItem>,
     /** Heading visibility. */
     showTitle: Boolean = true,
+    /** Optional custom header replacing the default Library display title (e.g. source switcher pill). */
+    header: (@Composable () -> Unit)? = null,
+    /** Reactive Spotify link state from the host app. */
+    spotifyLinked: Boolean = false,
     richLibraryCards: Boolean = false,
+    /** True when Offline Mode is enabled or the device has no network connectivity. */
+    isOffline: Boolean = false,
+    /** Raw collection IDs downloaded on this device (for matching online counterparts). */
+    downloadedCollectionIds: Set<String> = emptySet(),
+    /** Custom on-device local playlist IDs (`LocalPlaylistStore`). */
+    localPlaylistIds: Set<String> = emptySet(),
+    externalBrandLockup: Boolean = false,
+    verticalListState: LazyListState = rememberLazyListState(),
+    showReplayRow: Boolean = false,
+    onOpenReplay: (() -> Unit)? = null,
+    selectedFilter: LibraryFilter? = null,
+    onSelectedFilterChange: ((LibraryFilter) -> Unit)? = null,
+    playlistSourceFilter: PlaylistSourceFilter? = null,
+    onPlaylistSourceFilterChange: ((PlaylistSourceFilter) -> Unit)? = null,
+    searchQuery: String? = null,
+    onSearchQueryChange: ((String) -> Unit)? = null,
+    searchExpanded: Boolean? = null,
+    onSearchExpandedChange: ((Boolean) -> Unit)? = null,
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val columns = if (richLibraryCards) {
         compactLibraryColumns(maxWidth - PAGE_GUTTER * 2, LocalDensity.current.fontScale)
     } else 2
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
+    val activityStats by AppUi.host.activityStats.collectAsStateWithLifecycle()
     val libraryViewMode by AppUi.host.libraryViewMode.collectAsStateWithLifecycle()
+    val persistedSourceFilter by AppUi.host.librarySourceFilter.collectAsStateWithLifecycle()
+    val hostSpotifyConnected by AppUi.host.spotifyConnected.collectAsStateWithLifecycle()
     val reduceAnimation by AppUi.host.reduceAnimation.collectAsStateWithLifecycle()
     val downloadedLabel = stringResource(Res.string.downloaded)
-    var selectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
-    var playlistSourceFilter by rememberSaveable { mutableStateOf(PlaylistSourceFilter.ALL) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var internalSelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var internalPlaylistSourceFilter by rememberSaveable { mutableStateOf(PlaylistSourceFilter.ALL) }
+    var internalSearchQuery by rememberSaveable { mutableStateOf("") }
+    var internalSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    val activeSelectedFilter = selectedFilter ?: internalSelectedFilter
+    val activePlaylistSourceFilter = playlistSourceFilter ?: internalPlaylistSourceFilter
+    val activeSearchQuery = searchQuery ?: internalSearchQuery
+    val activeSearchExpanded = searchExpanded ?: internalSearchExpanded
+    val updateSelectedFilter: (LibraryFilter) -> Unit = { value ->
+        if (onSelectedFilterChange != null) onSelectedFilterChange(value) else internalSelectedFilter = value
+    }
+    val updatePlaylistSourceFilter: (PlaylistSourceFilter) -> Unit = { value ->
+        if (onPlaylistSourceFilterChange != null) onPlaylistSourceFilterChange(value) else internalPlaylistSourceFilter = value
+    }
+    val updateSearchQuery: (String) -> Unit = { value ->
+        if (onSearchQueryChange != null) onSearchQueryChange(value) else internalSearchQuery = value
+    }
+    val updateSearchExpanded: (Boolean) -> Unit = { value ->
+        if (onSearchExpandedChange != null) onSearchExpandedChange(value) else internalSearchExpanded = value
+    }
+    val selectedFilter = activeSelectedFilter
+    val playlistSourceFilter = activePlaylistSourceFilter
+    val searchQuery = activeSearchQuery
+    val searchExpanded = activeSearchExpanded
     var spotifyConnected by remember {
-        mutableStateOf(runCatching { SpotifyLibrary.isConnected() }.getOrDefault(false))
+        mutableStateOf(
+            hostSpotifyConnected || spotifyLinked || runCatching { SpotifyLibrary.isConnected() }.getOrDefault(false),
+        )
+    }
+    LaunchedEffect(hostSpotifyConnected, spotifyLinked) {
+        spotifyConnected =
+            hostSpotifyConnected || spotifyLinked || runCatching { SpotifyLibrary.isConnected() }.getOrDefault(false)
+    }
+    val effectiveSourceFilter = if (persistedSourceFilter == LibrarySourceFilter.SPOTIFY && !spotifyConnected) {
+        LibrarySourceFilter.ALL
+    } else {
+        persistedSourceFilter
+    }
+    LaunchedEffect(persistedSourceFilter, spotifyConnected) {
+        if (persistedSourceFilter == LibrarySourceFilter.SPOTIFY && !spotifyConnected) {
+            AppUi.host.setLibrarySourceFilter(LibrarySourceFilter.ALL)
+        }
     }
     var spotifyPlaylists by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
     var spotifyLoading by remember { mutableStateOf(false) }
 
-    val verticalListState = rememberLazyListState()
     var prevViewMode by remember { mutableStateOf(libraryViewMode) }
-    val headerCount = (if (showTitle) 1 else 0) + (if (searchQuery.isBlank()) 1 else 0) + 2
+    val headerCount = (if (externalBrandLockup) 1 else 0) +
+        (if (header != null || (showTitle && !externalBrandLockup)) 1 else 0) +
+        (if (searchQuery.isBlank() && onOpenReplay == null) 1 else 0) + 1
+    val density = LocalDensity.current
+    val reservedLockupHeight = with(density) { 30.sp.toDp() }
+    val effectiveContentPadding = PaddingValues(
+        top = if (externalBrandLockup) {
+            (contentPadding.calculateTopPadding() - 60.dp).coerceAtLeast(0.dp)
+        } else {
+            contentPadding.calculateTopPadding()
+        },
+        bottom = contentPadding.calculateBottomPadding() + 24.dp,
+    )
 
     val orderedDeviceItems = remember(deviceItems, librarySort) {
         deviceItems.withDeviceDateOrder(librarySort)
@@ -267,30 +358,41 @@ fun LibraryScreen(
         listState.scrollToItem(0)
         verticalListState.scrollToItem(0)
         if (selectedFilter != LibraryFilter.PLAYLISTS) {
-            playlistSourceFilter = PlaylistSourceFilter.ALL
+            updatePlaylistSourceFilter(PlaylistSourceFilter.ALL)
         }
     }
 
-    LaunchedEffect(selectedFilter, playlistSourceFilter) {
-        if (selectedFilter == LibraryFilter.PLAYLISTS) {
-            val connected = runCatching { SpotifyLibrary.isConnected() }.getOrDefault(false)
-            spotifyConnected = connected
-            if (connected && spotifyPlaylists.isEmpty()) {
-                spotifyLoading = true
-                spotifyPlaylists = runCatching { SpotifyLibrary.playlists() }
-                    .getOrDefault(emptyList())
-                    .map { playlist ->
-                        ShelfItem(
-                            title = playlist.name,
-                            subtitle = playlist.owner?.takeIf { it.isNotBlank() }?.let { "Spotify · $it" } ?: "Spotify",
-                            thumbnailUrl = playlist.imageUrl,
-                            videoId = null,
-                            browseId = SPOTIFY_PAGE_PREFIX + playlist.id,
-                            browseType = BrowseType.PLAYLIST,
-                        )
-                    }
-                spotifyLoading = false
-            }
+    LaunchedEffect(effectiveSourceFilter) {
+        listState.scrollToItem(0)
+        verticalListState.scrollToItem(0)
+        if (effectiveSourceFilter != LibrarySourceFilter.ALL) {
+            updatePlaylistSourceFilter(PlaylistSourceFilter.ALL)
+        }
+    }
+
+    LaunchedEffect(selectedFilter, playlistSourceFilter, effectiveSourceFilter, spotifyConnected) {
+        if (!spotifyConnected) {
+            spotifyPlaylists = emptyList()
+            spotifyLoading = false
+            return@LaunchedEffect
+        }
+        val shouldFetch = selectedFilter == LibraryFilter.PLAYLISTS ||
+            effectiveSourceFilter == LibrarySourceFilter.SPOTIFY
+        if (shouldFetch && spotifyPlaylists.isEmpty()) {
+            spotifyLoading = true
+            spotifyPlaylists = runCatching { SpotifyLibrary.playlists() }
+                .getOrDefault(emptyList())
+                .map { playlist ->
+                    ShelfItem(
+                        title = playlist.name,
+                        subtitle = playlist.owner?.takeIf { it.isNotBlank() }?.let { "Spotify · $it" } ?: "Spotify",
+                        thumbnailUrl = playlist.imageUrl,
+                        videoId = null,
+                        browseId = SPOTIFY_PAGE_PREFIX + playlist.id,
+                        browseType = BrowseType.PLAYLIST,
+                    )
+                }
+            spotifyLoading = false
         }
     }
 
@@ -339,15 +441,34 @@ fun LibraryScreen(
                 val activeListState = if (mode == LibraryViewMode.GRID) listState else verticalListState
                 FastScroller(
                     listState = activeListState,
-                    contentPadding = contentPadding,
+                    contentPadding = effectiveContentPadding,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     LazyColumn(
                         state = activeListState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = contentPadding,
+                        contentPadding = effectiveContentPadding,
                     ) {
-                        if (showTitle) {
+                        if (externalBrandLockup) {
+                            item(key = "brand_lockup_spacer", contentType = LazyContent.HEADER) {
+                                Spacer(Modifier.height(44.dp + 6.dp + reservedLockupHeight + 6.dp))
+                            }
+                        }
+                        if (header != null) {
+                            item(key = "title", contentType = LazyContent.HEADER) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .sharedElement(
+                                            rememberSharedContentState(key = "lib_header_title"),
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                        )
+                                        .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+                                ) {
+                                    header()
+                                }
+                            }
+                        } else if (showTitle && !externalBrandLockup) {
                             item(key = "title", contentType = LazyContent.HEADER) {
                                 Text(
                                     text = stringResource(Res.string.library),
@@ -363,8 +484,8 @@ fun LibraryScreen(
                             }
                         }
 
-                        // 1. Preserved Replay / Stats header card on top (when not actively searching)
-                        if (searchQuery.isBlank()) {
+                        // 1. Legacy Replay / Stats banner (only when Replay isn't tucked in the category card)
+                        if (searchQuery.isBlank() && onOpenReplay == null) {
                             item(key = "replay", contentType = LazyContent.HEADER) {
                                 Box(
                                     modifier = Modifier
@@ -379,11 +500,23 @@ fun LibraryScreen(
                             }
                         }
 
-                        // 2. Search Bar with real-time text filtering, view mode switcher, and sorting
-                        item(key = "search_field", contentType = LazyContent.HEADER) {
-                            LibrarySearchField(
+                        // 2. Calm Hybrid Top Control Strip: frosted filter pills, compact actions, expandable search
+                        item(key = "calm_control_strip", contentType = LazyContent.HEADER) {
+                            LibraryCalmControlStrip(
+                                selectedFilter = selectedFilter,
+                                playlistSourceFilter = playlistSourceFilter,
+                                allowPlaylistSourceSubFilters = effectiveSourceFilter == LibrarySourceFilter.ALL,
                                 query = searchQuery,
-                                onQueryChange = { searchQuery = it },
+                                searchExpanded = searchExpanded,
+                                onToggleSearch = {
+                                    if (searchExpanded) {
+                                        updateSearchExpanded(false)
+                                        updateSearchQuery("")
+                                    } else {
+                                        updateSearchExpanded(true)
+                                    }
+                                },
+                                onQueryChange = updateSearchQuery,
                                 sortOrder = librarySort,
                                 onSortOrderChange = { AppUi.host.setLibrarySort(it) },
                                 viewMode = libraryViewMode,
@@ -392,55 +525,343 @@ fun LibraryScreen(
                                         if (libraryViewMode == LibraryViewMode.GRID) LibraryViewMode.LIST else LibraryViewMode.GRID,
                                     )
                                 },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .sharedElement(
-                                        rememberSharedContentState(key = "lib_header_search"),
-                                        animatedVisibilityScope = this@AnimatedContent,
-                                    )
-                                    .padding(bottom = 6.dp),
-                            )
-                        }
-
-                        // 3. Top Selector Tabs / Filter Chips with nested Playlists sub-filters
-                        item(key = "filter_chips", contentType = LazyContent.HEADER) {
-                            LibraryFilterChips(
-                                selectedFilter = selectedFilter,
-                                playlistSourceFilter = playlistSourceFilter,
+                                onNewPlaylist = onNewPlaylist,
+                                onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                onImportCsvPlaylist = onImportCsvPlaylist,
                                 reduceAnimation = reduceAnimation,
-                                onFilterSelect = { selectedFilter = it },
-                                onPlaylistSourceSelect = { playlistSourceFilter = it },
+                                onFilterSelect = updateSelectedFilter,
+                                onPlaylistSourceSelect = updatePlaylistSourceFilter,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .sharedElement(
                                         rememberSharedContentState(key = "lib_header_chips"),
                                         animatedVisibilityScope = this@AnimatedContent,
                                     )
-                                    .padding(bottom = 6.dp),
+                                    .padding(bottom = 10.dp),
                             )
+                        }
+
+                        // Spotify source view (independent of YouTube Music sign-in state)
+                        if (effectiveSourceFilter == LibrarySourceFilter.SPOTIFY) {
+                            when (selectedFilter) {
+                                LibraryFilter.ALL, LibraryFilter.PLAYLISTS -> {
+                                    if (spotifyLoading && spotifyPlaylists.isEmpty()) {
+                                        librarySkeleton()
+                                    } else {
+                                        val filteredSpotify = projectLibraryPlaylists(
+                                            devicePlaylists = emptyList(),
+                                            remotePlaylists = emptyList(),
+                                            spotifyPlaylists = spotifyPlaylists,
+                                            spotifyConnected = spotifyConnected,
+                                            sourceFilter = PlaylistSourceFilter.SPOTIFY,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            activityStats = activityStats,
+                                        )
+                                        if (filteredSpotify.isEmpty()) {
+                                            item(key = "empty_spotify_source", contentType = LazyContent.MESSAGE) {
+                                                MessageState(
+                                                    message = if (searchQuery.isNotBlank()) {
+                                                        "No Spotify playlists match your search"
+                                                    } else {
+                                                        "No Spotify playlists found"
+                                                    },
+                                                )
+                                            }
+                                        } else {
+                                            renderProjectedLibraryItems(
+                                                columns = columns,
+                                                richArtwork = richLibraryCards,
+                                                items = filteredSpotify,
+                                                viewMode = mode,
+                                                pinnedPlaylists = pinnedPlaylists.toSet(),
+                                                onShelfItemClick = onShelfItemClick,
+                                                onShelfItemLongPress = onShelfItemLongPress,
+                                                keyPrefix = "sp_src:",
+                                                sharedTransitionScope = this@SharedTransitionLayout,
+                                                animatedVisibilityScope = this@AnimatedContent,
+                                                reduceAnimation = reduceAnimation,
+                                            )
+                                        }
+                                    }
+                                }
+                                LibraryFilter.ALBUMS -> {
+                                    item(key = "spotify_no_albums", contentType = LazyContent.MESSAGE) {
+                                        MessageState(message = stringResource(Res.string.library_empty_spotify_albums))
+                                    }
+                                }
+                                LibraryFilter.ARTISTS -> {
+                                    item(key = "spotify_no_artists", contentType = LazyContent.MESSAGE) {
+                                        MessageState(message = stringResource(Res.string.library_empty_spotify_artists))
+                                    }
+                                }
+                                LibraryFilter.DOWNLOADS -> {
+                                    item(key = "spotify_no_downloads", contentType = LazyContent.MESSAGE) {
+                                        MessageState(message = stringResource(Res.string.library_empty_spotify_downloads))
+                                    }
+                                }
+                            }
+                            return@LazyColumn
+                        }
+
+                        // Local source view (always works offline / signed out of YouTube Music)
+                        if (effectiveSourceFilter == LibrarySourceFilter.LOCAL) {
+                            val localLinks = links.filterNot { it.item.browseId == "app:spotify" }
+                            when (selectedFilter) {
+                                LibraryFilter.ALL -> {
+                                    val rawLocal = (localLinks.map { it.item } + orderedDeviceItems)
+                                        .distinctBy { normalizeCollectionBrowseId(it.browseId, localPlaylistIds) ?: it.title }
+                                    val localItems = projectLibraryItems(
+                                        items = rawLocal,
+                                        isOffline = isOffline,
+                                        downloadedCollectionIds = downloadedCollectionIds,
+                                        localPlaylistIds = localPlaylistIds,
+                                        searchQuery = searchQuery,
+                                        librarySort = librarySort,
+                                        pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        deviceItemsForInference = orderedDeviceItems,
+                                        activityStats = activityStats,
+                                    )
+                                    if (localItems.isEmpty()) {
+                                        item(key = "empty_local_all", contentType = LazyContent.MESSAGE) {
+                                            MessageState(
+                                                message = if (searchQuery.isNotBlank()) {
+                                                    "No local music matches your search"
+                                                } else {
+                                                    "No local music on this device"
+                                                },
+                                            )
+                                        }
+                                    } else {
+                                        renderProjectedLibraryItems(
+                                            columns = columns,
+                                            richArtwork = richLibraryCards,
+                                            items = localItems,
+                                            viewMode = mode,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            onShelfItemClick = onShelfItemClick,
+                                            onShelfItemLongPress = onShelfItemLongPress,
+                                            keyPrefix = "local_src:",
+                                            sharedTransitionScope = this@SharedTransitionLayout,
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                            reduceAnimation = reduceAnimation,
+                                        )
+                                    }
+                                }
+                                LibraryFilter.PLAYLISTS -> {
+                                    val devicePlaylists = orderedDeviceItems.filter {
+                                        isDevicePlaylistItem(it, localPlaylistIds)
+                                    }
+                                    renderPlaylistsSection(
+                                        columns = columns,
+                                        richArtwork = richLibraryCards,
+                                        devicePlaylists = devicePlaylists,
+                                        remotePlaylists = emptyList(),
+                                        spotifyPlaylists = emptyList(),
+                                        spotifyConnected = false,
+                                        spotifyLoading = false,
+                                        playlistSourceFilter = PlaylistSourceFilter.ON_DEVICE,
+                                        viewMode = mode,
+                                        pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        searchQuery = searchQuery,
+                                        librarySort = librarySort,
+                                        activityStats = activityStats,
+                                        isOffline = isOffline,
+                                        downloadedCollectionIds = downloadedCollectionIds,
+                                        localPlaylistIds = localPlaylistIds,
+                                        onNewPlaylist = onNewPlaylist,
+                                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                        onImportCsvPlaylist = onImportCsvPlaylist,
+                                        onOpenSpotify = null,
+                                        onShelfItemClick = onShelfItemClick,
+                                        onShelfItemLongPress = onShelfItemLongPress,
+                                        sharedTransitionScope = this@SharedTransitionLayout,
+                                        animatedVisibilityScope = this@AnimatedContent,
+                                        reduceAnimation = reduceAnimation,
+                                        emptyNonSpotifyContent = {
+                                            item(key = "empty_local_src_playlists") {
+                                                MessageState(message = stringResource(Res.string.no_local_playlists))
+                                            }
+                                        },
+                                    )
+                                }
+                                LibraryFilter.ALBUMS -> {
+                                    val deviceAlbums = orderedDeviceItems.filter {
+                                        val id = it.browseId
+                                        !id.isNullOrBlank() && !isDevicePlaylistItem(it, localPlaylistIds)
+                                    }
+                                    val localAlbums = projectLibraryAlbums(
+                                        deviceAlbums = deviceAlbums,
+                                        remoteAlbums = emptyList(),
+                                        isOffline = isOffline,
+                                        downloadedCollectionIds = downloadedCollectionIds,
+                                        localPlaylistIds = localPlaylistIds,
+                                        searchQuery = searchQuery,
+                                        librarySort = librarySort,
+                                        pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        activityStats = activityStats,
+                                    )
+                                    if (localAlbums.isEmpty()) {
+                                        item(key = "empty_local_albums", contentType = LazyContent.MESSAGE) {
+                                            MessageState(
+                                                message = if (searchQuery.isNotBlank()) {
+                                                    "No albums match your search"
+                                                } else {
+                                                    stringResource(Res.string.library_empty_local_albums)
+                                                },
+                                            )
+                                        }
+                                    } else {
+                                        renderProjectedLibraryItems(
+                                            columns = columns,
+                                            richArtwork = richLibraryCards,
+                                            items = localAlbums,
+                                            viewMode = mode,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            onShelfItemClick = onShelfItemClick,
+                                            onShelfItemLongPress = onShelfItemLongPress,
+                                            keyPrefix = "local_alb:",
+                                            sharedTransitionScope = this@SharedTransitionLayout,
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                            reduceAnimation = reduceAnimation,
+                                        )
+                                    }
+                                }
+                                LibraryFilter.ARTISTS -> {
+                                    val localArtists = projectLibraryItems(
+                                        items = orderedDeviceItems.filter { isArtistItem(it) },
+                                        isOffline = isOffline,
+                                        downloadedCollectionIds = downloadedCollectionIds,
+                                        localPlaylistIds = localPlaylistIds,
+                                        searchQuery = searchQuery,
+                                        librarySort = librarySort,
+                                        pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        deviceItemsForInference = orderedDeviceItems,
+                                        activityStats = activityStats,
+                                    )
+                                    if (localArtists.isEmpty()) {
+                                        item(key = "local_artists_info", contentType = LazyContent.MESSAGE) {
+                                            MessageState(message = stringResource(Res.string.library_empty_local_artists))
+                                        }
+                                    } else {
+                                        renderProjectedLibraryItems(
+                                            columns = columns,
+                                            richArtwork = richLibraryCards,
+                                            items = localArtists,
+                                            viewMode = mode,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            onShelfItemClick = onShelfItemClick,
+                                            onShelfItemLongPress = onShelfItemLongPress,
+                                            keyPrefix = "local_art:",
+                                            sharedTransitionScope = this@SharedTransitionLayout,
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                            reduceAnimation = reduceAnimation,
+                                        )
+                                    }
+                                }
+                                LibraryFilter.DOWNLOADS -> {
+                                    val primaryDeviceItem = localLinks.firstOrNull { it.item.browseId == "local:on_device" }?.item
+                                        ?: localLinks.firstOrNull { it.item.browseId == "local:downloads" }?.item
+                                        ?: ShelfItem(
+                                            title = downloadedLabel,
+                                            subtitle = "",
+                                            thumbnailUrl = null,
+                                            videoId = null,
+                                            browseId = "local:downloads",
+                                        )
+                                    val rawDownloadItems = (listOf(primaryDeviceItem) + orderedDeviceItems)
+                                        .distinctBy { normalizeCollectionBrowseId(it.browseId, localPlaylistIds) ?: it.title }
+                                    val downloadItems = projectLibraryItems(
+                                        items = rawDownloadItems,
+                                        isOffline = isOffline,
+                                        downloadedCollectionIds = downloadedCollectionIds,
+                                        localPlaylistIds = localPlaylistIds,
+                                        searchQuery = searchQuery,
+                                        librarySort = librarySort,
+                                        pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        deviceItemsForInference = orderedDeviceItems,
+                                        activityStats = activityStats,
+                                    )
+                                    if (downloadItems.isEmpty()) {
+                                        item(key = "empty_local_downloads", contentType = LazyContent.MESSAGE) {
+                                            MessageState(
+                                                message = if (searchQuery.isNotBlank()) {
+                                                    "No downloads match your search"
+                                                } else {
+                                                    "No downloaded music on this device"
+                                                },
+                                            )
+                                        }
+                                    } else {
+                                        renderProjectedLibraryItems(
+                                            columns = columns,
+                                            richArtwork = richLibraryCards,
+                                            items = downloadItems,
+                                            viewMode = mode,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            onShelfItemClick = onShelfItemClick,
+                                            onShelfItemLongPress = onShelfItemLongPress,
+                                            keyPrefix = "local_dl:",
+                                            sharedTransitionScope = this@SharedTransitionLayout,
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                            reduceAnimation = reduceAnimation,
+                                        )
+                                    }
+                                }
+                            }
+                            return@LazyColumn
                         }
 
                         // Always render local downloads regardless of online connection or sign-in state
                         if (selectedFilter == LibraryFilter.DOWNLOADS) {
-                            val downloadsItem = links.firstOrNull { it.item.browseId == "local:downloads" }?.item
-                                ?: ShelfItem(
-                                    title = downloadedLabel,
-                                    subtitle = "",
-                                    thumbnailUrl = null,
-                                    videoId = null,
-                                    browseId = "local:downloads",
-                                )
-                            val downloadItems = (listOf(downloadsItem) + orderedDeviceItems)
-                                .distinctBy { it.browseId ?: it.title }
-                                .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                            val isYtmOnly = effectiveSourceFilter == LibrarySourceFilter.YOUTUBE_MUSIC
+                            val rawDownloadItems = if (isYtmOnly) {
+                                orderedDeviceItems.filterNot { isLocalPlaylistItem(it, localPlaylistIds) }
+                            } else {
+                                val primaryDeviceItem = links.firstOrNull { it.item.browseId == "local:on_device" }?.item
+                                    ?: links.firstOrNull { it.item.browseId == "local:downloads" }?.item
+                                    ?: ShelfItem(
+                                        title = downloadedLabel,
+                                        subtitle = "",
+                                        thumbnailUrl = null,
+                                        videoId = null,
+                                        browseId = "local:downloads",
+                                    )
+                                listOf(primaryDeviceItem) + orderedDeviceItems
+                            }.distinctBy { normalizeCollectionBrowseId(it.browseId, localPlaylistIds) ?: it.title }
+                            val downloadItems = projectLibraryItems(
+                                items = rawDownloadItems,
+                                isOffline = isOffline,
+                                downloadedCollectionIds = downloadedCollectionIds,
+                                localPlaylistIds = localPlaylistIds,
+                                searchQuery = searchQuery,
+                                librarySort = librarySort,
+                                pinnedPlaylists = pinnedPlaylists.toSet(),
+                                deviceItemsForInference = orderedDeviceItems,
+                                activityStats = activityStats,
+                            ).let { projected ->
+                                if (isYtmOnly) {
+                                    projected.filter { it.metadata.badge == LibraryItemBadge.DOWNLOADED }
+                                } else {
+                                    projected
+                                }
+                            }
                             if (downloadItems.isEmpty()) {
                                 item(key = "empty_downloads", contentType = LazyContent.MESSAGE) {
                                     MessageState(
-                                        message = if (searchQuery.isNotBlank()) "No downloads match your search" else "No downloaded music on this device",
+                                        message = when {
+                                            searchQuery.isNotBlank() -> "No downloads match your search"
+                                            isYtmOnly -> stringResource(Res.string.library_empty_ytm_downloads)
+                                            else -> "No downloaded music on this device"
+                                        },
                                     )
                                 }
                             } else {
-                                renderLibraryItems(
+                                renderProjectedLibraryItems(
                                     columns = columns,
                                     richArtwork = richLibraryCards,
                                     items = downloadItems,
@@ -457,27 +878,40 @@ fun LibraryScreen(
                             return@LazyColumn
                         }
 
+                        val isYtmOnly = effectiveSourceFilter == LibrarySourceFilter.YOUTUBE_MUSIC
+                        val effectivePlaylistSource = if (isYtmOnly) PlaylistSourceFilter.YOUTUBE else playlistSourceFilter
+                        val scopedDeviceItems = if (isYtmOnly) {
+                            orderedDeviceItems.filterNot { isLocalPlaylistItem(it, localPlaylistIds) }
+                        } else {
+                            orderedDeviceItems
+                        }
+                        val scopedSpotifyPlaylists = if (isYtmOnly) emptyList() else spotifyPlaylists
+                        val scopedSpotifyConnected = if (isYtmOnly) false else spotifyConnected
+
                         if (!signedIn) {
                             when (selectedFilter) {
                                 LibraryFilter.PLAYLISTS -> {
-                                    val offlinePlaylists = orderedDeviceItems.filter {
-                                        it.browseId?.startsWith("local:playlist") == true ||
-                                            it.subtitle.contains("playlist", ignoreCase = true) ||
-                                            it.title.contains("playlist", ignoreCase = true)
+                                    val devicePlaylists = scopedDeviceItems.filter {
+                                        isDevicePlaylistItem(it, localPlaylistIds)
                                     }
 
                                     renderPlaylistsSection(
                                         columns = columns,
                                         richArtwork = richLibraryCards,
-                                        ytAndLocalPlaylists = offlinePlaylists,
-                                        spotifyPlaylists = spotifyPlaylists,
-                                        spotifyConnected = spotifyConnected,
+                                        devicePlaylists = devicePlaylists,
+                                        remotePlaylists = emptyList(),
+                                        spotifyPlaylists = scopedSpotifyPlaylists,
+                                        spotifyConnected = scopedSpotifyConnected,
                                         spotifyLoading = spotifyLoading,
-                                        playlistSourceFilter = playlistSourceFilter,
+                                        playlistSourceFilter = effectivePlaylistSource,
                                         viewMode = mode,
                                         pinnedPlaylists = pinnedPlaylists.toSet(),
                                         searchQuery = searchQuery,
                                         librarySort = librarySort,
+                                        activityStats = activityStats,
+                                        isOffline = isOffline,
+                                        downloadedCollectionIds = downloadedCollectionIds,
+                                        localPlaylistIds = localPlaylistIds,
                                         onNewPlaylist = onNewPlaylist,
                                         onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                                         onImportCsvPlaylist = onImportCsvPlaylist,
@@ -499,14 +933,24 @@ fun LibraryScreen(
                                     )
                                 }
                                 LibraryFilter.ALBUMS -> {
-                                    val offlineAlbums = orderedDeviceItems.filter {
+                                    val deviceAlbums = orderedDeviceItems.filter {
                                         val id = it.browseId
-                                        !id.isNullOrBlank() &&
-                                            (id.startsWith("local:album") || (!id.startsWith("local:playlist") && !it.subtitle.contains("playlist", ignoreCase = true)))
-                                    }.applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                        !id.isNullOrBlank() && !isDevicePlaylistItem(it, localPlaylistIds)
+                                    }
+                                    val offlineAlbums = projectLibraryAlbums(
+                                        deviceAlbums = deviceAlbums,
+                                        remoteAlbums = emptyList(),
+                                        isOffline = isOffline,
+                                        downloadedCollectionIds = downloadedCollectionIds,
+                                        localPlaylistIds = localPlaylistIds,
+                                        searchQuery = searchQuery,
+                                        librarySort = librarySort,
+                                        pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        activityStats = activityStats,
+                                    )
 
                                     if (offlineAlbums.isNotEmpty()) {
-                                        renderLibraryItems(
+                                        renderProjectedLibraryItems(
                                             columns = columns,
                                             richArtwork = richLibraryCards,
                                             items = offlineAlbums,
@@ -529,11 +973,21 @@ fun LibraryScreen(
                                     }
                                 }
                                 else -> {
-                                    if (links.isNotEmpty() && selectedFilter == LibraryFilter.ALL) {
-                                        val filteredLinks = (links.map { it.item } + orderedDeviceItems)
-                                            .distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
-                                        renderLibraryItems(
+                                    if (!isYtmOnly && links.isNotEmpty() && selectedFilter == LibraryFilter.ALL) {
+                                        val rawLinks = (links.map { it.item } + scopedDeviceItems)
+                                            .distinctBy { normalizeCollectionBrowseId(it.browseId, localPlaylistIds) ?: it.title }
+                                        val filteredLinks = projectLibraryItems(
+                                            items = rawLinks,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            deviceItemsForInference = scopedDeviceItems,
+                                            activityStats = activityStats,
+                                        )
+                                        renderProjectedLibraryItems(
                                             columns = columns,
                                             richArtwork = richLibraryCards,
                                             items = filteredLinks,
@@ -563,25 +1017,28 @@ fun LibraryScreen(
                             is UiState.Loading -> librarySkeleton()
                             is UiState.Error -> {
                                 when (selectedFilter) {
-                                    LibraryFilter.PLAYLISTS -> {
-                                        val offlinePlaylists = orderedDeviceItems.filter {
-                                            it.browseId?.startsWith("local:playlist") == true ||
-                                                it.subtitle.contains("playlist", ignoreCase = true) ||
-                                                it.title.contains("playlist", ignoreCase = true)
+                                LibraryFilter.PLAYLISTS -> {
+                                        val devicePlaylists = scopedDeviceItems.filter {
+                                            isDevicePlaylistItem(it, localPlaylistIds)
                                         }
 
                                         renderPlaylistsSection(
                                             columns = columns,
                                             richArtwork = richLibraryCards,
-                                            ytAndLocalPlaylists = offlinePlaylists,
-                                            spotifyPlaylists = spotifyPlaylists,
-                                            spotifyConnected = spotifyConnected,
+                                            devicePlaylists = devicePlaylists,
+                                            remotePlaylists = emptyList(),
+                                            spotifyPlaylists = scopedSpotifyPlaylists,
+                                            spotifyConnected = scopedSpotifyConnected,
                                             spotifyLoading = spotifyLoading,
-                                            playlistSourceFilter = playlistSourceFilter,
+                                            playlistSourceFilter = effectivePlaylistSource,
                                             viewMode = mode,
                                             pinnedPlaylists = pinnedPlaylists.toSet(),
                                             searchQuery = searchQuery,
                                             librarySort = librarySort,
+                                            activityStats = activityStats,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
                                             onNewPlaylist = onNewPlaylist,
                                             onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                                             onImportCsvPlaylist = onImportCsvPlaylist,
@@ -603,14 +1060,24 @@ fun LibraryScreen(
                                         )
                                     }
                                     LibraryFilter.ALBUMS -> {
-                                        val offlineAlbums = orderedDeviceItems.filter {
+                                        val deviceAlbums = orderedDeviceItems.filter {
                                             val id = it.browseId
-                                            !id.isNullOrBlank() &&
-                                                (id.startsWith("local:album") || (!id.startsWith("local:playlist") && !it.subtitle.contains("playlist", ignoreCase = true)))
-                                        }.applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                            !id.isNullOrBlank() && !isDevicePlaylistItem(it, localPlaylistIds)
+                                        }
+                                        val offlineAlbums = projectLibraryAlbums(
+                                            deviceAlbums = deviceAlbums,
+                                            remoteAlbums = emptyList(),
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            activityStats = activityStats,
+                                        )
 
                                         if (offlineAlbums.isNotEmpty()) {
-                                            renderLibraryItems(
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
                                                 items = offlineAlbums,
@@ -633,11 +1100,48 @@ fun LibraryScreen(
                                         }
                                     }
                                     LibraryFilter.ALL -> {
-                                        val offlineItems = (links.map { it.item } + orderedDeviceItems)
-                                            .distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
-                                        if (offlineItems.isNotEmpty()) {
-                                            renderLibraryItems(
+                                        val rawOfflineItems = if (isYtmOnly) {
+                                            scopedDeviceItems
+                                        } else {
+                                            links.map { it.item } + scopedDeviceItems
+                                        }.distinctBy { normalizeCollectionBrowseId(it.browseId, localPlaylistIds) ?: it.title }
+                                        val offlineItems = projectLibraryItems(
+                                            items = rawOfflineItems,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            deviceItemsForInference = scopedDeviceItems,
+                                            activityStats = activityStats,
+                                        )
+                                        if (offlineItems.isNotEmpty() && searchQuery.isBlank()) {
+                                            val offlinePlaylists = scopedDeviceItems.count { isDevicePlaylistItem(it, localPlaylistIds) }
+                                            val offlineAlbums = orderedDeviceItems.count {
+                                                val id = it.browseId
+                                                !id.isNullOrBlank() && !isDevicePlaylistItem(it, localPlaylistIds)
+                                            }
+                                            renderCalmAllView(
+                                                heroItems = offlineItems.take(6),
+                                                recentItems = offlineItems,
+                                                pinnedPlaylists = pinnedPlaylists.toSet(),
+                                                playlistsCount = offlinePlaylists,
+                                                artistsCount = 0,
+                                                albumsCount = offlineAlbums,
+                                                likedMusicItem = null,
+                                                sourceLinks = if (isYtmOnly) emptyList() else links,
+                                                spotifyConnected = scopedSpotifyConnected,
+                                                showReplayRow = showReplayRow && onOpenReplay != null,
+                                                onSelectFilter = updateSelectedFilter,
+                                                onShelfItemClick = onShelfItemClick,
+                                                onShelfItemLongPress = onShelfItemLongPress,
+                                                onOpenSpotify = onOpenSpotify,
+                                                onOpenReplay = onOpenReplay,
+                                                reduceAnimation = reduceAnimation,
+                                            )
+                                        } else if (offlineItems.isNotEmpty()) {
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
                                                 items = offlineItems,
@@ -674,98 +1178,154 @@ fun LibraryScreen(
                                 val shelves = state.data.shelves
 
                                 when (selectedFilter) {
-                                    LibraryFilter.ALL -> {
-                                        // Quick links also include the cache when its Storage switch is on.
-                                        val likedMusicItem = shelves.flatMap { it.items }.firstOrNull {
-                                            it.browseId == "VLLM" || it.browseId == "LM" ||
-                                                it.title.equals("Liked Music", ignoreCase = true) ||
-                                                it.title.equals("Liked Songs", ignoreCase = true)
-                                        } ?: ShelfItem(
-                                            title = "Liked Music",
-                                            subtitle = "Auto playlist",
-                                            thumbnailUrl = null,
-                                            videoId = null,
-                                            browseId = YtMusicRepository.LIKED_MUSIC,
-                                        )
+                                LibraryFilter.ALL -> {
+                                    // Quick links also include the cache when its Storage switch is on.
+                                    val likedMusicItem = shelves.flatMap { it.items }.firstOrNull {
+                                        it.browseId == "VLLM" || it.browseId == "LM" ||
+                                            it.title.equals("Liked Music", ignoreCase = true) ||
+                                            it.title.equals("Liked Songs", ignoreCase = true)
+                                    } ?: ShelfItem(
+                                        title = "Liked Music",
+                                        subtitle = "Auto playlist",
+                                        thumbnailUrl = null,
+                                        videoId = null,
+                                        browseId = YtMusicRepository.LIKED_MUSIC,
+                                    )
 
-                                        val downloadsItem = links.firstOrNull { it.item.browseId == "local:downloads" }?.item
-                                            ?: ShelfItem(
-                                                title = downloadedLabel,
-                                                subtitle = "",
-                                                thumbnailUrl = null,
-                                                videoId = null,
-                                                browseId = "local:downloads",
-                                            )
-
-                                        val localMusicItem = links.firstOrNull { it.item.browseId == "local:all" }?.item
-                                            ?: ShelfItem(
-                                                title = "Local Music",
-                                                subtitle = "",
-                                                thumbnailUrl = null,
-                                                videoId = null,
-                                                browseId = "local:all",
-                                            )
-
+                                    val quickItems = if (isYtmOnly) {
+                                        listOf(likedMusicItem)
+                                    } else {
+                                        val onDeviceItem = links.firstOrNull { it.item.browseId == "local:on_device" }?.item
                                         val cachedSongsItem = links.firstOrNull { it.item.browseId == "local:cache" }?.item
-                                        val quickItems = listOfNotNull(likedMusicItem, downloadsItem, localMusicItem, cachedSongsItem)
-                                        val filteredQuick = if (searchQuery.isBlank()) {
-                                            quickItems
+                                        if (onDeviceItem != null) {
+                                            listOfNotNull(likedMusicItem, onDeviceItem, cachedSongsItem)
                                         } else {
-                                            val q = searchQuery.trim()
-                                            quickItems.filter { it.title.contains(q, ignoreCase = true) }
-                                        }
+                                            val downloadsItem = links.firstOrNull { it.item.browseId == "local:downloads" }?.item
+                                                ?: ShelfItem(
+                                                    title = downloadedLabel,
+                                                    subtitle = "",
+                                                    thumbnailUrl = null,
+                                                    videoId = null,
+                                                    browseId = "local:downloads",
+                                                )
 
-                                        if (filteredQuick.isNotEmpty()) {
-                                            renderLibraryItems(
+                                            val localMusicItem = links.firstOrNull { it.item.browseId == "local:all" }?.item
+                                                ?: ShelfItem(
+                                                    title = "Local Music",
+                                                    subtitle = "",
+                                                    thumbnailUrl = null,
+                                                    videoId = null,
+                                                    browseId = "local:all",
+                                                )
+
+                                            listOfNotNull(likedMusicItem, downloadsItem, localMusicItem, cachedSongsItem)
+                                        }
+                                    }
+                                    val allProjection = projectLibraryAllItems(
+                                        quickItems = quickItems,
+                                        shelves = shelves,
+                                        deviceItems = scopedDeviceItems,
+                                        playlistsShelfTitle = PLAYLISTS,
+                                        isOffline = isOffline,
+                                        downloadedCollectionIds = downloadedCollectionIds,
+                                        localPlaylistIds = localPlaylistIds,
+                                        searchQuery = searchQuery,
+                                        librarySort = librarySort,
+                                        pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        activityStats = activityStats,
+                                    )
+
+                                    if (searchQuery.isNotBlank()) {
+                                        val searchResults = (allProjection.quickItems + allProjection.recentItems)
+                                            .distinctBy { normalizeCollectionBrowseId(it.item.browseId, localPlaylistIds) ?: it.item.title }
+                                        if (searchResults.isEmpty()) {
+                                            item(key = "empty_all_search", contentType = LazyContent.MESSAGE) {
+                                                MessageState(message = "No library items match your search")
+                                            }
+                                        } else {
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
-                                                items = filteredQuick,
+                                                items = searchResults,
                                                 viewMode = mode,
                                                 pinnedPlaylists = pinnedPlaylists.toSet(),
                                                 onShelfItemClick = onShelfItemClick,
                                                 onShelfItemLongPress = onShelfItemLongPress,
-                                                keyPrefix = "quick:",
+                                                keyPrefix = "search:",
                                                 sharedTransitionScope = this@SharedTransitionLayout,
                                                 animatedVisibilityScope = this@AnimatedContent,
                                                 reduceAnimation = reduceAnimation,
                                             )
                                         }
-
-                                        // Recent items across all categories
-                                        val quickKeys = quickItems.mapNotNullTo(mutableSetOf("VLLM", "LM")) { it.browseId }
-                                        val recentItems = shelves.flatMap { shelf ->
-                                            if (shelf.title == PLAYLISTS || shelf.title.equals("Playlists", ignoreCase = true)) {
-                                                shelf.copy(items = shelf.items.withCloudDateOrder(librarySort)).pinnedFirst(pinnedPlaylists).items
-                                            } else {
-                                                shelf.items.withCloudDateOrder(librarySort)
+                                    } else {
+                                        val playlistShelfCount = shelves.firstOrNull {
+                                            it.title == PLAYLISTS || it.title.equals("Playlists", ignoreCase = true)
+                                        }?.items.orEmpty().size +
+                                            scopedDeviceItems.count { isDevicePlaylistItem(it, localPlaylistIds) } +
+                                            scopedSpotifyPlaylists.size
+                                        val artistShelfCount = shelves.filter {
+                                            it.title.equals("Artists", ignoreCase = true) ||
+                                                it.title.equals("Subscriptions", ignoreCase = true)
+                                        }.flatMap { it.items }.distinctBy { it.browseId ?: it.title }.size
+                                        val albumShelfCount = shelves.firstOrNull {
+                                            it.title.equals("Albums", ignoreCase = true)
+                                        }?.items.orEmpty().size +
+                                            orderedDeviceItems.count {
+                                                val id = it.browseId
+                                                !id.isNullOrBlank() && !isDevicePlaylistItem(it, localPlaylistIds)
                                             }
-                                        }.filter {
-                                            it.browseId !in quickKeys &&
-                                                !it.title.equals("Liked Music", ignoreCase = true) &&
-                                                !it.title.equals("Liked Songs", ignoreCase = true)
-                                        }.distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                        val likedHero = allProjection.quickItems.firstOrNull {
+                                            it.item.browseId == likedMusicItem.browseId ||
+                                                it.item.browseId == "VLLM" ||
+                                                it.item.browseId == "LM" ||
+                                                it.item.title.equals("Liked Music", ignoreCase = true) ||
+                                                it.item.title.equals("Liked Songs", ignoreCase = true)
+                                        } ?: ProjectedLibraryItem(
+                                            item = likedMusicItem,
+                                            metadata = classifyLibraryItem(
+                                                item = likedMusicItem,
+                                                isOffline = isOffline,
+                                                downloadedCollectionIds = downloadedCollectionIds,
+                                                localPlaylistIds = localPlaylistIds,
+                                                deviceItems = scopedDeviceItems,
+                                            ),
+                                        )
+                                        val otherHeroes = (allProjection.recentItems + allProjection.quickItems)
+                                            .filterNot {
+                                                it.item.browseId == likedHero.item.browseId ||
+                                                    it.item.browseId == "VLLM" ||
+                                                    it.item.browseId == "LM" ||
+                                                    it.item.title.equals("Liked Music", ignoreCase = true) ||
+                                                    it.item.title.equals("Liked Songs", ignoreCase = true)
+                                            }
+                                            .distinctBy { normalizeCollectionBrowseId(it.item.browseId, localPlaylistIds) ?: it.item.title }
+                                            .take(5)
+                                        val heroCandidates = listOf(likedHero) + otherHeroes
 
-                                        renderLibraryItems(
-                                            columns = columns,
-                                            richArtwork = richLibraryCards,
-                                            items = recentItems,
-                                            viewMode = mode,
+                                        renderCalmAllView(
+                                            heroItems = heroCandidates,
+                                            recentItems = allProjection.recentItems,
                                             pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            playlistsCount = playlistShelfCount,
+                                            artistsCount = artistShelfCount,
+                                            albumsCount = albumShelfCount,
+                                            likedMusicItem = likedMusicItem,
+                                            sourceLinks = if (isYtmOnly) emptyList() else links,
+                                            spotifyConnected = scopedSpotifyConnected,
+                                            showReplayRow = showReplayRow && onOpenReplay != null,
+                                            onSelectFilter = updateSelectedFilter,
                                             onShelfItemClick = onShelfItemClick,
                                             onShelfItemLongPress = onShelfItemLongPress,
-                                            keyPrefix = "recent:",
-                                            sharedTransitionScope = this@SharedTransitionLayout,
-                                            animatedVisibilityScope = this@AnimatedContent,
+                                            onOpenSpotify = onOpenSpotify,
+                                            onOpenReplay = onOpenReplay,
                                             reduceAnimation = reduceAnimation,
                                         )
                                     }
+                                    }
 
                                     LibraryFilter.PLAYLISTS -> {
-                                        val localAndDownloadedPlaylists = orderedDeviceItems.filter {
-                                            it.browseId?.startsWith("local:playlist") == true ||
-                                                it.subtitle.contains("playlist", ignoreCase = true) ||
-                                                it.title.contains("playlist", ignoreCase = true)
+                                        val devicePlaylists = scopedDeviceItems.filter {
+                                            isDevicePlaylistItem(it, localPlaylistIds)
                                         }
                                         val playlistShelf = shelves.firstOrNull {
                                             it.title == PLAYLISTS || it.title.equals("Playlists", ignoreCase = true)
@@ -773,21 +1333,24 @@ fun LibraryScreen(
                                         val remotePlaylists = playlistShelf?.let { shelf ->
                                             shelf.copy(items = shelf.items.withCloudDateOrder(librarySort)).pinnedFirst(pinnedPlaylists).items
                                         }.orEmpty()
-                                        val playlists = (localAndDownloadedPlaylists + remotePlaylists)
-                                            .distinctBy { it.browseId ?: it.title }
 
                                         renderPlaylistsSection(
                                             columns = columns,
                                             richArtwork = richLibraryCards,
-                                            ytAndLocalPlaylists = playlists,
-                                            spotifyPlaylists = spotifyPlaylists,
-                                            spotifyConnected = spotifyConnected,
+                                            devicePlaylists = devicePlaylists,
+                                            remotePlaylists = remotePlaylists,
+                                            spotifyPlaylists = scopedSpotifyPlaylists,
+                                            spotifyConnected = scopedSpotifyConnected,
                                             spotifyLoading = spotifyLoading,
-                                            playlistSourceFilter = playlistSourceFilter,
+                                            playlistSourceFilter = effectivePlaylistSource,
                                             viewMode = mode,
                                             pinnedPlaylists = pinnedPlaylists.toSet(),
                                             searchQuery = searchQuery,
                                             librarySort = librarySort,
+                                            activityStats = activityStats,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
                                             onNewPlaylist = onNewPlaylist,
                                             onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                                             onImportCsvPlaylist = onImportCsvPlaylist,
@@ -808,18 +1371,25 @@ fun LibraryScreen(
                                     }
 
                                     LibraryFilter.ALBUMS -> {
-                                        val localAndDownloadedAlbums = orderedDeviceItems.filter {
+                                        val deviceAlbums = orderedDeviceItems.filter {
                                             val id = it.browseId
-                                            !id.isNullOrBlank() &&
-                                                (id.startsWith("local:album") || (!id.startsWith("local:playlist") && !it.subtitle.contains("playlist", ignoreCase = true)))
+                                            !id.isNullOrBlank() && !isDevicePlaylistItem(it, localPlaylistIds)
                                         }
                                         val albumShelf = shelves.firstOrNull {
                                             it.title.equals("Albums", ignoreCase = true)
                                         }
                                         val remoteAlbums = albumShelf?.items.orEmpty().withCloudDateOrder(librarySort)
-                                        val albums = (localAndDownloadedAlbums + remoteAlbums)
-                                            .distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                        val albums = projectLibraryAlbums(
+                                            deviceAlbums = deviceAlbums,
+                                            remoteAlbums = remoteAlbums,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            activityStats = activityStats,
+                                        )
 
                                         if (albums.isEmpty()) {
                                             item(key = "empty_albums") {
@@ -828,7 +1398,7 @@ fun LibraryScreen(
                                                 )
                                             }
                                         } else {
-                                            renderLibraryItems(
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
                                                 items = albums,
@@ -848,8 +1418,19 @@ fun LibraryScreen(
                                             it.title.equals("Artists", ignoreCase = true) ||
                                                 it.title.equals("Subscriptions", ignoreCase = true)
                                         }
-                                        val artists = artistShelves.flatMap { it.items.withCloudDateOrder(librarySort) }.distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                        val rawArtists = artistShelves.flatMap { it.items.withCloudDateOrder(librarySort) }
+                                            .distinctBy { it.browseId ?: it.title }
+                                        val artists = projectLibraryItems(
+                                            items = rawArtists,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            deviceItemsForInference = orderedDeviceItems,
+                                            activityStats = activityStats,
+                                        )
 
                                         if (artists.isEmpty()) {
                                             item(key = "empty_artists") {
@@ -858,7 +1439,7 @@ fun LibraryScreen(
                                                 )
                                             }
                                         } else {
-                                            renderLibraryItems(
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
                                                 items = artists,
@@ -874,9 +1455,19 @@ fun LibraryScreen(
                                     }
 
                                     LibraryFilter.DOWNLOADS -> {
-                                        val downloadItems = (links.map { it.item } + orderedDeviceItems)
-                                            .distinctBy { it.browseId ?: it.title }
-                                            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                        val rawDownloads = (links.map { it.item } + orderedDeviceItems)
+                                            .distinctBy { normalizeCollectionBrowseId(it.browseId, localPlaylistIds) ?: it.title }
+                                        val downloadItems = projectLibraryItems(
+                                            items = rawDownloads,
+                                            isOffline = isOffline,
+                                            downloadedCollectionIds = downloadedCollectionIds,
+                                            localPlaylistIds = localPlaylistIds,
+                                            searchQuery = searchQuery,
+                                            librarySort = librarySort,
+                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            deviceItemsForInference = orderedDeviceItems,
+                                            activityStats = activityStats,
+                                        )
 
                                         if (downloadItems.isEmpty()) {
                                             item(key = "empty_downloads") {
@@ -885,7 +1476,7 @@ fun LibraryScreen(
                                                 )
                                             }
                                         } else {
-                                            renderLibraryItems(
+                                            renderProjectedLibraryItems(
                                                 columns = columns,
                                                 richArtwork = richLibraryCards,
                                                 items = downloadItems,
@@ -1015,12 +1606,852 @@ private fun LibrarySearchField(
     }
 }
 
+/**
+ * ChordPlay v2 subtle frosted surface modifier for Calm Hybrid pills and grouped cards.
+ * Uses a translucent tinted fill, top specular sheen gradient, and a 1.dp directional rim.
+ */
+@Composable
+private fun Modifier.calmFrostedSurface(
+    shape: Shape,
+    active: Boolean = false,
+): Modifier {
+    val scheme = MaterialTheme.colorScheme
+    val isLight = scheme.surface.luminance() > 0.5f
+    val fill = when {
+        active -> scheme.primary.copy(alpha = if (isLight) 0.16f else 0.24f)
+        isLight -> Color.Black.copy(alpha = 0.05f)
+        else -> Color.White.copy(alpha = 0.08f)
+    }
+    val sheen = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = if (isLight) 0.36f else 0.11f),
+        0.55f to Color.White.copy(alpha = if (isLight) 0.06f else 0.02f),
+        1f to Color.Transparent,
+    )
+    val rim = when {
+        active -> Brush.verticalGradient(
+            listOf(
+                scheme.primary.copy(alpha = 0.65f),
+                scheme.primary.copy(alpha = 0.35f),
+            ),
+        )
+        isLight -> Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.65f),
+                Color.Black.copy(alpha = 0.08f),
+            ),
+        )
+        else -> Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.18f),
+                Color.White.copy(alpha = 0.06f),
+            ),
+        )
+    }
+    return this
+        .clip(shape)
+        .background(fill, shape)
+        .background(sheen, shape)
+        .border(width = 1.dp, brush = rim, shape = shape)
+}
+
+/**
+ * Calm Hybrid top control strip:
+ * - Row 1: Horizontal frosted filter pills (`All`, `Playlists`, `Artists`, `Albums`, `Downloads`).
+ * - Optional inline playlist source sub-filter chips when `Playlists` is selected.
+ * - Row 2: Compact action bar (`+ New`, `Import` dropdown, trailing circular `Search` toggle and `Sort/View` menu).
+ * - Expandable inline frosted search field.
+ */
+@Composable
+private fun LibraryCalmControlStrip(
+    selectedFilter: LibraryFilter,
+    playlistSourceFilter: PlaylistSourceFilter,
+    allowPlaylistSourceSubFilters: Boolean,
+    query: String,
+    searchExpanded: Boolean,
+    onToggleSearch: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    sortOrder: LibrarySort,
+    onSortOrderChange: (LibrarySort) -> Unit,
+    viewMode: LibraryViewMode,
+    onViewModeToggle: () -> Unit,
+    onNewPlaylist: () -> Unit,
+    onImportSpotifyPlaylist: (() -> Unit)?,
+    onImportCsvPlaylist: (() -> Unit)?,
+    reduceAnimation: Boolean,
+    onFilterSelect: (LibraryFilter) -> Unit,
+    onPlaylistSourceSelect: (PlaylistSourceFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val isLight = scheme.surface.luminance() > 0.5f
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var importMenuOpen by remember { mutableStateOf(false) }
+
+    val orderedFilters = remember {
+        listOf(
+            LibraryFilter.ALL,
+            LibraryFilter.PLAYLISTS,
+            LibraryFilter.ARTISTS,
+            LibraryFilter.ALBUMS,
+            LibraryFilter.DOWNLOADS,
+        )
+    }
+    val allLabel = stringResource(Res.string.library_filter_all)
+    val playlistsLabel = stringResource(Res.string.playlists)
+    val artistsLabel = stringResource(Res.string.artists)
+    val albumsLabel = stringResource(Res.string.albums)
+    val downloadsLabel = LibraryFilter.DOWNLOADS.label
+    val onDeviceLabel = stringResource(Res.string.library_filter_on_device)
+    val localLabel = stringResource(Res.string.library_badge_local)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Row 1: Horizontal frosted filter pills
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = PAGE_GUTTER),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            orderedFilters.forEach { filter ->
+                val isSelected = filter == selectedFilter
+                val label = when (filter) {
+                    LibraryFilter.ALL -> allLabel
+                    LibraryFilter.PLAYLISTS -> playlistsLabel
+                    LibraryFilter.ARTISTS -> artistsLabel
+                    LibraryFilter.ALBUMS -> albumsLabel
+                    LibraryFilter.DOWNLOADS -> downloadsLabel
+                }
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 38.dp)
+                        .calmFrostedSurface(shape = CircleShape, active = isSelected)
+                        .clickable { onFilterSelect(filter) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = if (isSelected) {
+                            if (isLight) scheme.primary else scheme.onBackground
+                        } else {
+                            scheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        // Optional playlist source sub-filters when Playlists is active
+        AnimatedVisibility(
+            visible = allowPlaylistSourceSubFilters && selectedFilter == LibraryFilter.PLAYLISTS,
+            enter = if (reduceAnimation) EnterTransition.None else fadeIn(tween(180)) + expandVertically(tween(200)),
+            exit = if (reduceAnimation) ExitTransition.None else fadeOut(tween(140)) + shrinkVertically(tween(180)),
+        ) {
+            val subFilters = listOf(
+                PlaylistSourceFilter.ALL to allLabel,
+                PlaylistSourceFilter.YOUTUBE to PlaylistSourceFilter.YOUTUBE.label,
+                PlaylistSourceFilter.ON_DEVICE to onDeviceLabel,
+                PlaylistSourceFilter.LOCAL to localLabel,
+                PlaylistSourceFilter.SPOTIFY to PlaylistSourceFilter.SPOTIFY.label,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = PAGE_GUTTER),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                subFilters.forEach { (source, label) ->
+                    val selected = playlistSourceFilter == source
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 32.dp)
+                            .calmFrostedSurface(shape = CircleShape, active = selected)
+                            .clickable { onPlaylistSourceSelect(source) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = if (selected) scheme.onBackground else scheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Row 2: Compact action bar (New, Import, trailing Search toggle + Sort/View menu)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAGE_GUTTER),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(38.dp)
+                    .calmFrostedSurface(shape = CircleShape)
+                    .clickable(onClick = onNewPlaylist)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = scheme.onBackground,
+                    modifier = Modifier.size(17.dp),
+                )
+                Text(
+                    text = "New",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    color = scheme.onBackground,
+                    maxLines = 1,
+                )
+            }
+
+            if (onImportSpotifyPlaylist != null || onImportCsvPlaylist != null) {
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .height(38.dp)
+                            .calmFrostedSurface(shape = CircleShape)
+                            .clickable { importMenuOpen = true }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.UploadFile,
+                            contentDescription = null,
+                            tint = scheme.onBackground,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Import",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                            color = scheme.onBackground,
+                            maxLines = 1,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = importMenuOpen,
+                        onDismissRequest = { importMenuOpen = false },
+                        shape = MaterialTheme.shapes.extraLarge,
+                        containerColor = lerp(scheme.surface, scheme.surfaceVariant, 0.72f),
+                        tonalElevation = 0.dp,
+                    ) {
+                        if (onImportSpotifyPlaylist != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.import_spotify)) },
+                                onClick = {
+                                    importMenuOpen = false
+                                    onImportSpotifyPlaylist()
+                                },
+                            )
+                        }
+                        if (onImportCsvPlaylist != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.import_csv)) },
+                                onClick = {
+                                    importMenuOpen = false
+                                    onImportCsvPlaylist()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            val searchActive = searchExpanded || query.isNotBlank()
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .calmFrostedSurface(shape = CircleShape, active = searchActive)
+                    .clickable(onClick = onToggleSearch),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (searchActive) Icons.Rounded.Close else Icons.Rounded.Search,
+                    contentDescription = if (searchActive) {
+                        stringResource(Res.string.clear_search)
+                    } else {
+                        stringResource(Res.string.library_search_hint)
+                    },
+                    tint = scheme.onBackground,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .calmFrostedSurface(shape = CircleShape)
+                        .clickable { sortMenuOpen = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Sort,
+                        contentDescription = stringResource(Res.string.sort_library),
+                        tint = scheme.onBackground,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                LibrarySortMenu(
+                    expanded = sortMenuOpen,
+                    selected = sortOrder,
+                    onSelect = onSortOrderChange,
+                    viewMode = viewMode,
+                    onViewModeToggle = onViewModeToggle,
+                    onDismiss = { sortMenuOpen = false },
+                )
+            }
+        }
+
+        // Expandable inline frosted search field
+        AnimatedVisibility(
+            visible = searchExpanded || query.isNotBlank(),
+            enter = if (reduceAnimation) EnterTransition.None else fadeIn(tween(180)) + expandVertically(tween(200)),
+            exit = if (reduceAnimation) ExitTransition.None else fadeOut(tween(140)) + shrinkVertically(tween(180)),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PAGE_GUTTER)
+                    .heightIn(min = 44.dp)
+                    .calmFrostedSurface(shape = CircleShape)
+                    .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(Res.string.library_search_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = scheme.onBackground,
+                        ),
+                        cursorBrush = SolidColor(scheme.primary),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { onQueryChange("") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = stringResource(Res.string.clear_search),
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Calm Hybrid 3-beat `All` view inside a [LazyListScope]:
+ * 1. 3x2 Pinned & Recent Hero Grid
+ * 2. Single frosted grouped category card (Playlists, Artists, Albums, Songs/Liked, On-Device & Sources, Replay)
+ * 3. `Recently Added` horizontal scrolling shelf
+ */
+private fun LazyListScope.renderCalmAllView(
+    heroItems: List<ProjectedLibraryItem>,
+    recentItems: List<ProjectedLibraryItem>,
+    pinnedPlaylists: Set<String>,
+    playlistsCount: Int,
+    artistsCount: Int,
+    albumsCount: Int,
+    likedMusicItem: ShelfItem?,
+    sourceLinks: List<LibraryLink>,
+    spotifyConnected: Boolean,
+    showReplayRow: Boolean,
+    onSelectFilter: (LibraryFilter) -> Unit,
+    onShelfItemClick: (ShelfItem) -> Unit,
+    onShelfItemLongPress: (ShelfItem) -> Unit,
+    onOpenSpotify: (() -> Unit)?,
+    onOpenReplay: (() -> Unit)?,
+    reduceAnimation: Boolean,
+) {
+    if (heroItems.isNotEmpty()) {
+        item(key = "calm_hero_grid", contentType = LazyContent.HERO_SHELF) {
+            LibraryHeroGrid(
+                items = heroItems,
+                pinnedPlaylists = pinnedPlaylists,
+                onClick = onShelfItemClick,
+                onLongPress = onShelfItemLongPress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PAGE_GUTTER)
+                    .padding(top = 4.dp, bottom = 18.dp),
+            )
+        }
+    }
+
+    item(key = "calm_category_card", contentType = LazyContent.BROWSE_ROW) {
+        LibraryGroupedCategoryCard(
+            playlistsCount = playlistsCount,
+            artistsCount = artistsCount,
+            albumsCount = albumsCount,
+            likedMusicItem = likedMusicItem,
+            sourceLinks = sourceLinks,
+            spotifyConnected = spotifyConnected,
+            showReplayRow = showReplayRow,
+            onSelectFilter = onSelectFilter,
+            onShelfItemClick = onShelfItemClick,
+            onOpenSpotify = onOpenSpotify,
+            onOpenReplay = onOpenReplay,
+            reduceAnimation = reduceAnimation,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAGE_GUTTER)
+                .padding(bottom = 22.dp),
+        )
+    }
+
+    if (recentItems.isNotEmpty()) {
+        item(key = "calm_recent_shelf", contentType = LazyContent.RECENT_SHELF) {
+            LibraryRecentlyAddedShelf(
+                items = recentItems.take(16),
+                onClick = onShelfItemClick,
+                onLongPress = onShelfItemLongPress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryHeroGrid(
+    items: List<ProjectedLibraryItem>,
+    pinnedPlaylists: Set<String>,
+    onClick: (ShelfItem) -> Unit,
+    onLongPress: (ShelfItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val isLight = scheme.surface.luminance() > 0.5f
+    val hairlineColor = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+    val rows = items.take(6).chunked(3)
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        rows.forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                rowItems.forEach { projected ->
+                    val item = projected.item
+                    val isArtist = isArtistItem(item)
+                    val isPinned = item.browseId != null && item.browseId in pinnedPlaylists
+                    val shape = if (isArtist) CircleShape else RoundedCornerShape(14.dp)
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .longPressMenuClickable(
+                                onClick = { onClick(item) },
+                                onLongClick = { onLongPress(item) },
+                            )
+                            .contextClick { onLongPress(item) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                                .clip(shape)
+                                .background(scheme.surfaceVariant, shape)
+                                .border(width = 1.dp, color = hairlineColor, shape = shape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isArtist) {
+                                ArtistAvatarThumbnail(item = item, modifier = Modifier.fillMaxSize())
+                            } else {
+                                ThumbnailContent(item = item)
+                            }
+                            if (isPinned) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.52f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = BitChordIcons.Pin,
+                                        contentDescription = stringResource(Res.string.pinned),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(11.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = scheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+                repeat(3 - rowItems.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryGroupedCategoryCard(
+    playlistsCount: Int,
+    artistsCount: Int,
+    albumsCount: Int,
+    likedMusicItem: ShelfItem?,
+    sourceLinks: List<LibraryLink>,
+    spotifyConnected: Boolean,
+    showReplayRow: Boolean,
+    onSelectFilter: (LibraryFilter) -> Unit,
+    onShelfItemClick: (ShelfItem) -> Unit,
+    onOpenSpotify: (() -> Unit)?,
+    onOpenReplay: (() -> Unit)?,
+    reduceAnimation: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val isLight = scheme.surface.luminance() > 0.5f
+    val dividerColor = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.10f)
+    var sourcesExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val hasSpotifySource = spotifyConnected && onOpenSpotify != null
+    val totalSources = sourceLinks.size + (if (hasSpotifySource) 1 else 0)
+
+    Column(
+        modifier = modifier
+            .calmFrostedSurface(shape = RoundedCornerShape(22.dp))
+            .padding(vertical = 4.dp),
+    ) {
+        LibraryCategoryRow(
+            icon = BitChordIcons.Playlist,
+            label = stringResource(Res.string.playlists),
+            count = playlistsCount.takeIf { it > 0 },
+            onClick = { onSelectFilter(LibraryFilter.PLAYLISTS) },
+        )
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = dividerColor,
+            modifier = Modifier.padding(start = 56.dp),
+        )
+        LibraryCategoryRow(
+            icon = Icons.Rounded.Person,
+            label = stringResource(Res.string.artists),
+            count = artistsCount.takeIf { it > 0 },
+            onClick = { onSelectFilter(LibraryFilter.ARTISTS) },
+        )
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = dividerColor,
+            modifier = Modifier.padding(start = 56.dp),
+        )
+        LibraryCategoryRow(
+            icon = Icons.Rounded.Album,
+            label = stringResource(Res.string.albums),
+            count = albumsCount.takeIf { it > 0 },
+            onClick = { onSelectFilter(LibraryFilter.ALBUMS) },
+        )
+        if (likedMusicItem != null) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = dividerColor,
+                modifier = Modifier.padding(start = 56.dp),
+            )
+            LibraryCategoryRow(
+                icon = Icons.Rounded.Favorite,
+                label = "Liked Music",
+                count = null,
+                onClick = { onShelfItemClick(likedMusicItem) },
+            )
+        }
+        if (totalSources > 0) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = dividerColor,
+                modifier = Modifier.padding(start = 56.dp),
+            )
+            LibraryCategoryRow(
+                icon = Icons.Rounded.Storage,
+                label = "On-Device & Sources",
+                count = totalSources,
+                expanded = if (totalSources > 1) sourcesExpanded else null,
+                onClick = {
+                    when {
+                        totalSources == 1 && sourceLinks.size == 1 -> onShelfItemClick(sourceLinks.first().item)
+                        totalSources == 1 && hasSpotifySource -> onOpenSpotify?.invoke()
+                        else -> sourcesExpanded = !sourcesExpanded
+                    }
+                },
+            )
+            if (totalSources > 1) {
+                AnimatedVisibility(
+                    visible = sourcesExpanded,
+                    enter = if (reduceAnimation) EnterTransition.None else fadeIn(tween(180)) + expandVertically(tween(200)),
+                    exit = if (reduceAnimation) ExitTransition.None else fadeOut(tween(140)) + shrinkVertically(tween(180)),
+                ) {
+                    Column(modifier = Modifier.padding(start = 20.dp)) {
+                        sourceLinks.forEach { link ->
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = dividerColor,
+                                modifier = Modifier.padding(start = 48.dp),
+                            )
+                            LibraryCategoryRow(
+                                icon = link.icon,
+                                label = link.item.title,
+                                count = null,
+                                compact = true,
+                                onClick = { onShelfItemClick(link.item) },
+                            )
+                        }
+                        if (hasSpotifySource) {
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = dividerColor,
+                                modifier = Modifier.padding(start = 48.dp),
+                            )
+                            LibraryCategoryRow(
+                                icon = Icons.Rounded.LibraryMusic,
+                                label = "Spotify",
+                                count = null,
+                                compact = true,
+                                onClick = { onOpenSpotify?.invoke() },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (showReplayRow && onOpenReplay != null) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = dividerColor,
+                modifier = Modifier.padding(start = 56.dp),
+            )
+            LibraryCategoryRow(
+                icon = Icons.Rounded.Cached,
+                label = "Replay",
+                count = null,
+                onClick = onOpenReplay,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryCategoryRow(
+    icon: ImageVector,
+    label: String,
+    count: Int?,
+    expanded: Boolean? = null,
+    compact: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (compact) 46.dp else 54.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(if (compact) 28.dp else 30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(scheme.primary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(if (compact) 16.dp else 18.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = if (compact) {
+                MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+            } else {
+                MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+            },
+            color = scheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (count != null) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
+        Icon(
+            imageVector = when (expanded) {
+                true -> Icons.Rounded.KeyboardArrowDown
+                false -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                null -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
+            },
+            contentDescription = null,
+            tint = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun LibraryRecentlyAddedShelf(
+    items: List<ProjectedLibraryItem>,
+    onClick: (ShelfItem) -> Unit,
+    onLongPress: (ShelfItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val isLight = scheme.surface.luminance() > 0.5f
+    val hairlineColor = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+
+    Column(modifier = modifier) {
+        Text(
+            text = "Recently Added",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = scheme.onBackground,
+            modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(
+                items = items,
+                key = { projected -> "recent_shelf:${projected.item.browseId ?: projected.item.title}" },
+            ) { projected ->
+                val item = projected.item
+                val isArtist = isArtistItem(item)
+                val shape = if (isArtist) CircleShape else RoundedCornerShape(14.dp)
+                Column(
+                    modifier = Modifier
+                        .width(124.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .longPressMenuClickable(
+                            onClick = { onClick(item) },
+                            onLongClick = { onLongPress(item) },
+                        )
+                        .contextClick { onLongPress(item) },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(124.dp)
+                            .clip(shape)
+                            .background(scheme.surfaceVariant, shape)
+                            .border(width = 1.dp, color = hairlineColor, shape = shape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isArtist) {
+                            ArtistAvatarThumbnail(item = item, modifier = Modifier.fillMaxSize())
+                        } else {
+                            ThumbnailContent(item = item)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = scheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subtitle = localizeCardSubtitle(item.subtitle)
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun LibrarySortMenu(
     expanded: Boolean,
     selected: LibrarySort,
     onSelect: (LibrarySort) -> Unit,
     onDismiss: () -> Unit,
+    viewMode: LibraryViewMode? = null,
+    onViewModeToggle: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     DropdownMenu(
@@ -1029,16 +2460,19 @@ fun LibrarySortMenu(
         shape = MaterialTheme.shapes.extraLarge,
         containerColor = lerp(scheme.surface, scheme.surfaceVariant, 0.72f),
         tonalElevation = 0.dp,
-        modifier = Modifier.widthIn(min = 184.dp, max = 300.dp),
+        modifier = Modifier.widthIn(min = 196.dp, max = 300.dp),
     ) {
         LibrarySort.entries.forEach { option ->
-            val label = stringResource(when (option) {
-                LibrarySort.DEFAULT -> Res.string.sort_default
-                LibrarySort.DATE_NEWEST -> Res.string.sort_date_added
-                LibrarySort.DATE_OLDEST -> Res.string.sort_date_added_oldest
-                LibrarySort.TITLE_ASC -> Res.string.sort_title_ascending
-                LibrarySort.TITLE_DESC -> Res.string.sort_title_descending
-            })
+            val label = when (option) {
+                LibrarySort.DEFAULT -> stringResource(Res.string.sort_default)
+                LibrarySort.RECENTLY_PLAYED -> "Recently Played"
+                LibrarySort.MOST_PLAYED -> "Most Played"
+                LibrarySort.DATE_NEWEST -> "Recently Added"
+                LibrarySort.DATE_OLDEST -> stringResource(Res.string.sort_date_added_oldest)
+                LibrarySort.RECENTLY_MODIFIED -> "Recently Modified"
+                LibrarySort.TITLE_ASC -> stringResource(Res.string.sort_title_ascending)
+                LibrarySort.TITLE_DESC -> stringResource(Res.string.sort_title_descending)
+            }
             DropdownMenuItem(
                 text = { Text(label, style = MaterialTheme.typography.bodyLarge) },
                 trailingIcon = if (option == selected) {
@@ -1046,6 +2480,37 @@ fun LibrarySortMenu(
                 } else null,
                 onClick = {
                     onSelect(option)
+                    onDismiss()
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+        if (viewMode != null && onViewModeToggle != null) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = scheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (viewMode == LibraryViewMode.GRID) Res.string.switch_to_list_view
+                            else Res.string.switch_to_grid_view,
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (viewMode == LibraryViewMode.GRID) BitChordIcons.ListView else BitChordIcons.GridView,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
+                    )
+                },
+                onClick = {
+                    onViewModeToggle()
                     onDismiss()
                 },
                 modifier = Modifier.heightIn(min = 48.dp),
@@ -1068,39 +2533,6 @@ private fun List<ShelfItem>.withDeviceDateOrder(sort: LibrarySort): List<ShelfIt
     return sortedWith(compareBy<ShelfItem> { it.libraryAddedAt == null }.then(byDate))
 }
 
-private fun List<ShelfItem>.applyFilterAndSort(
-    query: String,
-    sort: LibrarySort,
-    pinned: Set<String>,
-): List<ShelfItem> {
-    val filtered = if (query.isBlank()) {
-        this
-    } else {
-        val q = query.trim()
-        filter {
-            it.title.contains(q, ignoreCase = true) ||
-                it.subtitle.contains(q, ignoreCase = true)
-        }
-    }
-    return when (sort) {
-        LibrarySort.DEFAULT, LibrarySort.DATE_NEWEST, LibrarySort.DATE_OLDEST -> {
-            filtered.sortedByDescending { it.browseId != null && it.browseId in pinned }
-        }
-        LibrarySort.TITLE_ASC -> {
-            filtered.sortedWith(
-                compareByDescending<ShelfItem> { it.browseId != null && it.browseId in pinned }
-                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
-            )
-        }
-        LibrarySort.TITLE_DESC -> {
-            filtered.sortedWith(
-                compareByDescending<ShelfItem> { it.browseId != null && it.browseId in pinned }
-                    .thenByDescending(String.CASE_INSENSITIVE_ORDER) { it.title },
-            )
-        }
-    }
-}
-
 private sealed interface PlaylistGridSlot {
     val stableKey: String
 
@@ -1111,7 +2543,7 @@ private sealed interface PlaylistGridSlot {
 
     data class Item(
         override val stableKey: String,
-        val item: ShelfItem,
+        val projected: ProjectedLibraryItem,
     ) : PlaylistGridSlot
 }
 
@@ -1119,7 +2551,8 @@ private sealed interface PlaylistGridSlot {
 private fun LazyListScope.renderPlaylistsSection(
     columns: Int,
     richArtwork: Boolean,
-    ytAndLocalPlaylists: List<ShelfItem>,
+    devicePlaylists: List<ShelfItem>,
+    remotePlaylists: List<ShelfItem>,
     spotifyPlaylists: List<ShelfItem>,
     spotifyConnected: Boolean,
     spotifyLoading: Boolean,
@@ -1128,6 +2561,10 @@ private fun LazyListScope.renderPlaylistsSection(
     pinnedPlaylists: Set<String>,
     searchQuery: String,
     librarySort: LibrarySort,
+    activityStats: ActivityStatsSnapshot = ActivityStatsSnapshot(),
+    isOffline: Boolean,
+    downloadedCollectionIds: Set<String>,
+    localPlaylistIds: Set<String>,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)?,
     onImportCsvPlaylist: (() -> Unit)?,
@@ -1139,80 +2576,131 @@ private fun LazyListScope.renderPlaylistsSection(
     reduceAnimation: Boolean = false,
     emptyNonSpotifyContent: LazyListScope.() -> Unit,
 ) {
-    when (playlistSourceFilter) {
-        PlaylistSourceFilter.SPOTIFY -> {
-            if (!spotifyConnected) {
-                item(key = "spotify_connect_prompt", contentType = LazyContent.MESSAGE) {
-                    MessageState(
-                        message = "Connect Spotify to browse your Spotify playlists directly in Library",
-                        actionLabel = if (onOpenSpotify != null) "Connect Spotify" else null,
-                        onAction = onOpenSpotify,
-                    )
-                }
-            } else if (spotifyLoading && spotifyPlaylists.isEmpty()) {
-                librarySkeleton()
-            } else {
-                val filteredSpotify = spotifyPlaylists.applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists)
-                if (filteredSpotify.isEmpty()) {
-                    item(key = "empty_spotify_playlists", contentType = LazyContent.MESSAGE) {
-                        MessageState(
-                            message = if (searchQuery.isNotBlank()) {
-                                "No Spotify playlists match your search"
-                            } else {
-                                "No Spotify playlists found"
-                            },
-                        )
-                    }
-                } else {
-                    renderLibraryItems(
-                        columns = columns,
-                        richArtwork = richArtwork,
-                        items = filteredSpotify,
-                        viewMode = viewMode,
-                        pinnedPlaylists = pinnedPlaylists,
-                        onShelfItemClick = onShelfItemClick,
-                        onShelfItemLongPress = onShelfItemLongPress,
-                        keyPrefix = "sp:",
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        reduceAnimation = reduceAnimation,
-                    )
-                }
+    if (playlistSourceFilter == PlaylistSourceFilter.SPOTIFY) {
+        if (!spotifyConnected) {
+            item(key = "spotify_connect_prompt", contentType = LazyContent.MESSAGE) {
+                MessageState(
+                    message = "Connect Spotify to browse your Spotify playlists directly in Library",
+                    actionLabel = if (onOpenSpotify != null) "Connect Spotify" else null,
+                    onAction = onOpenSpotify,
+                )
             }
-        }
-        PlaylistSourceFilter.YOUTUBE, PlaylistSourceFilter.ALL -> {
-            val baseItems = if (playlistSourceFilter == PlaylistSourceFilter.YOUTUBE || !spotifyConnected) {
-                ytAndLocalPlaylists
-            } else {
-                (ytAndLocalPlaylists + spotifyPlaylists).distinctBy { it.browseId ?: it.title }
-            }
-            val visibleItems = baseItems.applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists)
-            renderPlaylistTabContent(
-                columns = columns,
-                richArtwork = richArtwork,
-                items = visibleItems,
-                viewMode = viewMode,
+        } else if (spotifyLoading && spotifyPlaylists.isEmpty()) {
+            librarySkeleton()
+        } else {
+            val filteredSpotify = projectLibraryPlaylists(
+                devicePlaylists = emptyList(),
+                remotePlaylists = emptyList(),
+                spotifyPlaylists = spotifyPlaylists,
+                spotifyConnected = spotifyConnected,
+                sourceFilter = PlaylistSourceFilter.SPOTIFY,
+                isOffline = isOffline,
+                downloadedCollectionIds = downloadedCollectionIds,
+                localPlaylistIds = localPlaylistIds,
+                searchQuery = searchQuery,
+                librarySort = librarySort,
                 pinnedPlaylists = pinnedPlaylists,
-                showActions = searchQuery.isBlank(),
-                onNewPlaylist = onNewPlaylist,
-                onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                onImportCsvPlaylist = onImportCsvPlaylist,
-                onShelfItemClick = onShelfItemClick,
-                onShelfItemLongPress = onShelfItemLongPress,
-                sharedTransitionScope = sharedTransitionScope,
-                animatedVisibilityScope = animatedVisibilityScope,
-                reduceAnimation = reduceAnimation,
-                emptyContent = emptyNonSpotifyContent,
+                activityStats = activityStats,
             )
+            if (filteredSpotify.isEmpty()) {
+                item(key = "empty_spotify_playlists", contentType = LazyContent.MESSAGE) {
+                    MessageState(
+                        message = if (searchQuery.isNotBlank()) {
+                            "No Spotify playlists match your search"
+                        } else {
+                            "No Spotify playlists found"
+                        },
+                    )
+                }
+            } else {
+                renderProjectedLibraryItems(
+                    columns = columns,
+                    richArtwork = richArtwork,
+                    items = filteredSpotify,
+                    viewMode = viewMode,
+                    pinnedPlaylists = pinnedPlaylists,
+                    onShelfItemClick = onShelfItemClick,
+                    onShelfItemLongPress = onShelfItemLongPress,
+                    keyPrefix = "sp:",
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    reduceAnimation = reduceAnimation,
+                )
+            }
         }
+        return
     }
+
+    val visibleItems = projectLibraryPlaylists(
+        devicePlaylists = devicePlaylists,
+        remotePlaylists = remotePlaylists,
+        spotifyPlaylists = spotifyPlaylists,
+        spotifyConnected = spotifyConnected,
+        sourceFilter = playlistSourceFilter,
+        isOffline = isOffline,
+        downloadedCollectionIds = downloadedCollectionIds,
+        localPlaylistIds = localPlaylistIds,
+        searchQuery = searchQuery,
+        librarySort = librarySort,
+        pinnedPlaylists = pinnedPlaylists,
+        activityStats = activityStats,
+    )
+    val showActions = searchQuery.isBlank() &&
+        (playlistSourceFilter == PlaylistSourceFilter.ALL || playlistSourceFilter == PlaylistSourceFilter.YOUTUBE)
+    val effectiveEmptyContent: LazyListScope.() -> Unit = when (playlistSourceFilter) {
+        PlaylistSourceFilter.ON_DEVICE -> {
+            {
+                item(key = "empty_on_device_playlists", contentType = LazyContent.MESSAGE) {
+                    MessageState(
+                        message = if (searchQuery.isNotBlank()) {
+                            "No playlists match your search"
+                        } else {
+                            stringResource(Res.string.no_on_device_playlists)
+                        },
+                    )
+                }
+            }
+        }
+        PlaylistSourceFilter.LOCAL -> {
+            {
+                item(key = "empty_local_playlists", contentType = LazyContent.MESSAGE) {
+                    MessageState(
+                        message = if (searchQuery.isNotBlank()) {
+                            "No playlists match your search"
+                        } else {
+                            stringResource(Res.string.no_local_playlists)
+                        },
+                    )
+                }
+            }
+        }
+        else -> emptyNonSpotifyContent
+    }
+
+    renderPlaylistTabContent(
+        columns = columns,
+        richArtwork = richArtwork,
+        items = visibleItems,
+        viewMode = viewMode,
+        pinnedPlaylists = pinnedPlaylists,
+        showActions = showActions,
+        onNewPlaylist = onNewPlaylist,
+        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+        onImportCsvPlaylist = onImportCsvPlaylist,
+        onShelfItemClick = onShelfItemClick,
+        onShelfItemLongPress = onShelfItemLongPress,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+        reduceAnimation = reduceAnimation,
+        emptyContent = effectiveEmptyContent,
+    )
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 private fun LazyListScope.renderPlaylistTabContent(
     columns: Int,
     richArtwork: Boolean,
-    items: List<ShelfItem>,
+    items: List<ProjectedLibraryItem>,
     viewMode: LibraryViewMode,
     pinnedPlaylists: Set<String>,
     showActions: Boolean,
@@ -1245,7 +2733,7 @@ private fun LazyListScope.renderPlaylistTabContent(
         if (items.isEmpty()) {
             emptyContent()
         } else {
-            renderLibraryItems(
+            renderProjectedLibraryItems(
                 columns = columns,
                 richArtwork = richArtwork,
                 items = items,
@@ -1296,9 +2784,9 @@ private fun LazyListScope.renderPlaylistTabContent(
         }
     }
 
-    val itemKeys = uniqueKeys(items) { it.lazyKey() }
-    val itemSlots = items.mapIndexed { index, item ->
-        PlaylistGridSlot.Item("grid:" + itemKeys[index], item)
+    val itemKeys = uniqueKeys(items) { it.item.lazyKey() }
+    val itemSlots = items.mapIndexed { index, projected ->
+        PlaylistGridSlot.Item("grid:" + itemKeys[index], projected)
     }
     val slots = actionSlots + itemSlots
     if (slots.isNotEmpty()) {
@@ -1318,12 +2806,15 @@ private fun LazyListScope.renderPlaylistTabContent(
                     when (slot) {
                         is PlaylistGridSlot.Action -> slot.content(Modifier.weight(1f))
                         is PlaylistGridSlot.Item -> {
-                            val item = slot.item
+                            val projected = slot.projected
+                            val item = projected.item
                             val sharedKey = slot.stableKey.removePrefix("grid:")
                             val isPinned = item.browseId != null && item.browseId in pinnedPlaylists
                             ShelfCard(
                                 item = item,
                                 isPinned = isPinned,
+                                badge = projected.metadata.badge,
+                                dimmed = projected.metadata.isDimmed,
                                 onClick = { onShelfItemClick(item) },
                                 onLongPress = { onShelfItemLongPress(item) },
                                 modifier = Modifier.weight(1f),
@@ -1356,10 +2847,10 @@ private fun LazyListScope.renderPlaylistTabContent(
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
-private fun LazyListScope.renderLibraryItems(
+private fun LazyListScope.renderProjectedLibraryItems(
     columns: Int,
     richArtwork: Boolean,
-    items: List<ShelfItem>,
+    items: List<ProjectedLibraryItem>,
     viewMode: LibraryViewMode,
     pinnedPlaylists: Set<String>,
     onShelfItemClick: (ShelfItem) -> Unit,
@@ -1369,9 +2860,9 @@ private fun LazyListScope.renderLibraryItems(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     reduceAnimation: Boolean = false,
 ) {
-    val itemSharedKeys = uniqueKeys(items) { keyPrefix + it.lazyKey() }
+    val itemSharedKeys = uniqueKeys(items) { keyPrefix + it.item.lazyKey() }
     if (viewMode == LibraryViewMode.GRID) {
-        val indexedItems = items.mapIndexed { index, item -> item to itemSharedKeys[index] }
+        val indexedItems = items.mapIndexed { index, projected -> projected to itemSharedKeys[index] }
         val rows = indexedItems.chunked(columns)
         val pairKeys = uniqueKeys(rows) { pair ->
             keyPrefix + "grid:" + (pair.firstOrNull()?.second ?: "")
@@ -1387,11 +2878,14 @@ private fun LazyListScope.renderLibraryItems(
                     .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                rowItems.forEach { (item, sharedKey) ->
+                rowItems.forEach { (projected, sharedKey) ->
+                    val item = projected.item
                     val isPinned = item.browseId != null && item.browseId in pinnedPlaylists
                     ShelfCard(
                         item = item,
                         isPinned = isPinned,
+                        badge = projected.metadata.badge,
+                        dimmed = projected.metadata.isDimmed,
                         onClick = { onShelfItemClick(item) },
                         onLongPress = { onShelfItemLongPress(item) },
                         modifier = Modifier.weight(1f),
@@ -1420,7 +2914,8 @@ private fun LazyListScope.renderLibraryItems(
             items,
             key = { index, _ -> itemSharedKeys[index] },
             contentType = { _, _ -> LazyContent.BROWSE_ROW },
-        ) { index, item ->
+        ) { index, projected ->
+            val item = projected.item
             val sharedKey = itemSharedKeys[index]
             val isPinned = item.browseId != null && item.browseId in pinnedPlaylists
             val isArtist = isArtistItem(item)
@@ -1429,6 +2924,8 @@ private fun LazyListScope.renderLibraryItems(
                 isPinned = isPinned,
                 isArtist = isArtist,
                 albumSleeve = richArtwork && libraryArtworkType(item) == BrowseType.ALBUM,
+                badge = projected.metadata.badge,
+                dimmed = projected.metadata.isDimmed,
                 onClick = { onShelfItemClick(item) },
                 onLongPress = { onShelfItemLongPress(item) },
                 artworkModifier = Modifier.librarySharedBounds(
@@ -1476,15 +2973,19 @@ private fun Modifier.librarySharedBounds(
 private fun LibraryFilterChips(
     selectedFilter: LibraryFilter,
     playlistSourceFilter: PlaylistSourceFilter,
+    allowPlaylistSourceSubFilters: Boolean,
     reduceAnimation: Boolean,
     onFilterSelect: (LibraryFilter) -> Unit,
     onPlaylistSourceSelect: (PlaylistSourceFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val allLabel = stringResource(Res.string.library_filter_all)
+    val onDeviceLabel = stringResource(Res.string.library_filter_on_device)
+    val localLabel = stringResource(Res.string.library_badge_local)
     val playlistsLabel = stringResource(Res.string.playlists)
     val albumsLabel = stringResource(Res.string.albums)
     val artistsLabel = stringResource(Res.string.artists)
-    val isPlaylistsExpanded = selectedFilter == LibraryFilter.PLAYLISTS
+    val isPlaylistsExpanded = allowPlaylistSourceSubFilters && selectedFilter == LibraryFilter.PLAYLISTS
 
     AnimatedContent(
         targetState = isPlaylistsExpanded,
@@ -1503,7 +3004,7 @@ private fun LibraryFilterChips(
     ) { expanded ->
         if (!expanded) {
             val labels = listOf(
-                LibraryFilter.ALL.label,
+                allLabel,
                 playlistsLabel,
                 albumsLabel,
                 artistsLabel,
@@ -1601,6 +3102,79 @@ private fun LibraryFilterChips(
                                 }
                             },
                         )
+
+                        AnimatedVisibility(
+                            visible = playlistSourceFilter == PlaylistSourceFilter.ALL,
+                            enter = sourceEnter,
+                            exit = sourceExit,
+                        ) {
+                            LibraryNestedPill(
+                                label = allLabel,
+                                selected = playlistSourceFilter == PlaylistSourceFilter.ALL,
+                                activeColor = activeAccent,
+                                activeLabelColor = activeLabelColor,
+                                trackFill = chipTrackFill,
+                                seamColor = null,
+                                extraStartPadding = 0.dp,
+                                onClick = { onPlaylistSourceSelect(PlaylistSourceFilter.ALL) },
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = playlistSourceFilter == PlaylistSourceFilter.ALL ||
+                                playlistSourceFilter == PlaylistSourceFilter.ON_DEVICE,
+                            enter = sourceEnter,
+                            exit = sourceExit,
+                        ) {
+                            val selected = playlistSourceFilter == PlaylistSourceFilter.ON_DEVICE
+                            val extraStart by animateDpAsState(
+                                targetValue = if (selected) 10.dp else 0.dp,
+                                animationSpec = if (reduceAnimation) tween(0) else tween(220, easing = FastOutSlowInEasing),
+                                label = "on_device_pill_start_pad",
+                            )
+                            LibraryNestedPill(
+                                label = onDeviceLabel,
+                                selected = selected,
+                                activeColor = activeAccent,
+                                activeLabelColor = activeLabelColor,
+                                trackFill = chipTrackFill,
+                                seamColor = null,
+                                extraStartPadding = extraStart,
+                                onClick = {
+                                    onPlaylistSourceSelect(
+                                        if (selected) PlaylistSourceFilter.ALL else PlaylistSourceFilter.ON_DEVICE,
+                                    )
+                                },
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = playlistSourceFilter == PlaylistSourceFilter.ALL ||
+                                playlistSourceFilter == PlaylistSourceFilter.LOCAL,
+                            enter = sourceEnter,
+                            exit = sourceExit,
+                        ) {
+                            val selected = playlistSourceFilter == PlaylistSourceFilter.LOCAL
+                            val extraStart by animateDpAsState(
+                                targetValue = if (selected) 10.dp else 0.dp,
+                                animationSpec = if (reduceAnimation) tween(0) else tween(220, easing = FastOutSlowInEasing),
+                                label = "local_pill_start_pad",
+                            )
+                            LibraryNestedPill(
+                                label = localLabel,
+                                selected = selected,
+                                activeColor = activeAccent,
+                                activeLabelColor = activeLabelColor,
+                                trackFill = chipTrackFill,
+                                seamColor = null,
+                                extraStartPadding = extraStart,
+                                onClick = {
+                                    onPlaylistSourceSelect(
+                                        if (selected) PlaylistSourceFilter.ALL else PlaylistSourceFilter.LOCAL,
+                                    )
+                                },
+                            )
+                        }
 
                         AnimatedVisibility(
                             visible = playlistSourceFilter == PlaylistSourceFilter.ALL ||
@@ -1739,7 +3313,8 @@ private fun LibraryNestedPill(
 }
 
 /**
- * Full-width vertical list item with thumbnail, title/subtitle, pinned badge, and 3-dot overflow menu.
+ * Flat full-bleed Melo-style list row (`72.dp` min height, `56.dp` artwork with `1.dp` hairline outline,
+ * title + subtitle, subtle source badge, pin indicator, and trailing overflow menu; zero card borders).
  */
 @Composable
 private fun LibraryItemRow(
@@ -1747,29 +3322,47 @@ private fun LibraryItemRow(
     isPinned: Boolean,
     isArtist: Boolean,
     albumSleeve: Boolean = false,
+    badge: LibraryItemBadge? = null,
+    dimmed: Boolean = false,
     onClick: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
     artworkModifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val isLight = scheme.surface.luminance() > 0.5f
+    val hairlineColor = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+    val artShape = if (isArtist) CircleShape else RoundedCornerShape(10.dp)
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 72.dp)
+            .alpha(if (dimmed) 0.52f else 1f)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
-            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+            .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isArtist) {
-            ArtistAvatarThumbnail(item = item, modifier = artworkModifier.size(50.dp))
-        } else if (albumSleeve) {
-            Box(Modifier.width(84.dp), contentAlignment = Alignment.Center) {
-                AlbumSleeveArtwork(item, artworkModifier.size(56.dp))
-            }
+            ArtistAvatarThumbnail(
+                item = item,
+                modifier = artworkModifier
+                    .size(56.dp)
+                    .border(width = 1.dp, color = hairlineColor, shape = CircleShape),
+            )
         } else {
-            LandscapeFolderThumbnail(item = item, artworkModifier = artworkModifier)
+            Box(
+                modifier = artworkModifier
+                    .size(56.dp)
+                    .clip(artShape)
+                    .background(scheme.surfaceVariant, artShape)
+                    .border(width = 1.dp, color = hairlineColor, shape = artShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                ThumbnailContent(item = item)
+            }
         }
 
         Spacer(Modifier.width(14.dp))
@@ -1781,21 +3374,32 @@ private fun LibraryItemRow(
             Text(
                 text = item.title,
                 modifier = titleModifier,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = scheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             val displaySubtitle = localizeCardSubtitle(item.subtitle)
-            if (displaySubtitle.isNotBlank()) {
+            if (badge != null || displaySubtitle.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
-                Text(
-                    text = displaySubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (badge != null) {
+                        LibraryBadgePill(badge)
+                    }
+                    if (displaySubtitle.isNotBlank()) {
+                        Text(
+                            text = displaySubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
             }
         }
 
@@ -1804,7 +3408,7 @@ private fun LibraryItemRow(
             Icon(
                 imageVector = BitChordIcons.Pin,
                 contentDescription = stringResource(Res.string.pinned),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = scheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -1816,7 +3420,7 @@ private fun LibraryItemRow(
             Icon(
                 imageVector = Icons.Rounded.MoreVert,
                 contentDescription = stringResource(Res.string.more),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = scheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -2024,29 +3628,112 @@ private fun ThumbnailContent(item: ShelfItem) {
             }
         }
         !item.thumbnailUrl.isNullOrBlank() -> {
-            AsyncImage(
-                model = item.thumbnailUrl.artworkAt(240),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        else -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (isPlaylist) BitChordIcons.Playlist else Icons.Rounded.LibraryMusic,
+            val coverUrl = item.thumbnailUrl.artworkAt(240)
+            var loadFailed by remember(coverUrl) { mutableStateOf(false) }
+            if (loadFailed) {
+                StyledCollectionPlaceholder(item = item, isPlaylist = isPlaylist)
+            } else {
+                AsyncImage(
+                    model = coverUrl,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(26.dp),
+                    contentScale = ContentScale.Crop,
+                    onError = { loadFailed = true },
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
+        item.collageThumbnailUrls.size >= 4 -> {
+            val urls = item.collageThumbnailUrls.take(4)
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    CollageTileImage(url = urls[0], seedKey = "${item.title}:0", modifier = Modifier.weight(1f).fillMaxHeight())
+                    CollageTileImage(url = urls[1], seedKey = "${item.title}:1", modifier = Modifier.weight(1f).fillMaxHeight())
+                }
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    CollageTileImage(url = urls[2], seedKey = "${item.title}:2", modifier = Modifier.weight(1f).fillMaxHeight())
+                    CollageTileImage(url = urls[3], seedKey = "${item.title}:3", modifier = Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+        item.collageThumbnailUrls.isNotEmpty() -> {
+            val coverUrl = item.collageThumbnailUrls.first().artworkAt(240)
+            var loadFailed by remember(coverUrl) { mutableStateOf(false) }
+            if (loadFailed) {
+                StyledCollectionPlaceholder(item = item, isPlaylist = isPlaylist)
+            } else {
+                AsyncImage(
+                    model = coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onError = { loadFailed = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        else -> {
+            StyledCollectionPlaceholder(item = item, isPlaylist = isPlaylist)
+        }
     }
+}
+
+@Composable
+private fun CollageTileImage(
+    url: String,
+    seedKey: String,
+    modifier: Modifier = Modifier,
+) {
+    val modelUrl = url.artworkAt(160)
+    var loadFailed by remember(modelUrl) { mutableStateOf(false) }
+    if (loadFailed) {
+        Box(
+            modifier = modifier.background(Brush.linearGradient(placeholderGradientColors(seedKey))),
+        )
+    } else {
+        AsyncImage(
+            model = modelUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            onError = { loadFailed = true },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun StyledCollectionPlaceholder(
+    item: ShelfItem,
+    isPlaylist: Boolean,
+) {
+    val colors = remember(item.browseId, item.title) {
+        placeholderGradientColors(item.browseId ?: item.title)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.linearGradient(colors)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (isPlaylist) BitChordIcons.Playlist else Icons.Rounded.LibraryMusic,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.92f),
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}
+
+private val COLLECTION_PLACEHOLDER_PALETTES = listOf(
+    listOf(Color(0xFF4F46E5), Color(0xFF9333EA)),
+    listOf(Color(0xFF0F766E), Color(0xFF0284C7)),
+    listOf(Color(0xFFBE185D), Color(0xFFF97316)),
+    listOf(Color(0xFF1D4ED8), Color(0xFF06B6D4)),
+    listOf(Color(0xFF7C2D12), Color(0xFFD97706)),
+    listOf(Color(0xFF334155), Color(0xFF6366F1)),
+)
+
+private fun placeholderGradientColors(seed: String): List<Color> {
+    val idx = abs(seed.hashCode()) % COLLECTION_PLACEHOLDER_PALETTES.size
+    return COLLECTION_PLACEHOLDER_PALETTES[idx]
 }
 
 /**
@@ -2362,9 +4049,13 @@ fun LibraryGridPage(
     modifier: Modifier = Modifier,
     onNewPlaylist: (() -> Unit)? = null,
     richLibraryCards: Boolean = false,
+    isOffline: Boolean = false,
+    downloadedCollectionIds: Set<String> = emptySet(),
+    localPlaylistIds: Set<String> = emptySet(),
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
+    val activityStats by AppUi.host.activityStats.collectAsStateWithLifecycle()
     val libraryViewMode by AppUi.host.libraryViewMode.collectAsStateWithLifecycle()
     val reduceAnimation by AppUi.host.reduceAnimation.collectAsStateWithLifecycle()
 
@@ -2372,12 +4063,31 @@ fun LibraryGridPage(
         shelf.copy(items = shelf.items.withCloudDateOrder(librarySort))
             .sortedForLibrary(librarySort).pinnedFirst(pinnedPlaylists)
     }
+    val projectedItems = remember(
+        sortedShelf,
+        isOffline,
+        downloadedCollectionIds,
+        localPlaylistIds,
+        librarySort,
+        pinnedPlaylists,
+        activityStats,
+    ) {
+        projectLibraryItems(
+            items = sortedShelf.items,
+            isOffline = isOffline,
+            downloadedCollectionIds = downloadedCollectionIds,
+            localPlaylistIds = localPlaylistIds,
+            librarySort = librarySort,
+            pinnedPlaylists = pinnedPlaylists.toSet(),
+            activityStats = activityStats,
+        )
+    }
     val pinned = remember(pinnedPlaylists) { pinnedPlaylists.toHashSet() }
-    val keys = rememberShelfKeys(sortedShelf.items)
+    val keys = rememberShelfKeys(projectedItems.map { it.item })
     val listState = rememberLazyListState()
 
     LaunchedEffect(libraryViewMode) {
-        val totalCount = sortedShelf.items.size + if (onNewPlaylist != null) 1 else 0
+        val totalCount = projectedItems.size + if (onNewPlaylist != null) 1 else 0
         if (totalCount > 0) {
             if (libraryViewMode == LibraryViewMode.LIST) {
                 val target = gridState.firstVisibleItemIndex.coerceIn(0, totalCount - 1)
@@ -2433,10 +4143,11 @@ fun LibraryGridPage(
                                     }
                                 }
                                 gridItemsIndexed(
-                                    sortedShelf.items,
+                                    projectedItems,
                                     key = { index, _ -> keys[index] },
                                     contentType = { _, _ -> LazyContent.CARD },
-                                ) { index, item ->
+                                ) { index, projected ->
+                                    val item = projected.item
                                     val sharedKey = keys[index]
                                     ShelfCard(
                                         item = item,
@@ -2444,6 +4155,8 @@ fun LibraryGridPage(
                                         onLongPress = { onItemLongPress(item) },
                                         modifier = Modifier.fillMaxWidth(),
                                         isPinned = item.browseId != null && item.browseId in pinned,
+                                        badge = projected.metadata.badge,
+                                        dimmed = projected.metadata.isDimmed,
                                         artwork = libraryCardArtwork(item, richLibraryCards),
                                         artworkModifier = Modifier.librarySharedBounds(
                                             key = "lib_art:$sharedKey",
@@ -2481,16 +4194,19 @@ fun LibraryGridPage(
                                 }
                             }
                             itemsIndexed(
-                                sortedShelf.items,
+                                projectedItems,
                                 key = { index, _ -> keys[index] },
                                 contentType = { _, _ -> LazyContent.BROWSE_ROW },
-                            ) { index, item ->
+                            ) { index, projected ->
+                                val item = projected.item
                                 val sharedKey = keys[index]
                                 LibraryItemRow(
                                     item = item,
                                     isPinned = item.browseId != null && item.browseId in pinned,
                                     isArtist = isArtistItem(item),
                                     albumSleeve = richLibraryCards && libraryArtworkType(item) == BrowseType.ALBUM,
+                                    badge = projected.metadata.badge,
+                                    dimmed = projected.metadata.isDimmed,
                                     onClick = { onItemClick(item) },
                                     onLongPress = { onItemLongPress(item) },
                                     artworkModifier = Modifier.librarySharedBounds(
@@ -2531,7 +4247,12 @@ private fun HomeShelf.pinnedFirst(pinned: List<String>): HomeShelf {
  * Sorts shelf items alphabetically when requested.
  */
 private fun HomeShelf.sortedForLibrary(sort: LibrarySort): HomeShelf = when (sort) {
-    LibrarySort.DEFAULT, LibrarySort.DATE_NEWEST, LibrarySort.DATE_OLDEST -> this
+    LibrarySort.DEFAULT,
+    LibrarySort.RECENTLY_PLAYED,
+    LibrarySort.MOST_PLAYED,
+    LibrarySort.DATE_NEWEST,
+    LibrarySort.DATE_OLDEST,
+    LibrarySort.RECENTLY_MODIFIED -> this
     LibrarySort.TITLE_ASC -> copy(items = items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }))
     LibrarySort.TITLE_DESC -> copy(
         items = items.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title }),

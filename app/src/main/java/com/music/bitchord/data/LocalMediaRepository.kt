@@ -1,3 +1,13 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.data
 
 import android.Manifest
@@ -24,6 +34,36 @@ object LocalMediaRepository {
 
     private const val TAG = "ChordPlay"
     private const val MIN_LOCAL_MUSIC_DURATION_MS = 30_000L
+    const val LOCAL_ART_SCHEME = "localart"
+
+    data class DiscoveredAudioFolder(
+        val path: String,
+        val label: String,
+        val trackCount: Int,
+    )
+
+    /**
+     * Builds a `localart://` Coil URI that resolves sibling `Thumbnails/<stem>.jpg`
+     * first, then embedded artwork (via `MediaMetadataRetriever` and [com.music.bitchord.data.remote.EmbeddedArt]),
+     * and finally any MediaStore album-art fallback URI.
+     */
+    fun localArtUri(
+        audioUri: String,
+        localPath: String? = null,
+        fallbackAlbumArtUri: String? = null,
+    ): String {
+        val builder = Uri.Builder()
+            .scheme(LOCAL_ART_SCHEME)
+            .authority("track")
+            .appendQueryParameter("uri", audioUri)
+        if (!localPath.isNullOrBlank()) {
+            builder.appendQueryParameter("path", localPath)
+        }
+        if (!fallbackAlbumArtUri.isNullOrBlank()) {
+            builder.appendQueryParameter("albumart", fallbackAlbumArtUri)
+        }
+        return builder.build().toString()
+    }
 
     // `mp4` only ever reaches this list as an audio row — MediaStore files a
     // video .mp4 under Video, not Audio — so it is the audio-only MP4s Dolby
@@ -89,6 +129,7 @@ object LocalMediaRepository {
                     MediaStore.Audio.Media.RELATIVE_PATH,
                     MediaStore.Audio.Media.ALBUM,
                     MediaStore.Audio.Media.ALBUM_ID,
+                    MediaStore.Audio.Media.DATA,
                     MediaStore.Audio.Media.DATE_ADDED,
                     MediaStore.Audio.Media.DATE_MODIFIED,
                 )
@@ -106,6 +147,7 @@ object LocalMediaRepository {
                     val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
                     val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                     val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                    val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
                     val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
                     val dateModifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
                     val albumArtBaseUri = Uri.parse("content://media/external/audio/albumart")
@@ -115,6 +157,15 @@ object LocalMediaRepository {
                         val name = cursor.getString(nameCol) ?: continue
                         val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()
                         val albumId = cursor.getLong(albumIdCol)
+                        val readablePath = if (dataCol >= 0) {
+                            cursor.getString(dataCol)
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let(::File)
+                                ?.takeIf { it.isFile && it.canRead() }
+                                ?.absolutePath
+                        } else {
+                            null
+                        }
                         val tags = ScannedTags(
                             albumName = cursor.getString(albumCol).cleanTag(),
                             artworkUrl = if (albumId > 0) {
@@ -124,6 +175,7 @@ object LocalMediaRepository {
                             },
                             dateAddedSeconds = cursor.getLong(dateAddedCol),
                             dateModifiedSeconds = cursor.getLong(dateModifiedCol),
+                            localPath = readablePath,
                         )
                         scanned[contentUri] = tags
                         if (contentUri !in knownUris && isAudioFileName(name)) {
@@ -144,12 +196,13 @@ object LocalMediaRepository {
                             val uriStr = Uri.fromFile(file).toString()
                             if (uriStr !in knownUris) {
                                 val modified = file.lastModified().takeIf { it > 0 }?.div(1_000)
+                                val readablePath = file.takeIf { it.isFile && it.canRead() }?.absolutePath
                                 extraSongs.add(
                                     buildSongFromUri(
                                         context,
                                         uriStr,
                                         file.name,
-                                        ScannedTags(null, null, modified, modified),
+                                        ScannedTags(null, null, modified, modified, readablePath),
                                     ),
                                 )
                             }
@@ -164,6 +217,7 @@ object LocalMediaRepository {
             val tags = scanned[uri] ?: return@map song
             song.copy(
                 albumName = song.albumName ?: tags.albumName,
+                localPath = song.localPath ?: tags.localPath,
                 localDateAddedSeconds = tags.dateAddedSeconds,
                 localDateModifiedSeconds = tags.dateModifiedSeconds,
             )
@@ -181,11 +235,132 @@ object LocalMediaRepository {
         val artworkUrl: String?,
         val dateAddedSeconds: Long?,
         val dateModifiedSeconds: Long?,
+        val localPath: String? = null,
     )
 
     /** What MediaStore writes into a column it has nothing for. */
     private fun String?.cleanTag(): String? =
         takeUnless { it.isNullOrBlank() || it == "<unknown>" }
+
+    /**
+     * Enumerates device folders containing audio files (MediaStore.Audio plus WebM
+     * entries in MediaStore.Files) along with their track counts.
+     */
+    suspend fun discoverAudioFolders(context: Context): List<DiscoveredAudioFolder> = withContext(Dispatchers.IO) {
+        if (!hasStoragePermission(context)) return@withContext emptyList()
+        val filterNonMusic = AppSettings.filterNonMusicAudio.value
+        val counts = LinkedHashMap<String, Int>()
+        val labels = LinkedHashMap<String, String>()
+        val displayPaths = LinkedHashMap<String, String>()
+        val seenPaths = HashSet<String>()
+        val seenKeys = HashSet<String>()
+
+        fun record(path: String?, displayName: String) {
+            if (path.isNullOrBlank()) return
+            if (isAlreadySeen(path, null, displayName, seenPaths, seenKeys)) return
+            val clean = path.replace('\\', '/').trimEnd('/')
+            val parent = clean.substringBeforeLast('/', "")
+            if (parent.isBlank()) return
+            val normParent = parent.normalizedPath()
+            markSeen(path, displayName, seenPaths, seenKeys)
+            counts[normParent] = (counts[normParent] ?: 0) + 1
+            if (normParent !in labels) {
+                labels[normParent] = parent.substringAfterLast('/').ifBlank { parent }
+                displayPaths[normParent] = parent
+            }
+        }
+
+        // 1. MediaStore.Audio
+        val audioSelection = if (filterNonMusic) {
+            buildMusicSelection()
+        } else {
+            null
+        }
+        val audioSelectionArgs = if (filterNonMusic) {
+            arrayOf(MIN_LOCAL_MUSIC_DURATION_MS.toString())
+        } else {
+            null
+        }
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(
+                    MediaStore.Audio.Media.DISPLAY_NAME,
+                    MediaStore.Audio.Media.DURATION,
+                    MediaStore.Audio.Media.DATA,
+                ),
+                audioSelection,
+                audioSelectionArgs,
+                null,
+            )?.use { cursor ->
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+                while (cursor.moveToNext()) {
+                    val displayName = cursor.getString(nameCol).orEmpty()
+                    val durationMs = cursor.getLong(durationCol)
+                    val path = cursor.getString(dataCol)
+                    if (filterNonMusic && !isEligibleLocalMusic(durationMs, displayName, path)) continue
+                    record(path, displayName)
+                }
+            }
+        }.onFailure { Log.w(TAG, "Failed discovering MediaStore audio folders: ${it.message}") }
+
+        // 2. MediaStore.Files WebM audio
+        runCatching {
+            val filesUri = MediaStore.Files.getContentUri("external")
+            context.contentResolver.query(
+                filesUri,
+                arrayOf(
+                    MediaStore.Files.FileColumns.DISPLAY_NAME,
+                    MediaStore.Files.FileColumns.DATA,
+                ),
+                "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?",
+                arrayOf("%.webm"),
+                null,
+            )?.use { cursor ->
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA)
+                while (cursor.moveToNext()) {
+                    val displayName = cursor.getString(nameCol).orEmpty()
+                    if (!displayName.endsWith(".webm", ignoreCase = true)) continue
+                    val path = cursor.getString(dataCol)
+                    if (filterNonMusic && !isEligibleLocalMusic(0L, displayName, path)) continue
+                    record(path, displayName)
+                }
+            }
+        }.onFailure { Log.w(TAG, "Failed discovering MediaStore WebM folders: ${it.message}") }
+
+        counts.entries
+            .map { (normPath, count) ->
+                DiscoveredAudioFolder(
+                    path = displayPaths[normPath] ?: normPath,
+                    label = labels[normPath] ?: normPath.substringAfterLast('/'),
+                    trackCount = count,
+                )
+            }
+            .sortedWith(compareBy({ it.label.lowercase(Locale.ROOT) }, { it.path.lowercase(Locale.ROOT) }))
+    }
+
+    private fun buildMusicSelection(): String = buildString {
+        append("${MediaStore.Audio.Media.IS_MUSIC} != 0")
+        // A duration of 0 or NULL is the scanner failing to read one,
+        // not a short clip — fragmented MP4 (how ALAC downloads often
+        // come) reads as 0, high-rate DSD as NULL — so it is let
+        // through to the extension and path checks rather than
+        // dropped as too short.
+        append(
+            " AND (${MediaStore.Audio.Media.DURATION} >= ?" +
+                " OR ${MediaStore.Audio.Media.DURATION} <= 0" +
+                " OR ${MediaStore.Audio.Media.DURATION} IS NULL)",
+        )
+        append(" AND ${MediaStore.Audio.Media.IS_ALARM} = 0")
+        append(" AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0")
+        append(" AND ${MediaStore.Audio.Media.IS_RINGTONE} = 0")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            append(" AND ${MediaStore.Audio.Media.IS_PODCAST} = 0")
+        }
+    }
 
     /**
      * Queries MediaStore (and, when needed, SAF / MediaStore.Files) for audio
@@ -194,16 +369,37 @@ object LocalMediaRepository {
      * MediaStore.Audio often omits `.webm` audio files (Android indexes WebM
      * under Video/None rather than Audio), so a user who points Local Music at
      * a folder containing `.webm` downloads — or scans all folders — needs
-     * SAF tree traversal (for a selected folder) and `MediaStore.Files` (for
+     * SAF tree traversal (for selected folders) and `MediaStore.Files` (for
      * all folders) as a fallback, deduplicated against whatever MediaStore.Audio
      * already returned.
      */
     suspend fun getLocalMusic(context: Context): List<Song> = withContext(Dispatchers.IO) {
         val hasPermission = hasStoragePermission(context)
         val filterNonMusic = AppSettings.filterNonMusicAudio.value
-        val folderUri = AppSettings.localMusicFolderUri.value
-        val folder = selectedFolder(folderUri)
-        if (!hasPermission && folderUri.isBlank()) return@withContext emptyList()
+        val useAllFolders = AppSettings.localMusicUseAllFolders.value
+        val selectedRaw = AppSettings.localMusicSelectedFolders.value
+        val customSafUris = AppSettings.localMusicCustomSafUris.value
+        if (!AppSettings.hasAnyLocalFolderAccess(hasPermission)) return@withContext emptyList()
+        if (!useAllFolders && selectedRaw.isEmpty()) return@withContext emptyList()
+
+        val activeSafUris = if (useAllFolders) {
+            customSafUris
+        } else {
+            selectedRaw.filter { it.startsWith("content://", ignoreCase = true) }.toSet()
+        }
+        val selectedNormalizedPaths: Set<String>? = if (useAllFolders) {
+            null
+        } else {
+            buildSet {
+                selectedRaw.forEach { entry ->
+                    if (entry.startsWith("content://", ignoreCase = true)) {
+                        selectedFolder(entry)?.absolutePath?.let(::add)
+                    } else if (entry.isNotBlank()) {
+                        add(entry.normalizedPath())
+                    }
+                }
+            }
+        }
 
         val songs = mutableListOf<Song>()
         val seenPaths = HashSet<String>()
@@ -219,7 +415,8 @@ object LocalMediaRepository {
         // here really are just local files with nothing to sync.
         val videoIdByUri = Downloads.saved.value.entries.associate { (id, uri) -> uri to id }
 
-        if (hasPermission) {
+        val shouldQueryMediaStore = hasPermission && (useAllFolders || !selectedNormalizedPaths.isNullOrEmpty())
+        if (shouldQueryMediaStore) {
             val projection = arrayOf(
                 MediaStore.Audio.Media._ID,
                 MediaStore.Audio.Media.DISPLAY_NAME,
@@ -227,35 +424,14 @@ object LocalMediaRepository {
                 MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.ALBUM,
                 MediaStore.Audio.Media.ALBUM_ID,
+                MediaStore.Audio.Media.TRACK,
                 MediaStore.Audio.Media.DURATION,
                 MediaStore.Audio.Media.DATA,
                 MediaStore.Audio.Media.DATE_ADDED,
                 MediaStore.Audio.Media.DATE_MODIFIED,
             )
 
-            val selection = if (filterNonMusic) {
-                buildString {
-                    append("${MediaStore.Audio.Media.IS_MUSIC} != 0")
-                    // A duration of 0 or NULL is the scanner failing to read one,
-                    // not a short clip — fragmented MP4 (how ALAC downloads often
-                    // come) reads as 0, high-rate DSD as NULL — so it is let
-                    // through to the extension and path checks rather than
-                    // dropped as too short.
-                    append(
-                        " AND (${MediaStore.Audio.Media.DURATION} >= ?" +
-                            " OR ${MediaStore.Audio.Media.DURATION} <= 0" +
-                            " OR ${MediaStore.Audio.Media.DURATION} IS NULL)",
-                    )
-                    append(" AND ${MediaStore.Audio.Media.IS_ALARM} = 0")
-                    append(" AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0")
-                    append(" AND ${MediaStore.Audio.Media.IS_RINGTONE} = 0")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        append(" AND ${MediaStore.Audio.Media.IS_PODCAST} = 0")
-                    }
-                }
-            } else {
-                null
-            }
+            val selection = if (filterNonMusic) buildMusicSelection() else null
             val selectionArgs = if (filterNonMusic) {
                 arrayOf(MIN_LOCAL_MUSIC_DURATION_MS.toString())
             } else {
@@ -277,6 +453,7 @@ object LocalMediaRepository {
                     val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
                     val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                     val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                    val trackCol = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
                     val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                     val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
                     val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
@@ -291,11 +468,16 @@ object LocalMediaRepository {
                         val rawArtist = cursor.getString(artistCol)
                         val rawAlbum = cursor.getString(albumCol)
                         val albumId = cursor.getLong(albumIdCol)
+                        val (discNumber, trackNumber) = if (trackCol >= 0) {
+                            decodeMediaStoreTrack(cursor.getInt(trackCol))
+                        } else {
+                            null to null
+                        }
                         val durationMs = cursor.getLong(durationCol)
                         val path = cursor.getString(dataCol)
 
                         if (filterNonMusic && !isEligibleLocalMusic(durationMs, displayName, path)) continue
-                        if (folder != null && !isInSelectedFolder(path, folder)) continue
+                        if (selectedNormalizedPaths != null && !isInAnySelectedFolder(path, selectedNormalizedPaths)) continue
 
                         val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()
                         val title = rawTitle.cleanTag()?.removeAudioExtension()
@@ -303,7 +485,8 @@ object LocalMediaRepository {
                             ?: "Track $id"
                         val artist = rawArtist.takeUnless { it.isNullOrBlank() || it == "<unknown>" } ?: "Unknown Artist"
                         val albumName = rawAlbum.takeUnless { it.isNullOrBlank() || it == "<unknown>" }
-                        val artworkUrl = if (albumId > 0) ContentUris.withAppendedId(albumArtBaseUri, albumId).toString() else null
+                        val fallbackArt = if (albumId > 0) ContentUris.withAppendedId(albumArtBaseUri, albumId).toString() else null
+                        val artworkUrl = localArtUri(contentUri, path, fallbackArt)
                         val durationText = durationMs.takeIf { it > 0 }?.let(::formatDuration)
 
                         markSeen(path, displayName, seenPaths, seenKeys)
@@ -319,17 +502,30 @@ object LocalMediaRepository {
                                 localPath = path,
                                 localDateAddedSeconds = cursor.getLong(dateAddedCol),
                                 localDateModifiedSeconds = cursor.getLong(dateModifiedCol),
+                                trackNumber = trackNumber,
+                                discNumber = discNumber,
                             ),
                         )
                     }
                 }
             }.onFailure { Log.w(TAG, "Failed scanning device local music: ${it.message}") }
+
+            scanMediaStoreWebmFiles(
+                context = context,
+                selectedNormalizedPaths = selectedNormalizedPaths,
+                filterNonMusic = filterNonMusic,
+                videoIdByUri = videoIdByUri,
+                seenPaths = seenPaths,
+                seenKeys = seenKeys,
+                outSongs = songs,
+            )
         }
 
-        if (folderUri.isNotBlank()) {
+        for (safUri in activeSafUris) {
+            val folder = selectedFolder(safUri)
             val safSucceeded = scanSelectedTree(
                 context = context,
-                treeUriString = folderUri,
+                treeUriString = safUri,
                 folder = folder,
                 filterNonMusic = filterNonMusic,
                 videoIdByUri = videoIdByUri,
@@ -348,15 +544,6 @@ object LocalMediaRepository {
                     outSongs = songs,
                 )
             }
-        } else if (hasPermission) {
-            scanMediaStoreWebmFiles(
-                context = context,
-                filterNonMusic = filterNonMusic,
-                videoIdByUri = videoIdByUri,
-                seenPaths = seenPaths,
-                seenKeys = seenKeys,
-                outSongs = songs,
-            )
         }
 
         songs.sortedBy { it.title.lowercase(Locale.ROOT) }
@@ -493,6 +680,7 @@ object LocalMediaRepository {
 
     private fun scanMediaStoreWebmFiles(
         context: Context,
+        selectedNormalizedPaths: Set<String>?,
         filterNonMusic: Boolean,
         videoIdByUri: Map<String, String>,
         seenPaths: MutableSet<String>,
@@ -523,6 +711,7 @@ object LocalMediaRepository {
                     val displayName = cursor.getString(nameCol).orEmpty()
                     if (!displayName.endsWith(".webm", ignoreCase = true)) continue
                     val path = cursor.getString(dataCol)
+                    if (selectedNormalizedPaths != null && !isInAnySelectedFolder(path, selectedNormalizedPaths)) continue
                     if (isAlreadySeen(path, null, displayName, seenPaths, seenKeys)) continue
 
                     val contentUri = ContentUris.withAppendedId(filesUri, id).toString()
@@ -608,6 +797,16 @@ object LocalMediaRepository {
         return candidate == folder.absolutePath || candidate.startsWith("${folder.absolutePath}/")
     }
 
+    internal fun isInAnySelectedFolder(path: String?, selectedFolders: Set<String>): Boolean {
+        val candidate = path?.normalizedPath() ?: return false
+        return selectedFolders.any { raw ->
+            val normalized = raw.normalizedPath()
+            normalized.isNotEmpty() && (candidate == normalized || candidate.startsWith("$normalized/"))
+        }
+    }
+
+    internal fun normalizeFolderPath(path: String): String = path.normalizedPath()
+
     internal data class SelectedFolder(val absolutePath: String, val label: String)
 
     internal fun selectedFolder(treeUri: String): SelectedFolder? = runCatching {
@@ -690,6 +889,8 @@ object LocalMediaRepository {
         var albumName: String? = null
         var durationText: String? = null
         var durationMs = 0L
+        var trackNumber: Int? = null
+        var discNumber: Int? = null
 
         runCatching {
             val retriever = MediaMetadataRetriever()
@@ -699,10 +900,14 @@ object LocalMediaRepository {
                 val metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                 val metaAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
                 val metaDur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                val metaTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                val metaDisc = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)
 
                 if (!metaTitle.isNullOrBlank()) title = metaTitle
                 if (!metaArtist.isNullOrBlank()) artist = metaArtist
                 albumName = metaAlbum.cleanTag()
+                trackNumber = parseTagIndex(metaTrack)
+                discNumber = parseTagIndex(metaDisc)
                 if (metaDur != null && metaDur > 0) {
                     durationMs = metaDur
                     durationText = formatDuration(metaDur)
@@ -716,15 +921,40 @@ object LocalMediaRepository {
             videoId = uriStr,
             title = title,
             artist = artist,
-            thumbnailUrl = scanned?.artworkUrl,
+            thumbnailUrl = localArtUri(uriStr, localPath, scanned?.artworkUrl),
             durationText = durationText,
             albumName = albumName ?: scanned?.albumName,
             localUri = uriStr,
             localPath = localPath,
             localDateAddedSeconds = scanned?.dateAddedSeconds,
             localDateModifiedSeconds = scanned?.dateModifiedSeconds,
+            trackNumber = trackNumber,
+            discNumber = discNumber,
         )
         return ExtractedSong(song, durationMs)
+    }
+
+    /**
+     * Decodes Android's `MediaStore.Audio.Media.TRACK` integer (`disc * 1000 + track`
+     * when `>= 1000`, or plain track number when in `1..999`) into `(discNumber, trackNumber)`.
+     */
+    internal fun decodeMediaStoreTrack(rawTrack: Int): Pair<Int?, Int?> {
+        if (rawTrack <= 0) return null to null
+        return if (rawTrack >= 1000) {
+            val disc = (rawTrack / 1000).takeIf { it > 0 }
+            val track = (rawTrack % 1000).takeIf { it > 0 }
+            disc to track
+        } else {
+            null to rawTrack
+        }
+    }
+
+    /**
+     * Parses tag strings like `"3"` or `"3/12"` into a positive 1-based integer index.
+     */
+    internal fun parseTagIndex(raw: String?): Int? {
+        val numberPart = raw?.trim()?.substringBefore('/')?.trim() ?: return null
+        return numberPart.toIntOrNull()?.takeIf { it > 0 }
     }
 
     /**
@@ -739,7 +969,13 @@ object LocalMediaRepository {
         uriStr: String,
         fileName: String,
         scanned: ScannedTags? = null,
-    ): Song = extractSongWithDuration(context, uriStr, fileName, scanned).song
+    ): Song = extractSongWithDuration(
+        context = context,
+        uriStr = uriStr,
+        fileName = fileName,
+        scanned = scanned,
+        localPath = scanned?.localPath,
+    ).song
 
     private fun formatDuration(ms: Long): String {
         val totalSecs = ms / 1000

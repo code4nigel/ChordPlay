@@ -1,3 +1,13 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.playback.smart
 
 import android.content.ContentResolver
@@ -7,6 +17,8 @@ import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
 import android.util.Log
+import com.music.bitchord.playback.OfflineAutoMixPolicy
+import java.io.Closeable
 import java.io.IOException
 import java.util.Locale
 
@@ -53,10 +65,44 @@ internal object LocalAudioSource {
 
     private const val TAG = "BitChordLocalAudio"
 
-    /** Whether [uri] names a file on the device rather than something to fetch. */
-    fun isLocal(uri: Uri): Boolean = when (uri.scheme?.lowercase(Locale.ROOT)) {
-        ContentResolver.SCHEME_FILE, ContentResolver.SCHEME_CONTENT -> true
-        else -> false
+    /** Whether [uri] points at an HLS or DASH manifest package rather than a seekable audio container. */
+    fun isManifest(uri: Uri): Boolean =
+        OfflineAutoMixPolicy.isManifestUriOrPath(uri.toString())
+
+    /** Whether [uri] names a seekable local audio file on the device rather than a manifest or stream. */
+    fun isLocal(uri: Uri): Boolean =
+        OfflineAutoMixPolicy.isEligibleLocalContainerUri(uri.toString())
+
+    /** Holds a seekable [ParcelFileDescriptor] for direct native [android.media.MediaExtractor] reads. */
+    class OpenedLocalAudio(
+        val descriptor: ParcelFileDescriptor,
+        val size: Long,
+    ) : Closeable {
+        override fun close() {
+            runCatching { descriptor.close() }
+        }
+    }
+
+    /**
+     * Opens [uri] and returns its underlying seekable [ParcelFileDescriptor], or null when
+     * unreadable or non-seekable. Prefer this over [open] when passing to `MediaExtractor`
+     * so reads stay in native code instead of crossing Binder/JVM via `MediaDataSource.readAt`.
+     */
+    fun openDescriptor(resolver: ContentResolver, uri: Uri): OpenedLocalAudio? {
+        if (!isLocal(uri)) return null
+        val descriptor = runCatching { resolver.openFileDescriptor(uri, "r") }
+            .onFailure { Log.w(TAG, "Cannot open $uri for analysis", it) }
+            .getOrNull() ?: return null
+        val size = descriptor.statSize
+        if (size <= 0L) {
+            // A pipe or a socket, which a provider is free to hand back and an
+            // extractor cannot work with: parsing a container means seeking
+            // around it, not reading it once forwards.
+            Log.w(TAG, "Skipping $uri for analysis: not a seekable file")
+            runCatching { descriptor.close() }
+            return null
+        }
+        return OpenedLocalAudio(descriptor, size)
     }
 
     /**
@@ -71,19 +117,8 @@ internal object LocalAudioSource {
      * Callers must [MediaDataSource.close] the result.
      */
     fun open(resolver: ContentResolver, uri: Uri): MediaDataSource? {
-        val descriptor = runCatching { resolver.openFileDescriptor(uri, "r") }
-            .onFailure { Log.w(TAG, "Cannot open $uri for analysis", it) }
-            .getOrNull() ?: return null
-        val size = descriptor.statSize
-        if (size <= 0L) {
-            // A pipe or a socket, which a provider is free to hand back and an
-            // extractor cannot work with: parsing a container means seeking
-            // around it, not reading it once forwards.
-            Log.w(TAG, "Skipping $uri for analysis: not a seekable file")
-            runCatching { descriptor.close() }
-            return null
-        }
-        return Source(descriptor, size)
+        val opened = openDescriptor(resolver, uri) ?: return null
+        return Source(opened.descriptor, opened.size)
     }
 
     private class Source(

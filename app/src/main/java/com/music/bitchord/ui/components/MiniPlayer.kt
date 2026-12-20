@@ -98,6 +98,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppDesignStyle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.data.settings.MiniPlayerTimelineStyle
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.Res as SharedRes
@@ -703,16 +704,20 @@ fun MiniPlayer(
             )
             .clip(shape)
             .then(
-                if (reduceDynamicBlur) {
-                    Modifier.background(MaterialTheme.colorScheme.surface)
-                } else {
-                    Modifier.optimizedHazeEffect(
-                        state = hazeState,
-                        style = HazeMaterials.thin(MaterialTheme.colorScheme.surface),
+                when (rememberEffectiveSurfaceStyle()) {
+                    SurfaceStyle.SOLID -> Modifier.solidSurface(
+                        shape = shape,
+                        color = MaterialTheme.colorScheme.surface,
                     )
+                    SurfaceStyle.FROST -> Modifier.liquidGlass(
+                        shape = shape,
+                        hazeStateOverride = hazeState,
+                    )
+                    SurfaceStyle.LIQUID_GLASS -> Modifier
+                        .liquidGlass(shape = shape)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
                 },
             )
-            .border(0.5.dp, Color.White.copy(alpha = 0.08f), shape)
             .drawWithContent {
                 val activeScrub = scrubFraction
                 val currentMs = playbackPosition?.positionMs ?: 0L

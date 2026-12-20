@@ -15,8 +15,11 @@ package com.music.bitchord.data.settings
 enum class LibrarySort(val label: String) {
     /** Whatever order the shelf itself arrived in — YouTube Music's own. */
     DEFAULT("Default order"),
-    DATE_NEWEST("Date added (newest first)"),
+    RECENTLY_PLAYED("Recently Played"),
+    MOST_PLAYED("Most Played"),
+    DATE_NEWEST("Recently Added"),
     DATE_OLDEST("Date added (oldest first)"),
+    RECENTLY_MODIFIED("Recently Modified"),
     TITLE_ASC("Title A-Z"),
     TITLE_DESC("Title Z-A"),
 }
@@ -31,6 +34,14 @@ enum class LibraryViewType {
 enum class LibraryViewMode {
     GRID,
     LIST,
+}
+
+/** Active top-level source filter selected in the Library header switcher. */
+enum class LibrarySourceFilter {
+    ALL,
+    YOUTUBE_MUSIC,
+    LOCAL,
+    SPOTIFY,
 }
 
 /** Layout mode for Home Speed Dial section. */

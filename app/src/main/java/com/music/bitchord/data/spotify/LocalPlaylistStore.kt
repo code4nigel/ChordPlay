@@ -14,6 +14,7 @@ package com.music.bitchord.data.spotify
 import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.stats.ActivityStatsStore
 import com.music.bitchord.download.CoalescingWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,40 +54,50 @@ object LocalPlaylistStore {
         if (!this::prefs.isInitialized) return
         val raw = prefs.getString(KEY_PLAYLISTS, null) ?: return
         runCatching {
-            val list = mutableListOf<LocalPlaylist>()
-            val jsonArray = JSONArray(raw)
-            for (i in 0 until jsonArray.length()) {
-                val obj = jsonArray.getJSONObject(i)
-                val id = obj.getString("id")
-                val title = obj.getString("title")
-                val songsArray = obj.getJSONArray("songs")
-                val songs = mutableListOf<Song>()
-                for (j in 0 until songsArray.length()) {
-                    val sObj = songsArray.getJSONObject(j)
-                    val song = Song(
-                        videoId = sObj.optString("videoId", ""),
-                        title = sObj.optString("title", ""),
-                        artist = sObj.optString("artist", ""),
-                        thumbnailUrl = sObj.optString("thumbnailUrl", null).takeIf { !it.isNullOrBlank() && it != "null" },
-                        durationText = sObj.optString("durationText", null).takeIf { !it.isNullOrBlank() && it != "null" },
-                        artistId = sObj.optString("artistId", null).takeIf { !it.isNullOrBlank() && it != "null" },
-                        albumId = sObj.optString("albumId", null).takeIf { !it.isNullOrBlank() && it != "null" },
-                        albumName = sObj.optString("albumName", null).takeIf { !it.isNullOrBlank() && it != "null" },
-                        isVideo = sObj.optBoolean("isVideo", false),
-                    )
-                    songs.add(song)
-                }
-                list.add(LocalPlaylist(id, title, songs))
-            }
+            val list = deserializePlaylists(raw)
             // Merge under any edit that somehow landed before the disk read completed.
             _playlists.update { current -> (current + list).distinctBy { it.id } }
         }
+    }
+
+    internal fun deserializePlaylists(raw: String): List<LocalPlaylist> {
+        val list = mutableListOf<LocalPlaylist>()
+        val jsonArray = JSONArray(raw)
+        for (i in 0 until jsonArray.length()) {
+            val obj = jsonArray.getJSONObject(i)
+            val id = obj.getString("id")
+            val title = obj.getString("title")
+            val songsArray = obj.getJSONArray("songs")
+            val songs = mutableListOf<Song>()
+            for (j in 0 until songsArray.length()) {
+                val sObj = songsArray.getJSONObject(j)
+                val song = Song(
+                    videoId = sObj.optString("videoId", ""),
+                    title = sObj.optString("title", ""),
+                    artist = sObj.optString("artist", ""),
+                    thumbnailUrl = sObj.optString("thumbnailUrl", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                    durationText = sObj.optString("durationText", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                    artistId = sObj.optString("artistId", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                    albumId = sObj.optString("albumId", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                    albumName = sObj.optString("albumName", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                    isVideo = sObj.optBoolean("isVideo", false),
+                    localUri = sObj.optString("localUri", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                    localPath = sObj.optString("localPath", null).takeIf { !it.isNullOrBlank() && it != "null" },
+                    trackNumber = sObj.optInt("trackNumber", 0).takeIf { it > 0 },
+                    discNumber = sObj.optInt("discNumber", 0).takeIf { it > 0 },
+                )
+                songs.add(song)
+            }
+            list.add(LocalPlaylist(id, title, songs))
+        }
+        return list
     }
 
     fun savePlaylist(title: String, songs: List<Song>): LocalPlaylist {
         val id = "sp_local_" + System.currentTimeMillis()
         val playlist = LocalPlaylist(id = id, title = title, songs = songs.map { it.copy() })
         _playlists.update { current -> listOf(playlist) + current.filterNot { it.id == id } }
+        ActivityStatsStore.recordPlaylistModified(playlist.browseId)
         persist()
         return playlist
     }
@@ -103,6 +114,7 @@ object LocalPlaylistStore {
         _playlists.update { current ->
             current.map {
                 if (it.id == cleanId || it.id == id || it.browseId == id) {
+                    ActivityStatsStore.recordPlaylistModified(it.browseId)
                     it.copy(title = newTitle)
                 } else it
             }
@@ -136,6 +148,7 @@ object LocalPlaylistStore {
             }
         }
         if (addedCount > 0) {
+            ActivityStatsStore.recordPlaylistModified("local:playlist:$cleanId")
             persist()
         }
         return addedCount
@@ -157,9 +170,29 @@ object LocalPlaylistStore {
             }
         }
         if (changed) {
+            ActivityStatsStore.recordPlaylistModified("local:playlist:$cleanId")
             persist()
         }
         return changed
+    }
+
+    fun reorderSongs(id: String, reordered: List<Song>): Boolean {
+        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        var updated = false
+        _playlists.update { current ->
+            updated = false
+            current.map { pl ->
+                if (pl.id == cleanId || pl.id == id || pl.browseId == id) {
+                    updated = true
+                    pl.copy(songs = reordered.map { it.copy() })
+                } else pl
+            }
+        }
+        if (updated) {
+            ActivityStatsStore.recordPlaylistModified("local:playlist:$cleanId")
+            persist()
+        }
+        return updated
     }
 
     fun removeOccurrence(id: String, song: Song): Boolean {
@@ -174,7 +207,10 @@ object LocalPlaylistStore {
                 playlist.copy(songs = playlist.songs.toMutableList().apply { removeAt(index) })
             }
         }
-        if (removed) persist()
+        if (removed) {
+            ActivityStatsStore.recordPlaylistModified("local:playlist:$id")
+            persist()
+        }
         return removed
     }
 
@@ -194,31 +230,39 @@ object LocalPlaylistStore {
         writer.submit(emptyMap())
     }
 
+    internal fun serializePlaylists(list: List<LocalPlaylist>): String {
+        val jsonArray = JSONArray()
+        for (playlist in list) {
+            val pObj = JSONObject()
+            pObj.put("id", playlist.id)
+            pObj.put("title", playlist.title)
+            val songsArray = JSONArray()
+            for (song in playlist.songs) {
+                val sObj = JSONObject()
+                sObj.put("videoId", song.videoId)
+                sObj.put("title", song.title)
+                sObj.put("artist", song.artist)
+                sObj.put("thumbnailUrl", song.thumbnailUrl)
+                sObj.put("durationText", song.durationText)
+                sObj.put("artistId", song.artistId)
+                sObj.put("albumId", song.albumId)
+                sObj.put("albumName", song.albumName)
+                sObj.put("isVideo", song.isVideo)
+                sObj.put("localUri", song.localUri)
+                sObj.put("localPath", song.localPath)
+                song.trackNumber?.let { sObj.put("trackNumber", it) }
+                song.discNumber?.let { sObj.put("discNumber", it) }
+                songsArray.put(sObj)
+            }
+            pObj.put("songs", songsArray)
+            jsonArray.put(pObj)
+        }
+        return jsonArray.toString()
+    }
+
     private fun writeNow(list: List<LocalPlaylist>) {
         runCatching {
-            val jsonArray = JSONArray()
-            for (playlist in list) {
-                val pObj = JSONObject()
-                pObj.put("id", playlist.id)
-                pObj.put("title", playlist.title)
-                val songsArray = JSONArray()
-                for (song in playlist.songs) {
-                    val sObj = JSONObject()
-                    sObj.put("videoId", song.videoId)
-                    sObj.put("title", song.title)
-                    sObj.put("artist", song.artist)
-                    sObj.put("thumbnailUrl", song.thumbnailUrl)
-                    sObj.put("durationText", song.durationText)
-                    sObj.put("artistId", song.artistId)
-                    sObj.put("albumId", song.albumId)
-                    sObj.put("albumName", song.albumName)
-                    sObj.put("isVideo", song.isVideo)
-                    songsArray.put(sObj)
-                }
-                pObj.put("songs", songsArray)
-                jsonArray.put(pObj)
-            }
-            prefs.edit().putString(KEY_PLAYLISTS, jsonArray.toString()).apply()
+            prefs.edit().putString(KEY_PLAYLISTS, serializePlaylists(list)).apply()
         }
     }
 }

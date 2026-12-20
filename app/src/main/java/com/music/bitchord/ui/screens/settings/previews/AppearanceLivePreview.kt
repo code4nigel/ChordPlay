@@ -58,7 +58,10 @@ import com.music.bitchord.data.settings.ChordPlayPalette
 import com.music.bitchord.data.settings.DockStyle
 import com.music.bitchord.data.settings.MiniPlayerTimelineStyle
 import com.music.bitchord.data.settings.NavPage
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.data.settings.ThemeMode
+import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
+import com.music.bitchord.ui.components.rememberFrostSpecularRimBrush
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.performance.displayDensityLabel
 import com.music.bitchord.ui.screens.localizedLabel
@@ -85,8 +88,8 @@ fun AppearanceLivePreview(
     val displayDensityScale by AppSettings.displayDensityScale.collectAsStateWithLifecycle()
     val palette by AppSettings.colorPalette.collectAsStateWithLifecycle()
     val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
+    val effectiveSurfaceStyle = rememberEffectiveSurfaceStyle()
     val adaptiveDockBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
     val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val navTabs by AppSettings.navTabs.collectAsStateWithLifecycle()
@@ -160,23 +163,29 @@ fun AppearanceLivePreview(
     val subtextColor = if (isLight) Color(0xFF5A5E6B) else Color.White.copy(alpha = 0.68f)
     val tileSurface = if (isLight) Color(0xFFE7EAF2).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.08f)
 
-    val effectiveGlassIntensity = when {
-        dockStyle == DockStyle.LIQUID || liquidGlass -> liquidGlassIntensity
-        dockStyle == DockStyle.ADAPTIVE -> adaptiveDockBlurIntensity
-        else -> 0.25f
-    }.coerceIn(0.1f, 1f)
+    val effectiveGlassIntensity = when (effectiveSurfaceStyle) {
+        SurfaceStyle.LIQUID_GLASS -> liquidGlassIntensity
+        SurfaceStyle.FROST -> adaptiveDockBlurIntensity
+        SurfaceStyle.SOLID -> 0f
+    }.coerceIn(0f, 1f)
+
+    val frostRimBrush = rememberFrostSpecularRimBrush(isLightSurface = isLight)
+    val isLiquidSurface = effectiveSurfaceStyle == SurfaceStyle.LIQUID_GLASS
+    val isFrostSurface = effectiveSurfaceStyle == SurfaceStyle.FROST
+    val isSolidSurface = effectiveSurfaceStyle == SurfaceStyle.SOLID
 
     val borderColor = when {
-        dockStyle == DockStyle.LIQUID || liquidGlass -> animatedPrimary.copy(alpha = 0.22f + 0.28f * effectiveGlassIntensity)
-        isLight -> MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
-        else -> animatedPrimary.copy(alpha = 0.22f)
+        isLiquidSurface -> animatedPrimary.copy(alpha = 0.28f + 0.30f * effectiveGlassIntensity)
+        isFrostSurface -> if (isLight) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.24f)
+        isLight -> Color.Black.copy(alpha = 0.14f)
+        else -> Color.White.copy(alpha = 0.14f)
     }
 
     val densityMultiplier = displayDensityScale.coerceIn(0.85f, 1.15f)
     val visibleTabs = AppSettings.visibleNavPages(navTabs)
 
     val paletteLabel = activeCustomPalette?.name ?: palette.label
-    val dockLabel = dockStyle.localizedLabel()
+    val surfaceLabel = effectiveSurfaceStyle.localizedLabel()
     val densityLabel = displayDensityLabel(displayDensityScale)
 
     Box(
@@ -218,7 +227,7 @@ fun AppearanceLivePreview(
                         color = animatedPrimary,
                     )
                     Text(
-                        text = "• $paletteLabel • $dockLabel • $densityLabel",
+                        text = "• $paletteLabel • $surfaceLabel • $densityLabel",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = fontFamily,
                             fontSize = 10.sp,
@@ -363,15 +372,56 @@ fun AppearanceLivePreview(
                 Spacer(Modifier.height(10.dp))
 
                 // Real Dock & MiniPlayer Reflection:
-                // Normal shows floating pill over separate dock bar; Adaptive/Liquid shows integrated dock
+                // Mirrors active Surface Style (Liquid Glass vs Frost vs Solid) and intensity/blur slider.
                 val isIntegratedDock = dockStyle != DockStyle.NORMAL
                 val miniSurfaceAlpha = when {
-                    reduceDynamicBlur -> 0.96f
-                    dockStyle == DockStyle.LIQUID || liquidGlass -> 0.52f + 0.28f * effectiveGlassIntensity
-                    dockStyle == DockStyle.ADAPTIVE -> 0.65f + 0.25f * effectiveGlassIntensity
-                    else -> 0.90f
+                    isSolidSurface || reduceDynamicBlur -> 0.98f
+                    isLiquidSurface -> 0.44f + 0.24f * effectiveGlassIntensity
+                    else -> 0.80f - 0.30f * effectiveGlassIntensity
                 }
-                val miniBackground = if (isLight) Color.White.copy(alpha = miniSurfaceAlpha) else Color(0xFF1A1C23).copy(alpha = miniSurfaceAlpha)
+                val miniBackground = when {
+                    isSolidSurface -> if (isLight) Color(0xFFEFF1F5) else Color(0xFF1D1F27)
+                    isLight -> Color.White.copy(alpha = miniSurfaceAlpha)
+                    else -> Color(0xFF1A1C23).copy(alpha = miniSurfaceAlpha)
+                }
+                val miniFrostWash = when {
+                    isFrostSurface && isLight -> Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.45f + 0.15f * (1f - effectiveGlassIntensity)),
+                            Color.Transparent,
+                        ),
+                    )
+                    isFrostSurface -> Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.14f),
+                            Color.Transparent,
+                        ),
+                    )
+                    isLiquidSurface -> Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (isLight) 0.38f else 0.22f),
+                            animatedPrimary.copy(alpha = 0.08f * effectiveGlassIntensity),
+                            Color.Transparent,
+                        ),
+                    )
+                    else -> Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                }
+                val miniRimBrush = when {
+                    isLiquidSurface -> Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.55f + 0.30f * effectiveGlassIntensity),
+                            animatedPrimary.copy(alpha = 0.30f),
+                            Color.White.copy(alpha = 0.20f),
+                        ),
+                    )
+                    isFrostSurface -> frostRimBrush
+                    else -> Brush.verticalGradient(
+                        listOf(
+                            if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.12f),
+                            if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.12f),
+                        ),
+                    )
+                }
 
                 // MiniPlayer pill
                 Box(
@@ -380,9 +430,10 @@ fun AppearanceLivePreview(
                         .height(40.dp)
                         .clip(RoundedCornerShape(percent = 50))
                         .background(miniBackground)
+                        .background(miniFrostWash)
                         .border(
-                            width = if (dockStyle == DockStyle.LIQUID || liquidGlass) 1.2.dp else 0.8.dp,
-                            color = animatedPrimary.copy(alpha = 0.20f + 0.35f * effectiveGlassIntensity),
+                            width = if (isLiquidSurface) 1.2.dp else if (isFrostSurface) 1.dp else 0.8.dp,
+                            brush = miniRimBrush,
                             shape = RoundedCornerShape(percent = 50),
                         ),
                 ) {
@@ -458,16 +509,17 @@ fun AppearanceLivePreview(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(percent = 50))
                         .background(
-                            if (isLight) {
-                                Color.White.copy(alpha = if (reduceDynamicBlur) 0.95f else 0.72f)
-                            } else {
-                                Color(0xFF15171E).copy(alpha = if (reduceDynamicBlur) 0.95f else 0.75f)
+                            when {
+                                isSolidSurface || reduceDynamicBlur -> if (isLight) Color(0xFFEFF1F5) else Color(0xFF181A22)
+                                isLiquidSurface -> if (isLight) Color.White.copy(alpha = 0.42f + 0.22f * effectiveGlassIntensity) else Color(0xFF15171E).copy(alpha = 0.45f + 0.24f * effectiveGlassIntensity)
+                                else -> if (isLight) Color.White.copy(alpha = 0.82f - 0.26f * effectiveGlassIntensity) else Color(0xFF15171E).copy(alpha = 0.78f - 0.26f * effectiveGlassIntensity)
                             },
                         )
+                        .background(miniFrostWash)
                         .border(
-                            0.8.dp,
-                            if (isIntegratedDock) animatedPrimary.copy(alpha = 0.25f) else textColor.copy(alpha = 0.10f),
-                            RoundedCornerShape(percent = 50),
+                            width = if (isLiquidSurface) 1.2.dp else if (isFrostSurface) 1.dp else 0.8.dp,
+                            brush = miniRimBrush,
+                            shape = RoundedCornerShape(percent = 50),
                         )
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -491,15 +543,14 @@ fun AppearanceLivePreview(
                             },
                         )
                         val isSelected = idx == 0
-                        val isLiquid = dockStyle == DockStyle.LIQUID || liquidGlass
                         val pillColor = when {
                             !isSelected -> Color.Transparent
-                            isLiquid -> if (isLight) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.22f)
-                            dockStyle == DockStyle.ADAPTIVE -> if (isLight) Color.Black.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.42f)
-                            else -> animatedPrimary.copy(alpha = 0.16f)
+                            isLiquidSurface -> if (isLight) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.22f)
+                            isFrostSurface -> if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f)
+                            else -> animatedPrimary.copy(alpha = 0.18f)
                         }
                         val selectedTint = when {
-                            isLiquid || dockStyle == DockStyle.ADAPTIVE -> textColor
+                            isLiquidSurface || isFrostSurface -> textColor
                             else -> animatedPrimary
                         }
                         Row(

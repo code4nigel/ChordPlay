@@ -23,11 +23,18 @@ import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasRepository
@@ -40,6 +47,8 @@ import com.music.bitchord.data.playalong.GuitarTuning
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DockStyle
 import com.music.bitchord.data.settings.LastPlayerScreen
+import com.music.bitchord.data.settings.PlayerOptionsStyle
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.playback.AndroidCoverPlayback
 import com.music.bitchord.playback.AndroidAutomixStudio
 import com.music.bitchord.playback.AudioOutputStatus
@@ -51,11 +60,18 @@ import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.playback.playalong.AndroidChordTimelineSource
 import com.music.bitchord.playback.playalong.ChordModelManager
 import com.music.bitchord.playback.playalong.ChordModelState
+import com.music.bitchord.ui.components.ActionRowStyle
+import com.music.bitchord.ui.components.LocalActionRowStyle
+import com.music.bitchord.ui.components.LocalPlayerControlBackdrop
 import com.music.bitchord.ui.components.LocalPlayerOverlayBackdrop
+import com.music.bitchord.ui.components.SleepTimerPicker
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberPacedPlayerBackdropBinding
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.components.rememberPlayerControlLiquidGlassModifier
 import com.music.bitchord.ui.components.rememberPlayerLiquidGlassSurfaceModifier
+import com.music.bitchord.ui.components.resolveEffectiveSurfaceStyle
+import com.music.bitchord.ui.components.sleepTimerStatus
+import com.music.bitchord.ui.theme.ArtworkPalette
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,14 +100,41 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     private val main = Handler(Looper.getMainLooper())
 
     private val liquidGlassFlow: StateFlow<Boolean> = combine(
-        AppSettings.liquidGlass,
-        AppSettings.dockStyle,
-    ) { glass, style ->
-        (glass || style == DockStyle.LIQUID) && isGlassSupported()
+        AppSettings.surfaceStyle,
+        AppSettings.reduceDynamicBlur,
+    ) { style, reduceBlur ->
+        resolveEffectiveSurfaceStyle(
+            selected = style,
+            glassSupported = isGlassSupported(),
+            reduceDynamicBlur = reduceBlur,
+        ) == SurfaceStyle.LIQUID_GLASS
     }.stateIn(
         scope,
         SharingStarted.Eagerly,
-        (AppSettings.liquidGlass.value || AppSettings.dockStyle.value == DockStyle.LIQUID) && isGlassSupported(),
+        resolveEffectiveSurfaceStyle(
+            selected = AppSettings.surfaceStyle.value,
+            glassSupported = isGlassSupported(),
+            reduceDynamicBlur = AppSettings.reduceDynamicBlur.value,
+        ) == SurfaceStyle.LIQUID_GLASS,
+    )
+
+    private val solidSurfaceFlow: StateFlow<Boolean> = combine(
+        AppSettings.surfaceStyle,
+        AppSettings.reduceDynamicBlur,
+    ) { style, reduceBlur ->
+        resolveEffectiveSurfaceStyle(
+            selected = style,
+            glassSupported = isGlassSupported(),
+            reduceDynamicBlur = reduceBlur,
+        ) == SurfaceStyle.SOLID
+    }.stateIn(
+        scope,
+        SharingStarted.Eagerly,
+        resolveEffectiveSurfaceStyle(
+            selected = AppSettings.surfaceStyle.value,
+            glassSupported = isGlassSupported(),
+            reduceDynamicBlur = AppSettings.reduceDynamicBlur.value,
+        ) == SurfaceStyle.SOLID,
     )
 
     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
@@ -123,6 +166,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val playerAnimationSpeed get() = AppSettings.playerAnimationSpeed
         override val reduceDynamicBlur get() = AppSettings.reduceDynamicBlur
         override val liquidGlass get() = liquidGlassFlow
+        override val solidSurface get() = solidSurfaceFlow
         override val liquidGlassIntensity get() = AppSettings.liquidGlassIntensity
         override val showNerdStats get() = AppSettings.showNerdStats
         override val smartAnalysis get() = AppSettings.smartAnalysis
@@ -141,10 +185,15 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val versionAlignmentInProgress get() = AppSettings.versionAlignmentInProgress
         override val appDesignStyle get() = AppSettings.appDesignStyle
         override val playerLayoutMode get() = AppSettings.playerLayoutMode
+        override val playerOptionsStyle get() = AppSettings.playerOptionsStyle
+        override fun setPlayerOptionsStyle(value: PlayerOptionsStyle) = AppSettings.setPlayerOptionsStyle(value)
         override val playerInterfaceStyle get() = AppSettings.playerInterfaceStyle
         override fun setPlayerInterfaceStyle(value: com.music.bitchord.data.settings.PlayerInterfaceStyle) = AppSettings.setPlayerInterfaceStyle(value)
         override val playerWaveStyle get() = AppSettings.playerWaveStyle
         override val progressBarStyle get() = AppSettings.progressBarStyle
+        override val squiggleFrequency get() = AppSettings.squiggleFrequency
+        override val squiggleStrokeWidthDp get() = AppSettings.squiggleStrokeWidthDp
+        override val squiggleSpeed get() = AppSettings.squiggleSpeed
         override fun setPlayerWaveStyle(value: com.music.bitchord.data.settings.PlayerWaveStyle) = AppSettings.setPlayerWaveStyle(value)
         override val playerCardOrder get() = AppSettings.playerCardOrder
         override val hiddenPlayerCards get() = AppSettings.hiddenPlayerCards
@@ -384,6 +433,43 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
             accentColor = accentColor,
         )
 
+    @Composable
+    override fun rememberSleepTimerUi(): SleepTimerUi {
+        val status = sleepTimerStatus()
+        return SleepTimerUi(active = status != null, label = status)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun SleepTimerSheet(hazeState: HazeState, accentColor: Color?, onDismiss: () -> Unit) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val scheme = MaterialTheme.colorScheme
+        val effectiveAccent = accentColor ?: scheme.primary
+        val palette = remember(effectiveAccent, scheme) {
+            ArtworkPalette(
+                background = Color(0xFF17181E),
+                wash = Color(0xFF1E2028),
+                elevated = Color(0xFF252730),
+                accent = effectiveAccent,
+                onBackground = Color.White,
+                onBackgroundVariant = Color.White.copy(alpha = 0.68f),
+                divider = Color.White.copy(alpha = 0.10f),
+            )
+        }
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = palette.background,
+            contentColor = palette.onBackground,
+            dragHandle = null,
+        ) {
+            CompositionLocalProvider(LocalActionRowStyle provides ActionRowStyle.Sheet) {
+                SleepTimerPicker(palette = palette, onBack = onDismiss)
+            }
+        }
+    }
+
     // The phone is the platform that can turn picked lyrics into a picture: a
     // bitmap, a canvas, the gallery and the chooser are all Android's here. The
     // desktop has no answer to it, so it never sees the pick mode at all.
@@ -420,6 +506,32 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
             LocalPlayerOverlayBackdrop provides if (captureEnabled) binding.backdrop else null,
         ) {
             content(binding.sourceModifier)
+        }
+    }
+
+    @Composable
+    override fun ProvidePlayerControlBackdrop(
+        isPlaying: Boolean,
+        liveCanvasVisible: Boolean,
+        trackKey: String,
+        content: @Composable (controlBackdropSourceModifier: Modifier) -> Unit,
+    ) {
+        val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+        val glassEnabled by liquidGlassFlow.collectAsStateWithLifecycle()
+        val captureEnabled = glassEnabled && !reduceDynamicBlur
+        val binding = rememberPacedPlayerBackdropBinding(
+            overlayOpen = true,
+            reduceDynamicBlur = reduceDynamicBlur,
+            liveCanvasVisible = liveCanvasVisible,
+            isPlaying = isPlaying,
+            trackKey = trackKey,
+            releaseDelayMs = PLAYER_OVERLAY_STILL_RELEASE_MS,
+            captureEnabled = captureEnabled,
+        )
+        CompositionLocalProvider(
+            LocalPlayerControlBackdrop provides if (captureEnabled) binding.backdrop else null,
+        ) {
+            content(if (captureEnabled) binding.sourceModifier else Modifier)
         }
     }
 

@@ -18,6 +18,7 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.ChordPlayPalette
 import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.data.settings.LibrarySourceFilter
 import com.music.bitchord.data.settings.LibraryViewMode
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.SpeedDialLayoutMode
@@ -57,8 +58,11 @@ object AndroidAppUiHost : AppUiHost {
     override fun togglePinSpeedDial(item: com.music.bitchord.data.model.ShelfItem) = AppSettings.togglePinSpeedDial(item)
     override val librarySort = AppSettings.librarySort
     override fun setLibrarySort(value: LibrarySort) = AppSettings.setLibrarySort(value)
+    override val activityStats = com.music.bitchord.data.stats.ActivityStatsStore.snapshot
     override val libraryViewMode = AppSettings.libraryViewMode
     override fun setLibraryViewMode(value: LibraryViewMode) = AppSettings.setLibraryViewMode(value)
+    override val librarySourceFilter = AppSettings.librarySourceFilter
+    override fun setLibrarySourceFilter(value: LibrarySourceFilter) = AppSettings.setLibrarySourceFilter(value)
     override val speedDialLayoutMode = AppSettings.speedDialLayoutMode
     override fun setSpeedDialLayoutMode(value: SpeedDialLayoutMode) = AppSettings.setSpeedDialLayoutMode(value)
     override val speedDialSource = AppSettings.speedDialSource
@@ -99,6 +103,7 @@ object AndroidAppUiHost : AppUiHost {
     override val reduceAnimation = AppSettings.reduceAnimation
     override val disableInfiniteLoops = AppSettings.disableInfiniteLoops
     override val idleAnimationFrameMs = AppSettings.idleAnimationFrameMs
+    override val launchIrisSettled = com.music.bitchord.ui.launch.LaunchRevealState.irisSettled
 
     /**
      * [Downloads.saved]'s ids, mirrored once into snapshot state for every row

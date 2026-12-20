@@ -13,6 +13,8 @@ package com.music.bitchord.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -27,6 +29,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -58,6 +62,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -83,6 +88,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -95,6 +101,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -102,11 +109,18 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -116,6 +130,10 @@ import kotlinx.coroutines.launch
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.LibrarySourceFilter
+import com.music.bitchord.data.settings.SurfaceStyle
+import com.music.bitchord.ui.haptics.Haptic
+import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.launch.LaunchRevealState
 import com.music.bitchord.ui.screens.ReplayYearBadge
 import com.music.bitchord.ui.theme.LocalSeasonalTheme
@@ -183,7 +201,15 @@ fun topBarHeight(): Dp =
 @Composable
 fun topBarContentPadding(): Dp = topBarHeight() + TopBarContentGap
 
+data class LibrarySourceLockupConfig(
+    val selectedSource: LibrarySourceFilter,
+    val showSpotify: Boolean,
+    val onSelectSource: (LibrarySourceFilter) -> Unit,
+    val artworkAccentColor: Color? = null,
+)
+
 data class HomeBrandLockupConfig(
+    val title: String = "ChordPlay",
     val collapseProgress: Float,
     val primaryGlowColor: Color? = null,
     val isFestivalActive: Boolean = false,
@@ -191,6 +217,7 @@ data class HomeBrandLockupConfig(
     val onFestivalClick: (() -> Unit)? = null,
     val replayYear: ReplayYearBadge? = null,
     val onCollapsedClick: () -> Unit = {},
+    val sourceSwitcher: LibrarySourceLockupConfig? = null,
 )
 
 /**
@@ -387,8 +414,8 @@ fun FrostedTopBar(
                     refreshing = refreshing,
                     pullFraction = pullFraction,
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = BAR_GUTTER, top = 4.dp),
+                        .align(Alignment.CenterStart)
+                        .padding(start = BAR_GUTTER),
                 )
             }
             // No wordmark at the leading end: the root tabs carry it above
@@ -412,7 +439,7 @@ fun FrostedTopBar(
             ) {
                 if (accessory != null) {
                     if (accessoryHasOwnSurface) {
-                        val glass = useFloatingChrome && LocalLiquidGlassEnabled.current && isGlassSupported() && !reduceDynamicBlur
+                        val glass = useFloatingChrome && rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS
                         Box(modifier = Modifier.weight(1f)) {
                             CompositionLocalProvider(LocalSearchFieldOnSurface provides true) {
                                 if (glass) {
@@ -472,8 +499,7 @@ private fun AccessoryPill(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val glass = floating && LocalLiquidGlassEnabled.current && isGlassSupported() && !reduceDynamicBlur
+    val glass = floating && rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS
     val shape = remember { SquirclePillShape() }
     Box(
         modifier = modifier
@@ -529,10 +555,11 @@ private fun HomeMorphingBrandLockup(
     val eased = t * t * (3f - 2f * t)
     val pillAlpha = ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
 
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val collapsedContentColor = if (useLiquidGlass && !reduceDynamicBlur) {
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val collapsedContentColor = if (effectiveStyle == SurfaceStyle.LIQUID_GLASS) {
         glassContentColor()
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -540,12 +567,84 @@ private fun HomeMorphingBrandLockup(
     val expandedTextColor = MaterialTheme.colorScheme.onBackground
     val titleColor = lerp(expandedTextColor, collapsedContentColor, pillAlpha)
 
+    val sourceSwitcher = config.sourceSwitcher
+    val haptics = rememberHaptics()
+    var menuExpanded by remember { mutableStateOf(false) }
+    val effectiveSelected = if (sourceSwitcher != null) {
+        if (sourceSwitcher.selectedSource == LibrarySourceFilter.SPOTIFY && !sourceSwitcher.showSpotify) {
+            LibrarySourceFilter.ALL
+        } else {
+            sourceSwitcher.selectedSource
+        }
+    } else {
+        LibrarySourceFilter.ALL
+    }
+    val availableSources = remember(sourceSwitcher?.showSpotify) {
+        buildList {
+            add(LibrarySourceFilter.ALL)
+            add(LibrarySourceFilter.YOUTUBE_MUSIC)
+            add(LibrarySourceFilter.LOCAL)
+            if (sourceSwitcher?.showSpotify == true) add(LibrarySourceFilter.SPOTIFY)
+        }
+    }
+
     val expandedIconSize = TOP_CONTROL_SIZE // 44.dp aligned with right-side TopBarAccountButton
     val collapsedIconSize = 22.dp
     val iconScale = 1f + ((collapsedIconSize / expandedIconSize) - 1f) * eased
     val glowAlpha = 1f - eased * 0.78f
     val primaryColor = MaterialTheme.colorScheme.primary
-    val haloColor = config.primaryGlowColor ?: primaryColor
+    val baseAllAccent = sourceSwitcher?.artworkAccentColor ?: config.primaryGlowColor ?: primaryColor
+    val liftedAccent = remember(effectiveSelected, baseAllAccent, isLightSurface) {
+        liftSourceOklch(rawSourceAccent(effectiveSelected, baseAllAccent), isLightSurface)
+    }
+    val animatedAccent by animateColorAsState(
+        targetValue = liftedAccent,
+        animationSpec = if (reduceAnimation) tween(0) else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "brand_lockup_source_accent",
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (menuExpanded) 180f else 0f,
+        animationSpec = if (reduceAnimation) {
+            tween(0)
+        } else {
+            spring(dampingRatio = 0.72f, stiffness = 420f)
+        },
+        label = "brand_lockup_chevron_rotation",
+    )
+    val haloColor = if (sourceSwitcher != null) animatedAccent else (config.primaryGlowColor ?: primaryColor)
+    val showCaustic = sourceSwitcher != null && effectiveStyle != SurfaceStyle.SOLID && !reduceDynamicBlur
+
+    val activeSourceName = if (sourceSwitcher != null) {
+        when (effectiveSelected) {
+            LibrarySourceFilter.ALL -> stringResource(R.string.library_source_all)
+            LibrarySourceFilter.YOUTUBE_MUSIC -> stringResource(R.string.library_source_youtube_music)
+            LibrarySourceFilter.LOCAL -> stringResource(R.string.library_source_local)
+            LibrarySourceFilter.SPOTIFY -> stringResource(R.string.library_source_spotify)
+        }
+    } else {
+        ""
+    }
+    val expandedStateText = if (sourceSwitcher != null) {
+        stringResource(
+            if (menuExpanded) R.string.library_source_expanded else R.string.library_source_collapsed,
+        )
+    } else {
+        ""
+    }
+    val triggerCd = if (sourceSwitcher != null) {
+        stringResource(R.string.library_source_switcher_cd, activeSourceName)
+    } else {
+        ""
+    }
+    val actionLabel = if (sourceSwitcher != null) {
+        stringResource(R.string.library_source_switcher_action)
+    } else {
+        ""
+    }
+    val onToggleMenu: () -> Unit = {
+        haptics.play(Haptic.Tap)
+        menuExpanded = !menuExpanded
+    }
 
     val expandedFontSize = 26.sp
     val collapsedFontSize = 16.5.sp
@@ -603,21 +702,68 @@ private fun HomeMorphingBrandLockup(
                 .width(collapsedPillWidthDp)
                 .height(TOP_CONTROL_SIZE)
                 .graphicsLayer { alpha = pillAlpha }
+                .then(
+                    if (showCaustic) {
+                        Modifier.bottomCausticGlow(
+                            color = if (effectiveSelected == LibrarySourceFilter.ALL) Color(0xFFFFF8EE) else animatedAccent,
+                            alpha = if (isLightSurface) 0.24f else 0.19f,
+                            cornerRadiusDp = 22f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(artworkPageSurface(shape = CircleShape, hazeState = hazeState))
                 .then(
+                    if (sourceSwitcher != null && effectiveSelected != LibrarySourceFilter.ALL) {
+                        Modifier
+                            .background(
+                                animatedAccent.copy(alpha = if (isLightSurface) 0.10f else 0.14f),
+                                CircleShape,
+                            )
+                            .border(
+                                width = 0.85.dp,
+                                color = animatedAccent.copy(alpha = if (isLightSurface) 0.36f else 0.42f),
+                                shape = CircleShape,
+                            )
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
                     if (t > 0.35f) {
-                        Modifier.clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = config.onCollapsedClick,
-                        )
+                        if (sourceSwitcher != null) {
+                            Modifier
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    role = Role.DropdownList,
+                                    onClickLabel = actionLabel,
+                                    onClick = onToggleMenu,
+                                )
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = triggerCd
+                                    stateDescription = expandedStateText
+                                    role = Role.DropdownList
+                                    onClick(label = actionLabel) {
+                                        menuExpanded = !menuExpanded
+                                        true
+                                    }
+                                }
+                        } else {
+                            Modifier.clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = config.onCollapsedClick,
+                            )
+                        }
                     } else {
                         Modifier
                     },
                 ),
         )
 
-        // Morphing ChordPlay icon mark + ambient artwork aura
+        // Morphing ChordPlay / active source icon mark + ambient aura
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
@@ -629,7 +775,26 @@ private fun HomeMorphingBrandLockup(
                     transformOrigin = TransformOrigin(0f, 0.5f)
                 }
                 .then(
-                    if (t <= 0.35f && config.isFestivalActive && config.onFestivalClick != null) {
+                    if (t <= 0.35f && sourceSwitcher != null) {
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                role = Role.DropdownList,
+                                onClickLabel = actionLabel,
+                                onClick = onToggleMenu,
+                            )
+                            .semantics {
+                                contentDescription = triggerCd
+                                stateDescription = expandedStateText
+                                role = Role.DropdownList
+                                onClick(label = actionLabel) {
+                                    menuExpanded = !menuExpanded
+                                    true
+                                }
+                            }
+                    } else if (t <= 0.35f && config.isFestivalActive && config.onFestivalClick != null) {
                         Modifier
                             .clip(CircleShape)
                             .clickable(
@@ -643,15 +808,69 @@ private fun HomeMorphingBrandLockup(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            ChordPlayPullRefreshIcon(
-                iconSize = expandedIconSize,
-                primaryColor = primaryColor,
-                haloColor = haloColor,
-                glowAlpha = glowAlpha,
-                refreshing = refreshing,
-                pullFraction = pullFraction,
-                reduceAnimation = reduceAnimation,
-            )
+            if (sourceSwitcher != null) {
+                AnimatedContent(
+                    targetState = effectiveSelected,
+                    transitionSpec = {
+                        if (reduceAnimation) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            (fadeIn(tween(180)) + scaleIn(
+                                initialScale = 0.58f,
+                                animationSpec = spring(dampingRatio = 0.64f, stiffness = 420f),
+                            )) togetherWith (fadeOut(tween(120)) + scaleOut(
+                                targetScale = 0.70f,
+                                animationSpec = tween(120),
+                            ))
+                        }
+                    },
+                    label = "brand_lockup_source_icon_morph",
+                ) { source ->
+                    if (source == LibrarySourceFilter.ALL) {
+                        ChordPlayPullRefreshIcon(
+                            iconSize = expandedIconSize,
+                            primaryColor = primaryColor,
+                            haloColor = haloColor,
+                            glowAlpha = glowAlpha,
+                            refreshing = refreshing,
+                            pullFraction = pullFraction,
+                            reduceAnimation = reduceAnimation,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(expandedIconSize)
+                                .clip(CircleShape)
+                                .background(
+                                    animatedAccent.copy(alpha = if (isLightSurface) 0.18f else 0.22f),
+                                    CircleShape,
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = animatedAccent.copy(alpha = if (isLightSurface) 0.42f else 0.48f),
+                                    shape = CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LibrarySourceGlyph(
+                                source = source,
+                                tint = animatedAccent,
+                                sizeDp = 24f,
+                            )
+                        }
+                    }
+                }
+            } else {
+                ChordPlayPullRefreshIcon(
+                    iconSize = expandedIconSize,
+                    primaryColor = primaryColor,
+                    haloColor = haloColor,
+                    glowAlpha = glowAlpha,
+                    refreshing = refreshing,
+                    pullFraction = pullFraction,
+                    reduceAnimation = reduceAnimation,
+                )
+            }
             if (t <= 0.35f) {
                 Box(
                     modifier = Modifier
@@ -666,18 +885,9 @@ private fun HomeMorphingBrandLockup(
             }
         }
 
-        // Morphing ChordPlay wordmark: stacked beneath icon at rest, tucked beside icon when scrolled
-        Text(
-            text = "ChordPlay",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontSize = expandedFontSize,
-                lineHeight = 30.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp,
-            ),
-            color = titleColor,
-            maxLines = 1,
-            softWrap = false,
+        // Morphing wordmark (+ dropdown chevron when acting as Library source switcher)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .onSizeChanged {
@@ -690,8 +900,56 @@ private fun HomeMorphingBrandLockup(
                     scaleX = textScale
                     scaleY = textScale
                     transformOrigin = TransformOrigin(0f, 0.5f)
-                },
-        )
+                }
+                .then(
+                    if (sourceSwitcher != null && t <= 0.35f) {
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                role = Role.DropdownList,
+                                onClickLabel = actionLabel,
+                                onClick = onToggleMenu,
+                            )
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = triggerCd
+                                stateDescription = expandedStateText
+                                role = Role.DropdownList
+                                onClick(label = actionLabel) {
+                                    menuExpanded = !menuExpanded
+                                    true
+                                }
+                            }
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            Text(
+                text = config.title,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = expandedFontSize,
+                    lineHeight = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp,
+                ),
+                color = titleColor,
+                maxLines = 1,
+                softWrap = false,
+            )
+            if (sourceSwitcher != null) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = titleColor.copy(alpha = 0.78f),
+                    modifier = Modifier
+                        .size(22.dp)
+                        .rotate(chevronRotation),
+                )
+            }
+        }
 
         // Optional festival diya stays interactive on the top row
         if (config.isFestivalActive && config.festivalThemeType == "diwali") {
@@ -719,6 +977,26 @@ private fun HomeMorphingBrandLockup(
                         haloColor = haloColor,
                         reduceAnimation = reduceAnimation,
                     ),
+            )
+        }
+
+        if (sourceSwitcher != null && menuExpanded) {
+            LibrarySourceDropdownPopup(
+                sources = availableSources,
+                selectedSource = effectiveSelected,
+                baseAllAccent = baseAllAccent,
+                effectiveStyle = effectiveStyle,
+                isLightSurface = isLightSurface,
+                reduceAnimation = reduceAnimation,
+                reduceDynamicBlur = reduceDynamicBlur,
+                hazeState = hazeState,
+                verticalOffsetDp = lerpDp(88.dp, 52.dp, eased),
+                onSelect = { chosen ->
+                    haptics.play(Haptic.Select)
+                    sourceSwitcher.onSelectSource(chosen)
+                    menuExpanded = false
+                },
+                onDismiss = { menuExpanded = false },
             )
         }
     }
@@ -999,9 +1277,8 @@ private fun ArtworkPageBackButton(
     modifier: Modifier = Modifier,
 ) {
     val shape = CircleShape
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val contentColor = if (useLiquidGlass && !reduceDynamicBlur) {
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val contentColor = if (effectiveStyle == SurfaceStyle.LIQUID_GLASS) {
         glassContentColor()
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -1080,25 +1357,21 @@ internal fun artworkPageSurface(
     hazeState: HazeState?,
 ): Modifier {
     val container = MaterialTheme.colorScheme.surface
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
 
     return Modifier
         .clip(shape)
         .then(
-            when {
-                useLiquidGlass -> Modifier.liquidGlass(shape)
-                reduceDynamicBlur || hazeState == null -> Modifier.background(container)
-                else -> Modifier.optimizedHazeEffect(
-                    state = hazeState,
-                    style = HazeMaterials.regular(container),
-                )
+            when (effectiveStyle) {
+                SurfaceStyle.LIQUID_GLASS -> Modifier
+                    .liquidGlass(shape)
+                    .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+                SurfaceStyle.FROST -> Modifier
+                    .liquidGlass(shape, hazeStateOverride = hazeState)
+                SurfaceStyle.SOLID -> Modifier
+                    .solidSurface(shape = shape, color = container)
             },
         )
-        // Keep the same explicit hairline as FloatingBottomBar. Liquid glass
-        // also has its refractive highlight, but the navbar retains this edge
-        // so these surfaces do as well.
-        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
 }
 
 /**

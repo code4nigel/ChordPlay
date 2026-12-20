@@ -1,3 +1,13 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.playback
 
 import android.content.Context
@@ -413,10 +423,24 @@ object AudioCache {
             // still held.
             ?.let { videoId ->
                 val rendition = QualityUpgrade.cacheTag(spec.uri)
-                when {
+                val primary = when {
                     rendition != null -> "$videoId#$rendition"
                     SourceResolver.canSubstituteForYouTube() -> "$videoId#alt${atmosKeySuffix()}"
                     else -> videoId
+                }
+                if (AppSettings.offlineMode.value &&
+                    rendition == null &&
+                    ::cache.isInitialized &&
+                    renditionFor(primary)?.isComplete != true
+                ) {
+                    val altKey = "$videoId#alt${atmosKeySuffix()}"
+                    when {
+                        renditionFor(videoId)?.isComplete == true -> videoId
+                        renditionFor(altKey)?.isComplete == true -> altKey
+                        else -> primary
+                    }
+                } else {
+                    primary
                 }
             }
             // A source-backed track keys on the source and its track id alone.
@@ -1719,6 +1743,57 @@ object AudioCache {
 
     /** The cache key [uri] itself resolves to right now — the rendition the player is using. */
     fun cacheKeyOf(uri: Uri): String = keyFactory.buildCacheKey(DataSpec(uri))
+
+    /**
+     * Synchronous, non-blocking check for whether [mediaId] (or [uri]) already
+     * has at least one complete audio rendition on disk in [SimpleCache].
+     *
+     * Returns false immediately if the cache has not finished initializing rather
+     * than blocking playback dispatch.
+     */
+    fun hasCompleteEntry(mediaId: String, uri: Uri? = null): Boolean {
+        if (!::cache.isInitialized) return false
+        val effectiveUri = when {
+            uri != null && shouldBypassCache(uri) -> return false
+            uri != null -> uri
+            mediaId.isBlank() ||
+                mediaId.startsWith("content://") ||
+                mediaId.startsWith("file://") ||
+                mediaId.startsWith("/") -> return false
+            else -> SourceRegistry.parseTrackKey(mediaId)?.let { (source, track) ->
+                Uri.parse(SourceRegistry.trackUri(source, track))
+            } ?: Uri.parse("bitchord://watch?v=${Uri.encode(mediaId)}")
+        }
+        return renditionsOf(effectiveUri).any { it.isComplete }
+    }
+
+    /**
+     * Non-blocking snapshot of media IDs that currently have at least one
+     * complete rendition in [SimpleCache]. Returns an empty set if the cache
+     * has not finished initializing.
+     */
+    fun completeCachedMediaIdsSnapshot(): Set<String> {
+        if (!::cache.isInitialized) return emptySet()
+        val ids = LinkedHashSet<String>()
+        for (key in cache.keys) {
+            val rendition = renditionFor(key) ?: continue
+            if (!rendition.isComplete) continue
+            val meta = runCatching { cache.getContentMetadata(key) }.getOrNull()
+            val mediaId = meta?.get(META_MEDIA_ID, null as String?)?.takeIf { it.isNotBlank() }
+                ?: key.substringBefore('#').let { base ->
+                    if ('|' in base) {
+                        val (source, track) = base.split('|', limit = 2)
+                        SourceRegistry.trackKey(source, track)
+                    } else {
+                        base
+                    }
+                }
+            if (mediaId.isNotBlank()) {
+                ids += mediaId
+            }
+        }
+        return ids
+    }
 
     private fun renditionFor(key: String): Rendition? {
         val contentLength =

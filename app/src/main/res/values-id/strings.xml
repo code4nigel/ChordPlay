@@ -2040,4 +2040,46 @@ Dengan mengaktifkan opsi ini, Anda menyetujui ketentuan ini.</string>
     <string name="player_card_song_info">Info Lagu</string>
     <string name="player_card_artist">Tentang Artis</string>
     <string name="playlist_short">Playlist</string>
+    <string name="playlist_type_local">Lokal (Di perangkat)</string>
+    <string name="saved_on_device">Disimpan di perangkat ini</string>
+    <string name="songs_added_to_playlist_skipped_local">%1$d lagu ditambahkan ke %2$s (%3$d lokal dilewati)</string>
+    <string name="offline_mode_song_not_downloaded">Mode offline aktif — lagu ini belum diunduh</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="other">Melewati %1$d lagu online dalam mode offline</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">Tidak ada lagi lagu offline di antrean</string>
+    <string name="on_device_music">Musik di Perangkat</string>
+    <string name="on_device_music_subtitle">Unduhan dan file audio lokal</string>
+    <string name="on_device_filter_all">Semua</string>
+    <string name="on_device_filter_local">Lokal</string>
+    <string name="new_local_playlist">Playlist lokal baru</string>
+    <string name="on_device_storage_permission_prompt">Izinkan akses audio untuk menyertakan file lokal di perangkat Anda.</string>
+    <string name="grant_access">Berikan akses</string>
+    <string name="no_on_device_music">Belum ada musik di perangkat</string>
+    <string name="no_local_playlists">Belum ada playlist di perangkat ini</string>
+    <string name="create">Buat</string>
+    <string name="no_downloaded_tracks">Tidak ada lagu yang diunduh</string>
+    <string name="online_only">Hanya online</string>
+    <string name="offline_detail_unavailable">Tidak tersedia saat offline</string>
+    <string name="offline_home">Beranda Offline</string>
+    <string name="offline_mode_banner_title">Mode offline aktif</string>
+    <string name="offline_mode_banner_subtitle">Hanya menampilkan musik yang tersedia di perangkat ini</string>
+    <string name="go_online">Kembali online</string>
+    <string name="shuffle_all">Acak semua</string>
+    <string name="offline_playlists">Playlist offline</string>
+    <string name="on_device_albums">Album di perangkat</string>
+    <string name="on_device_songs">Lagu di perangkat</string>
+    <string name="offline_home_empty_subtitle">Unduh lagu atau izinkan akses penyimpanan untuk mendengarkan saat offline.</string>
+    <string name="grant_storage_access">Berikan akses penyimpanan</string>
+    <string name="turn_off_offline_mode">Matikan mode offline</string>
+    <string name="add_custom_folder">+ Tambah folder khusus</string>
+    <string name="add_custom_folder_subtitle">Pilih folder tambahan atau direktori kartu SD untuk dipindai</string>
+    <string name="remove_folder">Hapus folder</string>
+    <string name="custom_folder_badge">Folder khusus</string>
+    <string name="selected_audio_folders">Folder untuk dipindai</string>
+    <string name="no_folders_selected">Tidak ada folder dipilih</string>
+    <string name="no_folders_selected_subtitle">Berikan izin audio atau tambahkan folder khusus untuk dipindai</string>
+    <plurals name="folder_track_count">
+        <item quantity="other">%d lagu</item>
+    </plurals>
 </resources>

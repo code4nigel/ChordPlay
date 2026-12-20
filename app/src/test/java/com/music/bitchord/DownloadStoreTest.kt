@@ -1,13 +1,26 @@
+/*
+ * Copyright (C) 2024-2026 Kushagra Singh and BitChord contributors <https://github.com/kushagrasinghx/BitChord>
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord
 
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
+import com.music.bitchord.data.settings.DownloadFormat
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.sources.SourceResolver
 import com.music.bitchord.data.sources.StreamRequest
 import com.music.bitchord.download.DownloadStore
 import com.music.bitchord.download.SavedSongMetadata
+import com.music.bitchord.download.resolveYouTubeRequireM4a
 import com.music.bitchord.download.resolvedDownloadDates
 import com.music.bitchord.download.youtubeDownloadBadge
 import kotlinx.serialization.json.Json
@@ -134,6 +147,68 @@ class DownloadStoreTest {
     @Test
     fun `a row with nothing to name it falls back to the video id`() {
         assertEquals("xyz789.m4a", DownloadStore.fileNameFor(song("", "", "xyz789"), "m4a"))
+    }
+
+    @Test
+    fun `stemFor returns sanitized filename without extension`() {
+        assertEquals(
+            "Arijit Singh - Kesariya",
+            DownloadStore.stemFor(song("Kesariya", "Arijit Singh")),
+        )
+        assertEquals("xyz789", DownloadStore.stemFor(song("", "", "xyz789")))
+    }
+
+    @Test
+    fun `nomedia is allowed only in non-audio companion subfolders`() {
+        assertFalse(DownloadStore.allowsNoMedia(DownloadStore.SUBFOLDER_AUDIO))
+        assertTrue(DownloadStore.allowsNoMedia(DownloadStore.SUBFOLDER_LYRICS))
+        assertTrue(DownloadStore.allowsNoMedia(DownloadStore.SUBFOLDER_INFO))
+        assertTrue(DownloadStore.allowsNoMedia(DownloadStore.SUBFOLDER_THUMBNAILS))
+    }
+
+    @Test
+    fun `custom download location enforces m4a even in auto mode`() {
+        assertFalse(
+            resolveYouTubeRequireM4a(
+                exportDownloads = false,
+                format = DownloadFormat.AUTO,
+                saveToCustomDownloadLocation = false,
+            ),
+        )
+        assertTrue(
+            resolveYouTubeRequireM4a(
+                exportDownloads = false,
+                format = DownloadFormat.AUTO,
+                saveToCustomDownloadLocation = true,
+            ),
+        )
+        assertTrue(
+            resolveYouTubeRequireM4a(
+                exportDownloads = true,
+                format = DownloadFormat.AUTO,
+                saveToCustomDownloadLocation = false,
+            ),
+        )
+        assertTrue(
+            resolveYouTubeRequireM4a(
+                exportDownloads = false,
+                format = DownloadFormat.M4A,
+                saveToCustomDownloadLocation = false,
+            ),
+        )
+        assertTrue(
+            resolveYouTubeRequireM4a(
+                exportDownloads = false,
+                format = DownloadFormat.MP3,
+                saveToCustomDownloadLocation = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `default custom bundle paths use Downloads Audio folder`() {
+        assertTrue(DownloadStore.CUSTOM_DEFAULT_RELATIVE_ROOT.endsWith("Music/ChordPlay/Downloads"))
+        assertTrue(DownloadStore.CUSTOM_DEFAULT_AUDIO_RELATIVE_PATH.endsWith("Music/ChordPlay/Downloads/Audio"))
     }
 
     // ---- What quality is kept ----------------------------------------------

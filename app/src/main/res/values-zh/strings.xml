@@ -2042,4 +2042,46 @@
     <string name="player_card_song_info">歌曲信息</string>
     <string name="player_card_artist">关于艺人</string>
     <string name="playlist_short">歌单</string>
+    <string name="playlist_type_local">本地（设备上）</string>
+    <string name="saved_on_device">已保存在此设备上</string>
+    <string name="songs_added_to_playlist_skipped_local">已将 %1$d 首歌曲添加到 %2$s（已跳过 %3$d 首本地歌曲）</string>
+    <string name="offline_mode_song_not_downloaded">离线模式已开启 — 此歌曲未下载</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="other">离线模式下已跳过 %1$d 首在线歌曲</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">队列中没有更多离线歌曲</string>
+    <string name="on_device_music">设备上的音乐</string>
+    <string name="on_device_music_subtitle">已下载与本地音频文件</string>
+    <string name="on_device_filter_all">全部</string>
+    <string name="on_device_filter_local">本地</string>
+    <string name="new_local_playlist">新建本地歌单</string>
+    <string name="on_device_storage_permission_prompt">允许访问音频以包含设备上的本地音乐文件。</string>
+    <string name="grant_access">授予权限</string>
+    <string name="no_on_device_music">设备上暂无音乐</string>
+    <string name="no_local_playlists">此设备上暂无歌单</string>
+    <string name="create">创建</string>
+    <string name="no_downloaded_tracks">没有已下载的歌曲</string>
+    <string name="online_only">仅限在线</string>
+    <string name="offline_detail_unavailable">离线时不可用</string>
+    <string name="offline_home">离线主页</string>
+    <string name="offline_mode_banner_title">已开启离线模式</string>
+    <string name="offline_mode_banner_subtitle">仅显示此设备上可用的音乐</string>
+    <string name="go_online">切换至在线</string>
+    <string name="shuffle_all">全部随机播放</string>
+    <string name="offline_playlists">离线播放列表</string>
+    <string name="on_device_albums">设备上的专辑</string>
+    <string name="on_device_songs">设备上的歌曲</string>
+    <string name="offline_home_empty_subtitle">下载歌曲或允许存储访问权限即可在离线时收听。</string>
+    <string name="grant_storage_access">授予存储权限</string>
+    <string name="turn_off_offline_mode">关闭离线模式</string>
+    <string name="add_custom_folder">+ 添加自定义文件夹</string>
+    <string name="add_custom_folder_subtitle">选择要扫描的其他文件夹或 SD 卡目录</string>
+    <string name="remove_folder">移除文件夹</string>
+    <string name="custom_folder_badge">自定义文件夹</string>
+    <string name="selected_audio_folders">要扫描的文件夹</string>
+    <string name="no_folders_selected">未选择文件夹</string>
+    <string name="no_folders_selected_subtitle">授予音频权限或添加自定义文件夹以扫描</string>
+    <plurals name="folder_track_count">
+        <item quantity="other">%d 首歌曲</item>
+    </plurals>
 </resources>

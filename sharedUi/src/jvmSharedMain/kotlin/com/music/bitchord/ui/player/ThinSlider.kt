@@ -143,7 +143,31 @@ fun ThinSlider(
     // beat; a version swap's crossfade follows the audio engine and fades when it finishes.
     // An Automix blend has its own treatment — the beat pulse — and keeps the fill.
     val persistedProgressBarStyle by PlayerPlatform.host.settings.progressBarStyle.collectAsStateWithLifecycle()
+    val squiggleFrequency by PlayerPlatform.host.settings.squiggleFrequency.collectAsStateWithLifecycle()
+    val squiggleStrokeWidthDp by PlayerPlatform.host.settings.squiggleStrokeWidthDp.collectAsStateWithLifecycle()
+    val squiggleSpeed by PlayerPlatform.host.settings.squiggleSpeed.collectAsStateWithLifecycle()
+    val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
+    val disableInfiniteLoops by PlayerPlatform.host.settings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val progressBarStyle = styleOverride ?: persistedProgressBarStyle
+    val animateSquiggle = progressBarStyle == ProgressBarStyle.SQUIGGLE &&
+        !reduceAnimation &&
+        !disableInfiniteLoops &&
+        squiggleSpeed > 0.01f
+    val squigglePhase = if (animateSquiggle) {
+        val transition = rememberInfiniteTransition(label = "thinSquiggle")
+        val animPhase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "thinSquigglePhase",
+        )
+        animPhase
+    } else {
+        0f
+    }
     val sheenVisible = shownLoading || (mixing && mixPulse?.active != true)
     val fillFactor by animateFloatAsState(
         targetValue = if (sheenVisible) 0f else 1f,
@@ -254,14 +278,11 @@ fun ThinSlider(
                         )
                     }
 
-                    progressBarStyle == ProgressBarStyle.OG_WAVE ||
-                        progressBarStyle == ProgressBarStyle.AURORA_SILK ||
-                        progressBarStyle == ProgressBarStyle.AUDIO_GRAPH ||
-                        progressBarStyle == ProgressBarStyle.SQUIGGLE -> {
-                        val isSquiggle = progressBarStyle == ProgressBarStyle.SQUIGGLE
+                    progressBarStyle == ProgressBarStyle.NEON_WAVE -> {
                         val midY = size.height / 2f
-                        val amp = if (isSquiggle) size.height * 0.45f else size.height * 0.3f
-                        val freq = if (isSquiggle) 0.14f else 0.06f
+                        val amp = size.height * 0.42f
+                        val freq = 0.09f
+                        val strokePx = (size.height * 0.44f).coerceAtLeast(2.2.dp.toPx())
                         val path = Path()
                         val steps = (barWidth / 3f).toInt().coerceIn(16, 120)
                         for (i in 0..steps) {
@@ -272,19 +293,154 @@ fun ThinSlider(
                         }
                         drawPath(
                             path = path,
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(barColor.copy(alpha = alpha * 0.35f), Color.White.copy(alpha = alpha * 0.42f)),
+                                startX = 0f,
+                                endX = barWidth.coerceAtLeast(1f),
+                            ),
+                            style = Stroke(
+                                width = strokePx + 3.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            ),
+                        )
+                        drawPath(
+                            path = path,
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(barColor.copy(alpha = alpha * 0.72f), Color.White.copy(alpha = alpha)),
+                                startX = 0f,
+                                endX = barWidth.coerceAtLeast(1f),
+                            ),
+                            style = Stroke(
+                                width = strokePx,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            ),
+                        )
+                        val thumbRadius = (size.height * 0.56f).coerceAtLeast(3.2.dp.toPx())
+                        val thumbCenter = Offset(barWidth.coerceAtMost(size.width), midY)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(barColor.copy(alpha = alpha * 0.55f), Color.Transparent),
+                                center = thumbCenter,
+                                radius = thumbRadius * 2.2f,
+                            ),
+                            radius = thumbRadius * 2.2f,
+                            center = thumbCenter,
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = alpha),
+                            radius = thumbRadius * 0.78f,
+                            center = thumbCenter,
+                        )
+                    }
+
+                    progressBarStyle == ProgressBarStyle.SILK_STRANDS -> {
+                        val midY = size.height / 2f
+                        val steps = (barWidth / 3f).toInt().coerceIn(16, 120)
+                        val layerAlphas = floatArrayOf(alpha * 0.38f, alpha * 0.65f, alpha * 0.96f)
+                        val layerAmps = floatArrayOf(size.height * 0.50f, size.height * 0.40f, size.height * 0.32f)
+                        val layerWidths = floatArrayOf(
+                            (size.height * 0.46f).coerceAtLeast(2.4.dp.toPx()),
+                            (size.height * 0.38f).coerceAtLeast(2.0.dp.toPx()),
+                            (size.height * 0.30f).coerceAtLeast(1.6.dp.toPx()),
+                        )
+                        for (layerIndex in 0..2) {
+                            val path = Path()
+                            val phaseOffset = layerIndex * 0.95f
+                            val amp = layerAmps[layerIndex]
+                            val color = if (layerIndex == 2) Color.White.copy(alpha = layerAlphas[layerIndex]) else barColor.copy(alpha = layerAlphas[layerIndex])
+                            for (i in 0..steps) {
+                                val x = (i.toFloat() / steps) * barWidth
+                                val env = (x / 12f).coerceIn(0f, 1f) * ((barWidth - x) / 8f).coerceIn(0f, 1f)
+                                val y = midY + sin(x * 0.08f - phaseOffset) * amp * env
+                                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                            }
+                            drawPath(
+                                path = path,
+                                color = color,
+                                style = Stroke(
+                                    width = layerWidths[layerIndex],
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round,
+                                ),
+                            )
+                        }
+                        val thumbRadius = (size.height * 0.58f).coerceAtLeast(3.4.dp.toPx())
+                        val thumbCenter = Offset(barWidth.coerceAtMost(size.width), midY)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(barColor.copy(alpha = alpha * 0.55f), Color.Transparent),
+                                center = thumbCenter,
+                                radius = thumbRadius * 2.2f,
+                            ),
+                            radius = thumbRadius * 2.2f,
+                            center = thumbCenter,
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = alpha),
+                            radius = thumbRadius * 0.85f,
+                            center = thumbCenter,
+                        )
+                        drawCircle(
+                            color = barColor,
+                            radius = thumbRadius * 0.46f,
+                            center = thumbCenter,
+                        )
+                    }
+
+                    progressBarStyle == ProgressBarStyle.OG_WAVE ||
+                        progressBarStyle == ProgressBarStyle.AURORA_SILK ||
+                        progressBarStyle == ProgressBarStyle.AUDIO_GRAPH ||
+                        progressBarStyle == ProgressBarStyle.SQUIGGLE -> {
+                        val isSquiggle = progressBarStyle == ProgressBarStyle.SQUIGGLE
+                        val midY = size.height / 2f
+                        val amp = if (isSquiggle) size.height * 0.45f else size.height * 0.3f
+                        val freq = if (isSquiggle) {
+                            0.14f * squiggleFrequency.coerceIn(0.5f, 2.2f)
+                        } else {
+                            0.06f
+                        }
+                        val phaseOffset = if (isSquiggle && animateSquiggle) {
+                            squigglePhase * squiggleSpeed * 2.2f
+                        } else {
+                            0f
+                        }
+                        val strokePx = if (isSquiggle) {
+                            (squiggleStrokeWidthDp.coerceIn(1.8f, 5.5f) * 0.72f).dp.toPx()
+                                .coerceIn(1.5.dp.toPx(), size.height * 0.85f)
+                        } else {
+                            (size.height * 0.42f).coerceAtLeast(2.2.dp.toPx())
+                        }
+                        val path = Path()
+                        val steps = (barWidth / 3f).toInt().coerceIn(16, 160)
+                        for (i in 0..steps) {
+                            val x = (i.toFloat() / steps) * barWidth
+                            val env = (x / 12f).coerceIn(0f, 1f) * ((barWidth - x) / 8f).coerceIn(0f, 1f)
+                            val y = midY + sin(x * freq - phaseOffset) * amp * env
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = path,
                             color = barColor,
                             style = Stroke(
-                                width = (size.height * 0.42f).coerceAtLeast(2.2.dp.toPx()),
+                                width = strokePx,
                                 cap = StrokeCap.Round,
                                 join = StrokeJoin.Round,
                             ),
                         )
                         if (isSquiggle) {
-                            drawRoundRect(
+                            val dotRadius = (if (dragging) 4.6.dp else 3.6.dp).toPx()
+                            val dotCenter = Offset(barWidth.coerceAtLeast(dotRadius), midY)
+                            drawCircle(
+                                color = barColor.copy(alpha = if (dragging) 0.38f else 0.24f),
+                                radius = dotRadius * 1.9f,
+                                center = dotCenter,
+                            )
+                            drawCircle(
                                 color = barColor,
-                                topLeft = Offset((barWidth - 1.5.dp.toPx()).coerceAtLeast(0f), midY - size.height * 0.65f),
-                                size = Size(3.dp.toPx(), size.height * 1.3f),
-                                cornerRadius = CornerRadius(1.5.dp.toPx()),
+                                radius = dotRadius,
+                                center = dotCenter,
                             )
                         }
                     }

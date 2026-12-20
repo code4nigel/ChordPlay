@@ -437,4 +437,18 @@
     <string name="share_lyrics">Share lyrics</string>
     <string name="import_csv">Import CSV</string>
     <string name="import_csv_subtitle">From Metrolist or CSV file</string>
+    <string name="library_badge_local">Locale</string>
+    <string name="library_badge_online_only">Solo online</string>
+    <string name="library_filter_all">Tutto</string>
+    <string name="library_filter_on_device">Sul dispositivo</string>
+    <string name="no_on_device_playlists">Ancora nessuna playlist sul dispositivo</string>
+    <string name="no_local_playlists">Ancora nessuna playlist locale</string>
+    <string name="offline_search_hint">Cerca download, musica locale e nella cache</string>
+    <string name="search_badge_cached">Nella cache</string>
+    <string name="offline_search_banner_mode">Modalità offline attiva</string>
+    <string name="offline_search_banner_no_connection">Nessuna connessione Internet</string>
+    <string name="offline_search_banner_subtitle">Ricerca tra download, file locali e musica nella cache</string>
+    <string name="offline_search_go_online">Vai online</string>
+    <string name="offline_search_empty">Cerca tra download, audio locali, brani nella cache e playlist offline.</string>
+    <string name="offline_search_no_results">Nessun risultato offline per “%1$s”.</string>
 </resources>

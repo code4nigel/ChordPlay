@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,6 +83,12 @@ private val MINI_LYRIC_EASING = CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
 private const val MINI_LYRIC_SETTLE_MS = 400
 private const val MINI_LYRIC_SCROLL_MS = 420
 
+private fun lyricsPreviewInactiveWeight(active: FontWeight): FontWeight = when {
+    active.weight >= FontWeight.ExtraBold.weight -> FontWeight.SemiBold
+    active.weight >= FontWeight.Bold.weight -> FontWeight.Medium
+    else -> FontWeight.Normal
+}
+
 /**
  * Spotify-style fixed-height frosted mini Lyrics card shown below the portrait player deck.
  */
@@ -102,6 +109,9 @@ internal fun PortraitLyricsCard(
     val accents = rememberLiftedArtworkAccents(palette)
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val customStyle by LyricsStyleManager.style.collectAsStateWithLifecycle()
+    val lyricsFontFamily = rememberLyricsFontFamily(customStyle)
+    val activeWeight = customStyle.weightChoice.weight
 
     val (_, surfaceModifier) = rememberPortraitCardSurface(
         accents = accents,
@@ -203,11 +213,15 @@ internal fun PortraitLyricsCard(
                             isPlaying = isPlaying,
                             reduceDynamicBlur = reduceDynamicBlur,
                             reduceAnimation = reduceAnimation,
+                            fontFamily = lyricsFontFamily,
+                            activeWeight = activeWeight,
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
                         PlainLyricsPreviewLines(
                             lines = lyrics,
+                            fontFamily = lyricsFontFamily,
+                            activeWeight = activeWeight,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -240,8 +254,11 @@ private fun SyncedLyricsPreviewLines(
     isPlaying: Boolean,
     reduceDynamicBlur: Boolean,
     reduceAnimation: Boolean,
+    fontFamily: FontFamily,
+    activeWeight: FontWeight,
     modifier: Modifier = Modifier,
 ) {
+    val inactiveWeight = lyricsPreviewInactiveWeight(activeWeight)
     val clock = rememberLyricClock(trackKey = trackKey, playhead = playhead, isPlaying = isPlaying)
     val activeRows by remember(lines, clock) {
         derivedStateOf { activeLyricRows(lines, clock.longValue) }
@@ -340,9 +357,10 @@ private fun SyncedLyricsPreviewLines(
                 )
 
                 val lineStyle = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = fontFamily,
                     fontSize = if (isActive) 21.sp else 15.5.sp,
                     lineHeight = if (isActive) 27.sp else 20.sp,
-                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
+                    fontWeight = if (isActive) activeWeight else inactiveWeight,
                 )
 
                 val rowModifier = Modifier
@@ -391,8 +409,11 @@ private fun SyncedLyricsPreviewLines(
 @Composable
 private fun PlainLyricsPreviewLines(
     lines: List<LyricLine>,
+    fontFamily: FontFamily,
+    activeWeight: FontWeight,
     modifier: Modifier = Modifier,
 ) {
+    val inactiveWeight = lyricsPreviewInactiveWeight(activeWeight)
     val preview = remember(lines) {
         lines.map { it.text.trim() }.filter { it.isNotEmpty() }.take(8)
     }
@@ -421,9 +442,10 @@ private fun PlainLyricsPreviewLines(
                 Text(
                     text = text,
                     style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = fontFamily,
                         fontSize = 16.sp,
                         lineHeight = 22.sp,
-                        fontWeight = if (index == 0) FontWeight.Bold else FontWeight.SemiBold,
+                        fontWeight = if (index == 0) activeWeight else inactiveWeight,
                     ),
                     color = Color.White.copy(alpha = if (index == 0) 0.96f else 0.74f),
                     maxLines = 2,

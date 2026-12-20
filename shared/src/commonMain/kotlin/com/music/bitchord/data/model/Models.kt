@@ -1,3 +1,13 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.data.model
 
 import kotlin.math.roundToInt
@@ -147,6 +157,10 @@ data class Song(
     val episode: EpisodeInfo? = null,
     /** True when this entry represents an audiobook chapter (e.g. LibriVox). */
     val isAudiobook: Boolean = false,
+    /** Optional 1-based track number within the disc/album (used for local album ordering). */
+    val trackNumber: Int? = null,
+    /** Optional 1-based disc number within a multi-disc album (used for local album ordering). */
+    val discNumber: Int? = null,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY
@@ -154,6 +168,18 @@ data class Song(
     /** True when this track is on the local device rather than streamed from YouTube. */
     val isLocal: Boolean
         get() = localUri != null || localPath != null || videoId.startsWith("content://") || videoId.startsWith("file://")
+
+    /**
+     * True when this track exists only on the device (no YouTube Music videoId)
+     * and therefore cannot be added to YouTube Music playlists.
+     * Downloaded YouTube Music tracks retain their YTM [videoId] alongside [localUri],
+     * so they return `false` here.
+     */
+    val isLocalOnly: Boolean
+        get() = videoId.startsWith("local:") ||
+            videoId.startsWith("content://") ||
+            videoId.startsWith("file://") ||
+            (localUri != null && videoId == localUri)
 
     /** Backward-compatibility constructor for callers passing legacy [fromAutoplay]. */
     constructor(
@@ -446,6 +472,7 @@ data class ShelfItem(
     val artistIds: List<String> = emptyList(),
     val durationText: String? = null,
     val isPodcastEpisode: Boolean = false,
+    val collageThumbnailUrls: List<String> = emptyList(),
 )
 
 /** What the browse id of a podcast show's page starts with. */
@@ -710,7 +737,8 @@ data class UserPlaylist(
     val subtitle: String,
     val thumbnailUrl: String?,
 ) {
-    val browseId: String get() = "VL$playlistId"
+    val browseId: String
+        get() = if (playlistId.startsWith("local:") || playlistId.startsWith("VL")) playlistId else "VL$playlistId"
 }
 
 /**

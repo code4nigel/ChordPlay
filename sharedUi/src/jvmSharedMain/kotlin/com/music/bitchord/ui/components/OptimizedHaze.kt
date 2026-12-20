@@ -1,5 +1,17 @@
+/*
+ * Copyright (C) 2026 Shivanshu (code4nigel) <https://github.com/code4nigel/ChordPlay>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.music.bitchord.ui.components
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -10,6 +22,26 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+
+@OptIn(ExperimentalHazeApi::class)
+private val DefaultOptimizedHazeBlock: HazeEffectScope.() -> Unit = {
+    inputScale = HazeInputScale.Fixed(DEFAULT_FROST_INPUT_SCALE)
+}
+
+@OptIn(ExperimentalHazeApi::class)
+private val LiveMenuFrostBlock: HazeEffectScope.() -> Unit = {
+    inputScale = HazeInputScale.Fixed(LIVE_FROST_INPUT_SCALE)
+}
+
+@OptIn(ExperimentalHazeApi::class)
+private data class ChainedHazeBlock(
+    val block: HazeEffectScope.() -> Unit,
+) : (HazeEffectScope) -> Unit {
+    override fun invoke(scope: HazeEffectScope) {
+        scope.inputScale = HazeInputScale.Fixed(DEFAULT_FROST_INPUT_SCALE)
+        block(scope)
+    }
+}
 
 /**
  * Keeps Haze's visual style while allowing it to reduce its sampling resolution.
@@ -29,10 +61,11 @@ fun Modifier.optimizedHazeEffect(
     state: HazeState,
     style: HazeStyle = HazeStyle.Unspecified,
     block: (HazeEffectScope.() -> Unit)? = null,
-): Modifier = hazeEffect(state, style) {
-    inputScale = HazeInputScale.Fixed(0.33f)
-    block?.invoke(this)
-}
+): Modifier = hazeEffect(
+    state = state,
+    style = style,
+    block = if (block == null) DefaultOptimizedHazeBlock else ChainedHazeBlock(block),
+)
 
 /**
  * The frost of the iOS menu panel: what is behind blurred well past legibility,
@@ -51,6 +84,11 @@ fun menuFrost(fill: Color, alpha: Float = MENU_FROST_ALPHA): HazeStyle = HazeSty
     fallbackTint = HazeTint(fill),
 )
 
+/** Remembers [menuFrost] keyed on [fill] and [alpha] to avoid invalidating Haze caches on recomposition. */
+@Composable
+fun rememberMenuFrost(fill: Color, alpha: Float = MENU_FROST_ALPHA): HazeStyle =
+    remember(fill, alpha) { menuFrost(fill = fill, alpha = alpha) }
+
 /**
  * [menuFrost] blurred live off [state] rather than off a still — for a panel
  * over something that keeps moving under it, the player's full-screen Spotify
@@ -58,11 +96,11 @@ fun menuFrost(fill: Color, alpha: Float = MENU_FROST_ALPHA): HazeStyle = HazeSty
  * under a blur this wide and a slab this opaque, more pixels than that are not
  * there to be seen.
  */
+@OptIn(ExperimentalHazeApi::class)
 fun Modifier.liveMenuFrost(state: HazeState, fill: Color): Modifier =
-    optimizedHazeEffect(state = state, style = menuFrost(fill)) {
-        inputScale = HazeInputScale.Fixed(LIVE_FROST_INPUT_SCALE)
-    }
+    hazeEffect(state = state, style = menuFrost(fill), block = LiveMenuFrostBlock)
 
+private const val DEFAULT_FROST_INPUT_SCALE = 0.33f
 private const val LIVE_FROST_INPUT_SCALE = 0.10f
 
 /** How much of the slab covers the frost on the player's drawers and popups. */

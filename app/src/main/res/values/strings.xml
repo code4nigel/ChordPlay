@@ -45,6 +45,8 @@
     <string name="on_device">On Device</string>
     <string name="playlists">Playlists</string>
     <string name="new_playlist">New playlist</string>
+    <string name="playlist_type_local">Local (On-device)</string>
+    <string name="saved_on_device">Saved on this device</string>
     <string name="saved_to_youtube_music">Saved to YouTube Music</string>
     <string name="sign_in">Sign in</string>
     <string name="sign_out">Sign out</string>
@@ -80,6 +82,7 @@
     <string name="run_in_background">Run in background</string>
     <string name="songs_added_title">Songs Added!</string>
     <string name="songs_added_to_playlist">Added %1$d songs to %2$s</string>
+    <string name="songs_added_to_playlist_skipped_local">Added %1$d songs to %2$s (%3$d local skipped)</string>
     <string name="add_to_library">Add to library</string>
     <string name="remove_from_library">Remove from library</string>
     <string name="subscribe">Subscribe</string>
@@ -206,6 +209,9 @@
     <string name="widget_pill_label">Now playing 4×1</string>
     <string name="widget_pill_description">The track with Like, Shuffle and playback controls, in a single row.</string>
     <string name="widget_preview_pill">Song title - Artist</string>
+    <string name="widget_speed_dial_name">Speed dial</string>
+    <string name="widget_speed_dial_description">Quick access to your Speed Dial songs, albums, playlists, and artists.</string>
+    <string name="widget_speed_dial_title">Speed dial</string>
     <string name="download_quality">Download quality</string>
     <string name="download_wifi_only">Download over Wi-Fi only</string>
     <string name="convert_to_audio">Convert to audio</string>
@@ -1364,6 +1370,12 @@
     <string name="player_layout_vinyl">Vinyl Turntable</string>
     <string name="player_layout_vinyl_desc">Spinning vinyl record sliding out from sleeve with moving tonearm</string>
 
+    <string name="player_options_style">Player Options Style</string>
+    <string name="player_options_style_compact">Compact</string>
+    <string name="player_options_style_compact_desc">Minimal 3-dot action capsule beside the track title</string>
+    <string name="player_options_style_pills">Scrolling Pill Strip</string>
+    <string name="player_options_style_pills_desc">Horizontal glass action pills beneath the track title</string>
+
     <string name="breathing_artwork_aura">Breathing Artwork Aura</string>
     <string name="breathing_artwork_aura_desc">Subtle ambient artwork glow pulsing with audio playback</string>
     <string name="landscape_display_header">Landscape &amp; In-Car Display</string>
@@ -1440,6 +1452,18 @@
     <string name="dock_style_liquid_desc">Integrated player dock with real refracting liquid glass</string>
     <string name="adaptive_dock_blur">Dock blur intensity</string>
     <string name="adaptive_dock_blur_subtitle">Backdrop frost strength for Adaptive dock</string>
+    <!-- Global Surface Style -->
+    <string name="surface_style">Surface Style</string>
+    <string name="surface_style_liquid_glass">Liquid Glass</string>
+    <string name="surface_style_frost">Frost</string>
+    <string name="surface_style_solid">Solid</string>
+    <string name="surface_style_liquid_glass_desc">Optical lens refraction, blur, and specular highlights across glass surfaces</string>
+    <string name="surface_style_frost_desc">Smooth diffused frosted acrylic blur with subtle specular rims</string>
+    <string name="surface_style_solid_desc">Crisp matte high-contrast surfaces with minimal GPU overhead</string>
+    <string name="surface_style_unavailable">Optical glass requires Android 12+; falling back to Frost</string>
+    <string name="surface_style_blur_reduced">Reduce dynamic blur is enabled — showing matte solid surfaces</string>
+    <string name="frost_blur_intensity">Frost blur intensity</string>
+    <string name="frost_blur_intensity_subtitle">Backdrop blur strength across dock, mini-player, top bars, sheets, and menus</string>
 
     <!-- Lyrics Highlight Focus Position -->
     <string name="lyrics_highlight_position">Highlight Line Position</string>
@@ -1463,6 +1487,7 @@
     <string name="song_info_unavailable">Not available</string>
     <string name="song_info_error">Some information could not be loaded.</string>
     <string name="song_info_retry">Retry</string>
+    <string name="comments">Comments</string>
 
     <string name="no_video_version">No video version</string>
     <string name="no_audio_version">No audio version</string>
@@ -1962,4 +1987,59 @@
     <string name="csv_import_ytm_requires_signin">Sign in to YouTube Music to create a cloud playlist.</string>
     <string name="csv_import_no_songs">No valid songs were found in this CSV file.</string>
     <string name="csv_import_failed">Couldn\'t import the CSV: %1$s</string>
+    <string name="offline_mode_song_not_downloaded">Offline mode is on — this song isn\'t downloaded</string>
+    <plurals name="offline_mode_skipped_online_songs">
+        <item quantity="one">Skipped %1$d online song in offline mode</item>
+        <item quantity="other">Skipped %1$d online songs in offline mode</item>
+    </plurals>
+    <string name="offline_mode_no_more_offline_songs">No more offline songs in queue</string>
+    <string name="on_device_music">On-Device Music</string>
+    <string name="on_device_music_subtitle">Downloads and local audio files</string>
+    <string name="on_device_filter_all">All</string>
+    <string name="on_device_filter_local">Local</string>
+    <string name="new_local_playlist">New local playlist</string>
+    <string name="on_device_storage_permission_prompt">Allow audio access to include local files stored on your device.</string>
+    <string name="grant_access">Grant access</string>
+    <string name="no_on_device_music">No on-device music yet</string>
+    <string name="no_local_playlists">No playlists on this device yet</string>
+    <string name="create">Create</string>
+    <string name="no_downloaded_tracks">No downloaded tracks</string>
+    <string name="online_only">Online only</string>
+    <string name="offline_detail_unavailable">Not available offline</string>
+    <string name="offline_home">Offline Home</string>
+    <string name="offline_mode_banner_title">Offline mode is on</string>
+    <string name="offline_mode_banner_subtitle">Showing only music available on this device</string>
+    <string name="go_online">Go online</string>
+    <string name="shuffle_all">Shuffle all</string>
+    <string name="offline_playlists">Offline playlists</string>
+    <string name="on_device_albums">On-device albums</string>
+    <string name="on_device_songs">On-device songs</string>
+    <string name="offline_home_empty_subtitle">Download songs or allow storage access to listen while offline.</string>
+    <string name="grant_storage_access">Grant storage access</string>
+    <string name="turn_off_offline_mode">Turn off offline mode</string>
+    <string name="add_custom_folder">+ Add custom folder</string>
+    <string name="add_custom_folder_subtitle">Pick an extra folder or SD card directory to scan</string>
+    <string name="remove_folder">Remove folder</string>
+    <string name="custom_folder_badge">Custom folder</string>
+    <string name="selected_audio_folders">Folders to scan</string>
+    <string name="no_folders_selected">No folders selected</string>
+    <string name="no_folders_selected_subtitle">Grant audio permission or add a custom folder to scan</string>
+    <plurals name="folder_track_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+
+    <!-- Library Source Switcher -->
+    <string name="library_source_all">All</string>
+    <string name="library_source_all_subtitle">YouTube Music, Local &amp; connected sources</string>
+    <string name="library_source_youtube_music">YouTube Music</string>
+    <string name="library_source_youtube_music_subtitle">Cloud library, liked songs &amp; playlists</string>
+    <string name="library_source_local">Local</string>
+    <string name="library_source_local_subtitle">Downloads, device folders &amp; local playlists</string>
+    <string name="library_source_spotify">Spotify</string>
+    <string name="library_source_spotify_subtitle">Linked Spotify playlists</string>
+    <string name="library_source_switcher_cd">Library source: %1$s</string>
+    <string name="library_source_switcher_action">Switch library source</string>
+    <string name="library_source_expanded">Expanded</string>
+    <string name="library_source_collapsed">Collapsed</string>
 </resources>

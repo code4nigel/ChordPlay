@@ -33,6 +33,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.ui.player.AndroidPlayerHost
 import com.music.bitchord.ui.player.PlayerPlatform
 import com.music.bitchord.data.canvas.CanvasCache
+import com.music.bitchord.data.LocalAudioArtFetcher
 import com.music.bitchord.data.smb.SmbCoverFetcher
 import com.music.bitchord.data.webdav.WebDavCoilAuth
 import com.music.bitchord.data.canvas.SpotifyToken
@@ -190,6 +191,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
         // PlaybackService because the Replay page reads it from the UI side and
         // both live in this process — one owner, one directory.
         ListeningStats.init(this)
+        com.music.bitchord.data.stats.ActivityStatsStore.init(this)
         com.music.bitchord.data.stats.PeerListening.init(this)
         com.music.bitchord.data.backup.DriveBackup.init(this)
         // After AppSettings, whose switch decides whether half of it runs.
@@ -338,6 +340,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
             // the header is attached per request instead. See WebDavCoilAuth.
             .components {
                 add(WebDavCoilAuth())
+                // Covers for local/reinstalled audio tracks (Thumbnails/, embedded tags, WebM, albumart).
+                add(LocalAudioArtFetcher.Factory(this@BitChordApplication))
                 // Covers filed on the SMB share; anything else falls
                 // through to Coil's own fetchers. See SmbCoverFetcher.
                 add(SmbCoverFetcher.Factory())

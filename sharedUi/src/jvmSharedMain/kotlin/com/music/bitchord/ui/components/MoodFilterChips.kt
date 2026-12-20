@@ -177,6 +177,7 @@ fun MoodFilterChips(
 ) {
     val rowState = rememberLazyListState()
     val haptics = rememberHaptics()
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val fadeLeft by remember { derivedStateOf { rowState.canScrollBackward } }
     val fadeRight by remember { derivedStateOf { rowState.canScrollForward } }
 
@@ -222,6 +223,15 @@ fun MoodFilterChips(
                 isSelected = HomeMood.ALL == selectedMood,
                 accentColors = accentColors,
                 seasonalWinter = seasonalWinter,
+                modifier = if (reduceAnimation) {
+                    Modifier
+                } else {
+                    Modifier.animateItem(
+                        fadeInSpec = tween(220),
+                        placementSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        fadeOutSpec = tween(160),
+                    )
+                },
                 onClick = {
                     if (HomeMood.ALL != selectedMood) {
                         haptics.play(Haptic.Tap)
@@ -235,6 +245,15 @@ fun MoodFilterChips(
                 ReplayMoodPill(
                     badge = replayYear,
                     seasonalWinter = seasonalWinter,
+                    modifier = if (reduceAnimation) {
+                        Modifier
+                    } else {
+                        Modifier.animateItem(
+                            fadeInSpec = tween(220),
+                            placementSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            fadeOutSpec = tween(160),
+                        )
+                    },
                 )
             }
         }
@@ -244,6 +263,15 @@ fun MoodFilterChips(
                 isSelected = mood == selectedMood,
                 accentColors = accentColors,
                 seasonalWinter = seasonalWinter,
+                modifier = if (reduceAnimation) {
+                    Modifier
+                } else {
+                    Modifier.animateItem(
+                        fadeInSpec = tween(220),
+                        placementSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        fadeOutSpec = tween(160),
+                    )
+                },
                 onClick = {
                     if (mood != selectedMood) {
                         haptics.play(Haptic.Tap)
@@ -272,6 +300,7 @@ private var replayPillLoopsCompleted = 0
 private fun ReplayMoodPill(
     badge: ReplayYearBadge,
     seasonalWinter: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
@@ -320,7 +349,7 @@ private fun ReplayMoodPill(
     val interactionSource = remember { MutableInteractionSource() }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .defaultMinSize(minHeight = 36.dp)
             .clip(CircleShape)
             .background(baseFill)
@@ -414,6 +443,7 @@ private fun MoodChip(
     isSelected: Boolean,
     accentColors: List<Color>,
     seasonalWinter: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -486,7 +516,7 @@ private fun MoodChip(
     val chipLabel = mood.localizedLabel()
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .defaultMinSize(minHeight = 36.dp)
             .then(
                 if (isSelected) {

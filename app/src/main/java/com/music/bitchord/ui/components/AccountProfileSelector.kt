@@ -55,6 +55,7 @@ import com.music.bitchord.R
 import com.music.bitchord.auth.GoogleAccountSession
 import com.music.bitchord.auth.YouTubeProfile
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -107,9 +108,8 @@ fun AccountProfileSelector(
     modifier: Modifier = Modifier,
 ) {
     var managing by remember { mutableStateOf(false) }
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
     val activeArtworkUrl by AppSettings.activeTrackArtworkUrl.collectAsStateWithLifecycle()
     val customPalettes by AppSettings.customPalettes.collectAsStateWithLifecycle()
 
@@ -155,15 +155,16 @@ fun AccountProfileSelector(
                 .elasticMenuTouch(enabled = !reduceAnimation)
                 .clip(shape)
                 .then(
-                    if (reduceDynamicBlur) {
-                        Modifier.background(MaterialTheme.colorScheme.surface)
-                    } else if (liquidGlass && isGlassSupported()) {
-                        Modifier.liquidGlass(shape = shape)
-                    } else {
-                        Modifier.optimizedHazeEffect(
-                            state = hazeState,
-                            style = HazeMaterials.thin(MaterialTheme.colorScheme.surface),
+                    when (effectiveStyle) {
+                        SurfaceStyle.SOLID -> Modifier.solidSurface(
+                            shape = shape,
+                            color = MaterialTheme.colorScheme.surface,
                         )
+                        SurfaceStyle.FROST -> Modifier.liquidGlass(
+                            shape = shape,
+                            hazeStateOverride = hazeState,
+                        )
+                        SurfaceStyle.LIQUID_GLASS -> Modifier.liquidGlass(shape = shape)
                     },
                 )
                 .clickable(
@@ -324,7 +325,6 @@ fun AccountProfileSelector(
     }
 
     if (showSavePresetDialog) {
-        val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported() && !reduceDynamicBlur
         val dialogShape = RoundedCornerShape(22.dp)
         val submitPreset = {
             val finalName = presetNameInput.trim().ifBlank { "Style ${customPalettes.size + 1}" }
@@ -363,13 +363,16 @@ fun AccountProfileSelector(
                         .fillMaxWidth()
                         .clip(dialogShape)
                         .then(
-                            when {
-                                reduceDynamicBlur -> Modifier.background(MaterialTheme.colorScheme.surface)
-                                useLiquidGlass -> Modifier.liquidGlass(shape = dialogShape)
-                                else -> Modifier.optimizedHazeEffect(
-                                    state = hazeState,
-                                    style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
+                            when (effectiveStyle) {
+                                SurfaceStyle.SOLID -> Modifier.solidSurface(
+                                    shape = dialogShape,
+                                    color = MaterialTheme.colorScheme.surface,
                                 )
+                                SurfaceStyle.FROST -> Modifier.liquidGlass(
+                                    shape = dialogShape,
+                                    hazeStateOverride = hazeState,
+                                )
+                                SurfaceStyle.LIQUID_GLASS -> Modifier.liquidGlass(shape = dialogShape)
                             },
                         )
                         .border(GLASS_EDGE_WIDTH, activeAccent.copy(alpha = 0.28f), dialogShape),

@@ -61,6 +61,10 @@ fun compactCount(raw: String): String {
 
 /** Loaded only when requested. Counts belong to this exact upload, never a search match. */
 object SongInfoRepository {
+    /** Optional provider returning persisted offline info for downloaded/local tracks. */
+    @Volatile
+    var offlineProvider: ((Song) -> SongInfo?)? = null
+
     private val client = HttpClient(OkHttp) {
         engine { preconfigured = Http.client }
         install(HttpTimeout) { requestTimeoutMillis = 15_000 }
@@ -68,7 +72,9 @@ object SongInfoRepository {
 
     suspend fun load(song: Song): SongInfo = withContext(Dispatchers.IO) {
         if (song.localUri != null || !Regex("[A-Za-z0-9_-]{11}").matches(song.videoId)) {
-            return@withContext SongInfo(album = song.albumName)
+            return@withContext offlineProvider?.invoke(song)?.let { offline ->
+                offline.copy(album = offline.album ?: song.albumName)
+            } ?: SongInfo(album = song.albumName)
         }
         val statistics = async {
             attempt {

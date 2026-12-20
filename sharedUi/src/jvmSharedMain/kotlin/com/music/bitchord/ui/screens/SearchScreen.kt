@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.foundation.horizontalScroll
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,11 +51,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -72,9 +76,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -179,9 +185,14 @@ fun SearchScreen(
      * about the results, and the switcher would just push them down.
      */
     sourceSwitcher: (@Composable () -> Unit)? = null,
+    isOffline: Boolean = false,
+    offlineModeEnabled: Boolean = false,
+    onGoOnline: (() -> Unit)? = null,
+    songBadges: Map<String, OfflineSearchBadge> = emptyMap(),
+    browseBadges: Map<String, OfflineSearchBadge> = emptyMap(),
 ) {
     val activeSearchSource = searchSource
-    val isSearchingNonYoutube = activeSearchSource != SearchSource.YOUTUBE
+    val isSearchingNonYoutube = isOffline || activeSearchSource != SearchSource.YOUTUBE
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -204,14 +215,14 @@ fun SearchScreen(
     // MainViewModel.suggestions. Nothing below it is worth showing while it is
     // up: the results are for whatever was searched before this edit began,
     // and so are the filter tabs above them.
-    val suggesting = suggestions.isNotEmpty() && activeSearchSource == SearchSource.YOUTUBE
+    val suggesting = !isOffline && suggestions.isNotEmpty() && activeSearchSource == SearchSource.YOUTUBE
     // Live media results arrive from the parallel typeahead pipeline; show
     // them only while the user is still typing (suggestions visible), so they
     // appear as a dropdown beneath the text completions rather than floating
     // after the search has committed.
     val showTypeahead = typeaheadResults.isNotEmpty() && suggesting
-    LaunchedEffect(listState, results, loadingMore) {
-        if (results !is UiState.Success) return@LaunchedEffect
+    LaunchedEffect(listState, results, loadingMore, isOffline) {
+        if (isOffline || results !is UiState.Success) return@LaunchedEffect
         snapshotFlow {
             val layout = listState.layoutInfo
             (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
@@ -233,16 +244,24 @@ fun SearchScreen(
                     onQueryChange = onQueryChange,
                     onSubmit = onSubmit,
                     focusRequester = focusRequester,
-                    placeholder = when (activeSearchSource) {
-                        SearchSource.LOCAL -> stringResource(Res.string.search_library_hint)
-                        SearchSource.LIBRARY -> "Search saved playlists, albums, artists and tracks"
-                        SearchSource.ADDONS -> stringResource(Res.string.search_addons_hint)
-                        SearchSource.YOUTUBE -> stringResource(Res.string.search_hint)
+                    placeholder = when {
+                        isOffline -> stringResource(Res.string.offline_search_hint)
+                        activeSearchSource == SearchSource.LOCAL -> stringResource(Res.string.search_library_hint)
+                        activeSearchSource == SearchSource.LIBRARY -> "Search saved playlists, albums, artists and tracks"
+                        activeSearchSource == SearchSource.ADDONS -> stringResource(Res.string.search_addons_hint)
+                        else -> stringResource(Res.string.search_hint)
                     },
                     modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 4.dp),
                 )
             }
-            if (sourceSwitcher != null) {
+            if (isOffline) {
+                OfflineSearchStatusBanner(
+                    offlineModeEnabled = offlineModeEnabled,
+                    onGoOnline = onGoOnline,
+                    modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 6.dp),
+                )
+            }
+            if (sourceSwitcher != null && !isOffline) {
                 AnimatedVisibility(
                     visible = query.isEmpty(),
                     enter = fadeIn() + expandVertically(),
@@ -256,11 +275,12 @@ fun SearchScreen(
             // The filters only mean something once there is a result set to narrow;
             // they stay up for an empty or failed search too, or picking a filter
             // that finds nothing would take away the control needed to leave it.
-            val currentFilters = when (activeSearchSource) {
-                SearchSource.LOCAL -> LOCAL_FILTERS
-                SearchSource.LIBRARY -> LIBRARY_FILTERS
-                SearchSource.YOUTUBE -> SearchFilter.entries
-                SearchSource.ADDONS -> emptyList()
+            val currentFilters = when {
+                isOffline -> OFFLINE_FILTERS
+                activeSearchSource == SearchSource.LOCAL -> LOCAL_FILTERS
+                activeSearchSource == SearchSource.LIBRARY -> LIBRARY_FILTERS
+                activeSearchSource == SearchSource.YOUTUBE -> SearchFilter.entries
+                else -> emptyList()
             }
             if (results != null && !suggesting && currentFilters.isNotEmpty()) {
                 PillSegmentedControl(
@@ -285,13 +305,13 @@ fun SearchScreen(
                 contentPadding = searchBottomPadding,
             ) {
             when {
-                activeSearchSource == SearchSource.LOCAL && results == null -> item(key = "local:empty", contentType = LazyContent.MESSAGE) {
+                !isOffline && activeSearchSource == SearchSource.LOCAL && results == null -> item(key = "local:empty", contentType = LazyContent.MESSAGE) {
                     MessageState(stringResource(Res.string.search_library_empty))
                 }
-                activeSearchSource == SearchSource.LIBRARY && results == null -> item(key = "library:empty", contentType = LazyContent.MESSAGE) {
+                !isOffline && activeSearchSource == SearchSource.LIBRARY && results == null -> item(key = "library:empty", contentType = LazyContent.MESSAGE) {
                     MessageState("Search your saved playlists, albums, artists and tracks.")
                 }
-                activeSearchSource == SearchSource.ADDONS && results == null -> item(key = "addons:empty", contentType = LazyContent.MESSAGE) {
+                !isOffline && activeSearchSource == SearchSource.ADDONS && results == null -> item(key = "addons:empty", contentType = LazyContent.MESSAGE) {
                     MessageState(stringResource(Res.string.search_addons_empty))
                 }
                 suggesting -> {
@@ -319,7 +339,12 @@ fun SearchScreen(
                     }
                 }
                 results == null -> if (history.isEmpty()) {
-                    item(key = "search:empty", contentType = LazyContent.MESSAGE) { MessageState(stringResource(Res.string.search_empty)) }
+                    item(key = if (isOffline) "offline:empty" else "search:empty", contentType = LazyContent.MESSAGE) {
+                        MessageState(
+                            if (isOffline) stringResource(Res.string.offline_search_empty)
+                            else stringResource(Res.string.search_empty),
+                        )
+                    }
                 } else {
                     recentSearches(
                         history = history,
@@ -334,13 +359,14 @@ fun SearchScreen(
                 results is UiState.Error -> item(key = "search:error", contentType = LazyContent.MESSAGE) { MessageState(results.message) }
                 results is UiState.Success -> {
                     if (results.data.isEmpty()) {
-                        item(key = if (isSearchingNonYoutube) "library:no-match" else "search:no-match", contentType = LazyContent.MESSAGE) {
+                        item(key = if (isOffline) "offline:no-match" else if (isSearchingNonYoutube) "library:no-match" else "search:no-match", contentType = LazyContent.MESSAGE) {
                             MessageState(
-                                when (activeSearchSource) {
-                                    SearchSource.LOCAL -> stringResource(Res.string.search_library_no_results, query.trim())
-                                    SearchSource.LIBRARY -> "Nothing in your library matches \"${query.trim()}\"."
-                                    SearchSource.ADDONS -> stringResource(Res.string.search_addons_no_results, query.trim())
-                                    SearchSource.YOUTUBE -> stringResource(Res.string.search_empty)
+                                when {
+                                    isOffline -> stringResource(Res.string.offline_search_no_results, query.trim())
+                                    activeSearchSource == SearchSource.LOCAL -> stringResource(Res.string.search_library_no_results, query.trim())
+                                    activeSearchSource == SearchSource.LIBRARY -> "Nothing in your library matches \"${query.trim()}\"."
+                                    activeSearchSource == SearchSource.ADDONS -> stringResource(Res.string.search_addons_no_results, query.trim())
+                                    else -> stringResource(Res.string.search_empty)
                                 }
                             )
                         }
@@ -396,8 +422,8 @@ fun SearchScreen(
                                                 }
                                             )
                                         }
-                                        LaunchedEffect(row.song.videoId, userPlaylists, activeSearchSource) {
-                                            if (activeSearchSource == SearchSource.LIBRARY && !row.song.isLocal && row.song.videoId.isNotEmpty() && cachedPlaylistNames.isEmpty()) {
+                                        LaunchedEffect(row.song.videoId, userPlaylists, activeSearchSource, isOffline) {
+                                            if (!isOffline && activeSearchSource == SearchSource.LIBRARY && !row.song.isLocal && row.song.videoId.isNotEmpty() && cachedPlaylistNames.isEmpty()) {
                                                 val result = YtMusicRepository.getPlaylistsContainingSong(row.song.videoId)
                                                 result.onSuccess { containingIds ->
                                                     containingIds.forEach { pid -> PlaylistMembershipCache.add(pid, row.song.videoId) }
@@ -405,11 +431,17 @@ fun SearchScreen(
                                                 }
                                             }
                                         }
+                                        val offlineBadge = if (isOffline) {
+                                            songBadges[offlineSearchSongKey(row.song)]
+                                        } else {
+                                            null
+                                        }
                                         SongRow(
                                             song = row.song,
-                                            showSourceQuality = activeSearchSource == SearchSource.ADDONS,
+                                            showSourceQuality = !isOffline && activeSearchSource == SearchSource.ADDONS,
+                                            downloadedTint = if (offlineBadge != null) null else MaterialTheme.colorScheme.primary,
                                             onClick = {
-                                                if (row.song.isLocal || activeSearchSource == SearchSource.ADDONS) {
+                                                if (isOffline || row.song.isLocal || activeSearchSource == SearchSource.ADDONS) {
                                                     onLibrarySongClick(tracks, tracks.indexOf(row.song).coerceAtLeast(0))
                                                 } else {
                                                     onSongClick(tracks, tracks.indexOf(row.song).coerceAtLeast(0))
@@ -421,16 +453,30 @@ fun SearchScreen(
                                             isPlaying = isPlaying && row.song.isSameTrackAs(currentSong),
                                             searchPlayingStyle = true,
                                             activeTint = PlayingAccent,
-                                            badge = if (cachedPlaylistNames.isNotEmpty()) {
-                                                { PlaylistMembershipBadge(cachedPlaylistNames) }
-                                            } else null,
+                                            badge = when {
+                                                offlineBadge != null -> {
+                                                    { OfflineSearchBadgePill(offlineBadge) }
+                                                }
+                                                cachedPlaylistNames.isNotEmpty() -> {
+                                                    { PlaylistMembershipBadge(cachedPlaylistNames) }
+                                                }
+                                                else -> null
+                                            },
                                         )
                                     }
-                                    is SearchResult.Browse -> BrowseRow(
-                                        item = row.item,
-                                        onClick = { onBrowseClick(row.item) },
-                                        onLongPress = onBrowseLongPress?.let { { it(row.item) } },
-                                    )
+                                    is SearchResult.Browse -> {
+                                        val browseBadge = if (isOffline) {
+                                            browseBadges[row.item.browseId]
+                                        } else {
+                                            null
+                                        }
+                                        BrowseRow(
+                                            item = row.item,
+                                            onClick = { onBrowseClick(row.item) },
+                                            onLongPress = onBrowseLongPress?.let { { it(row.item) } },
+                                            badge = browseBadge?.let { b -> { OfflineSearchBadgePill(b) } },
+                                        )
+                                    }
                                 }
                                 if (index < section.rows.lastIndex) {
                                     HorizontalDivider(
@@ -456,6 +502,12 @@ fun SearchScreen(
 }
 }
 
+private val OFFLINE_FILTERS = listOf(
+    SearchFilter.ALL,
+    SearchFilter.SONGS,
+    SearchFilter.PLAYLISTS,
+)
+
 private val LOCAL_FILTERS = listOf(
     SearchFilter.ALL,
     SearchFilter.SONGS,
@@ -468,6 +520,135 @@ private val LIBRARY_FILTERS = listOf(
     SearchFilter.ARTISTS,
     SearchFilter.PLAYLISTS,
 )
+
+@Composable
+private fun OfflineSearchStatusBanner(
+    offlineModeEnabled: Boolean,
+    onGoOnline: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        scheme.surfaceVariant.copy(alpha = 0.82f),
+                        scheme.surfaceVariant.copy(alpha = 0.56f),
+                    ),
+                ),
+            )
+            .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.55f), shape)
+            .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(scheme.primary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CloudOff,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(
+                    if (offlineModeEnabled) Res.string.offline_search_banner_mode
+                    else Res.string.offline_search_banner_no_connection,
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(Res.string.offline_search_banner_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (offlineModeEnabled && onGoOnline != null) {
+            Row(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 36.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary)
+                    .clickable(role = Role.Button, onClick = onGoOnline)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Wifi,
+                    contentDescription = null,
+                    tint = scheme.onPrimary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = stringResource(Res.string.offline_search_go_online),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineSearchBadgePill(
+    badge: OfflineSearchBadge,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val (labelRes, container, content) = when (badge) {
+        OfflineSearchBadge.DOWNLOADED -> Triple(
+            Res.string.downloaded,
+            scheme.primary.copy(alpha = 0.14f),
+            scheme.primary,
+        )
+        OfflineSearchBadge.LOCAL -> Triple(
+            Res.string.library_badge_local,
+            scheme.secondaryContainer.copy(alpha = 0.85f),
+            scheme.onSecondaryContainer,
+        )
+        OfflineSearchBadge.CACHED -> Triple(
+            Res.string.search_badge_cached,
+            scheme.tertiaryContainer.copy(alpha = 0.85f),
+            scheme.onTertiaryContainer,
+        )
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(container)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = content,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
 
 @Composable
 fun PlaylistMembershipBadge(
@@ -911,7 +1092,12 @@ private fun RecentSearchEntityRow(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun BrowseRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() -> Unit)? = null) {
+internal fun BrowseRow(
+    item: BrowseItem,
+    onClick: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
+    badge: (@Composable () -> Unit)? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -944,13 +1130,24 @@ internal fun BrowseRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() -
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = item.subtitle.ifBlank { item.type.name.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase(Locale.ROOT) } },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val displaySubtitle = item.subtitle.ifBlank {
+                item.type.name.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase(Locale.ROOT) }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (badge != null) {
+                    badge()
+                }
+                Text(
+                    text = displaySubtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

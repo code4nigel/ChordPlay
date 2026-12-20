@@ -129,7 +129,8 @@ internal class PlayerCollapse(panels: PlayerPanelState, animated: State<Float>) 
     val p: () -> Float = {
         val queueOwnsCollapse = !panels.lyricsOpen && !panels.playAlongOpen &&
             (panels.queueOpen || panels.queueDragging || panels.queueSlide.floatValue > 0.001f)
-        if (queueOwnsCollapse) panels.queueSlide.floatValue else animated.value
+        val raw = if (queueOwnsCollapse) panels.queueSlide.floatValue else animated.value
+        raw.coerceIn(0f, 1f)
     }
     val started by derivedStateOf { p() > 0f }
     val atRest by derivedStateOf { p() == 0f }
@@ -190,7 +191,7 @@ internal fun BoxScope.PortraitLyricsPane(
         reduceMotion = lyricsTranslation.reduceMotion,
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 60.dp)
+            .padding(top = 68.dp)
             .offset {
                 if (visible) IntOffset.Zero else IntOffset(100_000, 0)
             }
@@ -281,7 +282,7 @@ internal fun PortraitQueuePane(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 60.dp)
+            .padding(top = 68.dp)
             .offset {
                 if (visible) IntOffset.Zero else IntOffset(100_000, 0)
             }
@@ -356,7 +357,7 @@ internal fun PortraitPlayAlongPane(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 60.dp)
+            .padding(top = 68.dp)
             .offset {
                 if (visible) IntOffset.Zero else IntOffset(100_000, 0)
             }

@@ -67,6 +67,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.GLASS_EDGE_WIDTH
 import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
+import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.ui.components.THUMB_RIM
 import com.music.bitchord.ui.components.THUMB_SHEEN
 import com.music.bitchord.ui.components.backdrop.Backdrop
@@ -113,7 +115,7 @@ internal fun SegmentedControl(
     val glassDensity = rememberFrostedGlassDensity()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val lens = LocalLiquidGlassEnabled.current && isGlassSupported() && !reduceDynamicBlur &&
+    val lens = rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     val count = options.size

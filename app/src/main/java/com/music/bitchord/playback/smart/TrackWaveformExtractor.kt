@@ -19,19 +19,23 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.PlayerWaveStyle
 import com.music.bitchord.data.settings.TrackAudioWaveform
 import com.music.bitchord.playback.AudioCache
+import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.pow
 
 /**
  * Produces normalized 96-bin whole-track audio amplitude bars ([TrackAudioWaveform])
  * for [PlayerWaveStyle.AUDIO_GRAPH].
  *
- * Uses existing [TrackAnalyzer] [WaveformPeaks] when already available, and otherwise
- * runs a zero-allocation streaming MediaCodec pass ([AudioDecoder.decodeWaveformBins])
- * that updates progressively (~160 ms) as audio decodes or downloads — avoiding large PCM
- * allocations and keeping both legacy and modern Android devices responsive.
+ * Lookup order before decoding:
+ * 1. In-memory LRU cache ([memoryCache])
+ * 2. Compact binary disk cache ([WaveformDiskCache])
+ * 3. In-memory or persisted [TrackAnalyzer] [WaveformPeaks]
+ * 4. Fast sparse-seek MediaCodec extraction ([AudioDecoder.decodeWaveformBinsFast]) using a
+ *    direct [android.os.ParcelFileDescriptor] for local files (with sequential fallback)
  */
 @UnstableApi
 internal class TrackWaveformExtractor(
@@ -40,10 +44,11 @@ internal class TrackWaveformExtractor(
     private val analyzer: TrackAnalyzer,
 ) {
     private val resolver by lazy { context.contentResolver }
+    private val diskCache = WaveformDiskCache(directoryOf = { File(context.filesDir, WaveformDiskCache.DIRECTORY) })
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "chordplay-wave-extractor").apply {
             isDaemon = true
-            priority = Thread.NORM_PRIORITY - 1
+            priority = Thread.NORM_PRIORITY
         }
     }
 
@@ -54,12 +59,11 @@ internal class TrackWaveformExtractor(
         },
     )
     private val lastAttemptedPrefix = ConcurrentHashMap<String, Long>()
+    private val inFlightKeys = ConcurrentHashMap.newKeySet<String>()
+    private val pendingActiveCount = AtomicInteger(0)
 
     @Volatile
     private var activeTrackId: String? = null
-
-    @Volatile
-    private var inFlightKey: String? = null
 
     fun setActiveTrack(trackId: String?, uri: Uri?, durationMs: Long) {
         activeTrackId = trackId
@@ -72,7 +76,7 @@ internal class TrackWaveformExtractor(
         val cached = memoryCache[trackId]
         if (cached != null) {
             AppSettings.activeTrackWaveform.value = cached
-            if (cached.measuredFraction >= 0.96f) return
+            if (cached.measuredFraction >= COMPLETE_THRESHOLD) return
         } else {
             AppSettings.activeTrackWaveform.value = null
         }
@@ -82,10 +86,22 @@ internal class TrackWaveformExtractor(
     }
 
     fun request(trackId: String, uri: Uri?, durationMs: Long) {
+        submit(trackId = trackId, uri = uri, durationMs = durationMs, isPrefetch = false)
+    }
+
+    /**
+     * Warms [memoryCache] and [diskCache] for an upcoming queued track without interrupting
+     * active-track extraction or mutating [AppSettings.activeTrackWaveform] unless it becomes current.
+     */
+    fun prefetch(trackId: String, uri: Uri?, durationMs: Long) {
+        submit(trackId = trackId, uri = uri, durationMs = durationMs, isPrefetch = true)
+    }
+
+    private fun submit(trackId: String, uri: Uri?, durationMs: Long, isPrefetch: Boolean) {
         if (trackId.isBlank() || uri == null) return
         if (AppSettings.playerWaveStyle.value != PlayerWaveStyle.AUDIO_GRAPH) return
 
-        val existingComplete = memoryCache[trackId]?.takeIf { it.measuredFraction >= 0.96f }
+        val existingComplete = memoryCache[trackId]?.takeIf { it.measuredFraction >= COMPLETE_THRESHOLD }
         if (existingComplete != null) {
             if (activeTrackId == trackId) AppSettings.activeTrackWaveform.value = existingComplete
             return
@@ -104,13 +120,23 @@ internal class TrackWaveformExtractor(
             if (effectiveDur > 0.0) {
                 val fromAnalyzer = resamplePeaks(trackId, analyzerWave, effectiveDur)
                 if (fromAnalyzer != null) {
-                    if ((memoryCache[trackId]?.measuredFraction ?: 0f) <= fromAnalyzer.measuredFraction) {
-                        memoryCache[trackId] = fromAnalyzer
+                    val isComplete = fromAnalyzer.measuredFraction >= ANALYZER_COMPLETE_THRESHOLD
+                    val normalizedWave = if (isComplete) {
+                        TrackAudioWaveform(trackId = trackId, bars = fromAnalyzer.bars, measuredFraction = 1f)
+                    } else {
+                        fromAnalyzer
                     }
+                    storeInMemory(trackId, normalizedWave)
                     if (activeTrackId == trackId) {
                         AppSettings.activeTrackWaveform.value = memoryCache[trackId]
                     }
-                    if (fromAnalyzer.measuredFraction >= 0.95f) return
+                    if (isComplete) {
+                        executor.execute {
+                            Process.setThreadPriority(Process.THREAD_PRIORITY_LESS_FAVORABLE)
+                            diskCache.put(diskKeyFor(trackId, uri), normalizedWave.bars)
+                        }
+                        return
+                    }
                 }
             }
         }
@@ -121,6 +147,7 @@ internal class TrackWaveformExtractor(
             Long.MAX_VALUE
         } else {
             val best = bestAvailableRendition(uri) ?: return
+            if (isPrefetch && !best.isComplete) return
             if (best.isComplete) Long.MAX_VALUE else best.cachedPrefix
         }
         val prevAttempt = lastAttemptedPrefix[trackId]
@@ -129,16 +156,23 @@ internal class TrackWaveformExtractor(
         }
 
         val jobKey = "$trackId:$currentPrefix"
-        if (inFlightKey == jobKey) return
-        inFlightKey = jobKey
+        if (!inFlightKeys.add(jobKey)) return
 
+        if (!isPrefetch) pendingActiveCount.incrementAndGet()
         executor.execute {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            Process.setThreadPriority(
+                if (isPrefetch) Process.THREAD_PRIORITY_LESS_FAVORABLE else Process.THREAD_PRIORITY_DEFAULT,
+            )
             try {
-                if (activeTrackId != trackId) return@execute
-                extractInternal(trackId, uri, durationSec)
+                if (isPrefetch) {
+                    if (pendingActiveCount.get() > 0 && activeTrackId != trackId) return@execute
+                } else {
+                    if (activeTrackId != trackId) return@execute
+                }
+                extractInternal(trackId, uri, durationSec, isPrefetch)
             } finally {
-                if (inFlightKey == jobKey) inFlightKey = null
+                if (!isPrefetch) pendingActiveCount.decrementAndGet()
+                inFlightKeys.remove(jobKey)
             }
         }
     }
@@ -151,52 +185,122 @@ internal class TrackWaveformExtractor(
         return partial.takeIf { it.cachedPrefix >= MIN_PARTIAL_BYTES }
     }
 
-    private fun extractInternal(trackId: String, uri: Uri, durationHintSec: Double) {
-        val local = LocalAudioSource.isLocal(uri)
-        val openSource: () -> MediaDataSource?
-        val completeContainer: Boolean
+    private fun extractInternal(trackId: String, uri: Uri, durationHintSec: Double, isPrefetch: Boolean) {
+        val shouldAbort: () -> Boolean = {
+            if (isPrefetch) {
+                pendingActiveCount.get() > 0 && activeTrackId != trackId
+            } else {
+                activeTrackId != trackId
+            }
+        }
+        if (shouldAbort()) return
 
-        if (local) {
-            lastAttemptedPrefix[trackId] = Long.MAX_VALUE
-            openSource = { LocalAudioSource.open(resolver, uri) }
-            completeContainer = true
-        } else {
-            val chosen = bestAvailableRendition(uri) ?: return
-            lastAttemptedPrefix[trackId] = if (chosen.isComplete) Long.MAX_VALUE else chosen.cachedPrefix
-            completeContainer = chosen.isComplete
-            openSource = { cache.renditionDataSource(uri, chosen) }
+        // 1. Check in-memory cache again in case another job just finished it.
+        memoryCache[trackId]?.takeIf { it.measuredFraction >= COMPLETE_THRESHOLD }?.let { cached ->
+            if (activeTrackId == trackId) AppSettings.activeTrackWaveform.value = cached
+            return
         }
 
-        if (activeTrackId != trackId) return
+        // 2. Check compact binary disk cache.
+        val diskKey = diskKeyFor(trackId, uri)
+        diskCache.get(diskKey)?.let { persistedBars ->
+            val wave = TrackAudioWaveform(trackId = trackId, bars = persistedBars, measuredFraction = 1f)
+            memoryCache[trackId] = wave
+            if (activeTrackId == trackId) {
+                AppSettings.activeTrackWaveform.value = wave
+            }
+            return
+        }
 
-        val scan = openSource()?.use { source ->
-            AudioDecoder.decodeWaveformBins(
-                source = source,
-                binCount = BAR_COUNT,
-                durationHintSeconds = durationHintSec,
-                abort = { activeTrackId != trackId },
-                onProgress = { bins, hasData, partialFrac, _ ->
-                    if (activeTrackId != trackId) return@decodeWaveformBins
-                    val normalized = normalizeBars(bins, hasData) ?: return@decodeWaveformBins
-                    val existing = memoryCache[trackId]
-                    val nextFrac = partialFrac.coerceIn(0.05f, 0.94f)
-                    if (existing == null || nextFrac > existing.measuredFraction + 0.04f) {
-                        val partialWave = TrackAudioWaveform(
-                            trackId = trackId,
-                            bars = normalized,
-                            measuredFraction = nextFrac,
-                        )
-                        memoryCache[trackId] = partialWave
-                        AppSettings.activeTrackWaveform.value = partialWave
+        // 3. Reuse persisted TrackAnalyzer peaks from disk before starting a new decode.
+        val storedAnalysis = analyzer.loadPersistedAnalysis(trackId)
+        val storedWave = storedAnalysis?.waveform
+        if (storedWave != null) {
+            val effectiveDur = when {
+                durationHintSec > 0.0 -> durationHintSec
+                storedAnalysis.duration > 0.0 -> storedAnalysis.duration
+                else -> storedWave.end
+            }
+            if (effectiveDur > 0.0) {
+                val fromAnalyzer = resamplePeaks(trackId, storedWave, effectiveDur)
+                if (fromAnalyzer != null && fromAnalyzer.measuredFraction >= ANALYZER_COMPLETE_THRESHOLD) {
+                    val complete = TrackAudioWaveform(
+                        trackId = trackId,
+                        bars = fromAnalyzer.bars,
+                        measuredFraction = 1f,
+                    )
+                    memoryCache[trackId] = complete
+                    diskCache.put(diskKey, complete.bars)
+                    if (activeTrackId == trackId) {
+                        AppSettings.activeTrackWaveform.value = complete
                     }
-                },
-            )
-        } ?: return
+                    return
+                }
+            }
+        }
 
-        if (activeTrackId != trackId || scan.decodedSeconds < MIN_DECODED_SECONDS) return
+        if (shouldAbort()) return
+
+        // 4. Fast sparse-seek decode (direct ParcelFileDescriptor for local files).
+        val local = LocalAudioSource.isLocal(uri)
+        val completeContainer: Boolean
+        val scan: AudioDecoder.WaveformBinResult?
+
+        if (local) {
+            completeContainer = true
+            val directScan = LocalAudioSource.openDescriptor(resolver, uri)?.use { opened ->
+                AudioDecoder.decodeWaveformBinsFast(
+                    fileDescriptor = opened.descriptor.fileDescriptor,
+                    binCount = BAR_COUNT,
+                    durationHintSeconds = durationHintSec,
+                    abort = shouldAbort,
+                )
+            }
+            scan = if (directScan != null || shouldAbort()) {
+                directScan
+            } else {
+                LocalAudioSource.open(resolver, uri)?.use { source ->
+                    AudioDecoder.decodeWaveformBinsFast(
+                        source = source,
+                        binCount = BAR_COUNT,
+                        durationHintSeconds = durationHintSec,
+                        abort = shouldAbort,
+                    )
+                }
+            }
+            if (!shouldAbort()) {
+                lastAttemptedPrefix[trackId] = Long.MAX_VALUE
+            }
+        } else {
+            val chosen = bestAvailableRendition(uri) ?: return
+            if (isPrefetch && !chosen.isComplete) return
+            completeContainer = chosen.isComplete
+            scan = cache.renditionDataSource(uri, chosen)?.use { source ->
+                AudioDecoder.decodeWaveformBinsFast(
+                    source = source,
+                    binCount = BAR_COUNT,
+                    durationHintSeconds = durationHintSec,
+                    abort = shouldAbort,
+                )
+            }
+            if (!shouldAbort()) {
+                lastAttemptedPrefix[trackId] = if (chosen.isComplete) Long.MAX_VALUE else chosen.cachedPrefix
+            }
+        }
+
+        if (scan == null || shouldAbort()) return
+
+        val enoughSamples = if (scan.isSparseSampled) {
+            scan.hasData.count { it } >= (BAR_COUNT * 0.75f).toInt()
+        } else {
+            scan.decodedSeconds >= minOf(MIN_DECODED_SECONDS, scan.effectiveDurationSeconds * 0.5)
+        }
+        if (!enoughSamples) return
 
         val normalized = normalizeBars(scan.bins, scan.hasData) ?: return
-        val fullCoverage = scan.reachedEos && scan.decodedSeconds >= scan.effectiveDurationSeconds * 0.92
+        val fullCoverage = scan.reachedEos && (
+            scan.isSparseSampled || scan.decodedSeconds >= scan.effectiveDurationSeconds * 0.92
+            )
         val measuredFraction = if (completeContainer && fullCoverage) {
             1f
         } else {
@@ -210,10 +314,33 @@ internal class TrackWaveformExtractor(
             bars = normalized,
             measuredFraction = measuredFraction,
         )
-        memoryCache[trackId] = wave
+        storeInMemory(trackId, wave)
+        if (measuredFraction >= COMPLETE_THRESHOLD) {
+            diskCache.put(diskKey, normalized)
+        }
         if (activeTrackId == trackId) {
             AppSettings.activeTrackWaveform.value = wave
         }
+    }
+
+    private fun storeInMemory(trackId: String, wave: TrackAudioWaveform) {
+        val existing = memoryCache[trackId]
+        if (existing == null || wave.measuredFraction >= existing.measuredFraction) {
+            memoryCache[trackId] = wave
+        }
+    }
+
+    private fun diskKeyFor(trackId: String, uri: Uri?): String {
+        if (uri != null && uri.scheme == "file") {
+            val path = uri.path
+            if (!path.isNullOrBlank()) {
+                val file = File(path)
+                if (file.isFile) {
+                    return WaveformDiskCache.cacheKey(trackId, file.length(), file.lastModified())
+                }
+            }
+        }
+        return WaveformDiskCache.cacheKey(trackId)
     }
 
     fun release() {
@@ -273,10 +400,12 @@ internal class TrackWaveformExtractor(
     }
 
     companion object {
-        const val BAR_COUNT = 96
+        const val BAR_COUNT = WaveformDiskCache.BIN_COUNT
         private const val MAX_CACHED_WAVEFORMS = 48
         private const val MIN_PARTIAL_BYTES = 32L * 1024L
         private const val PARTIAL_RETRY_STEP_BYTES = 160L * 1024L
         private const val MIN_DECODED_SECONDS = 0.5
+        private const val COMPLETE_THRESHOLD = 0.96f
+        private const val ANALYZER_COMPLETE_THRESHOLD = 0.95f
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 
@@ -61,12 +62,13 @@ fun ChordPlaySlider(
     interactionSource: MutableInteractionSource? = null,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
     val glassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
-    val densityFactor = if (liquidGlass) {
-        ((1f - 0.35f * glassIntensity)).coerceIn(0.60f, 1.0f)
-    } else {
-        1f
+    val frostIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
+    val densityFactor = when (effectiveStyle) {
+        SurfaceStyle.LIQUID_GLASS -> (1f - 0.35f * glassIntensity).coerceIn(0.60f, 1.0f)
+        SurfaceStyle.FROST -> (1f - 0.22f * frostIntensity).coerceIn(0.72f, 1.0f)
+        SurfaceStyle.SOLID -> 1f
     }
 
     val interaction = interactionSource ?: remember { MutableInteractionSource() }

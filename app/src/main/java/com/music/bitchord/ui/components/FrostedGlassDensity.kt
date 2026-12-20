@@ -15,18 +15,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 
 /**
- * Returns the frosted-glass opacity multiplier driven by Liquid Glass settings.
+ * Returns the frosted-glass opacity multiplier driven by the active [SurfaceStyle] settings.
  * Lives in its own file so it never collides with `sharedUi`'s `IosSwitchKt` JVM facade.
  */
 @Composable
 internal fun rememberFrostedGlassDensity(): Float {
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
-    return if (liquidGlass && LocalLiquidGlassEnabled.current && isGlassSupported()) {
-        (0.65f + 0.55f * intensity).coerceIn(0.55f, 1.25f)
-    } else {
-        1f
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val liquidIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+    val frostIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
+    return when (effectiveStyle) {
+        SurfaceStyle.LIQUID_GLASS -> (0.65f + 0.55f * liquidIntensity).coerceIn(0.55f, 1.25f)
+        SurfaceStyle.FROST -> (0.78f + 0.40f * frostIntensity).coerceIn(0.65f, 1.18f)
+        SurfaceStyle.SOLID -> 1f
     }
 }
