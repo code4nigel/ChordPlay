@@ -919,6 +919,8 @@ internal fun FrostedSortMenu(
 @Composable
 internal fun SongSort.localizedLabel(): String = when (this) {
     SongSort.DEFAULT -> stringResource(R.string.sort_default)
+    SongSort.RECENTLY_PLAYED -> "Recently Played"
+    SongSort.MOST_PLAYED -> "Most Played"
     SongSort.TITLE_ASC -> stringResource(R.string.sort_title_ascending)
     SongSort.TITLE_DESC -> stringResource(R.string.sort_title_descending)
     SongSort.DATE_ADDED_ASC -> stringResource(R.string.sort_date_added_oldest)

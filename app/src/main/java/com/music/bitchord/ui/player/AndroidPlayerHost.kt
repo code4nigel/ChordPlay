@@ -62,6 +62,7 @@ import com.music.bitchord.playback.playalong.ChordModelManager
 import com.music.bitchord.playback.playalong.ChordModelState
 import com.music.bitchord.ui.components.ActionRowStyle
 import com.music.bitchord.ui.components.LocalActionRowStyle
+import com.music.bitchord.ui.components.LocalPlayerControlBackdrop
 import com.music.bitchord.ui.components.LocalPlayerOverlayBackdrop
 import com.music.bitchord.ui.components.SleepTimerPicker
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberPacedPlayerBackdropBinding
@@ -190,6 +191,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override fun setPlayerInterfaceStyle(value: com.music.bitchord.data.settings.PlayerInterfaceStyle) = AppSettings.setPlayerInterfaceStyle(value)
         override val playerWaveStyle get() = AppSettings.playerWaveStyle
         override val progressBarStyle get() = AppSettings.progressBarStyle
+        override val squiggleFrequency get() = AppSettings.squiggleFrequency
+        override val squiggleStrokeWidthDp get() = AppSettings.squiggleStrokeWidthDp
+        override val squiggleSpeed get() = AppSettings.squiggleSpeed
         override fun setPlayerWaveStyle(value: com.music.bitchord.data.settings.PlayerWaveStyle) = AppSettings.setPlayerWaveStyle(value)
         override val playerCardOrder get() = AppSettings.playerCardOrder
         override val hiddenPlayerCards get() = AppSettings.hiddenPlayerCards
@@ -502,6 +506,32 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
             LocalPlayerOverlayBackdrop provides if (captureEnabled) binding.backdrop else null,
         ) {
             content(binding.sourceModifier)
+        }
+    }
+
+    @Composable
+    override fun ProvidePlayerControlBackdrop(
+        isPlaying: Boolean,
+        liveCanvasVisible: Boolean,
+        trackKey: String,
+        content: @Composable (controlBackdropSourceModifier: Modifier) -> Unit,
+    ) {
+        val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+        val glassEnabled by liquidGlassFlow.collectAsStateWithLifecycle()
+        val captureEnabled = glassEnabled && !reduceDynamicBlur
+        val binding = rememberPacedPlayerBackdropBinding(
+            overlayOpen = true,
+            reduceDynamicBlur = reduceDynamicBlur,
+            liveCanvasVisible = liveCanvasVisible,
+            isPlaying = isPlaying,
+            trackKey = trackKey,
+            releaseDelayMs = PLAYER_OVERLAY_STILL_RELEASE_MS,
+            captureEnabled = captureEnabled,
+        )
+        CompositionLocalProvider(
+            LocalPlayerControlBackdrop provides if (captureEnabled) binding.backdrop else null,
+        ) {
+            content(if (captureEnabled) binding.sourceModifier else Modifier)
         }
     }
 

@@ -14,6 +14,7 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.data.stats.ActivityStatsSnapshot
 
 private const val LOCAL_PLAYLIST_BROWSE_PREFIX = "local:playlist:"
 private const val LOCAL_ALBUM_BROWSE_PREFIX = "local:album:"
@@ -233,13 +234,20 @@ fun projectLibraryItems(
     librarySort: LibrarySort = LibrarySort.DEFAULT,
     pinnedPlaylists: Set<String> = emptySet(),
     deviceItemsForInference: List<ShelfItem> = items,
+    activityStats: ActivityStatsSnapshot = ActivityStatsSnapshot(),
 ): List<ProjectedLibraryItem> {
     val normalizedDownloadedIds = buildNormalizedDownloadedIdSet(
         downloadedCollectionIds = downloadedCollectionIds,
         deviceItems = deviceItemsForInference,
         localPlaylistIds = localPlaylistIds,
     )
-    val filteredAndSorted = items.applyLibraryFilterAndSort(searchQuery, librarySort, pinnedPlaylists)
+    val filteredAndSorted = items.applyLibraryFilterAndSort(
+        query = searchQuery,
+        sort = librarySort,
+        pinned = pinnedPlaylists,
+        localPlaylistIds = localPlaylistIds,
+        activityStats = activityStats,
+    )
     val projected = filteredAndSorted.map { item ->
         ProjectedLibraryItem(
             item = item,
@@ -273,6 +281,7 @@ fun projectLibraryAllItems(
     searchQuery: String = "",
     librarySort: LibrarySort = LibrarySort.DEFAULT,
     pinnedPlaylists: Set<String> = emptySet(),
+    activityStats: ActivityStatsSnapshot = ActivityStatsSnapshot(),
 ): LibraryAllProjection {
     val normalizedDownloadedIds = buildNormalizedDownloadedIdSet(
         downloadedCollectionIds = downloadedCollectionIds,
@@ -334,6 +343,7 @@ fun projectLibraryAllItems(
         librarySort = librarySort,
         pinnedPlaylists = pinnedPlaylists,
         deviceItemsForInference = deviceItems,
+        activityStats = activityStats,
     )
 
     return LibraryAllProjection(
@@ -359,6 +369,7 @@ fun projectLibraryPlaylists(
     searchQuery: String = "",
     librarySort: LibrarySort = LibrarySort.DEFAULT,
     pinnedPlaylists: Set<String> = emptySet(),
+    activityStats: ActivityStatsSnapshot = ActivityStatsSnapshot(),
 ): List<ProjectedLibraryItem> {
     val normalizedDownloadedIds = buildNormalizedDownloadedIdSet(
         downloadedCollectionIds = downloadedCollectionIds,
@@ -415,6 +426,7 @@ fun projectLibraryPlaylists(
         librarySort = librarySort,
         pinnedPlaylists = pinnedPlaylists,
         deviceItemsForInference = devicePlaylists,
+        activityStats = activityStats,
     )
 }
 
@@ -431,6 +443,7 @@ fun projectLibraryAlbums(
     searchQuery: String = "",
     librarySort: LibrarySort = LibrarySort.DEFAULT,
     pinnedPlaylists: Set<String> = emptySet(),
+    activityStats: ActivityStatsSnapshot = ActivityStatsSnapshot(),
 ): List<ProjectedLibraryItem> {
     val deduplicated = deduplicateWithDeviceItems(
         deviceItems = deviceAlbums,
@@ -446,6 +459,7 @@ fun projectLibraryAlbums(
         librarySort = librarySort,
         pinnedPlaylists = pinnedPlaylists,
         deviceItemsForInference = deviceAlbums,
+        activityStats = activityStats,
     )
 }
 
@@ -543,6 +557,7 @@ private fun mergeRemoteWithDevice(remote: ShelfItem, device: ShelfItem): ShelfIt
         thumbnailUrl = remote.thumbnailUrl ?: device.thumbnailUrl,
         libraryAddedAt = remote.libraryAddedAt ?: device.libraryAddedAt,
         browseType = remote.browseType ?: device.browseType,
+        collageThumbnailUrls = remote.collageThumbnailUrls.ifEmpty { device.collageThumbnailUrls },
     )
 
 private fun List<ShelfItem>.pinnedFirstItems(pinned: Set<String>): List<ShelfItem> {
@@ -554,6 +569,8 @@ private fun List<ShelfItem>.applyLibraryFilterAndSort(
     query: String,
     sort: LibrarySort,
     pinned: Set<String>,
+    localPlaylistIds: Set<String> = emptySet(),
+    activityStats: ActivityStatsSnapshot = ActivityStatsSnapshot(),
 ): List<ShelfItem> {
     val filtered = if (query.isBlank()) {
         this
@@ -564,20 +581,50 @@ private fun List<ShelfItem>.applyLibraryFilterAndSort(
                 it.subtitle.contains(q, ignoreCase = true)
         }
     }
+    fun statsFor(item: ShelfItem) =
+        normalizeCollectionBrowseId(item.browseId, localPlaylistIds)?.let { activityStats.collections[it] }
+    val pinnedFirst = compareByDescending<ShelfItem> { it.browseId != null && it.browseId in pinned }
     return when (sort) {
-        LibrarySort.DEFAULT, LibrarySort.DATE_NEWEST, LibrarySort.DATE_OLDEST -> {
-            filtered.sortedByDescending { it.browseId != null && it.browseId in pinned }
+        LibrarySort.DEFAULT, LibrarySort.DATE_OLDEST -> {
+            filtered.sortedWith(pinnedFirst)
+        }
+        LibrarySort.DATE_NEWEST -> {
+            filtered.sortedWith(
+                pinnedFirst
+                    .thenByDescending { it.libraryAddedAt ?: Long.MIN_VALUE },
+            )
+        }
+        LibrarySort.RECENTLY_PLAYED -> {
+            filtered.sortedWith(
+                pinnedFirst
+                    .thenByDescending { statsFor(it)?.lastPlayedAt ?: 0L }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+            )
+        }
+        LibrarySort.MOST_PLAYED -> {
+            filtered.sortedWith(
+                pinnedFirst
+                    .thenByDescending { statsFor(it)?.playCount ?: 0 }
+                    .thenByDescending { statsFor(it)?.lastPlayedAt ?: 0L }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+            )
+        }
+        LibrarySort.RECENTLY_MODIFIED -> {
+            filtered.sortedWith(
+                pinnedFirst
+                    .thenByDescending { maxOf(statsFor(it)?.modifiedAt ?: 0L, 0L) }
+                    .thenByDescending { it.libraryAddedAt ?: 0L }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+            )
         }
         LibrarySort.TITLE_ASC -> {
             filtered.sortedWith(
-                compareByDescending<ShelfItem> { it.browseId != null && it.browseId in pinned }
-                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+                pinnedFirst.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
             )
         }
         LibrarySort.TITLE_DESC -> {
             filtered.sortedWith(
-                compareByDescending<ShelfItem> { it.browseId != null && it.browseId in pinned }
-                    .thenByDescending(String.CASE_INSENSITIVE_ORDER) { it.title },
+                pinnedFirst.thenByDescending(String.CASE_INSENSITIVE_ORDER) { it.title },
             )
         }
     }

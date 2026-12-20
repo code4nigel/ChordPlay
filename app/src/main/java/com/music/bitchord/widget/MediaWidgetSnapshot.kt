@@ -38,9 +38,21 @@ internal data class MediaWidgetSnapshot(
     val isLiked: Boolean = false,
     /** Whether shuffle is on. Drawn by the 4×1 widget's Shuffle. */
     val shuffleEnabled: Boolean = false,
+    /** Persisted playback position in milliseconds for progress bar rendering. */
+    val positionMs: Long = 0L,
+    /** Persisted track duration in milliseconds (0 when unknown). */
+    val durationMs: Long = 0L,
 ) {
     /** Whether there is a track to draw at all. */
     val hasTrack: Boolean get() = mediaId != null
+
+    /** Playback progress scaled to 0..1000 for RemoteViews horizontal ProgressBar. */
+    val progressPermille: Int
+        get() = if (durationMs > 0L) {
+            ((positionMs.coerceIn(0L, durationMs) * 1000L) / durationMs).toInt().coerceIn(0, 1000)
+        } else {
+            0
+        }
 
     companion object {
 
@@ -65,6 +77,8 @@ internal data class MediaWidgetSnapshot(
                 .putBoolean(KEY_HAS_NEXT, snapshot.hasNext)
                 .putBoolean(KEY_LIKED, snapshot.isLiked)
                 .putBoolean(KEY_SHUFFLE, snapshot.shuffleEnabled)
+                .putLong(KEY_POSITION_MS, snapshot.positionMs)
+                .putLong(KEY_DURATION_MS, snapshot.durationMs)
                 .apply()
         }
 
@@ -83,6 +97,8 @@ internal data class MediaWidgetSnapshot(
                     hasNext = prefs.getBoolean(KEY_HAS_NEXT, false),
                     isLiked = prefs.getBoolean(KEY_LIKED, false),
                     shuffleEnabled = prefs.getBoolean(KEY_SHUFFLE, false),
+                    positionMs = prefs.getLong(KEY_POSITION_MS, 0L),
+                    durationMs = prefs.getLong(KEY_DURATION_MS, 0L),
                 )
             }
             return EMPTY
@@ -100,5 +116,7 @@ internal data class MediaWidgetSnapshot(
         private const val KEY_HAS_NEXT = "has_next"
         private const val KEY_LIKED = "liked"
         private const val KEY_SHUFFLE = "shuffle"
+        private const val KEY_POSITION_MS = "position_ms"
+        private const val KEY_DURATION_MS = "duration_ms"
     }
 }

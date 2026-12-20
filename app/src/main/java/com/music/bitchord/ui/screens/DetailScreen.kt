@@ -16,6 +16,9 @@ import com.music.bitchord.R
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -99,6 +102,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.geometry.Offset
@@ -155,6 +159,8 @@ import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.settings.SongSort
+import com.music.bitchord.data.stats.ActivityStatsSnapshot
+import com.music.bitchord.data.stats.ActivityStatsStore
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.SubscriptionState
 import com.music.bitchord.data.model.UiState
@@ -363,9 +369,12 @@ fun DetailScreen(
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
     val episodePlayed by EpisodeProgress.played.collectAsStateWithLifecycle()
     val episodePositions by EpisodeProgress.positions.collectAsStateWithLifecycle()
+    val activityStats by ActivityStatsStore.snapshot.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { EpisodeProgress.load() }
     val keyedRawSongs = remember(rawSongs) { assignDetailSongKeys(rawSongs) }
-    val keyedSongs = remember(keyedRawSongs, songSort) { keyedRawSongs.sortedForDetailKeyed(songSort) }
+    val keyedSongs = remember(keyedRawSongs, songSort, activityStats) {
+        keyedRawSongs.sortedForDetailKeyed(songSort, activityStats)
+    }
     val songs = remember(keyedSongs) { keyedSongs.map { it.song } }
     // What a numbered row shows regardless of [songSort] — an album's track
     // numbers are the sleeve's own and must not relabel themselves to match
@@ -513,15 +522,8 @@ fun DetailScreen(
         if (isArtist) canvas = artistVideo?.takeIf { canvasEnabled }?.let { CanvasArtwork(url = it) }
     }
 
-    // Opening the search carries the page up to it, so the field lands just
-    // clear of the frosted bar with the tracks under it rather than at the foot
-    // of a screen still filled with artwork. Done as an effect rather than in
-    // the tap, so the row it scrolls to is already in the list by the time it
-    // runs.
-    val searchStop = with(LocalDensity.current) { topBarContentPadding().roundToPx() }
-    LaunchedEffect(searching) {
-        if (searching) listState.animateScrollToItem(SEARCH_ITEM_INDEX, -searchStop)
-    }
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val reducePlayerMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
 
     AnimatedContent(
         targetState = activeShelf,
@@ -599,6 +601,13 @@ fun DetailScreen(
                                 focusSearch = true
                             }
                         },
+                        query = query,
+                        onQueryChange = { query = it },
+                        onCloseSearch = closeSearch,
+                        autoFocusSearch = focusSearch,
+                        onSearchFocused = { focusSearch = false },
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        reducePlayerMotion = reducePlayerMotion,
                         onAddSongs = onAddSongs,
                         onMore = onMore,
                         onArtistClick = onArtistClick,
@@ -625,20 +634,6 @@ fun DetailScreen(
                             Text(stringResource(if (updatingDownloads) R.string.playlist_downloads_updating else R.string.update_playlist_downloads))
                         }
                     }
-                }
-            }
-
-            if (searching) {
-                item(key = "search") {
-                    DetailSearchField(
-                        query = query,
-                        onQueryChange = { query = it },
-                        onClose = closeSearch,
-                        autoFocus = focusSearch,
-                        onFocused = { focusSearch = false },
-                        palette = palette,
-                        type = page.type,
-                    )
                 }
             }
 
@@ -1048,6 +1043,13 @@ private fun ReleaseHeader(
     onShuffle: () -> Unit,
     searching: Boolean,
     onSearch: () -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onCloseSearch: () -> Unit,
+    autoFocusSearch: Boolean,
+    onSearchFocused: () -> Unit,
+    reduceDynamicBlur: Boolean,
+    reducePlayerMotion: Boolean,
     onAddSongs: (() -> Unit)? = null,
     onMore: ((List<Song>) -> Unit)?,
     onArtistClick: (String, String) -> Unit,
@@ -1153,78 +1155,177 @@ private fun ReleaseHeader(
                     circles >= 4 -> 46.dp
                     else -> 50.dp
                 }
+                val playOrbSize = (circleSize + 12.dp).coerceIn(54.dp, 62.dp)
                 val circleSpacing = when {
                     circles >= 5 -> 6.dp
                     circles >= 4 -> 8.dp
                     else -> 10.dp
                 }
+                val searchProgress by animateFloatAsState(
+                    targetValue = if (searching) 1f else 0f,
+                    animationSpec = if (reducePlayerMotion) {
+                        snap()
+                    } else {
+                        spring(dampingRatio = 0.82f, stiffness = 420f)
+                    },
+                    label = "detail_search_morph",
+                )
                 Spacer(Modifier.height(14.dp))
-                Row(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = HEADER_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        circleSpacing,
-                        Alignment.CenterHorizontally,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(horizontal = HEADER_GUTTER)
+                        .heightIn(min = playOrbSize),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (library != null) {
-                        CircleIconButton(
-                            icon = if (library.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            contentDescription = if (library.saved) {
-                                stringResource(R.string.remove_from_library)
-                            } else {
-                                stringResource(R.string.add_to_library)
+                    val morphWidth = circleSize + (maxWidth - circleSize) * searchProgress
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                val s = 1f - 0.28f * searchProgress
+                                scaleX = s
+                                scaleY = s
+                                alpha = (1f - searchProgress * 1.4f).coerceIn(0f, 1f)
                             },
-                            palette = palette,
-                            onClick = { onToggleLibrary?.invoke() },
-                            haptic = if (library.saved) Haptic.ToggleOff else Haptic.ToggleOn,
-                            size = circleSize,
-                        )
+                        horizontalArrangement = Arrangement.spacedBy(
+                            circleSpacing,
+                            Alignment.CenterHorizontally,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (library != null) {
+                            CircleIconButton(
+                                icon = if (library.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = if (library.saved) {
+                                    stringResource(R.string.remove_from_library)
+                                } else {
+                                    stringResource(R.string.add_to_library)
+                                },
+                                palette = palette,
+                                onClick = { if (!searching) onToggleLibrary?.invoke() },
+                                haptic = if (library.saved) Haptic.ToggleOff else Haptic.ToggleOn,
+                                size = circleSize,
+                            )
+                        }
+                        if (canAddSongs) {
+                            CircleIconButton(
+                                icon = BitChordIcons.PlaylistAdd,
+                                contentDescription = stringResource(R.string.add_songs_to_playlist),
+                                palette = palette,
+                                onClick = { if (!searching) onAddSongs?.invoke() },
+                                haptic = Haptic.ToggleOn,
+                                size = circleSize,
+                            )
+                        }
+                        if (songs.isNotEmpty()) {
+                            CircleIconButton(
+                                icon = BitChordIcons.Shuffle,
+                                contentDescription = stringResource(R.string.shuffle),
+                                palette = palette,
+                                onClick = { if (!searching) onShuffle() },
+                                haptic = Haptic.Resume,
+                                size = circleSize,
+                            )
+                            ReleasePlayOrb(
+                                palette = palette,
+                                onClick = { if (!searching) onPlay() },
+                                size = playOrbSize,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                            )
+                            CircleIconButton(
+                                icon = BitChordIcons.Search,
+                                contentDescription = stringResource(R.string.search_this_list),
+                                palette = palette,
+                                onClick = { if (!searching) onSearch() },
+                                size = circleSize,
+                            )
+                        }
+                        onMore?.let { more ->
+                            CircleIconButton(
+                                icon = Icons.Rounded.MoreHoriz,
+                                contentDescription = stringResource(R.string.more),
+                                palette = palette,
+                                onClick = { if (!searching) more(songs) },
+                                size = circleSize,
+                            )
+                        }
                     }
-                    if (canAddSongs) {
-                        CircleIconButton(
-                            icon = BitChordIcons.PlaylistAdd,
-                            contentDescription = stringResource(R.string.add_songs_to_playlist),
-                            palette = palette,
-                            onClick = onAddSongs,
-                            haptic = Haptic.ToggleOn,
-                            size = circleSize,
-                        )
-                    }
-                    if (songs.isNotEmpty()) {
-                        CircleIconButton(
-                            icon = BitChordIcons.Shuffle,
-                            contentDescription = stringResource(R.string.shuffle),
-                            palette = palette,
-                            onClick = onShuffle,
-                            haptic = Haptic.Resume,
-                            size = circleSize,
-                        )
-                        PlayPill(
-                            onClick = onPlay,
-                            iconOnly = true,
-                            size = circleSize,
-                        )
-                        CircleIconButton(
-                            icon = if (searching) Icons.Rounded.Close else BitChordIcons.Search,
-                            contentDescription = stringResource(
-                                if (searching) R.string.close_search else R.string.search_this_list,
-                            ),
-                            palette = palette,
-                            onClick = onSearch,
-                            size = circleSize,
-                        )
-                    }
-                    onMore?.let { more ->
-                        CircleIconButton(
-                            icon = Icons.Rounded.MoreHoriz,
-                            contentDescription = stringResource(R.string.more),
-                            palette = palette,
-                            onClick = { more(songs) },
-                            size = circleSize,
-                        )
+
+                    if (songs.isNotEmpty() && (searching || searchProgress > 0.01f)) {
+                        val focus = remember { FocusRequester() }
+                        LaunchedEffect(autoFocusSearch, searching) {
+                            if (searching && autoFocusSearch) {
+                                focus.requestFocus()
+                                onSearchFocused()
+                            }
+                        }
+                        val barSurfaceModifier = if (reduceDynamicBlur) {
+                            Modifier
+                                .clip(PILL_SHAPE)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.14f), PILL_SHAPE)
+                        } else {
+                            Modifier
+                                .lightweightLiquidGlass(
+                                    shape = PILL_SHAPE,
+                                    fallbackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                                )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .width(morphWidth)
+                                .height(46.dp)
+                                .graphicsLayer {
+                                    alpha = (searchProgress * 1.5f).coerceIn(0f, 1f)
+                                }
+                                .then(barSurfaceModifier)
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = BitChordIcons.Search,
+                                contentDescription = null,
+                                tint = palette.onBackgroundVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Box(Modifier.weight(1f)) {
+                                if (query.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.search_this_list),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = palette.onBackgroundVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = query,
+                                    onValueChange = onQueryChange,
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.onBackground),
+                                    cursorBrush = SolidColor(palette.accent),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focus),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onCloseSearch),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.close_search),
+                                    tint = palette.onBackgroundVariant,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1233,96 +1334,72 @@ private fun ReleaseHeader(
 }
 
 /**
- * The filter box, shown under the header while the search circle is lit.
- *
- * Live rather than submit-on-enter, and for the same reason the Local Music
- * one is (see `LocalSearchField`): the list it narrows is already in memory, so
- * there is nothing for a submit action to wait for.
- *
- * Glass rather than a filled field — it is one of the header's controls that
- * happens to be typed into, and it sits close enough to the circles that a
- * Material text field beside them would read as a different app's furniture.
+ * Artwork-tinted circular Play orb for release headers (albums & playlists).
+ * Features a WCAG-contrasting icon, glossy top sheen, specular rim, and a soft
+ * caustic radial glow (simplified under reduced-blur settings).
  */
 @Composable
-private fun DetailSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit,
-    autoFocus: Boolean,
-    onFocused: () -> Unit,
+private fun ReleasePlayOrb(
     palette: ArtworkPalette,
-    type: BrowseType,
+    onClick: () -> Unit,
+    size: Dp,
+    reduceDynamicBlur: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    // Opened by a tap on a button, which is as clear a statement of intent as
-    // the keyboard is going to get — so it comes up with the field rather than
-    // making the tap land twice. Once only: see [autoFocus]'s owner.
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(autoFocus) {
-        if (autoFocus) {
-            focus.requestFocus()
-            onFocused()
-        }
+    val haptics = rememberHaptics()
+    val accent = palette.accent
+    val iconTint = if (accent.luminance() > 0.42f) Color(0xFF0A0A0D) else Color.White
+    val rimBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.42f),
+                Color.White.copy(alpha = 0.08f),
+            ),
+        )
     }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = HEADER_GUTTER)
-            .padding(bottom = 10.dp)
-            .height(46.dp)
-            .clip(PILL_SHAPE)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.10f), PILL_SHAPE)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val sheenBrush = remember {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.34f),
+            0.52f to Color.Transparent,
+        )
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .then(
+                if (reduceDynamicBlur) {
+                    Modifier
+                } else {
+                    Modifier.drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = 0.40f),
+                                    Color.Transparent,
+                                ),
+                                radius = size.toPx() * 0.85f,
+                            ),
+                            radius = size.toPx() * 0.85f,
+                        )
+                    }
+                },
+            )
+            .clip(CircleShape)
+            .background(accent, CircleShape)
+            .background(sheenBrush, CircleShape)
+            .border(1.dp, rimBrush, CircleShape)
+            .clickable {
+                haptics.play(Haptic.Resume)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = BitChordIcons.Search,
-            contentDescription = null,
-            tint = palette.onBackgroundVariant,
-            modifier = Modifier.size(18.dp),
+            imageVector = BitChordIcons.Play,
+            contentDescription = stringResource(R.string.play),
+            tint = iconTint,
+            modifier = Modifier.size(size * 0.48f),
         )
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.search_this_list),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = palette.onBackgroundVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.onBackground),
-                cursorBrush = SolidColor(palette.accent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focus),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                // Clearing and closing are the same gesture: an empty filter
-                // showing an unfiltered list is a row of furniture with nothing
-                // left to do.
-                .clickable { if (query.isEmpty()) onClose() else onQueryChange("") },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(
-                    if (query.isEmpty()) R.string.close_search else R.string.clear_search,
-                ),
-                tint = palette.onBackgroundVariant,
-                modifier = Modifier.size(17.dp),
-            )
-        }
     }
 }
 
@@ -1343,8 +1420,27 @@ internal fun assignDetailSongKeys(rawSongs: List<Song>): List<KeyedDetailSong> {
     }
 }
 
-private fun List<KeyedDetailSong>.sortedForDetailKeyed(sort: SongSort): List<KeyedDetailSong> = when (sort) {
+private fun List<KeyedDetailSong>.sortedForDetailKeyed(
+    sort: SongSort,
+    activityStats: ActivityStatsSnapshot = ActivityStatsSnapshot(),
+): List<KeyedDetailSong> = when (sort) {
     SongSort.DEFAULT -> this
+    SongSort.RECENTLY_PLAYED -> withIndex()
+        .sortedWith(
+            compareByDescending<IndexedValue<KeyedDetailSong>> { (_, entry) ->
+                activityStats.songs[entry.song.videoId]?.lastPlayedAt ?: 0L
+            }.thenBy { (position, _) -> position },
+        )
+        .map { it.value }
+    SongSort.MOST_PLAYED -> withIndex()
+        .sortedWith(
+            compareByDescending<IndexedValue<KeyedDetailSong>> { (_, entry) ->
+                activityStats.songs[entry.song.videoId]?.playCount ?: 0
+            }.thenByDescending { (_, entry) ->
+                activityStats.songs[entry.song.videoId]?.lastPlayedAt ?: 0L
+            }.thenBy { (position, _) -> position },
+        )
+        .map { it.value }
     SongSort.TITLE_ASC -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.song.title })
     SongSort.TITLE_DESC -> sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.song.title })
     SongSort.DATE_ADDED_ASC -> withIndex()
@@ -1374,8 +1470,27 @@ private fun List<KeyedDetailSong>.matchingKeyed(query: String): List<IndexedValu
     }
 }
 
-private fun List<Song>.sortedForDetail(sort: SongSort): List<Song> = when (sort) {
+internal fun List<Song>.sortedForDetail(
+    sort: SongSort,
+    activityStats: ActivityStatsSnapshot = ActivityStatsSnapshot(),
+): List<Song> = when (sort) {
     SongSort.DEFAULT -> this
+    SongSort.RECENTLY_PLAYED -> withIndex()
+        .sortedWith(
+            compareByDescending<IndexedValue<Song>> { (_, song) ->
+                activityStats.songs[song.videoId]?.lastPlayedAt ?: 0L
+            }.thenBy { (position, _) -> position },
+        )
+        .map { it.value }
+    SongSort.MOST_PLAYED -> withIndex()
+        .sortedWith(
+            compareByDescending<IndexedValue<Song>> { (_, song) ->
+                activityStats.songs[song.videoId]?.playCount ?: 0
+            }.thenByDescending { (_, song) ->
+                activityStats.songs[song.videoId]?.lastPlayedAt ?: 0L
+            }.thenBy { (position, _) -> position },
+        )
+        .map { it.value }
     SongSort.TITLE_ASC -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
     SongSort.TITLE_DESC -> sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
     // A catalogue row carries no added date, so its place in the running

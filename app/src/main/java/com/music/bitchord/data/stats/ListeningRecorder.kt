@@ -83,6 +83,12 @@ object ListeningRecorder {
         if (counts) playCounted = true
 
         ListeningStats.record(enriched(song), step, counts)
+        if (counts) {
+            ActivityStatsStore.recordSongPlay(
+                videoId = song.videoId,
+                collectionBrowseId = song.albumId ?: ActivityStatsStore.activeCollectionBrowseId,
+            )
+        }
 
         if (++samplesSinceFlush >= FLUSH_EVERY) {
             samplesSinceFlush = 0

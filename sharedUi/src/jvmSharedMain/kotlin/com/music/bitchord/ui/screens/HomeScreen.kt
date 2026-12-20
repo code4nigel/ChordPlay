@@ -49,6 +49,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import com.music.bitchord.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.items
@@ -77,7 +79,10 @@ import com.music.bitchord.ui.theme.LocalSeasonalTheme
 import com.music.bitchord.ui.theme.SeasonalTheme
 import com.music.bitchord.ui.components.YourSpacePinBadge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.launch
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -261,8 +266,33 @@ fun HomeScreen(
     val homeReplayVisible by AppUi.host.homeReplayVisible.collectAsStateWithLifecycle()
     val hideHomeVideos by AppUi.host.hideHomeVideos.collectAsStateWithLifecycle()
     val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
-    val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
+    val reduceAnimation by AppUi.host.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerPlatform.host.settings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val irisSettled by AppUi.host.launchIrisSettled.collectAsStateWithLifecycle()
+    val chipWave = remember { Animatable(if (irisSettled || reduceAnimation) 1f else 0f) }
+    val feedWave = remember { Animatable(if (irisSettled || reduceAnimation) 1f else 0f) }
+    LaunchedEffect(irisSettled, reduceAnimation) {
+        if (irisSettled) {
+            if (reduceAnimation) {
+                chipWave.snapTo(1f)
+                feedWave.snapTo(1f)
+            } else if (chipWave.value < 1f || feedWave.value < 1f) {
+                launch {
+                    chipWave.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                    )
+                }
+                launch {
+                    delay(55L)
+                    feedWave.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                    )
+                }
+            }
+        }
+    }
     var localSelectedMood by remember { mutableStateOf(HomeMood.ALL) }
     val selectedMood = selectedHomeMood ?: localSelectedMood
     val isMoodFeedActive = designStyle == AppDesignStyle.CHORDPLAY && selectedMood != HomeMood.ALL
@@ -555,28 +585,35 @@ fun HomeScreen(
                             accentColors = chipAccents,
                             replayYear = replayYear,
                             seasonalWinter = isWinterTheme,
-                            modifier = Modifier.padding(bottom = 4.dp),
+                            modifier = Modifier
+                                .padding(bottom = 4.dp)
+                                .graphicsLayer {
+                                    val p = chipWave.value
+                                    alpha = p
+                                    translationY = (1f - p) * 8.dp.toPx()
+                                },
                         )
                     }
                 }
+            val feedScope = WaveSettlingListScope(this) { feedWave.value }
             if (!signedIn && onSignIn != null) {
-                item(key = "home:sign-in", contentType = LazyContent.MESSAGE) {
+                feedScope.item(key = "home:sign-in", contentType = LazyContent.MESSAGE) {
                     SignInBanner(onSignIn = onSignIn, modifier = Modifier.padding(bottom = 8.dp))
                 }
             }
             when (effectiveState) {
                 is UiState.Loading -> {
                     if (recentlyPlayedLoading && !isMoodFeedActive) {
-                        recentlyPlayedSkeleton(listLayout = recentsViewType == LibraryViewType.LIST)
+                        feedScope.recentlyPlayedSkeleton(listLayout = recentsViewType == LibraryViewType.LIST)
                         // Recents owns the leading layout while its request is
                         // pending, so the feed behind it starts with ordinary
                         // shelf placeholders rather than another hero card.
-                        feedSkeleton(firstIsHero = false)
+                        feedScope.feedSkeleton(firstIsHero = false)
                     } else {
-                        feedSkeleton(firstIsHero = leadHero && !isMoodFeedActive)
+                        feedScope.feedSkeleton(firstIsHero = leadHero && !isMoodFeedActive)
                     }
                 }
-                is UiState.Error -> item(key = "home:error", contentType = LazyContent.MESSAGE) {
+                is UiState.Error -> feedScope.item(key = "home:error", contentType = LazyContent.MESSAGE) {
                     MessageState(
                         effectiveState.message,
                         actionLabel = stringResource(Res.string.retry),
@@ -587,13 +624,13 @@ fun HomeScreen(
                 }
                 is UiState.Success -> {
                     if (recentlyPlayedLoading && !isMoodFeedActive) {
-                        recentlyPlayedSkeleton(listLayout = recentsViewType == LibraryViewType.LIST)
+                        feedScope.recentlyPlayedSkeleton(listLayout = recentsViewType == LibraryViewType.LIST)
                     }
                     // The loading skeleton already owns the hero slot. Until
                     // Recently Played lands, every real shelf must retain its
                     // compact-card layout instead of briefly becoming a hero.
 
-                    itemsHomeEntries(
+                    feedScope.itemsHomeEntries(
                         entries = orderedEntries,
                         speedDialItems = speedDialItems,
                         mixesDialItems = effectiveMixesDialItems,
@@ -627,9 +664,9 @@ fun HomeScreen(
                         onFindMoodClick = onFindMoodClick,
                         onFindMoodShowAll = onFindMoodShowAll,
                     )
-                    if (activeLoadingMore) feedMoreSkeleton()
+                    if (activeLoadingMore) feedScope.feedMoreSkeleton()
                     if (!activeLoadingMore && onCustomize != null) {
-                        item(key = "home:customize_footer", contentType = "customize-footer") {
+                        feedScope.item(key = "home:customize_footer", contentType = "customize-footer") {
                             HomeCustomizeFooterButton(
                                 onClick = onCustomize,
                                 isScrollInProgress = { listState.isScrollInProgress },
@@ -705,6 +742,55 @@ private fun HomeCustomizeFooterButton(
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = contentColor,
             )
+        }
+    }
+}
+
+/**
+ * Wraps emitted feed items in a lightweight [graphicsLayer] driven by the
+ * post-iris settle wave so the header and chip row stay independently timed
+ * without recomposing on each animation frame.
+ */
+private class WaveSettlingListScope(
+    private val delegate: LazyListScope,
+    private val wave: () -> Float,
+) : LazyListScope by delegate {
+    override fun item(
+        key: Any?,
+        contentType: Any?,
+        content: @Composable LazyItemScope.() -> Unit,
+    ) {
+        val getWave = wave
+        delegate.item(key, contentType) {
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val p = getWave()
+                    alpha = p
+                    translationY = (1f - p) * 8.dp.toPx()
+                },
+            ) {
+                content()
+            }
+        }
+    }
+
+    override fun items(
+        count: Int,
+        key: ((index: Int) -> Any)?,
+        contentType: (index: Int) -> Any?,
+        itemContent: @Composable LazyItemScope.(index: Int) -> Unit,
+    ) {
+        val getWave = wave
+        delegate.items(count, key, contentType) { index ->
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val p = getWave()
+                    alpha = p
+                    translationY = (1f - p) * 8.dp.toPx()
+                },
+            ) {
+                itemContent(index)
+            }
         }
     }
 }

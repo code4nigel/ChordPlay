@@ -210,8 +210,11 @@ internal fun DesktopLibrarySortMenu() {
                         Text(
                             when (option) {
                                 LibrarySort.DEFAULT -> DesktopStrings["sort_default", "Default order"]
-                                LibrarySort.DATE_NEWEST -> DesktopStrings["sort_date_added", "Date added (newest first)"]
+                                LibrarySort.RECENTLY_PLAYED -> DesktopStrings["sort_recently_played", "Recently Played"]
+                                LibrarySort.MOST_PLAYED -> DesktopStrings["sort_most_played", "Most Played"]
+                                LibrarySort.DATE_NEWEST -> DesktopStrings["sort_date_added", "Recently Added"]
                                 LibrarySort.DATE_OLDEST -> DesktopStrings["sort_date_added_oldest", "Date added (oldest first)"]
+                                LibrarySort.RECENTLY_MODIFIED -> DesktopStrings["sort_recently_modified", "Recently Modified"]
                                 LibrarySort.TITLE_ASC -> DesktopStrings["sort_title_ascending", "Alphabetical (A to Z)"]
                                 LibrarySort.TITLE_DESC -> DesktopStrings["sort_title_descending", "Alphabetical (Z to A)"]
                             },

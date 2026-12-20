@@ -11,6 +11,7 @@
 package com.music.bitchord.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.music.bitchord.data.settings.DockStyle
 import com.music.bitchord.data.settings.PerformanceProfile
 import com.music.bitchord.data.settings.PerformanceTier
@@ -18,6 +19,7 @@ import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.data.settings.resolveEffectivePerformancePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DockAndAudioLiquidGlassPolicyTest {
@@ -163,5 +165,47 @@ class DockAndAudioLiquidGlassPolicyTest {
                 reduceDynamicBlur = false,
             ),
         )
+    }
+
+    @Test
+    fun collapsedDockSurfaceTintIsNeutralWithoutArtworkAndPreservesContrastWithArtwork() {
+        for (style in SurfaceStyle.entries) {
+            assertNull(
+                resolveCollapsedDockSurfaceTint(
+                    artworkAccent = null,
+                    isLightSurface = false,
+                    effectiveStyle = style,
+                ),
+            )
+            assertNull(
+                resolveCollapsedDockSurfaceTint(
+                    artworkAccent = null,
+                    isLightSurface = true,
+                    effectiveStyle = style,
+                ),
+            )
+
+            // Even with a bright accent in dark mode, collapsed tint stays dark for white ink contrast.
+            val darkTint = resolveCollapsedDockSurfaceTint(
+                artworkAccent = Color(0xFFFFFF66),
+                isLightSurface = false,
+                effectiveStyle = style,
+            )!!
+            assertTrue(
+                "Expected dark luminance < 0.25 for $style, got ${darkTint.luminance()}",
+                darkTint.luminance() < 0.25f,
+            )
+
+            // Even with a dark accent in light mode, collapsed tint stays light for black ink contrast.
+            val lightTint = resolveCollapsedDockSurfaceTint(
+                artworkAccent = Color(0xFF101040),
+                isLightSurface = true,
+                effectiveStyle = style,
+            )!!
+            assertTrue(
+                "Expected light luminance > 0.65 for $style, got ${lightTint.luminance()}",
+                lightTint.luminance() > 0.65f,
+            )
+        }
     }
 }

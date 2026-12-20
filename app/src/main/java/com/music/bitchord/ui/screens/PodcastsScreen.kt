@@ -92,6 +92,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -165,6 +166,7 @@ fun PodcastsScreen(
     onItemLongPress: (ShelfItem) -> Unit,
     onPlayAudiobook: (List<Song>, Int, Long) -> Unit,
     onCustomize: (() -> Unit)? = null,
+    externalBrandLockup: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     var sectionIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = Podcasts, 1 = Audiobooks
@@ -326,6 +328,15 @@ fun PodcastsScreen(
         stringResource(R.string.audiobooks_search_hint)
     }
 
+    val effectiveContentPadding = if (externalBrandLockup) {
+        PaddingValues(
+            top = (contentPadding.calculateTopPadding() - 60.dp).coerceAtLeast(0.dp),
+            bottom = contentPadding.calculateBottomPadding(),
+        )
+    } else {
+        contentPadding
+    }
+
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         PullToRefreshBox(
             isRefreshing = refreshing && sectionIndex == 0,
@@ -335,7 +346,7 @@ fun PodcastsScreen(
         ) {
             LazyColumn(
                 state = listState,
-                contentPadding = contentPadding,
+                contentPadding = effectiveContentPadding,
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
@@ -354,6 +365,7 @@ fun PodcastsScreen(
                             if (sectionIndex == 0) podcastQuery = newText else audiobookQuery = newText
                         },
                         searchPlaceholder = activeSearchPlaceholder,
+                        externalBrandLockup = externalBrandLockup,
                     )
                 }
 
@@ -792,9 +804,12 @@ private fun PodcastsTopSectionHeader(
     query: String,
     onQueryChange: (String) -> Unit,
     searchPlaceholder: String,
+    externalBrandLockup: Boolean = false,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+    val reservedLockupHeight = with(density) { 30.sp.toDp() }
     val containerBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.66f else 0.88f)
     val containerBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
     val dividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.12f else 0.10f)
@@ -813,24 +828,28 @@ private fun PodcastsTopSectionHeader(
             .padding(horizontal = PAGE_GUTTER),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AnimatedContent(
-            targetState = title,
-            transitionSpec = {
-                if (reduceAnimation) {
-                    fadeIn(snap()) togetherWith fadeOut(snap())
-                } else {
-                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 5 }) togetherWith
-                        (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 5 })
-                }
-            },
-            label = "podcastsTitleMorph",
-        ) { currentTitle ->
-            Text(
-                text = currentTitle,
-                style = MaterialTheme.typography.displayLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+        if (externalBrandLockup) {
+            Spacer(Modifier.height(44.dp + 6.dp + reservedLockupHeight + 6.dp))
+        } else {
+            AnimatedContent(
+                targetState = title,
+                transitionSpec = {
+                    if (reduceAnimation) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 5 }) togetherWith
+                            (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 5 })
+                    }
+                },
+                label = "podcastsTitleMorph",
+            ) { currentTitle ->
+                Text(
+                    text = currentTitle,
+                    style = MaterialTheme.typography.displayLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
 
         // Single continuous unified frosted capsule containing [Podcasts | Search | Audiobooks]

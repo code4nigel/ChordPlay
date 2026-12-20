@@ -11,13 +11,17 @@
 package com.music.bitchord.ui.player
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -35,14 +39,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
@@ -57,15 +59,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -75,6 +80,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,13 +91,14 @@ import com.music.bitchord.sharedui.resources.add_to_playlist
 import com.music.bitchord.sharedui.resources.audio_output
 import com.music.bitchord.sharedui.resources.downloaded
 import com.music.bitchord.sharedui.resources.like
-import com.music.bitchord.sharedui.resources.more
 import com.music.bitchord.sharedui.resources.player_pill_audio
 import com.music.bitchord.sharedui.resources.player_pill_comments
 import com.music.bitchord.sharedui.resources.player_pill_download
 import com.music.bitchord.sharedui.resources.player_pill_liked
 import com.music.bitchord.sharedui.resources.player_pill_output
+import com.music.bitchord.sharedui.resources.player_pill_queued
 import com.music.bitchord.sharedui.resources.player_pill_save
+import com.music.bitchord.sharedui.resources.player_pill_saving
 import com.music.bitchord.sharedui.resources.player_pill_sleep_timer_active_cd
 import com.music.bitchord.sharedui.resources.player_pill_sleep_timer_cd
 import com.music.bitchord.sharedui.resources.player_pill_switching
@@ -99,7 +106,6 @@ import com.music.bitchord.sharedui.resources.player_pill_timer
 import com.music.bitchord.sharedui.resources.player_pill_video
 import com.music.bitchord.sharedui.resources.remove_from_liked
 import com.music.bitchord.sharedui.resources.share
-import com.music.bitchord.ui.components.menuAnchor
 import com.music.bitchord.ui.components.optimizedHazeEffect
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.Haptics
@@ -114,7 +120,28 @@ internal val ACTION_PILL_STRIP_SLOT_HEIGHT = 56.dp
 
 private val LIKED_ACCENT = Color(0xFFFF3B66)
 private val DOWNLOADED_ACCENT = Color(0xFF34C759)
-private val DEFAULT_PILL_ACCENT = Color(0xFF7CA9FF)
+
+sealed interface PlayerDownloadUiState {
+    data object Idle : PlayerDownloadUiState
+    data object Queued : PlayerDownloadUiState
+    data class Downloading(val fraction: Float) : PlayerDownloadUiState
+    data object Downloaded : PlayerDownloadUiState
+    data class Failed(val reason: String) : PlayerDownloadUiState
+}
+
+internal fun formatDownloadPillLabel(fraction: Float, savingLabel: String): String {
+    val clamped = fraction.coerceIn(0f, 1f)
+    return if (clamped >= 0.995f) savingLabel else "${(clamped * 100f).toInt().coerceIn(0, 99)}%"
+}
+
+private fun Color.deepenArtworkTone(factor: Float): Color {
+    val minC = minOf(red, green, blue)
+    val chromaBoost = minC * 0.35f
+    val r = ((red - chromaBoost).coerceIn(0f, 1f) * factor).coerceIn(0f, 1f)
+    val g = ((green - chromaBoost).coerceIn(0f, 1f) * factor).coerceIn(0f, 1f)
+    val b = ((blue - chromaBoost).coerceIn(0f, 1f) * factor).coerceIn(0f, 1f)
+    return Color(red = r, green = g, blue = b, alpha = 1f)
+}
 
 /**
  * Horizontal scrollable row of ChordPlay UI v2 optical glass / frosted acrylic
@@ -132,7 +159,6 @@ internal fun PlayerActionPillStrip(
     isDownloaded: Boolean,
     isAudioVersion: Boolean,
     versionSwitching: Boolean,
-    showRevertCue: Boolean,
     palette: MeshPalette,
     hazeState: HazeState,
     haptics: Haptics,
@@ -147,8 +173,9 @@ internal fun PlayerActionPillStrip(
     onDownloadSong: (() -> Unit)?,
     onOpenSleepTimer: () -> Unit,
     onOpenAudioOutput: () -> Unit,
-    onOpenMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    horizontalEdgePadding: Dp = 2.dp,
+    downloadState: PlayerDownloadUiState = if (isDownloaded) PlayerDownloadUiState.Downloaded else PlayerDownloadUiState.Idle,
 ) {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val solidSurface by PlayerSettings.solidSurface.collectAsStateWithLifecycle()
@@ -156,9 +183,9 @@ internal fun PlayerActionPillStrip(
 
     val isOffline = song.localUri != null
     val liked = likeStatus == LikeStatus.LIKE
-    val accent = remember(palette.colors) {
-        palette.colors.firstOrNull()?.let { lerpColor(it, Color.White, 0.24f) } ?: DEFAULT_PILL_ACCENT
-    }
+    val accents = rememberLiftedArtworkAccents(palette)
+    val paletteTint = accents.primary
+    val accent = accents.highlight
     val listState = rememberLazyListState()
     val canScrollStart by remember { derivedStateOf { listState.canScrollBackward } }
     val canScrollEnd by remember { derivedStateOf { listState.canScrollForward } }
@@ -177,19 +204,26 @@ internal fun PlayerActionPillStrip(
             else -> Res.string.player_pill_video
         },
     )
-    val downloadLabel = stringResource(if (isDownloaded) Res.string.downloaded else Res.string.player_pill_download)
+    val downloadIdleLabel = stringResource(Res.string.player_pill_download)
+    val downloadedLabel = stringResource(Res.string.downloaded)
+    val queuedLabel = stringResource(Res.string.player_pill_queued)
+    val savingLabel = stringResource(Res.string.player_pill_saving)
+    val downloadingFraction by animateFloatAsState(
+        targetValue = (downloadState as? PlayerDownloadUiState.Downloading)?.fraction?.coerceIn(0f, 1f) ?: 0f,
+        animationSpec = if (reduceAnimation) snap() else tween(220),
+        label = "downloadPillProgress",
+    )
     val timerLabel = sleepTimer.label ?: stringResource(Res.string.player_pill_timer)
     val timerCd = sleepTimer.label?.let {
         stringResource(Res.string.player_pill_sleep_timer_active_cd, it)
     } ?: stringResource(Res.string.player_pill_sleep_timer_cd)
     val outputLabel = stringResource(Res.string.player_pill_output)
     val outputCd = stringResource(Res.string.audio_output)
-    val moreLabel = stringResource(Res.string.more)
 
     LazyRow(
         state = listState,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp),
+        contentPadding = PaddingValues(horizontal = horizontalEdgePadding),
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
@@ -238,6 +272,7 @@ internal fun PlayerActionPillStrip(
                     contentDescription = likeCd,
                     active = liked,
                     activeAccent = LIKED_ACCENT,
+                    paletteTint = paletteTint,
                     iconTint = if (liked) LIKED_ACCENT else Color.White.copy(alpha = 0.90f),
                     hazeState = hazeState,
                     solidSurface = solidSurface,
@@ -266,6 +301,7 @@ internal fun PlayerActionPillStrip(
                     },
                     active = false,
                     activeAccent = accent,
+                    paletteTint = paletteTint,
                     hazeState = hazeState,
                     solidSurface = solidSurface,
                     reduceDynamicBlur = reduceDynamicBlur,
@@ -287,6 +323,7 @@ internal fun PlayerActionPillStrip(
                     contentDescription = saveCd,
                     active = false,
                     activeAccent = accent,
+                    paletteTint = paletteTint,
                     hazeState = hazeState,
                     solidSurface = solidSurface,
                     reduceDynamicBlur = reduceDynamicBlur,
@@ -308,6 +345,7 @@ internal fun PlayerActionPillStrip(
                     contentDescription = shareLabel,
                     active = false,
                     activeAccent = accent,
+                    paletteTint = paletteTint,
                     hazeState = hazeState,
                     solidSurface = solidSurface,
                     reduceDynamicBlur = reduceDynamicBlur,
@@ -330,6 +368,7 @@ internal fun PlayerActionPillStrip(
                     contentDescription = videoLabel,
                     active = videoActive,
                     activeAccent = accent,
+                    paletteTint = paletteTint,
                     enabled = !versionSwitching,
                     hazeState = hazeState,
                     solidSurface = solidSurface,
@@ -346,13 +385,69 @@ internal fun PlayerActionPillStrip(
 
         if (onDownloadSong != null && !isOffline) {
             item(key = "download") {
+                val pillIcon = when (downloadState) {
+                    PlayerDownloadUiState.Downloaded -> Icons.Rounded.CheckCircle
+                    else -> Icons.Rounded.Download
+                }
+                val pillLabel = when (downloadState) {
+                    PlayerDownloadUiState.Queued -> queuedLabel
+                    is PlayerDownloadUiState.Downloading -> formatDownloadPillLabel(downloadState.fraction, savingLabel)
+                    PlayerDownloadUiState.Downloaded -> downloadedLabel
+                    PlayerDownloadUiState.Idle,
+                    is PlayerDownloadUiState.Failed,
+                    -> downloadIdleLabel
+                }
+                val pillCd = when (downloadState) {
+                    is PlayerDownloadUiState.Downloading -> "$downloadIdleLabel, $pillLabel"
+                    else -> pillLabel
+                }
+                val pillActive = downloadState is PlayerDownloadUiState.Queued ||
+                    downloadState is PlayerDownloadUiState.Downloading ||
+                    downloadState is PlayerDownloadUiState.Downloaded
+                val pillAccent = when (downloadState) {
+                    PlayerDownloadUiState.Queued -> accent
+                    else -> DOWNLOADED_ACCENT
+                }
+                val pillIconTint = when (downloadState) {
+                    PlayerDownloadUiState.Downloaded -> DOWNLOADED_ACCENT
+                    else -> Color.White.copy(alpha = 0.90f)
+                }
+                val pillProgress = if (downloadState is PlayerDownloadUiState.Downloading) {
+                    downloadingFraction
+                } else {
+                    null
+                }
+                val pillLeading: (@Composable () -> Unit)? = when (downloadState) {
+                    PlayerDownloadUiState.Queued -> {
+                        {
+                            DownloadProgressRing(
+                                fraction = null,
+                                tint = Color.White,
+                                reduceAnimation = reduceAnimation,
+                            )
+                        }
+                    }
+                    is PlayerDownloadUiState.Downloading -> {
+                        {
+                            DownloadProgressRing(
+                                fraction = downloadingFraction,
+                                tint = DOWNLOADED_ACCENT,
+                                reduceAnimation = reduceAnimation,
+                            )
+                        }
+                    }
+                    else -> null
+                }
                 ActionGlassPill(
-                    icon = if (isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
-                    label = downloadLabel,
-                    contentDescription = downloadLabel,
-                    active = isDownloaded,
-                    activeAccent = DOWNLOADED_ACCENT,
-                    iconTint = if (isDownloaded) DOWNLOADED_ACCENT else Color.White.copy(alpha = 0.90f),
+                    icon = pillIcon,
+                    label = pillLabel,
+                    contentDescription = pillCd,
+                    active = pillActive,
+                    activeAccent = pillAccent,
+                    paletteTint = paletteTint,
+                    iconTint = pillIconTint,
+                    leadingContent = pillLeading,
+                    progressFraction = pillProgress,
                     hazeState = hazeState,
                     solidSurface = solidSurface,
                     reduceDynamicBlur = reduceDynamicBlur,
@@ -373,6 +468,7 @@ internal fun PlayerActionPillStrip(
                 contentDescription = timerCd,
                 active = sleepTimer.active,
                 activeAccent = accent,
+                paletteTint = paletteTint,
                 hazeState = hazeState,
                 solidSurface = solidSurface,
                 reduceDynamicBlur = reduceDynamicBlur,
@@ -392,6 +488,7 @@ internal fun PlayerActionPillStrip(
                 contentDescription = outputCd,
                 active = false,
                 activeAccent = accent,
+                paletteTint = paletteTint,
                 hazeState = hazeState,
                 solidSurface = solidSurface,
                 reduceDynamicBlur = reduceDynamicBlur,
@@ -400,26 +497,6 @@ internal fun PlayerActionPillStrip(
                 onClick = {
                     haptics.play(Haptic.Tap)
                     onOpenAudioOutput()
-                },
-            )
-        }
-
-        item(key = "more") {
-            ActionGlassPill(
-                icon = if (showRevertCue) Icons.AutoMirrored.Rounded.Undo else Icons.Rounded.MoreHoriz,
-                label = moreLabel,
-                contentDescription = moreLabel,
-                active = showRevertCue,
-                activeAccent = accent,
-                hazeState = hazeState,
-                solidSurface = solidSurface,
-                reduceDynamicBlur = reduceDynamicBlur,
-                reduceAnimation = reduceAnimation,
-                isBrightBackdrop = isBrightBackdrop,
-                modifier = Modifier.menuAnchor(),
-                onClick = {
-                    haptics.play(Haptic.Tap)
-                    onOpenMenu()
                 },
             )
         }
@@ -434,6 +511,7 @@ private fun ActionGlassPill(
     contentDescription: String,
     active: Boolean,
     activeAccent: Color,
+    paletteTint: Color,
     hazeState: HazeState,
     solidSurface: Boolean,
     reduceDynamicBlur: Boolean,
@@ -443,6 +521,8 @@ private fun ActionGlassPill(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     iconTint: Color? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    progressFraction: Float? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -456,10 +536,17 @@ private fun ActionGlassPill(
         label = "actionPillScale",
     )
     val useSolid = solidSurface || reduceDynamicBlur
+    val pillGlassAccent = remember(active, activeAccent, isBrightBackdrop, paletteTint) {
+        when {
+            active -> activeAccent
+            isBrightBackdrop -> paletteTint.deepenArtworkTone(0.55f)
+            else -> paletteTint
+        }
+    }
     val liquidGlassMod = if (!useSolid) {
         PlayerPlatform.host.playerControlGlassModifier(
             shape = CircleShape,
-            accentColor = activeAccent.takeIf { active },
+            accentColor = pillGlassAccent,
             showBorder = false,
         )
     } else {
@@ -482,45 +569,41 @@ private fun ActionGlassPill(
         else -> Color.White.copy(alpha = 0.92f)
     }
 
-    // ChordPlay UI v2 directional 1.dp specular rim: bright lit top-left arc -> shaded bottom-right arc.
-    val rimBrush = remember(active, activeAccent, useSolid, pressed) {
-        when {
-            useSolid -> Brush.verticalGradient(
-                listOf(
-                    if (active) activeAccent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.22f),
-                    if (active) activeAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
-                ),
-            )
-            active -> Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = if (pressed) 0.92f else 0.80f),
-                    lerpColor(activeAccent, Color.White, 0.35f).copy(alpha = 0.52f),
-                    activeAccent.copy(alpha = 0.40f),
-                ),
-            )
-            else -> Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = if (pressed) 0.85f else 0.62f),
-                    Color.White.copy(alpha = 0.22f),
-                    Color.White.copy(alpha = 0.34f),
-                ),
-            )
-        }
+    val darkBoost = remember(paletteTint) {
+        ((0.22f - paletteTint.luminance()) / 0.22f).coerceIn(0f, 1f)
     }
-
-    val surfaceFill = remember(active, activeAccent, useSolid, isBrightBackdrop, liquidGlassMod != null) {
+    val surfaceFill = remember(active, activeAccent, paletteTint, darkBoost, useSolid, isBrightBackdrop, liquidGlassMod != null) {
         when {
             useSolid -> Brush.verticalGradient(
-                colors = if (active) {
-                    listOf(
-                        lerpColor(Color(0xFF1F2128), activeAccent, 0.36f).copy(alpha = 0.94f),
-                        lerpColor(Color(0xFF17181E), activeAccent, 0.24f).copy(alpha = 0.94f),
+                colors = when {
+                    isBrightBackdrop && active -> {
+                        val deepActive = activeAccent.deepenArtworkTone(0.68f)
+                        listOf(
+                            lerpColor(deepActive, activeAccent, 0.35f).copy(alpha = 0.78f),
+                            deepActive.copy(alpha = 0.70f),
+                        )
+                    }
+                    isBrightBackdrop -> {
+                        val richTint = paletteTint.deepenArtworkTone(0.56f)
+                        listOf(
+                            lerpColor(richTint, paletteTint, 0.22f).copy(alpha = 0.68f),
+                            richTint.copy(alpha = 0.58f),
+                        )
+                    }
+                    active -> listOf(
+                        lerpColor(activeAccent, Color.White, 0.18f).copy(alpha = 0.42f),
+                        activeAccent.copy(alpha = 0.30f),
                     )
-                } else {
-                    listOf(
-                        Color(0xFF23252D).copy(alpha = 0.92f),
-                        Color(0xFF181A20).copy(alpha = 0.92f),
-                    )
+                    else -> {
+                        val topLift = 0.22f + 0.20f * darkBoost
+                        val bottomLift = 0.10f + 0.18f * darkBoost
+                        val topAlpha = 0.26f + 0.14f * darkBoost
+                        val bottomAlpha = 0.18f + 0.12f * darkBoost
+                        listOf(
+                            lerpColor(paletteTint, Color.White, topLift).copy(alpha = topAlpha),
+                            lerpColor(paletteTint, Color.White, bottomLift).copy(alpha = bottomAlpha),
+                        )
+                    }
                 },
             )
             active -> Brush.horizontalGradient(
@@ -532,34 +615,36 @@ private fun ActionGlassPill(
             )
             liquidGlassMod != null -> Brush.verticalGradient(
                 colors = if (isBrightBackdrop) {
+                    val warmTint = paletteTint.deepenArtworkTone(0.52f)
                     listOf(
-                        Color.Black.copy(alpha = 0.30f),
-                        Color.Black.copy(alpha = 0.20f),
+                        warmTint.copy(alpha = 0.38f),
+                        warmTint.copy(alpha = 0.26f),
                     )
                 } else {
                     listOf(
-                        Color.White.copy(alpha = 0.14f),
-                        Color.White.copy(alpha = 0.05f),
+                        Color.White.copy(alpha = 0.14f + 0.08f * darkBoost),
+                        Color.White.copy(alpha = 0.05f + 0.05f * darkBoost),
                     )
                 },
             )
             else -> Brush.verticalGradient(
                 colors = if (isBrightBackdrop) {
+                    val warmTint = paletteTint.deepenArtworkTone(0.54f)
                     listOf(
-                        Color.Black.copy(alpha = 0.38f),
-                        Color.Black.copy(alpha = 0.26f),
+                        warmTint.copy(alpha = 0.44f),
+                        warmTint.copy(alpha = 0.32f),
                     )
                 } else {
                     listOf(
-                        Color.White.copy(alpha = 0.18f),
-                        Color.White.copy(alpha = 0.09f),
+                        Color.White.copy(alpha = 0.18f + 0.08f * darkBoost),
+                        Color.White.copy(alpha = 0.09f + 0.05f * darkBoost),
                     )
                 },
             )
         }
     }
 
-    // Outer 48.dp touch target box hosts the bottom-edge caustic light bloom so it never clips.
+    // Outer 48.dp touch target box hosts a soft radial-faded ambient shadow strictly inside its bounds.
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -570,24 +655,29 @@ private fun ActionGlassPill(
                 scaleY = scale
             }
             .drawBehind {
-                if (active && enabled && !useSolid) {
-                    val glowWidth = size.width * 0.90f
-                    val glowHeight = size.height * 0.56f
-                    val cx = size.width / 2f
-                    val cy = size.height - 6.dp.toPx()
-                    drawRoundRect(
+                val cx = size.width / 2f
+                val cy = size.height / 2f + 1.5.dp.toPx()
+                val rx = (size.width / 2f - 1.dp.toPx()).coerceAtLeast(1f)
+                val ry = (size.height - cy - 1.dp.toPx()).coerceAtLeast(1f)
+                val shadowAlpha = if (isBrightBackdrop) {
+                    0.18f
+                } else {
+                    0.22f + 0.10f * darkBoost
+                }
+                scale(scaleX = rx / ry, scaleY = 1f, pivot = Offset(cx, cy)) {
+                    drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(
-                                lerpColor(activeAccent, Color(0xFFFFF8EE), 0.25f).copy(alpha = 0.46f),
-                                activeAccent.copy(alpha = 0.18f),
-                                Color.Transparent,
+                            colorStops = arrayOf(
+                                0.0f to Color.Black.copy(alpha = shadowAlpha),
+                                0.45f to Color.Black.copy(alpha = shadowAlpha * 0.55f),
+                                0.78f to Color.Black.copy(alpha = shadowAlpha * 0.16f),
+                                1.0f to Color.Transparent,
                             ),
                             center = Offset(cx, cy),
-                            radius = maxOf(glowWidth * 0.56f, 24.dp.toPx()),
+                            radius = ry,
                         ),
-                        topLeft = Offset((size.width - glowWidth) / 2f, size.height - glowHeight),
-                        size = Size(glowWidth, glowHeight),
-                        cornerRadius = CornerRadius(glowHeight / 2f, glowHeight / 2f),
+                        radius = ry,
+                        center = Offset(cx, cy),
                     )
                 }
             }
@@ -621,19 +711,38 @@ private fun ActionGlassPill(
                     },
                 )
                 .background(surfaceFill, CircleShape)
-                .border(
-                    width = if (useSolid) 0.75.dp else 1.dp,
-                    brush = rimBrush,
-                    shape = CircleShape,
-                )
+                .drawWithContent {
+                    if (progressFraction != null) {
+                        val clamped = progressFraction.coerceIn(0f, 1f)
+                        if (clamped > 0f) {
+                            val fillWidth = size.width * clamped
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        activeAccent.copy(alpha = 0.22f),
+                                        activeAccent.copy(alpha = 0.34f),
+                                    ),
+                                    startX = 0f,
+                                    endX = fillWidth,
+                                ),
+                                size = Size(fillWidth, size.height),
+                            )
+                        }
+                    }
+                    drawContent()
+                }
                 .padding(horizontal = 13.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = animatedTint,
-                modifier = Modifier.size(17.dp),
-            )
+            if (leadingContent != null) {
+                leadingContent()
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = animatedTint,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
@@ -646,6 +755,66 @@ private fun ActionGlassPill(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun DownloadProgressRing(
+    fraction: Float?,
+    tint: Color,
+    reduceAnimation: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val rotation = if (fraction == null && !reduceAnimation) {
+        val infiniteTransition = rememberInfiniteTransition(label = "downloadRingRotation")
+        val animatedRotation by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+            ),
+            label = "downloadRingAngle",
+        )
+        animatedRotation
+    } else {
+        0f
+    }
+    Canvas(modifier = modifier.size(17.dp)) {
+        val strokeWidthPx = 2.dp.toPx()
+        val inset = strokeWidthPx / 2f
+        val arcSize = Size(size.width - strokeWidthPx, size.height - strokeWidthPx)
+        val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+        drawCircle(
+            color = Color.White.copy(alpha = 0.22f),
+            radius = (size.minDimension - strokeWidthPx) / 2f,
+            style = stroke,
+        )
+        if (fraction == null) {
+            val startAngle = if (reduceAnimation) -90f else rotation - 90f
+            val sweepAngle = if (reduceAnimation) 270f else 260f
+            drawArc(
+                color = tint,
+                startAngle = startAngle,
+                sweepAngle = sweepAngle,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = stroke,
+            )
+        } else {
+            val sweepAngle = 360f * fraction.coerceIn(0f, 1f)
+            if (sweepAngle > 0f) {
+                drawArc(
+                    color = tint,
+                    startAngle = -90f,
+                    sweepAngle = sweepAngle,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = stroke,
+                )
+            }
         }
     }
 }

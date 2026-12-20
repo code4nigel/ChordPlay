@@ -82,20 +82,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -259,6 +257,11 @@ fun NowPlayingScreen(
     onAddToPlaylist: (() -> Unit)? = null,
     onShareSong: (() -> Unit)? = null,
     isDownloaded: Boolean = false,
+    downloadState: PlayerDownloadUiState = if (isDownloaded) {
+        PlayerDownloadUiState.Downloaded
+    } else {
+        PlayerDownloadUiState.Idle
+    },
     onDownloadSong: (() -> Unit)? = null,
     isAudioVersion: Boolean = true,
     onToggleAudioVersion: (() -> Unit)? = null,
@@ -561,7 +564,7 @@ fun NowPlayingScreen(
         snap<Float>()
     } else {
         spring(
-            dampingRatio = 0.86f,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = panelSpringStiffness,
             visibilityThreshold = 0.001f,
         )
@@ -1153,6 +1156,16 @@ fun NowPlayingScreen(
                         .fillMaxSize()
                         .then(backdropSourceModifier),
                 ) {
+                PlayerPlatform.host.ProvidePlayerControlBackdrop(
+                    isPlaying = isPlaying,
+                    liveCanvasVisible = liveCanvasVisualActive,
+                    trackKey = song.videoId,
+                ) { controlBackdropSourceModifier ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(controlBackdropSourceModifier),
+                ) {
                 PortraitBackdrop(
                 legacyMesh = legacyMeshBackdrop,
                 tablet = tabletArtworkBackdrop,
@@ -1273,10 +1286,9 @@ fun NowPlayingScreen(
                     )
                 }
             }
+                }
 
-            val solidSurface by PlayerSettings.solidSurface.collectAsStateWithLifecycle()
-    val useSolidMiniHeader = solidSurface || reduceDynamicBlur
-    val playerSubviewOpen = panels.lyricsOpen || panels.queueOpen || panels.playAlongOpen || effectiveLyricsOffsetOpen ||
+            val playerSubviewOpen = panels.lyricsOpen || panels.queueOpen || panels.playAlongOpen || effectiveLyricsOffsetOpen ||
                 overlays.audioPipeline || overlays.videoQuality || overlays.sleepTimer || overlays.cast || overlays.audioOutput ||
                 overlays.lyricsProviders || overlays.playAlongControls || overlays.comments || overlays.lyricsShare != null
             val heroScrimAlpha = artworkStatusScrimAlpha * heroT.value
@@ -1657,72 +1669,6 @@ fun NowPlayingScreen(
                         fun bannerShown(): Float = bannerShare() * (1f - p())
                         fun cardScale(): Float = if (videoMode) 1f else artScale + (1f - artScale) * p()
 
-                        val pinnedHeaderAlpha = { ((p() - 0.14f) / 0.66f).coerceIn(0f, 1f) }
-                        // Apple Music-style compact pinned glass mini-header behind [art] Title / Artist •••
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(HEADER_HEIGHT)
-                                .offset {
-                                    IntOffset(
-                                        x = 0,
-                                        y = (
-                                            currentTitleTop() -
-                                                lerp(0.dp, (HEADER_HEIGHT - THUMB_SIZE) / 2, p())
-                                            ).roundToPx(),
-                                    )
-                                }
-                                .drawBehind {
-                                    val a = pinnedHeaderAlpha()
-                                    if (a > 0.01f) {
-                                        val padH = 8.dp.toPx()
-                                        val padV = 4.dp.toPx()
-                                        val left = -padH
-                                        val top = -padV
-                                        val width = size.width + padH * 2f
-                                        val height = size.height + padV * 2f
-                                        val corner = CornerRadius(18.dp.toPx(), 18.dp.toPx())
-                                        val fill = if (useSolidMiniHeader) {
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color(0xFF22242C).copy(alpha = 0.90f * a),
-                                                    Color(0xFF171920).copy(alpha = 0.92f * a),
-                                                ),
-                                            )
-                                        } else {
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = 0.15f * a),
-                                                    Color.White.copy(alpha = 0.06f * a),
-                                                ),
-                                            )
-                                        }
-                                        drawRoundRect(
-                                            brush = fill,
-                                            topLeft = Offset(left, top),
-                                            size = Size(width, height),
-                                            cornerRadius = corner,
-                                        )
-                                        val rim = Brush.linearGradient(
-                                            colors = listOf(
-                                                Color.White.copy(alpha = (if (useSolidMiniHeader) 0.24f else 0.56f) * a),
-                                                Color.White.copy(alpha = (if (useSolidMiniHeader) 0.12f else 0.16f) * a),
-                                                Color.White.copy(alpha = (if (useSolidMiniHeader) 0.18f else 0.28f) * a),
-                                            ),
-                                            start = Offset(left, top),
-                                            end = Offset(left + width, top + height),
-                                        )
-                                        drawRoundRect(
-                                            brush = rim,
-                                            topLeft = Offset(left, top),
-                                            size = Size(width, height),
-                                            cornerRadius = corner,
-                                            style = Stroke(width = if (useSolidMiniHeader) 0.75.dp.toPx() else 1.dp.toPx()),
-                                        )
-                                    }
-                                },
-                        )
-
                         PortraitSleeve(
                             song = song,
                             art = art,
@@ -1858,6 +1804,7 @@ fun NowPlayingScreen(
                             },
                             useScrollingPills = useScrollingPills,
                             reduceAnimation = reduceAnimation,
+                            palette = synesthesiaPalette,
                         )
 
                         if (useScrollingPills && !spotifyCanvasPresentation && p() < 0.65f) {
@@ -1868,9 +1815,9 @@ fun NowPlayingScreen(
                                 likeStatus = likeStatus,
                                 likeBurstState = likeBurstState,
                                 isDownloaded = isDownloaded,
+                                downloadState = downloadState,
                                 isAudioVersion = isAudioVersion,
                                 versionSwitching = versionSwitching,
-                                showRevertCue = showRevertCue,
                                 palette = synesthesiaPalette,
                                 hazeState = playerHaze,
                                 haptics = haptics,
@@ -1885,9 +1832,19 @@ fun NowPlayingScreen(
                                 onDownloadSong = onDownloadSong,
                                 onOpenSleepTimer = { overlays.sleepTimer = true },
                                 onOpenAudioOutput = openAudioOutput,
-                                onOpenMenu = onOpenMenu,
+                                horizontalEdgePadding = PLAYER_GUTTER,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .layout { measurable, constraints ->
+                                        val gutterPx = PLAYER_GUTTER.roundToPx()
+                                        val fullWidth = constraints.maxWidth + gutterPx * 2
+                                        val placeable = measurable.measure(
+                                            constraints.copy(minWidth = fullWidth, maxWidth = fullWidth),
+                                        )
+                                        layout(constraints.maxWidth, placeable.height) {
+                                            placeable.placeRelative(-gutterPx, 0)
+                                        }
+                                    }
                                     .offset {
                                         IntOffset(
                                             x = 0,
@@ -2196,6 +2153,7 @@ fun NowPlayingScreen(
                     )
                 }
             }
+                }
             }
             playerOverlays()
         }

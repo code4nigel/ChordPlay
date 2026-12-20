@@ -6121,6 +6121,8 @@ class PlaybackService : MediaLibraryService() {
                 hasNext = exoPlayer.hasNextMediaItem(),
                 isLiked = liked,
                 shuffleEnabled = QueueShuffle.enabled.value,
+                positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                durationMs = exoPlayer.duration.takeIf { it > 0L } ?: 0L,
             ),
         )
         MediaWidget.refresh(this)

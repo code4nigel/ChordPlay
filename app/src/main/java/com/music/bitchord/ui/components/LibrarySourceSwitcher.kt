@@ -24,6 +24,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +47,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -84,6 +85,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,6 +100,8 @@ import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.spotify_logo
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.theme.LocalSeasonalTheme
+import com.music.bitchord.ui.theme.SeasonalTheme
 import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.PI
@@ -358,7 +362,7 @@ fun LibrarySourceSwitcher(
 }
 
 @Composable
-private fun LibrarySourceDropdownPopup(
+internal fun LibrarySourceDropdownPopup(
     sources: List<LibrarySourceFilter>,
     selectedSource: LibrarySourceFilter,
     baseAllAccent: Color,
@@ -369,9 +373,10 @@ private fun LibrarySourceDropdownPopup(
     hazeState: HazeState?,
     onSelect: (LibrarySourceFilter) -> Unit,
     onDismiss: () -> Unit,
+    verticalOffsetDp: Dp = 56.dp,
 ) {
     val density = LocalDensity.current
-    val verticalOffsetPx = with(density) { 56.dp.roundToPx() }
+    val verticalOffsetPx = with(density) { verticalOffsetDp.roundToPx() }
     val reveal = remember { Animatable(if (reduceAnimation) 1f else 0f) }
 
     LaunchedEffect(reduceAnimation) {
@@ -620,19 +625,41 @@ private fun LibrarySourceDropdownRow(
 }
 
 @Composable
-private fun LibrarySourceGlyph(
+internal fun LibrarySourceGlyph(
     source: LibrarySourceFilter,
     tint: Color,
     sizeDp: Float,
 ) {
     val size = sizeDp.dp
     when (source) {
-        LibrarySourceFilter.ALL -> Icon(
-            imageVector = Icons.Rounded.LibraryMusic,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(size),
-        )
+        LibrarySourceFilter.ALL -> {
+            val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .clip(CircleShape),
+            ) {
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(
+                        if (isWinterTheme) R.drawable.ic_logo_winter else R.drawable.ic_logo_default,
+                    ),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(size)
+                        .then(
+                            if (isWinterTheme) {
+                                Modifier
+                            } else {
+                                Modifier.graphicsLayer {
+                                    scaleX = 1.06f
+                                    scaleY = 1.06f
+                                }
+                            },
+                        ),
+                )
+            }
+        }
         LibrarySourceFilter.YOUTUBE_MUSIC -> Icon(
             imageVector = YouTubeMusicIcon,
             contentDescription = null,
@@ -698,7 +725,7 @@ private val YouTubeMusicIcon: ImageVector by lazy {
     }.build()
 }
 
-private fun rawSourceAccent(source: LibrarySourceFilter, allAccent: Color): Color = when (source) {
+internal fun rawSourceAccent(source: LibrarySourceFilter, allAccent: Color): Color = when (source) {
     LibrarySourceFilter.ALL -> allAccent
     LibrarySourceFilter.YOUTUBE_MUSIC -> Color(0xFFFF3B5C)
     LibrarySourceFilter.LOCAL -> Color(0xFF4DA3FF)
@@ -708,7 +735,7 @@ private fun rawSourceAccent(source: LibrarySourceFilter, allAccent: Color): Colo
 /**
  * Lightweight bottom-edge caustic bloom (`chordplay_ui_v2`) drawn with zero blur passes.
  */
-private fun Modifier.bottomCausticGlow(
+internal fun Modifier.bottomCausticGlow(
     color: Color,
     alpha: Float,
     cornerRadiusDp: Float,
@@ -730,7 +757,7 @@ private fun Modifier.bottomCausticGlow(
  * Balances [color] in OKLCH space so the active chromatic wash stays vivid and legible
  * on both dark frosted glass and light frosted acrylic surfaces.
  */
-private fun liftSourceOklch(color: Color, isLightSurface: Boolean): Color {
+internal fun liftSourceOklch(color: Color, isLightSurface: Boolean): Color {
     val argb = color.toArgb()
     val r = srgbToLinear(((argb shr 16) and 0xFF) / 255f)
     val g = srgbToLinear(((argb shr 8) and 0xFF) / 255f)

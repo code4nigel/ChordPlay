@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,6 +148,7 @@ fun RadioScreen(
     fallbackMoodMixes: List<HomeShelf> = emptyList(),
     onMixClick: ((ShelfItem) -> Unit)? = null,
     onMixLongPress: ((ShelfItem) -> Unit)? = null,
+    externalBrandLockup: Boolean = false,
 ) {
     val showLiveSection = liveStations !is UiState.Success || liveStations.data.isNotEmpty()
     val groupedMixes = remember(mixes) {
@@ -155,6 +157,16 @@ fun RadioScreen(
     val openMix: (ShelfItem) -> Unit = remember(onMixClick, onSeedClick) {
         { item -> (onMixClick ?: onSeedClick)(item) }
     }
+    val effectiveContentPadding = if (externalBrandLockup) {
+        PaddingValues(
+            top = (contentPadding.calculateTopPadding() - 60.dp).coerceAtLeast(0.dp),
+            bottom = contentPadding.calculateBottomPadding(),
+        )
+    } else {
+        contentPadding
+    }
+    val density = LocalDensity.current
+    val reservedLockupHeight = with(density) { 30.sp.toDp() }
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -163,41 +175,75 @@ fun RadioScreen(
     ) {
         LazyColumn(
             state = listState,
-            contentPadding = contentPadding,
+            contentPadding = effectiveContentPadding,
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "radio:title") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = PAGE_GUTTER,
-                            end = PAGE_GUTTER,
-                            top = 8.dp,
-                            bottom = 14.dp,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.radio),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.weight(1f),
-                    )
+                if (externalBrandLockup) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = PAGE_GUTTER,
+                                end = PAGE_GUTTER,
+                                bottom = 14.dp,
+                            ),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Spacer(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp + 6.dp + reservedLockupHeight + 6.dp),
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioHeaderActionButton(
+                                icon = BitChordIcons.Search,
+                                contentDescription = stringResource(Res.string.radio_start_station),
+                                onClick = onStartStation,
+                            )
+                            RadioHeaderActionButton(
+                                icon = BitChordIcons.TabExplore,
+                                contentDescription = stringResource(Res.string.explore),
+                                onClick = onGenresClick,
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = PAGE_GUTTER,
+                                end = PAGE_GUTTER,
+                                top = 8.dp,
+                                bottom = 14.dp,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioHeaderActionButton(
-                            icon = BitChordIcons.Search,
-                            contentDescription = stringResource(Res.string.radio_start_station),
-                            onClick = onStartStation,
+                        Text(
+                            text = stringResource(Res.string.radio),
+                            style = MaterialTheme.typography.displayLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f),
                         )
-                        RadioHeaderActionButton(
-                            icon = BitChordIcons.TabExplore,
-                            contentDescription = stringResource(Res.string.explore),
-                            onClick = onGenresClick,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioHeaderActionButton(
+                                icon = BitChordIcons.Search,
+                                contentDescription = stringResource(Res.string.radio_start_station),
+                                onClick = onStartStation,
+                            )
+                            RadioHeaderActionButton(
+                                icon = BitChordIcons.TabExplore,
+                                contentDescription = stringResource(Res.string.explore),
+                                onClick = onGenresClick,
+                            )
+                        }
                     }
                 }
             }

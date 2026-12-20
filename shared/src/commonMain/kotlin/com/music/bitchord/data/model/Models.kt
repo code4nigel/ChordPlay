@@ -472,6 +472,7 @@ data class ShelfItem(
     val artistIds: List<String> = emptyList(),
     val durationText: String? = null,
     val isPodcastEpisode: Boolean = false,
+    val collageThumbnailUrls: List<String> = emptyList(),
 )
 
 /** What the browse id of a podcast show's page starts with. */

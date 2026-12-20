@@ -261,7 +261,7 @@ internal fun BoxScope.PortraitSleeve(
     fun sleeveCorner(): Dp {
         val baseCorner = if (isModernAmbient) 24.dp else if (isVinylRecord) 16.dp else 8.dp
         val heroAdjusted = baseCorner * (1f - sleeveShown())
-        val corner = lerp(heroAdjusted, 10.dp, p().coerceIn(0f, 1f))
+        val corner = lerp(heroAdjusted, thumbSize / 2, p().coerceIn(0f, 1f))
         val t = dockT()
         return if (dock == null || t >= 1f) corner else lerp(dock.miniArtCorner(), corner, t)
     }

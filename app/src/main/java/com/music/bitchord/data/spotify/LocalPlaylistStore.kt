@@ -14,6 +14,7 @@ package com.music.bitchord.data.spotify
 import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.stats.ActivityStatsStore
 import com.music.bitchord.download.CoalescingWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +97,7 @@ object LocalPlaylistStore {
         val id = "sp_local_" + System.currentTimeMillis()
         val playlist = LocalPlaylist(id = id, title = title, songs = songs.map { it.copy() })
         _playlists.update { current -> listOf(playlist) + current.filterNot { it.id == id } }
+        ActivityStatsStore.recordPlaylistModified(playlist.browseId)
         persist()
         return playlist
     }
@@ -112,6 +114,7 @@ object LocalPlaylistStore {
         _playlists.update { current ->
             current.map {
                 if (it.id == cleanId || it.id == id || it.browseId == id) {
+                    ActivityStatsStore.recordPlaylistModified(it.browseId)
                     it.copy(title = newTitle)
                 } else it
             }
@@ -145,6 +148,7 @@ object LocalPlaylistStore {
             }
         }
         if (addedCount > 0) {
+            ActivityStatsStore.recordPlaylistModified("local:playlist:$cleanId")
             persist()
         }
         return addedCount
@@ -166,6 +170,7 @@ object LocalPlaylistStore {
             }
         }
         if (changed) {
+            ActivityStatsStore.recordPlaylistModified("local:playlist:$cleanId")
             persist()
         }
         return changed
@@ -184,6 +189,7 @@ object LocalPlaylistStore {
             }
         }
         if (updated) {
+            ActivityStatsStore.recordPlaylistModified("local:playlist:$cleanId")
             persist()
         }
         return updated
@@ -201,7 +207,10 @@ object LocalPlaylistStore {
                 playlist.copy(songs = playlist.songs.toMutableList().apply { removeAt(index) })
             }
         }
-        if (removed) persist()
+        if (removed) {
+            ActivityStatsStore.recordPlaylistModified("local:playlist:$id")
+            persist()
+        }
         return removed
     }
 

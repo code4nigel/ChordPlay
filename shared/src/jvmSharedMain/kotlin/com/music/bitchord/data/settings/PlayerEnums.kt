@@ -116,6 +116,8 @@ enum class LandscapeFontScale(val label: String, val detail: String, val scaleFa
 enum class ProgressBarStyle(val storageKey: String, val label: String) {
     OG_WAVE("og_wave", "OG Wave"),
     AURORA_SILK("aurora_silk", "Aurora Silk"),
+    NEON_WAVE("neon_wave", "Neon Wave"),
+    SILK_STRANDS("silk_strands", "Silk Strands"),
     AUDIO_GRAPH("audio_graph", "Audio Graph"),
     GLOW("glow", "Glow"),
     PLAIN("plain", "Plain"),
@@ -126,7 +128,7 @@ enum class ProgressBarStyle(val storageKey: String, val label: String) {
         OG_WAVE -> PlayerWaveStyle.OG_WAVE
         AURORA_SILK -> PlayerWaveStyle.AURORA_SILK
         AUDIO_GRAPH -> PlayerWaveStyle.AUDIO_GRAPH
-        GLOW, PLAIN, SQUIGGLE -> null
+        NEON_WAVE, SILK_STRANDS, GLOW, PLAIN, SQUIGGLE -> null
     }
 
     companion object {

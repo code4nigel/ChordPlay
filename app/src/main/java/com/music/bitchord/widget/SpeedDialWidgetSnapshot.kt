@@ -50,7 +50,7 @@ data class SpeedDialWidgetSnapshot(
     val updatedAt: Long,
 ) {
     companion object {
-        const val MAX_ITEMS = 8
+        const val MAX_ITEMS = 16
 
         val EMPTY = SpeedDialWidgetSnapshot(items = emptyList(), updatedAt = 0L)
 

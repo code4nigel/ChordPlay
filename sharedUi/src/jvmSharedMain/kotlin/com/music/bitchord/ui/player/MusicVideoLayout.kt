@@ -515,12 +515,20 @@ internal fun Modifier.videoDockGlassPill(
             )
             .then(liquidGlassMod)
     }
-    val dockGradient = remember {
-        Brush.horizontalGradient(
-            0.0f to Color.White.copy(alpha = 0.12f),
-            0.48f to Color.White.copy(alpha = 0.06f),
-            1.0f to Color.White.copy(alpha = 0.14f),
-        )
+    val dockGradient = remember(accentColor) {
+        if (accentColor != null) {
+            Brush.horizontalGradient(
+                0.0f to accentColor.copy(alpha = 0.22f),
+                0.48f to accentColor.copy(alpha = 0.14f),
+                1.0f to accentColor.copy(alpha = 0.24f),
+            )
+        } else {
+            Brush.horizontalGradient(
+                0.0f to Color.White.copy(alpha = 0.12f),
+                0.48f to Color.White.copy(alpha = 0.06f),
+                1.0f to Color.White.copy(alpha = 0.14f),
+            )
+        }
     }
     val dockSheen = remember {
         Brush.verticalGradient(
@@ -548,6 +556,8 @@ internal fun Modifier.videoDockGlassPill(
                     state = hazeState,
                     style = HazeMaterials.ultraThin(),
                 )
+            } else if (accentColor != null) {
+                Modifier.background(accentColor.copy(alpha = 0.34f), CircleShape)
             } else {
                 Modifier.background(Color.Black.copy(alpha = 0.42f), CircleShape)
             },

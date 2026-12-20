@@ -90,24 +90,29 @@ internal fun PlayerPanel(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    translationY = dock?.offset()?.roundToInt()?.toFloat() ?: 0f
-                }
-                // Let taps fall straight through to Plane 1's MiniPlayer while closing
-                // so tapping the mini player re-opens immediately instead of stalling
-                // or hitting a navigation tab.
-                .then(
-                    if (interactive) {
-                        Modifier.pointerInput(Unit) {
-                            awaitEachGesture { awaitFirstDown(requireUnconsumed = false) }
-                        }
-                    } else {
-                        Modifier
-                    },
-                )
                 .then(if (motion != null && interactive) Modifier.playerPullDown(motion) else Modifier),
         ) {
-            content()
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = dock?.offset()?.roundToInt()?.toFloat() ?: 0f
+                    }
+                    // Let taps fall straight through to Plane 1's MiniPlayer while closing
+                    // so tapping the mini player re-opens immediately instead of stalling
+                    // or hitting a navigation tab.
+                    .then(
+                        if (interactive) {
+                            Modifier.pointerInput(Unit) {
+                                awaitEachGesture { awaitFirstDown(requireUnconsumed = false) }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                content()
+            }
         }
         overlay()
     }
@@ -123,6 +128,8 @@ internal fun PlayerPanel(
 internal fun Modifier.playerPullDown(motion: PlayerSheetMotion): Modifier {
     val connection = remember(motion) {
         object : NestedScrollConnection {
+            private var innerScrollConsumed = false
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 // Back up first: a pulled panel returns before the list scrolls again.
                 if (!motion.pulling || available.y >= 0f) return Offset.Zero
@@ -134,16 +141,28 @@ internal fun Modifier.playerPullDown(motion: PlayerSheetMotion): Modifier {
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
+                if (source == NestedScrollSource.UserInput && consumed.y > 0f) {
+                    innerScrollConsumed = true
+                }
                 if (source != NestedScrollSource.UserInput || available.y <= 0f) {
                     return Offset.Zero
                 }
-                return Offset(0f, motion.pullBy(available.y))
+                return Offset(
+                    0f,
+                    motion.pullBy(available.y, fromInnerScrollOvershoot = innerScrollConsumed),
+                )
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                innerScrollConsumed = false
                 if (!motion.pulling) return Velocity.Zero
                 motion.releasePull(available.y)
                 return available
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                innerScrollConsumed = false
+                return Velocity.Zero
             }
         }
     }

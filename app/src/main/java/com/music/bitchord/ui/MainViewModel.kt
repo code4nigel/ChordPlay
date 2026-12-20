@@ -1418,6 +1418,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             onSuccess = { addedMap ->
                                 consecutiveRateLimits = 0
                                 libraryStale = true
+                                com.music.bitchord.data.stats.ActivityStatsStore.recordPlaylistModified(playlist.browseId)
                                 chunk.forEach { song ->
                                     val newSetVideoId = addedMap[song.videoId]
                                     pickerMembership.added(writeProfile, song.videoId, cleanId, newSetVideoId)
@@ -1949,6 +1950,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             libraryStale = true
+            com.music.bitchord.data.stats.ActivityStatsStore.recordPlaylistModified(browseId)
             pendingPlaylistAdditions[cleanId]?.let { pending ->
                 pendingPlaylistAdditions[cleanId] = pending.filterNot {
                     it.setVideoId == rowId || (it.videoId == song.videoId && matches.size == 1)
@@ -2287,6 +2289,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ).fold(
                 onSuccess = {
                     libraryStale = true
+                    com.music.bitchord.data.stats.ActivityStatsStore.recordPlaylistModified(playlist.browseId)
                     _detailStack.value = _detailStack.value.map { page ->
                         if (page.browseId != playlist.browseId || page.songs !is UiState.Success) {
                             page
@@ -3106,6 +3109,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tapping a tab should leave any pushed page behind. */
     fun clearDetail() {
         if (_detailStack.value.isNotEmpty()) _detailStack.value = emptyList()
+    }
+
+    /** Restores a previously saved detail stack (e.g. when returning to the Library tab). */
+    fun restoreDetailStack(pages: List<DetailPage>) {
+        _detailStack.value = pages
     }
 
     fun loadHome() {

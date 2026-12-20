@@ -15,10 +15,14 @@ import com.music.bitchord.R
 import com.music.bitchord.playback.PlayerDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 
 /**
@@ -48,7 +52,16 @@ class MediaWidgetPill : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) lastBody.remove(id)
+        for (id in ids) {
+            renderCoordinator.cancel(id)
+            lastBody.remove(id)
+        }
+    }
+
+    override fun onDisabled(context: Context) {
+        renderCoordinator.cancelAll()
+        lastBody.clear()
+        lastDisc = null
     }
 
     private fun renderAsync(context: Context, ids: IntArray) {
@@ -56,7 +69,7 @@ class MediaWidgetPill : AppWidgetProvider() {
         val app = context.applicationContext
         scope.launch {
             try {
-                render(app, ids)
+                render(app, ids, awaitCompletion = true)
             } finally {
                 runCatching { pending.finish() }
             }
@@ -74,44 +87,48 @@ class MediaWidgetPill : AppWidgetProvider() {
                     manager.getAppWidgetIds(ComponentName(app, MediaWidgetPill::class.java))
                 }.getOrNull()
                 if (ids == null || ids.isEmpty()) return@launch
-                render(app, ids)
+                render(app, ids, awaitCompletion = false)
             }
         }
 
         /**
-         * Pushes the controls at once when either picture still has to be drawn,
-         * for the same reason [MediaWidget] does: a tap should be answered in a
-         * frame, not after a cover fetch. The disc is one size and shared; the
-         * body is per instance, because each can be a different width.
+         * Renders each 4×1 widget atomically once both disc and body bitmaps
+         * are ready, canceling any superseded render for the same widget ID.
          */
-        private suspend fun render(context: Context, ids: IntArray) {
+        private suspend fun render(
+            context: Context,
+            ids: IntArray,
+            awaitCompletion: Boolean,
+        ) {
             val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return
             val snapshot = MediaWidgetSnapshot.load(context)
             val key = snapshot.artworkUrl
             val resources = context.resources
             val discPx = resources.getDimensionPixelSize(R.dimen.widget_pill_art)
             val heightPx = resources.getDimensionPixelSize(R.dimen.widget_pill_height)
+            val jobs = mutableListOf<Job>()
             for (id in ids) {
-                val widthPx = widthPx(context, manager, id)
-                val cachedDisc = key?.let { MediaWidgetArt.peekCircle(it, discPx) }
-                val cachedBody = key?.let { MediaWidgetArt.peekPill(it, widthPx, heightPx) }
-                if (cachedDisc == null || cachedBody == null) {
-                    // With what this widget last drew, not with nothing: a
-                    // RemoteViews replaces the whole tree. See MediaWidget.render.
-                    manager.push(id, views(context, snapshot, cachedDisc ?: lastDisc, cachedBody ?: lastBody[id]))
+                jobs += renderCoordinator.launchRender(scope, id) {
+                    val widthPx = widthPx(context, manager, id)
+                    val cachedDisc = key?.let { MediaWidgetArt.peekCircle(it, discPx) }
+                    val cachedBody = key?.let { MediaWidgetArt.peekPill(it, widthPx, heightPx) }
+                    val drawn = withTimeoutOrNull(RENDER_TIMEOUT_MS) {
+                        val disc = cachedDisc ?: key?.let {
+                            MediaWidgetArt.circle(context, snapshot.artworkUrl, discPx, it)
+                        }
+                        disc to (cachedBody ?: MediaWidgetArt.pill(context, snapshot.artworkUrl, widthPx, heightPx, key))
+                    } ?: return@launchRender
+                    coroutineContext.ensureActive()
+                    val (disc, body) = drawn
+                    // A track with no cover, or one that failed, shows the
+                    // placeholder disc rather than the previous track's picture.
+                    lastDisc = disc
+                    lastBody[id] = body
+                    manager.push(id, views(context, snapshot, disc, body))
                 }
-                val drawn = withTimeoutOrNull(RENDER_TIMEOUT_MS) {
-                    val disc = cachedDisc ?: key?.let {
-                        MediaWidgetArt.circle(context, snapshot.artworkUrl, discPx, it)
-                    }
-                    disc to (cachedBody ?: MediaWidgetArt.pill(context, snapshot.artworkUrl, widthPx, heightPx, key))
-                } ?: continue
-                val (disc, body) = drawn
-                // A track with no cover, or one that failed, shows the
-                // placeholder disc rather than the previous track's picture.
-                lastDisc = disc
-                lastBody[id] = body
-                manager.push(id, views(context, snapshot, disc, body))
+            }
+            if (awaitCompletion) {
+                jobs.joinAll()
             }
         }
 
@@ -246,6 +263,8 @@ class MediaWidgetPill : AppWidgetProvider() {
 
         /** The body each instance currently shows. @see render */
         private val lastBody = ConcurrentHashMap<Int, Bitmap>()
+
+        private val renderCoordinator = WidgetRenderCoordinator()
 
         /** Four cells by the launcher's 70n − 30 arithmetic, for a host that hasn't said. */
         private const val FALLBACK_WIDTH_DP = 250

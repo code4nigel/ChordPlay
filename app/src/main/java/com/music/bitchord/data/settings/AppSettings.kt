@@ -337,6 +337,8 @@ enum class LocalMusicSort {
  */
 enum class SongSort {
     DEFAULT,
+    RECENTLY_PLAYED,
+    MOST_PLAYED,
     TITLE_ASC,
     TITLE_DESC,
     DATE_ADDED_ASC,
@@ -770,6 +772,9 @@ object AppSettings {
     val miniPlayerTimelineStyle = MutableStateFlow(MiniPlayerTimelineStyle.AURORA_WAVE)
     val playerWaveStyle = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
     val progressBarStyle = MutableStateFlow(ProgressBarStyle.AURORA_SILK)
+    val squiggleFrequency = MutableStateFlow(1.0f)
+    val squiggleStrokeWidthDp = MutableStateFlow(3.0f)
+    val squiggleSpeed = MutableStateFlow(1.0f)
     val playerElasticConfig = MutableStateFlow(PlayerElasticConfig())
     val activeTrackWaveform = MutableStateFlow<TrackAudioWaveform?>(null)
     val liveAudioLevel = MutableStateFlow(0f)
@@ -1456,6 +1461,9 @@ object AppSettings {
         } else {
             ProgressBarStyle.fromStorage(rawProgressBarStyle)
         }
+        squiggleFrequency.value = prefs.getFloat(KEY_SQUIGGLE_FREQUENCY, 1.0f).coerceIn(0.5f, 2.2f)
+        squiggleStrokeWidthDp.value = prefs.getFloat(KEY_SQUIGGLE_STROKE_WIDTH_DP, 3.0f).coerceIn(1.8f, 5.5f)
+        squiggleSpeed.value = prefs.getFloat(KEY_SQUIGGLE_SPEED, 1.0f).coerceIn(0.0f, 2.2f)
         playerElasticConfig.value = PlayerElasticConfig(
             enabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_ENABLED, true),
             podcastEnabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_PODCAST_ENABLED, true),
@@ -2890,6 +2898,24 @@ object AppSettings {
         }
     }
 
+    fun setSquiggleFrequency(value: Float) {
+        val clamped = value.coerceIn(0.5f, 2.2f)
+        squiggleFrequency.value = clamped
+        prefs.edit().putFloat(KEY_SQUIGGLE_FREQUENCY, clamped).apply()
+    }
+
+    fun setSquiggleStrokeWidthDp(value: Float) {
+        val clamped = value.coerceIn(1.8f, 5.5f)
+        squiggleStrokeWidthDp.value = clamped
+        prefs.edit().putFloat(KEY_SQUIGGLE_STROKE_WIDTH_DP, clamped).apply()
+    }
+
+    fun setSquiggleSpeed(value: Float) {
+        val clamped = value.coerceIn(0.0f, 2.2f)
+        squiggleSpeed.value = clamped
+        prefs.edit().putFloat(KEY_SQUIGGLE_SPEED, clamped).apply()
+    }
+
     fun setPlayerElasticConfig(value: PlayerElasticConfig) {
         playerElasticConfig.value = value
         prefs.edit()
@@ -4307,6 +4333,9 @@ object AppSettings {
     private const val KEY_MINIPLAYER_TIMELINE_STYLE = "miniplayer_timeline_style"
     private const val KEY_PLAYER_WAVE_STYLE = "player_wave_style"
     private const val KEY_PROGRESS_BAR_STYLE = "progress_bar_style"
+    private const val KEY_SQUIGGLE_FREQUENCY = "squiggle_frequency"
+    private const val KEY_SQUIGGLE_STROKE_WIDTH_DP = "squiggle_stroke_width_dp"
+    private const val KEY_SQUIGGLE_SPEED = "squiggle_speed"
     private const val KEY_PLAYER_ELASTIC_ENABLED = "player_elastic_enabled"
     private const val KEY_PLAYER_ELASTIC_PODCAST_ENABLED = "player_elastic_podcast_enabled"
     private const val KEY_PLAYER_ELASTIC_PLAY_PILL = "player_elastic_play_pill"

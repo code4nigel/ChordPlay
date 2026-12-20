@@ -247,7 +247,10 @@ internal fun PlaylistPickerSheet(
                 }
                 byDate.sortedWith(pinnedComparator)
             }
-            LibrarySort.DEFAULT -> displayedPlaylists.sortedWith(
+            LibrarySort.DEFAULT,
+            LibrarySort.RECENTLY_PLAYED,
+            LibrarySort.MOST_PLAYED,
+            LibrarySort.RECENTLY_MODIFIED -> displayedPlaylists.sortedWith(
                 inPlaylistComparator.then(pinnedComparator)
             )
         }

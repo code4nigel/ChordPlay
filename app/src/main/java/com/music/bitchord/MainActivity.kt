@@ -145,6 +145,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -287,6 +288,7 @@ import com.music.bitchord.playback.revertToOriginal
 import com.music.bitchord.playback.swapToVersion
 import com.music.bitchord.playback.smart.VersionAudioAligner
 import com.music.bitchord.download.DownloadSession
+import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.DownloadStore
 import com.music.bitchord.download.MediaTagger
 import com.music.bitchord.download.DownloadTarget
@@ -395,6 +397,7 @@ import com.music.bitchord.ui.player.AudioImportSheet
 import com.music.bitchord.ui.player.NowPlayingScreen
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.ui.player.NowPlayingQueueTools
+import com.music.bitchord.ui.player.PlayerDownloadUiState
 import com.music.bitchord.ui.player.PlayerPanelHost
 import com.music.bitchord.ui.player.rememberFullArtworkBlurImage
 import com.music.bitchord.ui.player.FullArtworkBlurBackdrop
@@ -432,9 +435,12 @@ import com.music.bitchord.data.podcasts.PodcastsDial
 import com.music.bitchord.ui.screens.settings.sections.HomeShelvesCustomizeSheet
 import com.music.bitchord.ui.screens.settings.sections.PlayerCustomizeSheet
 import com.music.bitchord.ui.screens.settings.sections.PodcastShelvesCustomizeSheet
+import com.music.bitchord.data.model.DetailPage
+import com.music.bitchord.ui.screens.LibraryFilter
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
 import com.music.bitchord.ui.screens.LibrarySortMenu
+import com.music.bitchord.ui.screens.PlaylistSourceFilter
 import com.music.bitchord.ui.screens.MelodySaveDialog
 import com.music.bitchord.ui.screens.MelodyScreen
 import com.music.bitchord.ui.screens.MoodGenrePlaylistsScreen
@@ -445,9 +451,11 @@ import com.music.bitchord.data.melody.MelodyMood
 import com.music.bitchord.data.melody.MelodyRules
 import com.music.bitchord.data.melody.MelodyStore
 import com.music.bitchord.data.settings.AppDesignStyle
+import com.music.bitchord.data.settings.LibrarySourceFilter
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.HomeBrandLockupConfig
+import com.music.bitchord.ui.components.LibrarySourceLockupConfig
 import com.music.bitchord.ui.components.LibrarySourceSwitcher
 import com.music.bitchord.ui.components.WinterSnowOverlay
 import com.music.bitchord.ui.player.rememberArtworkColors
@@ -581,9 +589,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var handledNativeSplashTransition = false
+    private val splashHydrationReady = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
+        if (savedInstanceState == null && !OnboardingState.shouldShow(this)) {
+            val gateDeadlineMs = android.os.SystemClock.elapsedRealtime() + 350L
+            splashScreen.setKeepOnScreenCondition {
+                !splashHydrationReady.get() &&
+                    android.os.SystemClock.elapsedRealtime() < gateDeadlineMs
+            }
+        } else {
+            splashHydrationReady.set(true)
+        }
         super.onCreate(savedInstanceState)
         handledNativeSplashTransition = attachLaunchSplashTransition(splashScreen, savedInstanceState)
         AndroidPlayerHost.setInPipMode(isInPictureInPictureMode)
@@ -714,6 +732,10 @@ class MainActivity : AppCompatActivity() {
                 var onboardingReveal by remember { mutableFloatStateOf(0f) }
                 var launchAnimDone by rememberSaveable {
                     mutableStateOf(handledNativeSplashTransition || savedInstanceState != null)
+                }
+                LaunchedEffect(Unit) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    splashHydrationReady.set(true)
                 }
                 LaunchedEffect(showOnboarding) {
                     if (showOnboarding) {
@@ -958,6 +980,31 @@ private fun buildAudioVersionToggle(
     return isAudio to toggle
 }
 
+@Stable
+private class BitChordTransientUiState {
+    var showSpotifyCanvasAuth by mutableStateOf(false)
+    var editingSource by mutableStateOf<SourceConfig?>(null)
+    var confirmJioSaavn by mutableStateOf(false)
+    var editingPartyServer by mutableStateOf(false)
+    var editingSignatureApi by mutableStateOf(false)
+    var showHistory by mutableStateOf(false)
+    var showMelodySave by mutableStateOf(false)
+    var melodySaveName by mutableStateOf("My Melody")
+    var savedLibraryDetailStack by mutableStateOf<List<DetailPage>>(emptyList())
+    var savedLibraryShowAll by mutableStateOf<HomeShelf?>(null)
+    var librarySortMenuOpen by mutableStateOf(false)
+    var showLyricsSources by mutableStateOf(false)
+    var showAppLanguage by mutableStateOf(false)
+    var showTranslationLanguage by mutableStateOf(false)
+    var showAccountSelector by mutableStateOf(false)
+    var showListenBrainzLogin by mutableStateOf(false)
+    var showLastfmLogin by mutableStateOf(false)
+    var showWebDavEditor by mutableStateOf(false)
+    var showSmbEditor by mutableStateOf(false)
+    var showDownloadManager by mutableStateOf(false)
+    var showDiscord by mutableStateOf(false)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BitChordApp(
@@ -1092,6 +1139,7 @@ private fun BitChordApp(
     val activeDock = playerDock.takeIf { !reducePlayerMotion }
     playerSheetMotion.animationSpeed = miniplayerAnimationSpeed
     playerSheetMotion.flingVelocity = with(LocalDensity.current) { PLAYER_PULL_FLING_VELOCITY.toPx() }
+    playerSheetMotion.dismissDistancePx = with(LocalDensity.current) { PLAYER_PULL_DISMISS_DISTANCE.toPx() }
     // How the app takes the player down, whatever for: a back press, or a page
     // opened from inside it. Set straight to false, the sheet left in one frame
     // on its window's own exit animation — the old fast drop, with a copy of the
@@ -1141,37 +1189,25 @@ private fun BitChordApp(
     var showSources by rememberSaveable { mutableStateOf(false) }
     var showListenTogether by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
-    var showSpotifyCanvasAuth by remember { mutableStateOf(false) }
+    val transientUi = remember { BitChordTransientUiState() }
 
     // Hosted here rather than inside SourcesScreen so its frosted card has
     // something to blur: that screen is drawn inside the `hazeSource` subtree,
     // and a haze effect sampling the layer it is itself part of renders with no
     // background at all. Hosting it here also puts the scrim over the tab bar
     // and the mini player, like every other alert in the app.
-    var editingSource by remember { mutableStateOf<SourceConfig?>(null) }
-    var confirmJioSaavn by remember { mutableStateOf(false) }
-    var editingPartyServer by remember { mutableStateOf(false) }
-    var editingSignatureApi by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
     var showMelody by rememberSaveable { mutableStateOf(false) }
     var showYourSpaceCustomize by rememberSaveable { mutableStateOf(false) }
     var showGenres by rememberSaveable { mutableStateOf(false) }
     var showAllLiveStations by rememberSaveable { mutableStateOf(false) }
-    var showMelodySave by remember { mutableStateOf(false) }
-    var melodySaveName by remember { mutableStateOf("My Melody") }
     // A Library shelf's "Show all" — the shelf it was opened from, so its own
     // cards can be laid out again as a full-screen grid. See [LibraryGridPage].
     var libraryShowAll by remember { mutableStateOf<HomeShelf?>(null) }
+    var librarySelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var libraryPlaylistSourceFilter by rememberSaveable { mutableStateOf(PlaylistSourceFilter.ALL) }
+    var librarySearchQuery by rememberSaveable { mutableStateOf("") }
+    var librarySearchExpanded by rememberSaveable { mutableStateOf(false) }
     var detailActiveShelf by remember { mutableStateOf<HomeShelf?>(null) }
-    var librarySortMenuOpen by remember { mutableStateOf(false) }
-    var showLyricsSources by remember { mutableStateOf(false) }
-    var showAppLanguage by remember { mutableStateOf(false) }
-    var showTranslationLanguage by remember { mutableStateOf(false) }
-    var showAccountSelector by remember { mutableStateOf(false) }
-    var showListenBrainzLogin by remember { mutableStateOf(false) }
-    var showLastfmLogin by remember { mutableStateOf(false) }
-    var showWebDavEditor by remember { mutableStateOf(false) }
-    var showSmbEditor by remember { mutableStateOf(false) }
     /**
      * Whether the download manager is open.
      *
@@ -1179,12 +1215,10 @@ private fun BitChordApp(
      * either (see [com.music.bitchord.download.DownloadSession]), and a sheet
      * restored over an empty one would be a manager with nothing to manage.
      */
-    var showDownloadManager by remember { mutableStateOf(false) }
     // Discord Rich Presence: its own page under Account & integrations, its own
     // full-screen sign-in, and one slot for whichever of its alerts is open.
     // The alerts live out here rather than on the page because their scrim has
     // to cover the tab bar and mini player, which are drawn after it.
-    var showDiscord by remember { mutableStateOf(false) }
     var showSpotify by remember { mutableStateOf(false) }
     var showDiscordLogin by remember { mutableStateOf(false) }
     var showSpotifyLogin by remember { mutableStateOf(false) }
@@ -1398,10 +1432,10 @@ private fun BitChordApp(
         showAccountScrobbling = false
         showSources = false
         showEqualizer = false
-        showHistory = false
+        transientUi.showHistory = false
         showMelody = false
         showGenres = false
-        showDiscord = false
+        transientUi.showDiscord = false
         showSpotify = false
         libraryShowAll = null
         viewModel.clearDetail()
@@ -1486,6 +1520,7 @@ private fun BitChordApp(
     // on it — and now that the page groups by artist and album, a stale list is
     // stale counts and a missing row in three places rather than one. So it is
     // taken again whenever the record of what's on disk changes.
+    val activeDownloads by Downloads.active.collectAsStateWithLifecycle()
     val savedDownloads by Downloads.saved.collectAsStateWithLifecycle()
     val webdavUrl by AppSettings.webdavUrl.collectAsStateWithLifecycle()
     val smbHost by AppSettings.smbHost.collectAsStateWithLifecycle()
@@ -1707,15 +1742,18 @@ private fun BitChordApp(
     val homeListState = rememberLazyListState()
     val offlineHomeListState = rememberLazyListState()
     val appDesignStyle by AppSettings.appDesignStyle.collectAsStateWithLifecycle()
+    val librarySourceFilter by AppSettings.librarySourceFilter.collectAsStateWithLifecycle()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val spotifyLinked = spotifyToken.isNotBlank()
     val festivalThemeType by FestivalTheme.festivalThemeType.collectAsStateWithLifecycle()
     val homeUserName = remember(account?.name) {
         OnboardingState.name(context).takeIf { it.isNotBlank() } ?: account?.name
     }
-    val homeCollapseRangePx = with(LocalDensity.current) { 78.dp.toPx() }
-    val homeBrandCollapse by remember(homeListState, homeCollapseRangePx) {
+    val brandCollapseRangePx = with(LocalDensity.current) { 72.dp.toPx() }
+    val homeBrandCollapse by remember(homeListState, brandCollapseRangePx) {
         derivedStateOf {
             if (homeListState.firstVisibleItemIndex > 0) 1f
-            else (homeListState.firstVisibleItemScrollOffset / homeCollapseRangePx).coerceIn(0f, 1f)
+            else (homeListState.firstVisibleItemScrollOffset / brandCollapseRangePx).coerceIn(0f, 1f)
         }
     }
     var homeSpeedDialPage by rememberSaveable { mutableIntStateOf(0) }
@@ -1725,7 +1763,21 @@ private fun BitChordApp(
     val moodGenreListState = rememberLazyListState()
     val melodyListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
+    val libraryVerticalListState = rememberLazyListState()
     val podcastsListState = rememberLazyListState()
+    val activeBrandListState = when (selectedTab) {
+        TAB_HOME -> homeListState
+        TAB_RADIO -> radioListState
+        TAB_PODCASTS -> podcastsListState
+        TAB_LIBRARY -> if (libraryViewMode == LibraryViewMode.LIST) libraryVerticalListState else libraryListState
+        else -> homeListState
+    }
+    val brandCollapseProgress by remember(activeBrandListState, brandCollapseRangePx) {
+        derivedStateOf {
+            if (activeBrandListState.firstVisibleItemIndex > 0) 1f
+            else (activeBrandListState.firstVisibleItemScrollOffset / brandCollapseRangePx).coerceIn(0f, 1f)
+        }
+    }
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
     val searchListState = rememberLazyListState()
@@ -1738,7 +1790,7 @@ private fun BitChordApp(
             else -> homeListState
         }
         selectedTab == TAB_RADIO -> if (selectedMoodGenre == null) radioListState else moodGenreListState
-        selectedTab == TAB_LIBRARY -> libraryListState
+        selectedTab == TAB_LIBRARY -> if (libraryViewMode == LibraryViewMode.LIST) libraryVerticalListState else libraryListState
         selectedTab == TAB_PODCASTS -> podcastsListState
         else -> searchListState
     }
@@ -1828,8 +1880,10 @@ private fun BitChordApp(
     val detailListState = detail?.browseId?.let { browseId ->
         detailListStates.getOrPut(browseId) { LazyListState() }
     } ?: remember { LazyListState() }
-    LaunchedEffect(detailStack.map { it.browseId }) {
-        detailListStates.keys.retainAll(detailStack.mapTo(HashSet()) { it.browseId })
+    LaunchedEffect(detailStack.map { it.browseId }, transientUi.savedLibraryDetailStack.map { it.browseId }) {
+        val activeIds = detailStack.mapTo(HashSet()) { it.browseId }
+        transientUi.savedLibraryDetailStack.forEach { activeIds.add(it.browseId) }
+        detailListStates.keys.retainAll(activeIds)
     }
     val detailTitleDrop = with(LocalDensity.current) { DETAIL_TITLE_DROP.toPx() }
     val detailScrolled by remember(detailListState, detailTitleDrop) {
@@ -2085,6 +2139,7 @@ private fun BitChordApp(
         val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
         playRequestGeneration++
         activeRadioSeed = null
+        com.music.bitchord.data.stats.ActivityStatsStore.setActiveCollection(source.id)
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
@@ -2213,6 +2268,7 @@ private fun BitChordApp(
     val playRadio: (Song, QueueSource) -> Unit = { song, source ->
         playRequestGeneration++
         activeRadioSeed = null
+        com.music.bitchord.data.stats.ActivityStatsStore.setActiveCollection(source.id)
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
@@ -3632,7 +3688,28 @@ private fun BitChordApp(
                 shareSongTarget = song
             },
             isDownloaded = song.videoId in savedDownloads,
-            onDownloadSong = { downloadSong(song) },
+            downloadState = when (val activeDownload = activeDownloads[song.videoId]) {
+                is DownloadState.Queued -> PlayerDownloadUiState.Queued
+                is DownloadState.Running -> PlayerDownloadUiState.Downloading(activeDownload.fraction)
+                is DownloadState.Failed -> PlayerDownloadUiState.Failed(activeDownload.reason)
+                null -> if (song.videoId in savedDownloads) {
+                    PlayerDownloadUiState.Downloaded
+                } else {
+                    PlayerDownloadUiState.Idle
+                }
+            },
+            onDownloadSong = {
+                when (activeDownloads[song.videoId]) {
+                    is DownloadState.Queued,
+                    is DownloadState.Running,
+                    -> Downloads.cancel(song.videoId)
+                    is DownloadState.Failed -> {
+                        Downloads.dismissFailure(song.videoId)
+                        downloadSong(song)
+                    }
+                    null -> downloadSong(song)
+                }
+            },
             isAudioVersion = playerIsAudioVersion,
             onToggleAudioVersion = onTogglePlayerVersion,
             onAddToPlaylist = {
@@ -3707,10 +3784,10 @@ private fun BitChordApp(
                 showEqualizer = false
                 showReplay = false
                 settingsSubScreen = null
-                showHistory = false
+                transientUi.showHistory = false
                 showMelody = false
                 showGenres = false
-                showDiscord = false
+                transientUi.showDiscord = false
                 showSpotify = false
                 libraryShowAll = null
 
@@ -3728,7 +3805,7 @@ private fun BitChordApp(
                         viewModel.closeMoodGenre()
                         selectedTab = TAB_SEARCH
                     }
-                    PlaybackSourceType.HISTORY -> showHistory = true
+                    PlaybackSourceType.HISTORY -> transientUi.showHistory = true
                     PlaybackSourceType.REPLAY -> {
                         replayLandingPage = ReplayStoryPage.INTRO
                         showReplay = true
@@ -3895,13 +3972,13 @@ private fun BitChordApp(
         BackHandler(enabled = showAllLiveStations && detail == null && !showSettings && !showReplay && !showMelody) {
             showAllLiveStations = false
         }
-        BackHandler(enabled = showDiscord) {
-            showDiscord = false
+        BackHandler(enabled = transientUi.showDiscord) {
+            transientUi.showDiscord = false
         }
         BackHandler(enabled = showSpotify && detail == null) {
             showSpotify = false
         }
-        BackHandler(enabled = showAccountScrobbling && !showDiscord && !showSpotify) {
+        BackHandler(enabled = showAccountScrobbling && !transientUi.showDiscord && !showSpotify) {
             showAccountScrobbling = false
             if (settingsSubScreen == "account_scrobbling") settingsSubScreen = null
         }
@@ -3940,13 +4017,13 @@ private fun BitChordApp(
         }
         BackHandler(enabled = showDiwaliDialog) { dismissDiwaliDialog() }
         BackHandler(enabled = showUpdateDialog) { showUpdateDialog = false }
-        BackHandler(enabled = showListenBrainzLogin) { showListenBrainzLogin = false }
-        BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
+        BackHandler(enabled = transientUi.showListenBrainzLogin) { transientUi.showListenBrainzLogin = false }
+        BackHandler(enabled = transientUi.showLastfmLogin) { transientUi.showLastfmLogin = false }
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
-        BackHandler(enabled = editingSource != null) { editingSource = null }
-        BackHandler(enabled = editingPartyServer) { editingPartyServer = false }
-        BackHandler(enabled = editingSignatureApi) { editingSignatureApi = false }
-        BackHandler(enabled = showHistory) { showHistory = false }
+        BackHandler(enabled = transientUi.editingSource != null) { transientUi.editingSource = null }
+        BackHandler(enabled = transientUi.editingPartyServer) { transientUi.editingPartyServer = false }
+        BackHandler(enabled = transientUi.editingSignatureApi) { transientUi.editingSignatureApi = false }
+        BackHandler(enabled = transientUi.showHistory) { transientUi.showHistory = false }
         // Disabled while a detail page is open over the grid: that one's own
         // BackHandler below has to close first, or back would skip past it
         // straight to Library. See [onLibraryItemClick].
@@ -3988,8 +4065,8 @@ private fun BitChordApp(
             ) {
                 val pageDestination = when {
                     showSpotify && detail == null -> "spotify"
-                    showDiscord -> "discord"
-                    showHistory -> "history"
+                    transientUi.showDiscord -> "discord"
+                    transientUi.showHistory -> "history"
                     showMelody && detail == null -> "melody"
                     showGenres && detail == null -> if (selectedMoodGenre != null) "genre:${selectedMoodGenre?.browseId}:${selectedMoodGenre?.params}" else "genres"
                     selectedMoodGenre != null && detail == null -> "genre:${selectedMoodGenre?.browseId}:${selectedMoodGenre?.params}"
@@ -4166,12 +4243,12 @@ private fun BitChordApp(
                                     likeStatuses[it.videoId] == LikeStatus.LIKE
                                 } == true,
                                 onSave = {
-                                    melodySaveName = if (melodyMood == MelodyMood.MELODY) {
+                                    transientUi.melodySaveName = if (melodyMood == MelodyMood.MELODY) {
                                         "My Melody"
                                     } else {
                                         "Melody · ${melodyMood.label}"
                                     }
-                                    showMelodySave = true
+                                    transientUi.showMelodySave = true
                                 },
                                 onApply = { mood, discovery, memory, excluded, similarLiked ->
                                     viewModel.applyMelodyConfig(mood, discovery, memory, excluded, similarLiked)
@@ -4327,7 +4404,7 @@ private fun BitChordApp(
                                 )
                             },
                             onOpenLogin = { showSpotifyLogin = true },
-                            onOpenTokenSetup = { showSpotifyCanvasAuth = true },
+                            onOpenTokenSetup = { transientUi.showSpotifyCanvasAuth = true },
                             contentPadding = listPadding,
                         )
                     } else if (key == "discord") {
@@ -4353,22 +4430,22 @@ private fun BitChordApp(
                             },
                             onSwitchChannel = {
                                 viewModel.loadChannels()
-                                showAccountSelector = true
+                                transientUi.showAccountSelector = true
                             },
                             onSignOut = { viewModel.signOut() },
-                            onOpenListenBrainzLogin = { showListenBrainzLogin = true },
-                            onOpenLastfmLogin = { showLastfmLogin = true },
-                            onOpenDiscord = { showDiscord = true },
+                            onOpenListenBrainzLogin = { transientUi.showListenBrainzLogin = true },
+                            onOpenLastfmLogin = { transientUi.showLastfmLogin = true },
+                            onOpenDiscord = { transientUi.showDiscord = true },
                             onOpenSpotify = { showSpotify = true },
                             contentPadding = listPadding,
                         )
                     } else if (key == "sources") {
                         SourcesScreen(
                             contentPadding = listPadding,
-                            onEditSource = { editingSource = it },
-                            onEditWebDav = { showWebDavEditor = true },
-                            onEditSmb = { showSmbEditor = true },
-                            onConfirmJioSaavn = { confirmJioSaavn = true },
+                            onEditSource = { transientUi.editingSource = it },
+                            onEditWebDav = { transientUi.showWebDavEditor = true },
+                            onEditSmb = { transientUi.showSmbEditor = true },
+                            onConfirmJioSaavn = { transientUi.confirmJioSaavn = true },
                         )
                     } else if (key == "listen_together") {
                         ListenTogetherScreen(
@@ -4385,7 +4462,7 @@ private fun BitChordApp(
                                 webSession = WebSessionMode.SIGN_IN
                             },
                             contentPadding = listPadding,
-                            onEditServer = { editingPartyServer = true },
+                            onEditServer = { transientUi.editingPartyServer = true },
                         )
                     } else if (key == "equalizer") {
                         EqualizerScreen(contentPadding = listPadding)
@@ -4402,11 +4479,11 @@ private fun BitChordApp(
                             onSignOut = { viewModel.signOut() },
                             onSwitchChannel = {
                                 viewModel.loadChannels()
-                                showAccountSelector = true
+                                transientUi.showAccountSelector = true
                             },
-                            onOpenListenBrainzLogin = { showListenBrainzLogin = true },
-                            onOpenLastfmLogin = { showLastfmLogin = true },
-                            onOpenDiscord = { showDiscord = true },
+                            onOpenListenBrainzLogin = { transientUi.showListenBrainzLogin = true },
+                            onOpenLastfmLogin = { transientUi.showLastfmLogin = true },
+                            onOpenDiscord = { transientUi.showDiscord = true },
                             onOpenSpotify = { showSpotify = true },
                             onAccountScrobbling = {
                                 settingsSubScreen = "account_scrobbling"
@@ -4421,8 +4498,8 @@ private fun BitChordApp(
                                 replayLandingPage = ReplayStoryPage.INTRO
                                 showReplay = true
                             },
-                            onLyricsSources = { showLyricsSources = true },
-                            onTranslationLanguage = { showTranslationLanguage = true },
+                            onLyricsSources = { transientUi.showLyricsSources = true },
+                            onTranslationLanguage = { transientUi.showTranslationLanguage = true },
                             onSources = {
                                 settingsSubScreen = "sources"
                                 showSources = true
@@ -4431,9 +4508,9 @@ private fun BitChordApp(
                                 settingsSubScreen = "listen_together"
                                 showListenTogether = true
                             },
-                            onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
-                            onEditSignatureApi = { editingSignatureApi = true },
-                            onAppLanguage = { showAppLanguage = true },
+                            onSpotifyCanvasAuth = { transientUi.showSpotifyCanvasAuth = true },
+                            onEditSignatureApi = { transientUi.editingSignatureApi = true },
+                            onAppLanguage = { transientUi.showAppLanguage = true },
                             onShowUpdate = { showUpdateDialog = true },
                             contentPadding = listPadding,
                             homeShelfTitles = homeShelfTitles,
@@ -5202,6 +5279,7 @@ private fun BitChordApp(
                             onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
                             pullState = radioPull,
                             contentPadding = listPadding,
+                            externalBrandLockup = appDesignStyle == AppDesignStyle.CHORDPLAY,
                         )
                         TAB_SEARCH -> IsolatedScope {
                             val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
@@ -5454,6 +5532,7 @@ private fun BitChordApp(
                             currentSong = player.song,
                             isPlaying = player.isPlaying,
                             contentPadding = listPadding,
+                            externalBrandLockup = appDesignStyle == AppDesignStyle.CHORDPLAY,
                             onRetry = viewModel::loadPodcasts,
                             onRefresh = { viewModel.refresh(MainViewModel.Feed.PODCASTS) },
                             onLoadMore = viewModel::loadMorePodcasts,
@@ -5513,23 +5592,26 @@ private fun BitChordApp(
                             val localPlaylistIds = remember(localPlaylists) {
                                 localPlaylists.mapTo(HashSet()) { it.id }
                             }
-                            val librarySourceFilter by AppSettings.librarySourceFilter.collectAsStateWithLifecycle()
-                            val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
-                            val spotifyLinked = spotifyToken.isNotBlank()
                             val libraryArtworkColors = rememberArtworkColors(currentSong?.thumbnailUrl)
                             LibraryScreen(
                             richLibraryCards = true,
                             signedIn = signedIn,
                             state = libraryState,
                             listState = libraryListState,
-                            header = {
-                                LibrarySourceSwitcher(
-                                    selectedSource = librarySourceFilter,
-                                    onSelectSource = { AppSettings.setLibrarySourceFilter(it) },
-                                    showSpotify = spotifyLinked,
-                                    artworkAccentColor = libraryArtworkColors.colors.firstOrNull(),
-                                    hazeState = hazeState,
-                                )
+                            verticalListState = libraryVerticalListState,
+                            externalBrandLockup = appDesignStyle == AppDesignStyle.CHORDPLAY,
+                            header = if (appDesignStyle == AppDesignStyle.CHORDPLAY) {
+                                null
+                            } else {
+                                {
+                                    LibrarySourceSwitcher(
+                                        selectedSource = librarySourceFilter,
+                                        onSelectSource = { AppSettings.setLibrarySourceFilter(it) },
+                                        showSpotify = spotifyLinked,
+                                        artworkAccentColor = libraryArtworkColors.colors.firstOrNull(),
+                                        hazeState = hazeState,
+                                    )
+                                }
                             },
                             spotifyLinked = spotifyLinked,
                             onShelfItemClick = onLibraryItemClick,
@@ -5553,6 +5635,19 @@ private fun BitChordApp(
                             },
                             onOpenSpotify = { showSpotify = true },
                             onShowAll = { shelf -> libraryShowAll = shelf },
+                            showReplayRow = libraryReplayVisible,
+                            selectedFilter = librarySelectedFilter,
+                            onSelectedFilterChange = { librarySelectedFilter = it },
+                            playlistSourceFilter = libraryPlaylistSourceFilter,
+                            onPlaylistSourceFilterChange = { libraryPlaylistSourceFilter = it },
+                            searchQuery = librarySearchQuery,
+                            onSearchQueryChange = { librarySearchQuery = it },
+                            searchExpanded = librarySearchExpanded,
+                            onSearchExpandedChange = { librarySearchExpanded = it },
+                            onOpenReplay = {
+                                replayLandingPage = ReplayStoryPage.INTRO
+                                showReplay = true
+                            },
                             replay = {
                                 if (libraryReplayVisible) {
                                     LibraryReplayEntry(
@@ -5596,7 +5691,7 @@ private fun BitChordApp(
                 // Discord (pushed over Account) was covered by the page it opened
                 // from — hence skipped while it is up.
                 IsolatedScope {
-                when (settingsSubScreen.takeUnless { showDiscord || showSpotify }) {
+                when (settingsSubScreen.takeUnless { transientUi.showDiscord || showSpotify }) {
                     "account_scrobbling" -> {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
@@ -5613,12 +5708,12 @@ private fun BitChordApp(
                                 },
                                 onSwitchChannel = {
                                     viewModel.loadChannels()
-                                    showAccountSelector = true
+                                    transientUi.showAccountSelector = true
                                 },
                                 onSignOut = { viewModel.signOut() },
-                                onOpenListenBrainzLogin = { showListenBrainzLogin = true },
-                                onOpenLastfmLogin = { showLastfmLogin = true },
-                                onOpenDiscord = { showDiscord = true },
+                                onOpenListenBrainzLogin = { transientUi.showListenBrainzLogin = true },
+                                onOpenLastfmLogin = { transientUi.showLastfmLogin = true },
+                                onOpenDiscord = { transientUi.showDiscord = true },
                                 onOpenSpotify = { showSpotify = true },
                                 contentPadding = listPadding,
                             )
@@ -5631,10 +5726,10 @@ private fun BitChordApp(
                         ) {
                             SourcesScreen(
                                 contentPadding = listPadding,
-                                onEditSource = { editingSource = it },
-                                onEditWebDav = { showWebDavEditor = true },
-                                onEditSmb = { showSmbEditor = true },
-                                onConfirmJioSaavn = { confirmJioSaavn = true },
+                                onEditSource = { transientUi.editingSource = it },
+                                onEditWebDav = { transientUi.showWebDavEditor = true },
+                                onEditSmb = { transientUi.showSmbEditor = true },
+                                onConfirmJioSaavn = { transientUi.confirmJioSaavn = true },
                             )
                         }
                     }
@@ -5657,7 +5752,7 @@ private fun BitChordApp(
                                     webSession = WebSessionMode.SIGN_IN
                                 },
                                 contentPadding = listPadding,
-                                onEditServer = { editingPartyServer = true },
+                                onEditServer = { transientUi.editingPartyServer = true },
                             )
                         }
                     }
@@ -5714,7 +5809,7 @@ private fun BitChordApp(
                     (detail.type == BrowseType.ALBUM ||
                         detail.type == BrowseType.PLAYLIST ||
                         detail.type == BrowseType.ARTIST) &&
-                    !isLocalDetail && !showDiscord && !showHistory && !showMelody && !showGenres && !showSettings &&
+                    !isLocalDetail && !transientUi.showDiscord && !transientUi.showHistory && !showMelody && !showGenres && !showSettings &&
                     !showAccountScrobbling && !showSources && !showListenTogether && !showEqualizer && !showReplay
                 val chromePageColor = if (isDetailVisible) {
                     detailPalette.background
@@ -5732,18 +5827,37 @@ private fun BitChordApp(
                 val artistListState = detail
                     ?.takeIf { isDetailVisible && it.type == BrowseType.ARTIST }
                     ?.let { detailListStates.getOrPut(it.browseId) { LazyListState() } }
-                val isHomeChordPlayHero = appDesignStyle == AppDesignStyle.CHORDPLAY &&
-                    selectedTab == TAB_HOME &&
-                    !offlineMode &&
+                val isRootBrandLockupActive = appDesignStyle == AppDesignStyle.CHORDPLAY &&
                     detail == null &&
                     !showSettings && !showAccountScrobbling && !showSources && !showListenTogether &&
-                    !showEqualizer && !showReplay && !showSpotify && !showDiscord && !showHistory &&
-                    !showMelody && !showGenres && libraryShowAll == null && selectedMoodGenre == null
+                    !showEqualizer && !showReplay && !showSpotify && !transientUi.showDiscord && !transientUi.showHistory &&
+                    !showMelody && !showGenres && libraryShowAll == null && selectedMoodGenre == null &&
+                    !showAllLiveStations &&
+                    when (selectedTab) {
+                        TAB_HOME -> !offlineMode
+                        TAB_RADIO, TAB_PODCASTS, TAB_LIBRARY -> true
+                        else -> false
+                    }
+                val brandLockupTitle = when (selectedTab) {
+                    TAB_RADIO -> stringResource(R.string.radio)
+                    TAB_PODCASTS -> stringResource(R.string.podcasts)
+                    TAB_LIBRARY -> when (librarySourceFilter) {
+                        LibrarySourceFilter.ALL -> stringResource(R.string.library)
+                        LibrarySourceFilter.YOUTUBE_MUSIC -> stringResource(R.string.library_source_youtube_music)
+                        LibrarySourceFilter.LOCAL -> stringResource(R.string.library_source_local)
+                        LibrarySourceFilter.SPOTIFY -> if (spotifyLinked) {
+                            stringResource(R.string.library_source_spotify)
+                        } else {
+                            stringResource(R.string.library)
+                        }
+                    }
+                    else -> "ChordPlay"
+                }
                 val homeArtworkColors = rememberArtworkColors(currentSong?.thumbnailUrl)
-                val topFadeAlpha by remember(artistListState, isHomeChordPlayHero, homeBrandCollapse) {
+                val topFadeAlpha by remember(artistListState, isRootBrandLockupActive, brandCollapseProgress) {
                     derivedStateOf {
-                        if (isHomeChordPlayHero) {
-                            return@derivedStateOf (homeBrandCollapse * 1.15f).coerceIn(0f, 1f)
+                        if (isRootBrandLockupActive) {
+                            return@derivedStateOf (brandCollapseProgress * 1.15f).coerceIn(0f, 1f)
                         }
                         val list = artistListState ?: return@derivedStateOf 1f
                         if (list.firstVisibleItemIndex > 0) return@derivedStateOf 1f
@@ -5764,21 +5878,32 @@ private fun BitChordApp(
 
                 val settingsSearchActive = showSettings && settingsSubScreen == null &&
                     !showAccountScrobbling && !showSources && !showListenTogether &&
-                    !showEqualizer && !showReplay && !showDiscord && !showSpotify
+                    !showEqualizer && !showReplay && !transientUi.showDiscord && !showSpotify
 
                 FrostedTopBar(
-                    homeBrandLockup = if (isHomeChordPlayHero) {
+                    homeBrandLockup = if (isRootBrandLockupActive) {
                         HomeBrandLockupConfig(
-                            collapseProgress = homeBrandCollapse,
+                            title = brandLockupTitle,
+                            collapseProgress = brandCollapseProgress,
                             primaryGlowColor = homeArtworkColors.colors.firstOrNull(),
-                            isFestivalActive = isFestivalActive,
+                            isFestivalActive = isFestivalActive && selectedTab == TAB_HOME,
                             festivalThemeType = festivalThemeType,
                             onFestivalClick = { FestivalTheme.triggerFestivalPopup() },
-                            replayYear = replayYearBadge,
+                            replayYear = if (selectedTab == TAB_HOME) replayYearBadge else null,
                             onCollapsedClick = {
                                 playerSheetScope.launch {
-                                    homeListState.animateScrollToItem(0)
+                                    activeBrandListState.animateScrollToItem(0)
                                 }
+                            },
+                            sourceSwitcher = if (selectedTab == TAB_LIBRARY) {
+                                LibrarySourceLockupConfig(
+                                    selectedSource = librarySourceFilter,
+                                    showSpotify = spotifyLinked,
+                                    onSelectSource = { AppSettings.setLibrarySourceFilter(it) },
+                                    artworkAccentColor = homeArtworkColors.colors.firstOrNull(),
+                                )
+                            } else {
+                                null
                             },
                         )
                     } else {
@@ -5786,8 +5911,8 @@ private fun BitChordApp(
                     },
                     title = when {
                         showSpotify && detail == null -> stringResource(R.string.spotify)
-                        showDiscord -> "Discord"
-                        showHistory -> stringResource(R.string.history)
+                        transientUi.showDiscord -> "Discord"
+                        transientUi.showHistory -> stringResource(R.string.history)
                         showMelody && detail == null -> stringResource(R.string.melody)
                         showGenres && selectedMoodGenre == null && detail == null -> stringResource(R.string.explore)
                         showAllLiveStations && detail == null -> stringResource(R.string.live_stations)
@@ -5818,7 +5943,7 @@ private fun BitChordApp(
                     scrolled = when {
                         showSettings || showAccountScrobbling || showSources || showListenTogether ||
                             showEqualizer ||
-                            showDiscord || showHistory || showGenres || showAllLiveStations ||
+                            transientUi.showDiscord || transientUi.showHistory || showGenres || showAllLiveStations ||
                             (libraryShowAll != null && detail == null) ||
                             (detail != null && detailActiveShelf != null) ||
                             selectedMoodGenre != null -> true
@@ -5835,8 +5960,8 @@ private fun BitChordApp(
                     onBack = when {
                         detail != null && showSpotify -> ({ viewModel.closeDetail(); Unit })
                         showSpotify && detail == null -> ({ showSpotify = false })
-                        showDiscord -> ({ showDiscord = false })
-                        showHistory -> ({ showHistory = false })
+                        transientUi.showDiscord -> ({ transientUi.showDiscord = false })
+                        transientUi.showHistory -> ({ transientUi.showHistory = false })
                         showMelody && detail == null -> ({ showMelody = false })
                         showGenres && detail == null -> ({
                             if (selectedMoodGenre != null) viewModel.closeMoodGenre() else showGenres = false
@@ -6003,12 +6128,12 @@ private fun BitChordApp(
                             // Left of the account photo, and only on Library itself:
                             // a history is a record of what was played, which reads
                             // as that tab's business rather than every tab's.
-                            if (!showHistory && !showReplay && !showDiscord && libraryShowAll == null &&
+                            if (!transientUi.showHistory && !showReplay && !transientUi.showDiscord && libraryShowAll == null &&
                                 detail == null && selectedTab == TAB_LIBRARY
                             ) {
                                 IconButton(
                                     onClick = {
-                                        showHistory = true
+                                        transientUi.showHistory = true
                                         viewModel.loadHistory()
                                     },
                                 ) {
@@ -6045,7 +6170,7 @@ private fun BitChordApp(
                                     )
                                 }
                                 Box {
-                                    IconButton(onClick = { librarySortMenuOpen = true }) {
+                                    IconButton(onClick = { transientUi.librarySortMenuOpen = true }) {
                                         Icon(
                                             Icons.Rounded.Sort,
                                             contentDescription = stringResource(R.string.sort_library),
@@ -6053,10 +6178,10 @@ private fun BitChordApp(
                                         )
                                     }
                                     LibrarySortMenu(
-                                        expanded = librarySortMenuOpen,
+                                        expanded = transientUi.librarySortMenuOpen,
                                         selected = librarySort,
                                         onSelect = AppSettings::setLibrarySort,
-                                        onDismiss = { librarySortMenuOpen = false },
+                                        onDismiss = { transientUi.librarySortMenuOpen = false },
                                     )
                                 }
                             }
@@ -6158,13 +6283,13 @@ private fun BitChordApp(
                             // there is a batch to report on — see
                             // [TopBarDownloadButton], which decides that for
                             // itself rather than being told.
-                            TopBarDownloadButton(onClick = { showDownloadManager = true })
+                            TopBarDownloadButton(onClick = { transientUi.showDownloadManager = true })
                             TopBarAccountButton(
                                 account = account,
                                 onClick = {
                                     if (signedIn) {
                                         viewModel.loadChannels()
-                                        showAccountSelector = true
+                                        transientUi.showAccountSelector = true
                                     } else showSettings = true
                                 },
                                 onSwipeProfile = { forward -> viewModel.stepProfile(forward) },
@@ -6194,17 +6319,45 @@ private fun BitChordApp(
                 val tabScrollJob = remember { arrayOfNulls<Job>(1) }
                 // One tab handler, whichever bar is drawing it.
                 val onTabSelected: (Int) -> Unit = { index ->
-                    if (index == selectedTab && detail == null && !showSettings && !showSpotify && !showDiscord && !showHistory && !showMelody && !showGenres && !showAllLiveStations && !showReplay && libraryShowAll == null) {
-                        tabScrollJob[0]?.cancel()
-                        tabScrollJob[0] = scope.launch {
-                            if (currentListState.firstVisibleItemIndex > 8) {
-                                currentListState.scrollToItem(6)
+                    val atRoot = detail == null && !showSettings && !showSpotify && !transientUi.showDiscord &&
+                        !transientUi.showHistory && !showMelody && !showGenres && !showAllLiveStations &&
+                        !showReplay && libraryShowAll == null
+                    if (index == selectedTab) {
+                        if (atRoot) {
+                            tabScrollJob[0]?.cancel()
+                            tabScrollJob[0] = scope.launch {
+                                if (currentListState.firstVisibleItemIndex > 8) {
+                                    currentListState.scrollToItem(6)
+                                }
+                                currentListState.animateScrollToItem(0)
                             }
-                            currentListState.animateScrollToItem(0)
+                        }
+                        viewModel.clearDetail()
+                        viewModel.closeMoodGenre()
+                        libraryShowAll = null
+                        if (index == TAB_LIBRARY) {
+                            transientUi.savedLibraryDetailStack = emptyList()
+                            transientUi.savedLibraryShowAll = null
+                        }
+                    } else {
+                        if (selectedTab == TAB_LIBRARY) {
+                            transientUi.savedLibraryDetailStack = detailStack
+                            transientUi.savedLibraryShowAll = libraryShowAll
+                        }
+                        viewModel.clearDetail()
+                        viewModel.closeMoodGenre()
+                        libraryShowAll = null
+                        if (index == TAB_LIBRARY) {
+                            if (transientUi.savedLibraryDetailStack.isNotEmpty()) {
+                                viewModel.restoreDetailStack(transientUi.savedLibraryDetailStack)
+                                transientUi.savedLibraryDetailStack = emptyList()
+                            }
+                            if (transientUi.savedLibraryShowAll != null) {
+                                libraryShowAll = transientUi.savedLibraryShowAll
+                                transientUi.savedLibraryShowAll = null
+                            }
                         }
                     }
-                    viewModel.clearDetail()
-                    viewModel.closeMoodGenre()
                     showSettings = false
                     showAccountScrobbling = false
                     showSources = false
@@ -6212,13 +6365,12 @@ private fun BitChordApp(
                     showEqualizer = false
                     showReplay = false
                     settingsSubScreen = null
-                    showHistory = false
+                    transientUi.showHistory = false
                     showMelody = false
                     showGenres = false
                     showAllLiveStations = false
-                    showDiscord = false
+                    transientUi.showDiscord = false
                     showSpotify = false
-                    libraryShowAll = null
                     selectedTab = index
                     GlassMotion.nav.moved()
 
@@ -7097,9 +7249,9 @@ private fun BitChordApp(
         // it is what marks the batch seen, and marking it on the way *out*
         // rather than on the way in is deliberate: it is the outcome the user is
         // signing off on, and while the sheet is up there may not be one yet.
-        if (showDownloadManager) {
+        if (transientUi.showDownloadManager) {
             val closeDownloadManager = {
-                showDownloadManager = false
+                transientUi.showDownloadManager = false
                 DownloadSession.markSeen()
             }
             BackHandler(onBack = closeDownloadManager)
@@ -7577,12 +7729,12 @@ private fun BitChordApp(
             }
         }
 
-        if (showMelodySave) {
+        if (transientUi.showMelodySave) {
             MelodySaveDialog(
-                initial = melodySaveName,
-                onDismiss = { showMelodySave = false },
+                initial = transientUi.melodySaveName,
+                onDismiss = { transientUi.showMelodySave = false },
                 onConfirm = { name ->
-                    showMelodySave = false
+                    transientUi.showMelodySave = false
                     viewModel.saveMelody(name)
                 },
             )
@@ -7668,44 +7820,44 @@ private fun BitChordApp(
             showUpdateDialog = showUpdateDialog,
             onDismissUpdateDialog = { showUpdateDialog = false },
             updateNotice = updateNotice,
-            showLyricsSources = showLyricsSources,
-            onDismissLyricsSources = { showLyricsSources = false },
+            showLyricsSources = transientUi.showLyricsSources,
+            onDismissLyricsSources = { transientUi.showLyricsSources = false },
             songSortMenuOpen = songSortMenuOpen,
             onDismissSongSortMenu = { songSortMenuOpen = false },
             songSort = songSort,
             detailBrowseId = detail?.browseId,
-            showAccountSelector = showAccountSelector,
-            onDismissAccountSelector = { showAccountSelector = false },
+            showAccountSelector = transientUi.showAccountSelector,
+            onDismissAccountSelector = { transientUi.showAccountSelector = false },
             onOpenSettings = { showSettings = true },
-            showAppLanguage = showAppLanguage,
-            onDismissAppLanguage = { showAppLanguage = false },
-            showTranslationLanguage = showTranslationLanguage,
-            onDismissTranslationLanguage = { showTranslationLanguage = false },
-            showListenBrainzLogin = showListenBrainzLogin,
-            onDismissListenBrainzLogin = { showListenBrainzLogin = false },
+            showAppLanguage = transientUi.showAppLanguage,
+            onDismissAppLanguage = { transientUi.showAppLanguage = false },
+            showTranslationLanguage = transientUi.showTranslationLanguage,
+            onDismissTranslationLanguage = { transientUi.showTranslationLanguage = false },
+            showListenBrainzLogin = transientUi.showListenBrainzLogin,
+            onDismissListenBrainzLogin = { transientUi.showListenBrainzLogin = false },
             listenBrainzToken = listenBrainzToken,
-            showLastfmLogin = showLastfmLogin,
-            onDismissLastfmLogin = { showLastfmLogin = false },
-            showWebDavEditor = showWebDavEditor,
-            onDismissWebDavEditor = { showWebDavEditor = false },
-            showSmbEditor = showSmbEditor,
-            onDismissSmbEditor = { showSmbEditor = false },
+            showLastfmLogin = transientUi.showLastfmLogin,
+            onDismissLastfmLogin = { transientUi.showLastfmLogin = false },
+            showWebDavEditor = transientUi.showWebDavEditor,
+            onDismissWebDavEditor = { transientUi.showWebDavEditor = false },
+            showSmbEditor = transientUi.showSmbEditor,
+            onDismissSmbEditor = { transientUi.showSmbEditor = false },
             showDiscordLogin = showDiscordLogin,
             onDismissDiscordLogin = { showDiscordLogin = false },
             showSpotifyLogin = showSpotifyLogin,
             onDismissSpotifyLogin = { showSpotifyLogin = false },
-        showSpotifyCanvasAuth = showSpotifyCanvasAuth,
-        onDismissSpotifyCanvasAuth = { showSpotifyCanvasAuth = false },
+        showSpotifyCanvasAuth = transientUi.showSpotifyCanvasAuth,
+        onDismissSpotifyCanvasAuth = { transientUi.showSpotifyCanvasAuth = false },
         discordDialog = discordDialog,
         onDismissDiscordDialog = { discordDialog = null },
-        editingPartyServer = editingPartyServer,
-        onDismissPartyServer = { editingPartyServer = false },
-        editingSignatureApi = editingSignatureApi,
-        onDismissSignatureApi = { editingSignatureApi = false },
-        editingSource = editingSource,
-        onDismissEditingSource = { editingSource = null },
-        confirmJioSaavn = confirmJioSaavn,
-        onDismissConfirmJioSaavn = { confirmJioSaavn = false },
+        editingPartyServer = transientUi.editingPartyServer,
+        onDismissPartyServer = { transientUi.editingPartyServer = false },
+        editingSignatureApi = transientUi.editingSignatureApi,
+        onDismissSignatureApi = { transientUi.editingSignatureApi = false },
+        editingSource = transientUi.editingSource,
+        onDismissEditingSource = { transientUi.editingSource = null },
+        confirmJioSaavn = transientUi.confirmJioSaavn,
+        onDismissConfirmJioSaavn = { transientUi.confirmJioSaavn = false },
         shareSongTarget = shareSongTarget,
         onDismissShareSong = { shareSongTarget = null },
     )
@@ -7808,6 +7960,9 @@ private val DETAIL_TITLE_DROP = 320.dp
  * the distance it covered.
  */
 private val PLAYER_PULL_FLING_VELOCITY = 400.dp
+
+/** Distance threshold cap for slow pull-down dismissal on the full-screen player. */
+private val PLAYER_PULL_DISMISS_DISTANCE = 100.dp
 
 private const val TAB_HOME = 0
 private const val TAB_RADIO = 1

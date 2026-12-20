@@ -68,6 +68,7 @@ fun buildOfflineHomeSnapshot(
     isCacheBrowseAvailable: Boolean,
     hasStoragePermission: Boolean,
 ): OfflineHomeSnapshot {
+    val localPlaylistByBrowseId = localPlaylists.associateBy { it.browseId }
     val playlists = unifyOnDevicePlaylists(
         downloadedCollections = downloadedCollections,
         localPlaylists = localPlaylists,
@@ -77,16 +78,23 @@ fun buildOfflineHomeSnapshot(
             OnDevicePlaylistSource.DOWNLOADED -> LibraryItemBadge.DOWNLOADED
             OnDevicePlaylistSource.LOCAL -> LibraryItemBadge.LOCAL
         }
+        val localPlaylist = localPlaylistByBrowseId[entry.browseId]
+        val collageUrls = localPlaylist?.songs
+            ?.mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } }
+            ?.distinct()
+            ?.take(4)
+            .orEmpty()
         OfflineHomePlaylistItem(
             entry = entry,
             badge = badge,
             shelfItem = ShelfItem(
                 title = entry.title,
                 subtitle = entry.subtitle,
-                thumbnailUrl = entry.thumbnailUrl,
+                thumbnailUrl = if (collageUrls.size >= 4) null else (entry.thumbnailUrl ?: collageUrls.firstOrNull()),
                 videoId = null,
                 browseId = entry.browseId,
                 browseType = BrowseType.PLAYLIST,
+                collageThumbnailUrls = collageUrls,
             ),
         )
     }

@@ -506,6 +506,8 @@
     <string name="player_pill_audio">Audio</string>
     <string name="player_pill_switching">Switching…</string>
     <string name="player_pill_download">Download</string>
+    <string name="player_pill_queued">Queued</string>
+    <string name="player_pill_saving">Saving…</string>
     <string name="player_pill_timer">Timer</string>
     <string name="player_pill_output">Output</string>
     <string name="player_pill_sleep_timer_cd">Sleep timer</string>

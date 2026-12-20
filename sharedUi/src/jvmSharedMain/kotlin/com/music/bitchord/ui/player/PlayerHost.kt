@@ -216,6 +216,21 @@ interface PlayerHost {
     }
 
     /**
+     * Captures the player backdrop layer alone (mesh/artwork/video/canvas) so
+     * always-visible player controls can perform optical Liquid Glass lens
+     * refraction against the live artwork without recursive self-capture.
+     */
+    @Composable
+    fun ProvidePlayerControlBackdrop(
+        isPlaying: Boolean,
+        liveCanvasVisible: Boolean,
+        trackKey: String,
+        content: @Composable (controlBackdropSourceModifier: Modifier) -> Unit,
+    ) {
+        content(Modifier)
+    }
+
+    /**
      * Returns a Liquid Glass modal surface modifier when Liquid Glass is active
      * and dynamic blur is permitted, or `null` to fall back to Haze/solid tinting.
      */
@@ -372,6 +387,9 @@ interface PlayerSettingsSource {
     val playerInterfaceStyle: StateFlow<com.music.bitchord.data.settings.PlayerInterfaceStyle> get() = MutableStateFlow(com.music.bitchord.data.settings.PlayerInterfaceStyle.WAVEPLAY)
     val playerWaveStyle: StateFlow<PlayerWaveStyle> get() = DEFAULT_PLAYER_WAVE_STYLE
     val progressBarStyle: StateFlow<ProgressBarStyle> get() = DEFAULT_PROGRESS_BAR_STYLE
+    val squiggleFrequency: StateFlow<Float> get() = DEFAULT_SQUIGGLE_FREQUENCY
+    val squiggleStrokeWidthDp: StateFlow<Float> get() = DEFAULT_SQUIGGLE_STROKE_WIDTH_DP
+    val squiggleSpeed: StateFlow<Float> get() = DEFAULT_SQUIGGLE_SPEED
     val playerElasticConfig: StateFlow<com.music.bitchord.data.settings.PlayerElasticConfig> get() = DEFAULT_PLAYER_ELASTIC_CONFIG
     val activeTrackWaveform: StateFlow<TrackAudioWaveform?> get() = EMPTY_TRACK_WAVEFORM
     val liveAudioLevel: StateFlow<Float> get() = ZERO_AUDIO_LEVEL
@@ -430,6 +448,9 @@ private val DEFAULT_LIQUID_GLASS_INTENSITY = MutableStateFlow(0.75f)
 private val ZERO_IDLE_FRAME_MS = MutableStateFlow(0L)
 private val DEFAULT_PLAYER_WAVE_STYLE = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
 private val DEFAULT_PROGRESS_BAR_STYLE = MutableStateFlow(ProgressBarStyle.AURORA_SILK)
+private val DEFAULT_SQUIGGLE_FREQUENCY = MutableStateFlow(1.0f)
+private val DEFAULT_SQUIGGLE_STROKE_WIDTH_DP = MutableStateFlow(3.0f)
+private val DEFAULT_SQUIGGLE_SPEED = MutableStateFlow(1.0f)
 private val DEFAULT_PLAYER_ELASTIC_CONFIG = MutableStateFlow(com.music.bitchord.data.settings.PlayerElasticConfig())
 private val EMPTY_TRACK_WAVEFORM = MutableStateFlow<TrackAudioWaveform?>(null)
 private val ZERO_AUDIO_LEVEL = MutableStateFlow(0f)
