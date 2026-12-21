@@ -1435,6 +1435,7 @@ fun NowPlayingScreen(
                         animatedCanvas = if (isPodcastEpisode) (podcastVideoEnabled && song.videoId !in noPictureIds) else animatedCanvas,
                         isTopBright = darkTopBarIcons,
                         palette = synesthesiaPalette,
+                        playerHaze = playerHaze,
                         reduceAnimation = reduceAnimation,
                         onToggleAnimatedCanvas = {
                             haptics.play(Haptic.Select)
@@ -1584,18 +1585,31 @@ fun NowPlayingScreen(
                         fun artTop(): Dp = lerp(groupTop, 0.dp, p())
                         fun artStart(): Dp = lerp((maxWidth - fullArt) / 2, 0.dp, p())
                         fun regularTitleTop(): Dp = lerp(groupTop + fullArt + ART_TITLE_GAP, 0.dp, p())
+                        val canvasMiniModeEligible = spotifyCanvasPresentation &&
+                            !mixing &&
+                            !panels.lyricsOpen &&
+                            !panels.queueOpen &&
+                            !panels.playAlongOpen &&
+                            !lyricPicker.picking
                         val lyricsBottomLift = if (fullscreenLyricsStyle == com.music.bitchord.data.settings.FullscreenArtworkLyricsStyle.PLAYER_STRIP && syncedLyricsEnabled && !hideLyricsPreview) {
                             42.dp
                         } else {
                             8.dp
                         }
                         val spotifyTitleRange = if (spotifyCanvasPresentation) {
-                            val targetFullHeight = if (measures.spotifyDeckHeight > 0.dp && measures.spotifyExpandedTopHeight > 0.dp) {
-                                maxOf(maxHeight, measures.spotifyExpandedTopHeight + measures.spotifyDeckHeight)
+                            if (canvasMiniModeEligible) {
+                                // In Mini Canvas mode the deck stays mounted and shrinks continuously
+                                // inside SlidingPlayerDeck, so maxHeight already tracks the exact space
+                                // above the collapsing deck with no bottom-edge drop or snap-back.
+                                (maxHeight - HEADER_HEIGHT - lyricsBottomLift).coerceAtLeast(0.dp)
                             } else {
-                                maxHeight
+                                val targetFullHeight = if (measures.spotifyDeckHeight > 0.dp && measures.spotifyExpandedTopHeight > 0.dp) {
+                                    maxOf(maxHeight, measures.spotifyExpandedTopHeight + measures.spotifyDeckHeight)
+                                } else {
+                                    maxHeight
+                                }
+                                (targetFullHeight - HEADER_HEIGHT - lyricsBottomLift).coerceAtLeast(0.dp)
                             }
-                            (targetFullHeight - HEADER_HEIGHT - lyricsBottomLift).coerceAtLeast(0.dp)
                         } else {
                             null
                         }
@@ -1775,6 +1789,9 @@ fun NowPlayingScreen(
                             useScrollingPills = useScrollingPills,
                             reduceAnimation = reduceAnimation,
                             palette = synesthesiaPalette,
+                            canvasMiniProgress = {
+                                if (canvasMiniModeEligible) (1f - playerDeckReveal.value).coerceIn(0f, 1f) else 0f
+                            },
                         )
 
                         if (useScrollingPills && p() < 0.65f &&
@@ -1854,8 +1871,12 @@ fun NowPlayingScreen(
                             )
                         }
 
-                        val queuePanelVisible = !panels.lyricsOpen && !panels.playAlongOpen &&
-                            (panels.queueDragging || panels.queueOpen || panels.queueSlide.floatValue > 0.005f)
+                        val queuePanelVisible by remember(panels) {
+                            derivedStateOf {
+                                !panels.lyricsOpen && !panels.playAlongOpen &&
+                                    (panels.queueDragging || panels.queueOpen || panels.queueSlide.floatValue > 0.005f)
+                            }
+                        }
                         if (queuePanelVisible || playerPrewarmStage >= 3) {
                             PortraitQueuePane(
                                 visible = queuePanelVisible,

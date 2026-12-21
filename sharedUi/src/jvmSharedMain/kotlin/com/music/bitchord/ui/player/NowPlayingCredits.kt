@@ -118,8 +118,10 @@ internal fun PortraitCredits(
     useScrollingPills: Boolean = false,
     reduceAnimation: Boolean = false,
     palette: MeshPalette = remember { MeshPalette(emptyList()) },
+    canvasMiniProgress: () -> Float = { 0f },
 ) {
     val pillAccent = rememberLiftedArtworkAccents(palette).primary
+    val miniActionVisible = canvasMiniProgress() < 0.92f
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -207,6 +209,13 @@ internal fun PortraitCredits(
         val standaloneCircle = useScrollingPills && !showShareLyrics
         Row(
             modifier = Modifier
+                .graphicsLayer {
+                    val mini = canvasMiniProgress().coerceIn(0f, 1f)
+                    val s = 1f - 0.18f * mini
+                    alpha = (1f - mini * 1.25f).coerceIn(0f, 1f)
+                    scaleX = s
+                    scaleY = s
+                }
                 .animateContentSize(
                     animationSpec = if (reduceAnimation) {
                         snap()
@@ -240,6 +249,7 @@ internal fun PortraitCredits(
                         .size(34.dp)
                         .clip(CircleShape)
                         .clickable(
+                            enabled = miniActionVisible,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = {
@@ -284,6 +294,7 @@ internal fun PortraitCredits(
                                 .size(34.dp)
                                 .clip(CircleShape)
                                 .clickable(
+                                    enabled = miniActionVisible,
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     onClick = {
@@ -306,6 +317,7 @@ internal fun PortraitCredits(
                                 .size(34.dp)
                                 .clip(CircleShape)
                                 .clickable(
+                                    enabled = miniActionVisible,
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     onClick = {
@@ -331,6 +343,7 @@ internal fun PortraitCredits(
                     .menuAnchor()
                     .clip(CircleShape)
                     .clickable(
+                        enabled = miniActionVisible,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {

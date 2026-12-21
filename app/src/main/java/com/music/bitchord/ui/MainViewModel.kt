@@ -101,6 +101,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -1259,35 +1260,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         song: Song,
         onResult: (added: Int, removed: Int, alreadyThere: Int, failed: Int) -> Unit = { _, _, _, _ -> },
     ) {
+        if (toAdd.isEmpty() && toRemove.isEmpty()) {
+            onResult(0, 0, 0, 0)
+            return
+        }
         val hasRemote = (toAdd + toRemove).any {
             com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(it.playlistId) == null
         }
         if (hasRemote && !requireSignIn()) return
         val writeProfile = authStore.queueMixProfile()
+        val canWrite = { authStore.queueMixProfile() == writeProfile }
         viewModelScope.launch {
+            val hasRemoteAdd = toAdd.any {
+                com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(it.playlistId) == null
+            }
+            // Prefetch authoritative membership once for all remote additions instead of once per playlist.
+            val prefetchedMembership = if (hasRemoteAdd && !song.isLocalOnly && writeProfile != null) {
+                runCatching {
+                    YtMusicRepository.getPlaylistMembership(song.videoId, canWrite).getOrNull()
+                }.getOrNull()
+            } else {
+                null
+            }
+            if (!canWrite()) return@launch
+
             var addedCount = 0
             var removedCount = 0
             var alreadyThereCount = 0
             var failedCount = 0
 
-            toRemove.forEach { playlist ->
-                if (authStore.queueMixProfile() != writeProfile) return@launch
-                if (removeOne(playlist, song)) {
-                    removedCount++
-                } else {
-                    failedCount++
+            coroutineScope {
+                val removeJobs = toRemove.map { playlist ->
+                    async {
+                        if (!canWrite()) return@async false
+                        removeOne(playlist, song)
+                    }
                 }
+                val addJobs = toAdd.map { playlist ->
+                    async {
+                        if (!canWrite()) return@async AddOutcome.FAILED
+                        addOne(playlist, song, prefetchedMembership)
+                    }
+                }
+                val removeResults = removeJobs.awaitAll()
+                val addResults = addJobs.awaitAll()
+                if (!canWrite()) return@coroutineScope
+                removedCount = removeResults.count { it }
+                failedCount += removeResults.count { !it }
+                addedCount = addResults.count { it == AddOutcome.ADDED }
+                alreadyThereCount = addResults.count { it == AddOutcome.ALREADY_THERE }
+                failedCount += addResults.count { it == AddOutcome.FAILED }
             }
 
-            toAdd.forEach { playlist ->
-                if (authStore.queueMixProfile() != writeProfile) return@launch
-                when (addOne(playlist, song)) {
-                    AddOutcome.ADDED -> addedCount++
-                    AddOutcome.ALREADY_THERE -> alreadyThereCount++
-                    AddOutcome.FAILED -> failedCount++
-                }
-            }
-
+            if (!canWrite()) return@launch
             onResult(addedCount, removedCount, alreadyThereCount, failedCount)
         }
     }
@@ -1525,7 +1550,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    private suspend fun addOne(playlist: UserPlaylist, song: Song): AddOutcome {
+    private suspend fun addOne(
+        playlist: UserPlaylist,
+        song: Song,
+        prefetchedMembership: Map<String, Boolean>? = null,
+    ): AddOutcome {
         val cleanId = playlist.playlistId.removePrefix("VL")
         if (com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(playlist.playlistId) != null) {
             val addedLocal = com.music.bitchord.data.spotify.LocalPlaylistStore.addSong(playlist.playlistId, song)
@@ -1550,7 +1579,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         // Verify against authoritative server membership before adding to prevent duplicates.
         val alreadyOnServer = runCatching {
-            val containing = YtMusicRepository.getPlaylistMembership(song.videoId, canWrite).getOrNull()
+            val containing = prefetchedMembership ?: YtMusicRepository.getPlaylistMembership(song.videoId, canWrite).getOrNull()
             containing?.get(cleanId)
                 ?: YtMusicRepository.browseSongs(playlist.browseId).getOrNull()?.songs
                     ?.any { it.videoId == song.videoId } == true

@@ -2849,31 +2849,33 @@ class PlaybackService : MediaLibraryService() {
         seedSong: Song,
         recentlyPlayedIds: Set<String>,
         limit: Int,
-    ): Result<List<Song>> = try {
-        val downloaded = Downloads.getDownloadedSongs(this@PlaybackService)
-        val hasLocalPermission = AppSettings.hasAnyLocalFolderAccess(
-            LocalMediaRepository.hasStoragePermission(this@PlaybackService),
-        )
-        val local = if (hasLocalPermission) {
-            LocalMediaRepository.getLocalMusic(this@PlaybackService)
-        } else {
-            emptyList()
+    ): Result<List<Song>> = withContext(Dispatchers.Default) {
+        try {
+            val downloaded = Downloads.getDownloadedSongs(this@PlaybackService)
+            val hasLocalPermission = AppSettings.hasAnyLocalFolderAccess(
+                LocalMediaRepository.hasStoragePermission(this@PlaybackService),
+            )
+            val local = if (hasLocalPermission) {
+                LocalMediaRepository.getLocalMusic(this@PlaybackService)
+            } else {
+                emptyList()
+            }
+            Result.success(
+                buildOfflineAutoplayTracks(
+                    existing = existing,
+                    seedSong = seedSong,
+                    downloadedSongs = downloaded,
+                    localSongs = local,
+                    hasLocalPermission = hasLocalPermission,
+                    recentlyPlayedIds = recentlyPlayedIds,
+                    limit = limit,
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
-        Result.success(
-            buildOfflineAutoplayTracks(
-                existing = existing,
-                seedSong = seedSong,
-                downloadedSongs = downloaded,
-                localSongs = local,
-                hasLocalPermission = hasLocalPermission,
-                recentlyPlayedIds = recentlyPlayedIds,
-                limit = limit,
-            ),
-        )
-    } catch (e: CancellationException) {
-        throw e
-    } catch (t: Throwable) {
-        Result.failure(t)
     }
 
     /**

@@ -925,23 +925,15 @@ private fun DrawScope.drawSilkStrandsProgressScrubber(
     val trackSpan = (w - 2f * orbRadius).coerceAtLeast(1f)
     val thumbX = (orbRadius + progress * trackSpan).coerceIn(orbRadius, w - orbRadius)
 
-    // Subtle wavy unplayed track to the right of playhead
+    // Straight muted unplayed track to the right of playhead
     val unplayedSpan = (w - thumbX).coerceAtLeast(0f)
     if (unplayedSpan > 2f) {
-        paths.upperFillPath.rewind()
-        val unplayedSteps = (unplayedSpan / 4f).toInt().coerceIn(16, 80)
-        val unplayedAmp = 2.0.dp.toPx()
-        val unplayedPhase = clock.flowPhase * 1.1f
-        for (i in 0..unplayedSteps) {
-            val t = i.toFloat() / unplayedSteps
-            val x = thumbX + t * unplayedSpan
-            val y = midY + sin(t * PI.toFloat() * 2f * (unplayedSpan / 70.dp.toPx()).coerceAtLeast(1f) + unplayedPhase) * unplayedAmp
-            if (i == 0) paths.upperFillPath.moveTo(x, y) else paths.upperFillPath.lineTo(x, y)
-        }
-        drawPath(
-            path = paths.upperFillPath,
+        drawLine(
             color = Color.White.copy(alpha = 0.22f),
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            start = Offset(thumbX, midY),
+            end = Offset(w, midY),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round,
         )
     }
 

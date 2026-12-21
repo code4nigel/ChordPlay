@@ -283,18 +283,18 @@ internal fun PortraitQueuePane(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = 68.dp)
-            .offset {
-                if (visible) IntOffset.Zero else IntOffset(100_000, 0)
-            }
             .graphicsLayer {
                 if (!visible) {
                     resetHiddenPanelLayer()
+                    translationX = 100_000f
                 } else if (panels.queueDragging) {
+                    translationX = 0f
                     alpha = ((panels.queueSlide.floatValue - 0.45f) / 0.55f).coerceIn(0f, 1f)
                     translationY = (1f - panels.queueSlide.floatValue) * 26.dp.toPx()
                     scaleX = 1f
                     scaleY = 1f
                 } else {
+                    translationX = 0f
                     applyPanelReveal(reveal())
                 }
             },
