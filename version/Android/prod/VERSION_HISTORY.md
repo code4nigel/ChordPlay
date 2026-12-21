@@ -652,3 +652,13 @@ This directory contains versioned Production APK builds (com.chordplay.music) fo
   - `ChordPlay-v2.3.7.1-vc180-prodRelease-armeabi-v7a.apk` (38.05 MB)
   - `ChordPlay-v2.3.7.1-vc180-prodRelease-universal.apk` (64.55 MB)
   - `ChordPlay-v2.3.7.1-vc180-prodRelease-x86_64.apk` (41.08 MB)
+
+### Build v2.3.7.1 (versionCode: 181)
+- **Timestamp**: 2026-12-21 17:42:42
+- **Variant**: prodRelease (Cloud · GitHub Actions run #50796113297 on `dev-local`)
+- **Status**: SUCCESS
+- **Archived Files**:
+  - `ChordPlay-v2.3.7.1-vc181-prodRelease-arm64-v8a.apk` (39.19 MB)
+  - `ChordPlay-v2.3.7.1-vc181-prodRelease-armeabi-v7a.apk` (38.05 MB)
+  - `ChordPlay-v2.3.7.1-vc181-prodRelease-universal.apk` (64.55 MB)
+  - `ChordPlay-v2.3.7.1-vc181-prodRelease-x86_64.apk` (41.08 MB)

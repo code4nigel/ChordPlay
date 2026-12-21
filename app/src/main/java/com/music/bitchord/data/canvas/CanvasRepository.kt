@@ -4,6 +4,7 @@ import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.CanvasProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -198,11 +199,23 @@ object CanvasRepository {
         fun CanvasArtwork?.ok() = this?.takeIf { it.matches(title, artist, album) }
         val apple = async(Dispatchers.IO) {
             if (playing?.source == CanvasSource.APPLE) playing
-            else runCatching { AppleMusicCanvas.search(title, artist, album) }.getOrNull().ok()
+            else try {
+                AppleMusicCanvas.search(title, artist, album)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }.ok()
         }
         val spotify = async(Dispatchers.IO) {
             if (playing?.source == CanvasSource.SPOTIFY) playing
-            else runCatching { SpotifyCanvas.search(title, artist, album) }.getOrNull().ok()
+            else try {
+                SpotifyCanvas.search(title, artist, album)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }.ok()
         }
         buildMap {
             if (playing?.source == CanvasSource.OTHER) put(CanvasSource.OTHER, playing)
@@ -321,10 +334,14 @@ object CanvasRepository {
         accept: (CanvasArtwork) -> Boolean,
     ): LookupHit? {
         for ((index, source) in sources.withIndex()) {
-            val found = runCatching { source() }
-                .onFailure { Log.d(TAG, "source failed: ${it.message}") }
-                .getOrNull()
-                ?: continue
+            val found = try {
+                source()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.d(TAG, "source failed: ${t.message}")
+                null
+            } ?: continue
             if (!accept(found)) {
                 Log.d(TAG, "rejected '${found.title}' by '${found.artist}'")
                 continue
