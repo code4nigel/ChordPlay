@@ -132,6 +132,10 @@ object CanvasAudioFixes {
         )
     }
 
+    fun clearAlbumArt(songVideoId: String) = update {
+        it.copy(albumArtCanvas = it.albumArtCanvas - songVideoId)
+    }
+
     fun lyricInk(songVideoId: String, overCanvas: Boolean): LyricInk? =
         lyricInkOf(_state.value, songVideoId, overCanvas)
 

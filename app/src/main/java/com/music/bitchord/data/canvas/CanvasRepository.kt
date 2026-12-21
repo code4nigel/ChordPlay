@@ -277,6 +277,7 @@ object CanvasRepository {
         val fixes = com.music.bitchord.data.CanvasAudioFixes.state.value
         val pairedVideoId = fixes.pairedVideo[song.videoId]
         if (pairedVideoId != null) {
+            Log.d(TAG, "pairedVideo override active for ${song.videoId}")
             val maxH = AppSettings.videoQuality.value.let { if (it.isAuto) 1080 else it.maxHeight }
             val resolved = com.music.bitchord.data.innertube.StreamResolver.resolveVideoStream(
                 videoId = pairedVideoId,
@@ -295,10 +296,16 @@ object CanvasRepository {
             }
         }
         val songAlbum = song.albumName
-        if (song.videoId in fixes.albumArtCanvas && !songAlbum.isNullOrBlank()) {
-            canvasForAlbum(songAlbum, song.artist)?.let { return it }
+        if (song.videoId in fixes.albumArtCanvas) {
+            if (songAlbum.isNullOrBlank()) {
+                Log.d(TAG, "albumArtCanvas override active for ${song.videoId}; waiting for album name")
+                return null
+            }
+            Log.d(TAG, "albumArtCanvas override active for ${song.videoId}; resolving album '$songAlbum'")
+            return canvasForAlbum(songAlbum, song.artist)
         }
         if (song.videoId in fixes.hiddenCanvas && song.videoId !in fixes.albumArtCanvas) {
+            Log.d(TAG, "hiddenCanvas override active for ${song.videoId}")
             return null
         }
         if ((song.isVideo || song.isLive) && song.videoId.isNotBlank()) {
@@ -351,7 +358,14 @@ object CanvasRepository {
         if (song.isVideo || song.isLive) return null
         val fixes = com.music.bitchord.data.CanvasAudioFixes.state.value
         if (fixes.pairedVideo[song.videoId] != null) return null
-        if (song.videoId in fixes.albumArtCanvas) return null
+        if (song.videoId in fixes.albumArtCanvas) {
+            val songAlbum = song.albumName?.cleanedForCanvas()
+            val artist = song.artist.cleanedForCanvas()
+            if (songAlbum.isNullOrBlank() || artist.isBlank()) return null
+            val order = AppSettings.activeCanvasProviders()
+            if (order.isEmpty()) return null
+            return albumEngine.cached(baseKey = "album|$songAlbum|$artist", order = order)
+        }
         if (song.videoId in fixes.hiddenCanvas) return null
         val order = AppSettings.activeCanvasProviders()
         if (order.isEmpty()) return null

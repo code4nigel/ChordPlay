@@ -65,6 +65,22 @@ class SongFixesTest {
     }
 
     @Test
+    fun clearAlbumArtRemovesOverrideWithoutTouchingOtherFixes() {
+        var persistedCount = 0
+        CanvasAudioFixes.persist = { persistedCount++ }
+
+        CanvasAudioFixes.useAlbumArt("origVid0001")
+        CanvasAudioFixes.setLyricInk("origVid0001", overCanvas = false, CanvasAudioFixes.LyricInk.DARK)
+        assertTrue(CanvasAudioFixes.showsAlbumArt("origVid0001"))
+
+        val beforeClear = persistedCount
+        CanvasAudioFixes.clearAlbumArt("origVid0001")
+        assertFalse(CanvasAudioFixes.showsAlbumArt("origVid0001"))
+        assertEquals(CanvasAudioFixes.LyricInk.DARK, CanvasAudioFixes.lyricInk("origVid0001", overCanvas = false))
+        assertEquals(beforeClear + 1, persistedCount)
+    }
+
+    @Test
     fun songMetadataFixesSupportLocalFixApplyAndRestore() {
         val localSong = Song(
             videoId = "content://media/external/audio/media/42",

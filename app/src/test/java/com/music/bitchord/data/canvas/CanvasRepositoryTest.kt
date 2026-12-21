@@ -1,5 +1,7 @@
 package com.music.bitchord.data.canvas
 
+import com.music.bitchord.data.CanvasAudioFixes
+import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.CanvasProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -259,5 +261,24 @@ class CanvasRepositoryTest {
         assertFalse(spotifyHit.matches("Sunflower", "Post Malone", "Different Album"))
 
         assertEquals("Kesariya", "Kesariya [Lyrical] | Brahmastra".cleanedForCanvas())
+    }
+
+    @Test
+    fun albumArtOverrideWithoutAlbumReturnsNullInsteadOfTrackFallback() = runBlocking {
+        val song = Song(
+            videoId = "JCcUifiu3UU",
+            title = "Opalite",
+            artist = "Taylor Swift",
+            thumbnailUrl = null,
+            albumName = null,
+        )
+        CanvasAudioFixes.load(CanvasAudioFixes.State())
+        try {
+            CanvasAudioFixes.useAlbumArt(song.videoId)
+            assertNull(CanvasRepository.cached(song))
+            assertNull(CanvasRepository.canvasFor(song))
+        } finally {
+            CanvasAudioFixes.load(CanvasAudioFixes.State())
+        }
     }
 }

@@ -553,15 +553,43 @@ fun SongActionsMenu(
                     },
                 )
             }
-            if (!song.albumName.isNullOrBlank() && !usingAlbumArt) {
+            if (!song.albumName.isNullOrBlank() || usingAlbumArt) {
+                val toggleAlbumArt = {
+                    if (usingAlbumArt) {
+                        CanvasAudioFixes.clearAlbumArt(song.videoId)
+                        CanvasRepository.forget(song)
+                    } else {
+                        CanvasRepository.forget(song)
+                        CanvasAudioFixes.useAlbumArt(song.videoId)
+                        DialToasts.show(context.getString(R.string.song_fix_applied_album_art), ToastGlyph.DONE)
+                    }
+                    onDismissMenu?.invoke()
+                    Unit
+                }
                 ActionRow(
                     icon = Icons.Rounded.AutoAwesome,
                     label = stringResource(R.string.song_fix_album_art),
                     accent = palette.accent,
+                    trailing = {
+                        val switchScheme = MaterialTheme.colorScheme.copy(primary = palette.accent)
+                        MaterialTheme(colorScheme = switchScheme) {
+                            IosSwitch(
+                                checked = usingAlbumArt,
+                                onCheckedChange = { toggleAlbumArt() },
+                            )
+                        }
+                    },
+                    onClick = toggleAlbumArt,
+                )
+            }
+            if (canvasFixes.touches(song.videoId)) {
+                ActionRow(
+                    icon = Icons.Rounded.Restore,
+                    label = stringResource(R.string.reset_to_default),
+                    accent = palette.accent,
                     onClick = {
+                        CanvasAudioFixes.reset(song.videoId)
                         CanvasRepository.forget(song)
-                        CanvasAudioFixes.useAlbumArt(song.videoId)
-                        DialToasts.show(context.getString(R.string.song_fix_applied_album_art), ToastGlyph.DONE)
                         onDismissMenu?.invoke()
                     },
                 )

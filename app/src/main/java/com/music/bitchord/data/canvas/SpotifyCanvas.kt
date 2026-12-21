@@ -498,7 +498,11 @@ object SpotifyCanvas {
             return TrackSearchOutcome(null, cacheableMiss = false)
         }
         if (res.code in 200..299) SpotifyRateLimit.reset()
-        val body = res.body ?: return TrackSearchOutcome(null, cacheableMiss = false)
+        val body = res.body
+        if (body == null) {
+            Log.w(TAG, "album search failed, http ${res.code}")
+            return TrackSearchOutcome(null, cacheableMiss = false)
+        }
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
             ?: return TrackSearchOutcome(null, cacheableMiss = false)
         val items = root["albums"]?.jsonObject?.get("items")?.jsonArray
@@ -552,7 +556,11 @@ object SpotifyCanvas {
             return null
         }
         if (res.code in 200..299) SpotifyRateLimit.reset()
-        val body = res.body ?: return null
+        val body = res.body
+        if (body == null) {
+            Log.w(TAG, "album tracks request failed, http ${res.code}")
+            return null
+        }
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
         return root["items"]?.jsonArray?.firstOrNull()
             ?.jsonObject?.get("uri")?.jsonPrimitive?.contentOrNull
