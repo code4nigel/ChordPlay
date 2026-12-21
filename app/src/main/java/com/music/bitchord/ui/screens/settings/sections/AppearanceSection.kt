@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -97,7 +98,9 @@ import com.music.bitchord.data.settings.KeepScreenOnDuration
 import com.music.bitchord.data.settings.MiniPlayerTimelineStyle
 import com.music.bitchord.data.settings.NavPage
 import com.music.bitchord.data.settings.PlayerWaveStyle
+import com.music.bitchord.data.settings.SpeedDialWidgetStyle
 import com.music.bitchord.data.settings.ThemeMode
+import com.music.bitchord.widget.SpeedDialWidget
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.performance.displayDensityLabel
@@ -121,6 +124,7 @@ fun AppearanceSection(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
 
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val amoledDarkMode by AppSettings.amoledDarkMode.collectAsStateWithLifecycle()
@@ -142,6 +146,7 @@ fun AppearanceSection(
     val miniPlayerTimelineStyle by AppSettings.miniPlayerTimelineStyle.collectAsStateWithLifecycle()
     val playerWaveStyle by AppSettings.playerWaveStyle.collectAsStateWithLifecycle()
     val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
+    val speedDialWidgetStyle by AppSettings.speedDialWidgetStyle.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
     val navTabs by AppSettings.navTabs.collectAsStateWithLifecycle()
     val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
@@ -238,6 +243,10 @@ fun AppearanceSection(
             "screen", "awake", "timeout", "display", "sleep", "indefinitely", "minutes",
         )
         val showDockSection = showDockStyle || showNavTabs || showKeepScreenOn
+        val showWidgetsSection = matchesSearch(
+            searchQuery,
+            "widgets", "widget", "speed dial", "frosted glass", "wallpaper", "artwork", "style", "home screen",
+        )
 
         val coverTitle = stringResource(R.string.settings_cover)
         val showCover = matchesSearch(searchQuery, coverTitle, "artwork", "animation", "canvas", "full screen")
@@ -265,11 +274,11 @@ fun AppearanceSection(
             "elastic", "physics", "play", "quality pill", "shuffle", "repeat", "lyrics", "queue",
         )
         val anyBelowCover = showMiniPlayer || showPlayerStyle || showColorPalette ||
-            showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection
+            showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection || showWidgetsSection
         val anyBelowMiniPlayer = showPlayerStyle || showColorPalette ||
-            showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection
+            showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection || showWidgetsSection
         val anyBelowPlayerStyle = showColorPalette ||
-            showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection
+            showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection || showWidgetsSection
         val anyAppearanceMatch = showCover || anyBelowCover
 
         // Pinned Live Preview (hidden during active search)
@@ -707,6 +716,27 @@ fun AppearanceSection(
                             modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                         )
                     }
+                }
+                if (showWidgetsSection) {
+                    if (showDockStyle || showNavTabs || showKeepScreenOn) RowDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.GridView,
+                        title = "Speed Dial widget style",
+                        subtitle = when (speedDialWidgetStyle) {
+                            SpeedDialWidgetStyle.FROSTED_GLASS -> "Translucent frosted glass over your wallpaper"
+                            SpeedDialWidgetStyle.DYNAMIC_WALLPAPER -> "Tinted from your system wallpaper palette"
+                            SpeedDialWidgetStyle.ARTWORK -> "Feathered glow from the current track artwork"
+                        },
+                    )
+                    SegmentedControl(
+                        options = SpeedDialWidgetStyle.entries.map { it.label },
+                        selectedIndex = SpeedDialWidgetStyle.entries.indexOf(speedDialWidgetStyle).coerceAtLeast(0),
+                        onSelect = { index ->
+                            AppSettings.setSpeedDialWidgetStyle(SpeedDialWidgetStyle.entries[index])
+                            SpeedDialWidget.refresh(context)
+                        },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
                 }
             }
         }

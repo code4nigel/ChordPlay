@@ -13,6 +13,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import com.music.bitchord.playback.ACTION_PLAY_SPEED_DIAL_ITEM
 import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
 import com.music.bitchord.playback.ACTION_TOGGLE_SHUFFLE
 import com.music.bitchord.playback.PlaybackService
@@ -36,6 +37,7 @@ class MediaWidgetActions : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action?.takeIf { it in ACTIONS } ?: return
+        val extras = intent.extras ?: Bundle.EMPTY
         val app = context.applicationContext
 
         // Held open across the connect: a controller that arrives after the
@@ -55,14 +57,15 @@ class MediaWidgetActions : BroadcastReceiver() {
         future.addListener(
             {
                 runCatching { future.get() }.getOrNull()?.let { controller ->
-                    runCatching { controller.execute(action) }
+                    runCatching { controller.execute(action, extras) }
                 }
                 // Not released on the spot. The command has been sent, but the
                 // service still has a stream to resolve before it goes foreground
                 // and can hold itself up; dropping the last binding inside that
                 // window is how a tap on play ends with a service that shut down
                 // instead of one that started playing.
-                handler.postDelayed(::release, SETTLE_MS)
+                val settleMs = if (action == ACTION_PLAY_SPEED_DIAL) PLAY_SPEED_DIAL_SETTLE_MS else SETTLE_MS
+                handler.postDelayed(::release, settleMs)
             },
             ContextCompat.getMainExecutor(app),
         )
@@ -72,7 +75,14 @@ class MediaWidgetActions : BroadcastReceiver() {
         handler.postDelayed(::release, GIVE_UP_MS)
     }
 
-    private fun MediaController.execute(action: String) {
+    private fun MediaController.execute(action: String, extras: Bundle) {
+        if (action == ACTION_PLAY_SPEED_DIAL) {
+            sendCustomCommand(
+                SessionCommand(ACTION_PLAY_SPEED_DIAL_ITEM, Bundle.EMPTY),
+                extras,
+            )
+            return
+        }
         // No live or restored queue means the buttons have nothing to control.
         if (mediaItemCount == 0) return
         when (action) {
@@ -124,6 +134,7 @@ class MediaWidgetActions : BroadcastReceiver() {
         const val ACTION_PREVIOUS = "com.music.bitchord.widget.PREVIOUS"
         const val ACTION_LIKE = "com.music.bitchord.widget.LIKE"
         const val ACTION_SHUFFLE = "com.music.bitchord.widget.SHUFFLE"
+        const val ACTION_PLAY_SPEED_DIAL = "com.music.bitchord.widget.PLAY_SPEED_DIAL"
 
         fun pendingIntent(context: Context, action: String): PendingIntent =
             PendingIntent.getBroadcast(
@@ -136,13 +147,41 @@ class MediaWidgetActions : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
+        fun playSpeedDialIntent(
+            context: Context,
+            slot: Int,
+            item: SpeedDialWidgetItem,
+        ): PendingIntent {
+            val intent = Intent(context, MediaWidgetActions::class.java)
+                .setAction(ACTION_PLAY_SPEED_DIAL)
+                .putExtra(SpeedDialWidget.EXTRA_ITEM_ID, item.id)
+                .putExtra(SpeedDialWidget.EXTRA_TITLE, item.title)
+                .putExtra(SpeedDialWidget.EXTRA_SUBTITLE, item.subtitle)
+                .putExtra(SpeedDialWidget.EXTRA_KIND, item.kind.name)
+                .apply {
+                    item.videoId?.let { putExtra(SpeedDialWidget.EXTRA_VIDEO_ID, it) }
+                    item.browseId?.let { putExtra(SpeedDialWidget.EXTRA_BROWSE_ID, it) }
+                    item.thumbnailUrl?.let { putExtra(SpeedDialWidget.EXTRA_THUMBNAIL_URL, it) }
+                }
+            return PendingIntent.getBroadcast(
+                context,
+                REQUEST_SPEED_DIAL_BASE + slot,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
         private val ACTIONS =
-            listOf(ACTION_TOGGLE, ACTION_NEXT, ACTION_PREVIOUS, ACTION_LIKE, ACTION_SHUFFLE)
+            listOf(ACTION_TOGGLE, ACTION_NEXT, ACTION_PREVIOUS, ACTION_LIKE, ACTION_SHUFFLE, ACTION_PLAY_SPEED_DIAL)
 
         private const val REQUEST_BASE = 100
+        private const val REQUEST_SPEED_DIAL_BASE = 300
 
         /** How long the binding is kept after the command, so the service can settle. */
         private const val SETTLE_MS = 2_000L
+
+        /** Longer settle for Speed Dial album/playlist fetches before going foreground. */
+        private const val PLAY_SPEED_DIAL_SETTLE_MS = 5_000L
 
         /** Backstop for a session that never connects. Inside the broadcast window. */
         private const val GIVE_UP_MS = 7_000L

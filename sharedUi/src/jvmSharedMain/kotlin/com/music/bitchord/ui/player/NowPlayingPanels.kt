@@ -67,6 +67,7 @@ internal class PlayerPanelState(restored: LastPlayerScreen) {
     var playAlongOpen by mutableStateOf(restored == LastPlayerScreen.PLAY_ALONG)
 
     val queueSlide: MutableFloatState = mutableFloatStateOf(0f)
+    var queueOwnsRestCollapse by mutableStateOf(restored == LastPlayerScreen.QUEUE)
 
     var lyricsScrolling by mutableStateOf(false)
     var queueScrolling by mutableStateOf(false)
@@ -84,6 +85,7 @@ internal class PlayerPanelState(restored: LastPlayerScreen) {
         lyricsOpen = true
         playAlongOpen = false
         queueOpen = false
+        queueOwnsRestCollapse = false
     }
     val closeLyrics: () -> Unit = {
         lyricsControlsOpen = false
@@ -96,6 +98,7 @@ internal class PlayerPanelState(restored: LastPlayerScreen) {
         playAlongOpen = true
         closeLyrics()
         queueOpen = false
+        queueOwnsRestCollapse = false
     }
     val closePlayAlong: () -> Unit = {
         playAlongOpen = false
@@ -106,7 +109,10 @@ internal class PlayerPanelState(restored: LastPlayerScreen) {
     val toggleQueue: () -> Unit = {
         val opening = !queueOpen
         if (opening && (lyricsOpen || playAlongOpen)) queueSlide.floatValue = 1f
-        if (opening) queueControlsOpen = true
+        if (opening) {
+            queueControlsOpen = true
+            queueOwnsRestCollapse = true
+        }
         queueOpen = opening
         if (opening) {
             closeLyrics()
@@ -128,7 +134,7 @@ internal class PlayerPanelState(restored: LastPlayerScreen) {
 internal class PlayerCollapse(panels: PlayerPanelState, animated: State<Float>) {
     val p: () -> Float = {
         val queueOwnsCollapse = !panels.lyricsOpen && !panels.playAlongOpen &&
-            (panels.queueOpen || panels.queueDragging || panels.queueSlide.floatValue > 0.001f)
+            (panels.queueOpen || panels.queueDragging || panels.queueOwnsRestCollapse)
         val raw = if (queueOwnsCollapse) panels.queueSlide.floatValue else animated.value
         raw.coerceIn(0f, 1f)
     }

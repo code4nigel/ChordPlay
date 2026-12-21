@@ -289,6 +289,13 @@ enum class DockStyle(val label: String) {
     LIQUID("Liquid Glass"),
 }
 
+/** Background surface style for the home-screen Speed Dial widget. */
+enum class SpeedDialWidgetStyle(val label: String) {
+    FROSTED_GLASS("Frosted Glass"),
+    DYNAMIC_WALLPAPER("Wallpaper"),
+    ARTWORK("Artwork"),
+}
+
 /**
  * Global surface material applied across ChordPlay's floating chrome
  * (dock, mini-player, top bars, sheets, alerts, and menus).
@@ -747,6 +754,8 @@ object AppSettings {
 
     /** Navigation dock style. Defaults to [DockStyle.ADAPTIVE]. */
     val dockStyle = MutableStateFlow(DockStyle.ADAPTIVE)
+    /** Background surface style for the Speed Dial home-screen widget. */
+    val speedDialWidgetStyle = MutableStateFlow(SpeedDialWidgetStyle.FROSTED_GLASS)
     /** Global glass/material style for dock, mini-player, top bar, sheets, alerts, and menus. */
     val surfaceStyle = MutableStateFlow(SurfaceStyle.FROST)
     val adaptiveDockBlurIntensity = MutableStateFlow(DEFAULT_ADAPTIVE_DOCK_BLUR_INTENSITY)
@@ -1516,6 +1525,11 @@ object AppSettings {
             prefs.edit().remove("cover_follows_automix").apply()
         }
         animatedCanvas.value = prefs.getBoolean(KEY_ANIMATED_CANVAS, true)
+        speedDialWidgetStyle.value = runCatching {
+            val raw = prefs.getString(KEY_SPEED_DIAL_WIDGET_STYLE, null)
+            if (raw.isNullOrBlank()) SpeedDialWidgetStyle.FROSTED_GLASS
+            else SpeedDialWidgetStyle.valueOf(raw)
+        }.getOrDefault(SpeedDialWidgetStyle.FROSTED_GLASS)
         canvasOverCellular.value = prefs.getBoolean(KEY_CANVAS_OVER_CELLULAR, true)
         spotifyCanvasAutoHide.value = prefs.getBoolean(KEY_SPOTIFY_CANVAS_AUTO_HIDE, false)
         canvasProviderOrder.value = if (prefs.contains(KEY_CANVAS_PROVIDER_ORDER)) {
@@ -3102,6 +3116,11 @@ object AppSettings {
         }.apply()
     }
 
+    fun setSpeedDialWidgetStyle(value: SpeedDialWidgetStyle) {
+        speedDialWidgetStyle.value = value
+        prefs.edit().putString(KEY_SPEED_DIAL_WIDGET_STYLE, value.name).apply()
+    }
+
     fun setCanvasOverCellular(value: Boolean) {
         canvasOverCellular.value = value
         prefs.edit().putBoolean(KEY_CANVAS_OVER_CELLULAR, value).apply()
@@ -4513,6 +4532,7 @@ object AppSettings {
     private const val KEY_PLAYER_ELASTIC_QUALITY_PILL = "player_elastic_quality_pill"
     private const val KEY_PLAYER_ELASTIC_QUEUE = "player_elastic_queue"
     private const val KEY_ANIMATED_CANVAS = "animated_canvas"
+    private const val KEY_SPEED_DIAL_WIDGET_STYLE = "speed_dial_widget_style"
     private const val KEY_CANVAS_OVER_CELLULAR = "canvas_over_cellular"
     private const val KEY_SPOTIFY_CANVAS_AUTO_HIDE = "spotify_canvas_auto_hide"
     private const val KEY_CANVAS_PROVIDER_ORDER = "canvas_provider_order"

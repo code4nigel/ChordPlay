@@ -571,7 +571,13 @@ fun NowPlayingScreen(
     }
 
     LaunchedEffect(panels.queueOpen, panels.queueDragging, panels.queueReleased, animSpeed, reduceAnimation) {
-        if (panels.queueDragging) return@LaunchedEffect
+        if (panels.queueDragging) {
+            panels.queueOwnsRestCollapse = true
+            return@LaunchedEffect
+        }
+        if (panels.queueOpen) {
+            panels.queueOwnsRestCollapse = true
+        }
         val target = if (panels.queueOpen) 1f else 0f
         val from = panels.queueSlide.floatValue
         if (from == target) return@LaunchedEffect
@@ -581,11 +587,7 @@ fun NowPlayingScreen(
             animate(
                 initialValue = from,
                 targetValue = target,
-                animationSpec = spring(
-                    dampingRatio = 0.86f,
-                    stiffness = panelSpringStiffness,
-                    visibilityThreshold = 0.001f,
-                ),
+                animationSpec = panelAnimSpec,
             ) { value, _ -> panels.queueSlide.floatValue = value }
         }
     }

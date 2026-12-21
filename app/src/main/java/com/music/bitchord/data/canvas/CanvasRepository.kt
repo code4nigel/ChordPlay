@@ -42,6 +42,9 @@ object CanvasRepository {
 
     private const val TAG = "CanvasRepository"
     private const val CACHE_SIZE = 64
+    private const val FALLBACK_RETRY_TTL_MS = 60_000L
+
+    private class LookupHit(val artwork: CanvasArtwork, val isTopPriority: Boolean)
 
     /**
      * A settled answer for one track or release.
@@ -51,8 +54,18 @@ object CanvasRepository {
      * the album is what makes the catalogue searches land, and on the player
      * it resolves a beat after the track starts. A miss reached without it is
      * therefore provisional; everything else is final.
+     *
+     * [isTopPriorityHit] marks whether [artwork] came from the listener's #1
+     * provider. Fallback hits are provisional so a higher-priority source
+     * (e.g. Spotify) can upgrade them once album metadata arrives or after
+     * [FALLBACK_RETRY_TTL_MS].
      */
-    private class Entry(val artwork: CanvasArtwork?, val withAlbum: Boolean)
+    private class Entry(
+        val artwork: CanvasArtwork?,
+        val withAlbum: Boolean,
+        val isTopPriorityHit: Boolean,
+        val cachedAtMs: Long = System.currentTimeMillis(),
+    )
 
     private val cache = object : LinkedHashMap<String, Entry>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) =
@@ -253,25 +266,47 @@ object CanvasRepository {
     private suspend fun resolve(
         key: String,
         withAlbum: Boolean,
-        lookUp: suspend () -> CanvasArtwork?,
+        lookUp: suspend () -> LookupHit?,
     ): CanvasArtwork? = lock.withLock {
-        synchronized(cache) {
-            cache[key]?.let { if (it.reusable(withAlbum)) return@withLock it.artwork }
+        val nowMs = System.currentTimeMillis()
+        val previous = synchronized(cache) { cache[key] }
+        if (previous != null && previous.reusable(withAlbum, nowMs)) {
+            return@withLock previous.artwork
         }
-        val found = withContext(Dispatchers.IO) { lookUp() }
-        synchronized(cache) { cache[key] = Entry(found, withAlbum) }
-        found
+        val hit = withContext(Dispatchers.IO) { lookUp() }
+        if (hit != null) {
+            synchronized(cache) {
+                cache[key] = Entry(hit.artwork, withAlbum, hit.isTopPriority)
+            }
+            return@withLock hit.artwork
+        }
+        if (previous?.artwork != null) {
+            synchronized(cache) {
+                cache[key] = Entry(
+                    artwork = previous.artwork,
+                    withAlbum = withAlbum || previous.withAlbum,
+                    isTopPriorityHit = previous.isTopPriorityHit,
+                )
+            }
+            return@withLock previous.artwork
+        }
+        synchronized(cache) { cache[key] = Entry(null, withAlbum, isTopPriorityHit = false) }
+        null
     }
 
     /**
      * Whether this answer can stand in for a lookup that now knows [withAlbum].
      *
-     * A hit is a hit — the album could only have confirmed it. A miss stands
-     * too, unless it was reached blind and there is now an album name to try,
-     * which is the one case worth spending a second round of requests on.
+     * A hit from the #1 provider is final. A fallback hit is provisional and
+     * retries when album metadata arrives or once [FALLBACK_RETRY_TTL_MS] has
+     * elapsed. A miss stands too, unless it was reached blind and there is now
+     * an album name to try.
      */
-    private fun Entry.reusable(withAlbum: Boolean): Boolean =
-        artwork != null || this.withAlbum || !withAlbum
+    private fun Entry.reusable(withAlbum: Boolean, nowMs: Long): Boolean = when {
+        artwork != null && isTopPriorityHit -> true
+        artwork != null -> !(withAlbum && !this.withAlbum) && (nowMs - cachedAtMs) < FALLBACK_RETRY_TTL_MS
+        else -> this.withAlbum || !withAlbum
+    }
 
     /**
      * The first source that answers with something that survives [accept].
@@ -284,8 +319,8 @@ object CanvasRepository {
     private suspend fun firstHit(
         vararg sources: suspend () -> CanvasArtwork?,
         accept: (CanvasArtwork) -> Boolean,
-    ): CanvasArtwork? {
-        for (source in sources) {
+    ): LookupHit? {
+        for ((index, source) in sources.withIndex()) {
             val found = runCatching { source() }
                 .onFailure { Log.d(TAG, "source failed: ${it.message}") }
                 .getOrNull()
@@ -294,7 +329,7 @@ object CanvasRepository {
                 Log.d(TAG, "rejected '${found.title}' by '${found.artist}'")
                 continue
             }
-            return found
+            return LookupHit(found, isTopPriority = index == 0)
         }
         return null
     }

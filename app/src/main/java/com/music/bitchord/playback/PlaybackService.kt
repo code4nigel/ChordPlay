@@ -163,6 +163,8 @@ import com.music.bitchord.playback.smart.AutomixAnalysisSource
 import com.music.bitchord.playback.smart.VersionAudioAligner
 import com.music.bitchord.widget.MediaWidget
 import com.music.bitchord.widget.MediaWidgetSnapshot
+import com.music.bitchord.widget.SpeedDialTileKind
+import com.music.bitchord.widget.SpeedDialWidget
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -207,6 +209,7 @@ const val EXTRA_SWAP_MEDIA_ITEM = "bitchord.swap.media_item"
 
 /** Session command used by the media notification's and the 4×1 widget's Favorite button. */
 const val ACTION_TOGGLE_FAVORITE = "com.music.bitchord.action.TOGGLE_FAVORITE"
+const val ACTION_PLAY_SPEED_DIAL_ITEM = "com.music.bitchord.action.PLAY_SPEED_DIAL_ITEM"
 
 /** Session command used by the media notification's and the 4×1 widget's Shuffle button. */
 const val ACTION_TOGGLE_SHUFFLE = "com.music.bitchord.action.TOGGLE_SHUFFLE"
@@ -811,6 +814,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Commands exposed as the secondary buttons on the media notification. */
     private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
+    private val playSpeedDialCommand = SessionCommand(ACTION_PLAY_SPEED_DIAL_ITEM, Bundle.EMPTY)
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
@@ -824,6 +828,7 @@ class PlaybackService : MediaLibraryService() {
     private val queueDragCommand = SessionCommand(ACTION_QUEUE_DRAG, Bundle.EMPTY)
 
     private var favoriteActionJob: Job? = null
+    private var speedDialActionJob: Job? = null
     private var stationActionJob: Job? = null
     private var autoplayLoadJob: Job? = null
     /** Rate limit for listener-requested retries; automatic upgrades do not touch it. */
@@ -2206,6 +2211,74 @@ class PlaybackService : MediaLibraryService() {
             }
             if (currentIndex > 0) activePlayer.removeMediaItems(0, currentIndex)
             activePlayer.addMediaItems(1, related.map { it.toMediaItem() })
+            saveQueueSnapshotImmediately(activePlayer)
+        }
+    }
+
+    private fun playSpeedDialItemFromSession(args: Bundle) {
+        val kindName = args.getString(SpeedDialWidget.EXTRA_KIND) ?: return
+        val kind = SpeedDialTileKind.entries.firstOrNull { it.name == kindName } ?: return
+        val videoId = args.getString(SpeedDialWidget.EXTRA_VIDEO_ID)?.takeIf { it.isNotBlank() }
+        val browseId = args.getString(SpeedDialWidget.EXTRA_BROWSE_ID)?.takeIf { it.isNotBlank() }
+        val title = args.getString(SpeedDialWidget.EXTRA_TITLE).orEmpty()
+        val subtitle = args.getString(SpeedDialWidget.EXTRA_SUBTITLE).orEmpty()
+        val thumbnailUrl = args.getString(SpeedDialWidget.EXTRA_THUMBNAIL_URL)?.takeIf { it.isNotBlank() }
+
+        speedDialActionJob?.cancel()
+        speedDialActionJob = scope.launch {
+            val songs: List<Song> = withContext(Dispatchers.IO) {
+                when (kind) {
+                    SpeedDialTileKind.SONG -> {
+                        val id = videoId ?: return@withContext emptyList()
+                        val song = if (title.isNotBlank()) {
+                            Song(
+                                videoId = id,
+                                title = title,
+                                artist = InnertubeParser.artistFromSubtitle(subtitle),
+                                thumbnailUrl = thumbnailUrl,
+                            )
+                        } else {
+                            YtMusicRepository.trackLinks(id).getOrNull() ?: return@withContext emptyList()
+                        }
+                        listOf(song)
+                    }
+                    SpeedDialTileKind.ALBUM,
+                    SpeedDialTileKind.PLAYLIST -> {
+                        val fetched = if (browseId != null) {
+                            YtMusicRepository.browseSongs(browseId).getOrNull()?.songs
+                        } else {
+                            null
+                        }
+                        if (!fetched.isNullOrEmpty()) {
+                            fetched
+                        } else {
+                            val mixSeed = videoId ?: browseId
+                                ?.removePrefix("VL")
+                                ?.removePrefix("RDAMVM")
+                                ?.takeIf { browseId.contains("RDAMVM") && it.isNotBlank() }
+                            if (mixSeed != null) {
+                                listOf(
+                                    Song(
+                                        videoId = mixSeed,
+                                        title = title,
+                                        artist = InnertubeParser.artistFromSubtitle(subtitle),
+                                        thumbnailUrl = thumbnailUrl,
+                                    ),
+                                )
+                            } else {
+                                emptyList()
+                            }
+                        }
+                    }
+                    SpeedDialTileKind.ARTIST -> emptyList()
+                }
+            }
+            if (songs.isEmpty()) return@launch
+            val activePlayer = player ?: return@launch
+            songs.forEach { songCache[it.videoId] = it }
+            activePlayer.setMediaItems(songs.map { it.toMediaItem() }, 0, 0L)
+            activePlayer.prepare()
+            activePlayer.play()
             saveQueueSnapshotImmediately(activePlayer)
         }
     }
@@ -8443,6 +8516,7 @@ class PlaybackService : MediaLibraryService() {
             val commandsBuilder = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                 .buildUpon()
                 .add(favoriteCommand)
+                .add(playSpeedDialCommand)
                 .add(shuffleCommand)
                 .add(startStationCommand)
                 .add(revertToOriginalCommand)
@@ -8535,6 +8609,7 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_TOGGLE_FAVORITE -> session.player.currentMediaItem?.mediaId?.let {
                     toggleFavoriteFromNotification(it)
                 }
+                ACTION_PLAY_SPEED_DIAL_ITEM -> playSpeedDialItemFromSession(args)
                 else -> return Futures.immediateFuture(
                     SessionResult(SessionError.ERROR_NOT_SUPPORTED),
                 )

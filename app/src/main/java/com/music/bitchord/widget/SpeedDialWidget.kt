@@ -26,6 +26,9 @@ import android.view.View
 import android.widget.RemoteViews
 import com.music.bitchord.MainActivity
 import com.music.bitchord.R
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SpeedDialWidgetStyle
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.playback.PlayerDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -374,8 +377,23 @@ class SpeedDialWidget : AppWidgetProvider() {
 
             // Samsung One UI 7+ native wallpaper blur activates on @android:id/background
             // when tinted with a semi-transparent color (alpha strictly in 1..254).
-            val rawTint = nowPlayingVisuals?.tintColor ?: SpeedDialWidgetArt.DEFAULT_TINT_COLOR
-            val tintColor = WidgetWipeTransition.clampBlurTintColor(rawTint)
+            val widgetStyle = AppSettings.speedDialWidgetStyle.value
+            val (tintColor, showGlow) = when (widgetStyle) {
+                SpeedDialWidgetStyle.FROSTED_GLASS ->
+                    0x3D181C24.toInt() to false
+                SpeedDialWidgetStyle.DYNAMIC_WALLPAPER -> {
+                    val dynamicTint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        (context.getColor(android.R.color.system_accent1_700) and 0x00FFFFFF) or 0x72000000
+                    } else {
+                        0x521E2430.toInt()
+                    }
+                    dynamicTint to false
+                }
+                SpeedDialWidgetStyle.ARTWORK -> {
+                    val rawTint = nowPlayingVisuals?.tintColor ?: SpeedDialWidgetArt.DEFAULT_TINT_COLOR
+                    WidgetWipeTransition.clampBlurTintColor(rawTint) to true
+                }
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 views.setColorStateList(
                     android.R.id.background,
@@ -384,9 +402,9 @@ class SpeedDialWidget : AppWidgetProvider() {
                 )
             }
 
-            // Hybrid feathered artwork glow behind the top Now Playing bar.
+            // Hybrid feathered artwork glow behind the top Now Playing bar (Artwork style only).
             val glow = nowPlayingVisuals?.glow?.takeIf { !it.isRecycled }
-            if (nowPlaying.hasTrack && glow != null) {
+            if (showGlow && nowPlaying.hasTrack && glow != null) {
                 views.setViewVisibility(R.id.speed_dial_now_playing_glow, View.VISIBLE)
                 views.setImageViewBitmap(R.id.speed_dial_now_playing_glow, glow)
             } else {
@@ -606,6 +624,16 @@ class SpeedDialWidget : AppWidgetProvider() {
             slot: Int,
             item: SpeedDialWidgetItem,
         ): PendingIntent {
+            val isSpotifyBrowse = item.browseId?.startsWith(SPOTIFY_PAGE_PREFIX) == true
+            val playsInBackground = when (item.kind) {
+                SpeedDialTileKind.SONG -> item.videoId != null
+                SpeedDialTileKind.ALBUM,
+                SpeedDialTileKind.PLAYLIST -> (item.browseId != null && !isSpotifyBrowse) || item.videoId != null
+                SpeedDialTileKind.ARTIST -> false
+            }
+            if (playsInBackground) {
+                return MediaWidgetActions.playSpeedDialIntent(context, slot, item)
+            }
             // Explicit component with no action so singleTask MainActivity always
             // delivers onNewIntent when the app is already running.
             val intent = Intent(context, MainActivity::class.java)
