@@ -62,7 +62,7 @@ import kotlin.coroutines.CoroutineContext
  * Redacts signed stream URL parameters, credentials, auth headers, and session
  * tokens before log lines are emitted, held in memory, or exported via Copy Log.
  */
-internal fun redactSensitive(message: String): String {
+fun redactSensitive(message: String): String {
     var out = message
     for ((pattern, replacement) in REDACTIONS) {
         out = pattern.replace(out, replacement)
@@ -88,6 +88,10 @@ object TrackLog {
     @Volatile
     var echo: ((level: Char, tag: String, message: String, error: Throwable?) -> Unit)? = null
 
+    /** Optional redacted breadcrumb sink (e.g., opt-in crash diagnostics ring buffer). */
+    @Volatile
+    var breadcrumbSink: ((level: Char, tag: String, message: String) -> Unit)? = null
+
     /** The exported header's line on which sources may stand in for YouTube, where there is one. */
     @Volatile
     var sourcesLine: () -> String? = { null }
@@ -106,6 +110,7 @@ object TrackLog {
     fun d(tag: String, message: String, about: String? = working.get()) {
         val safe = redactSensitive(message)
         echo?.invoke('D', tag, safe, null)
+        breadcrumbSink?.invoke('D', tag, safe)
         record('D', safe, about)
         toSession('D', tag, safe, null, about)
     }
@@ -113,6 +118,7 @@ object TrackLog {
     fun i(tag: String, message: String, about: String? = working.get()) {
         val safe = redactSensitive(message)
         echo?.invoke('I', tag, safe, null)
+        breadcrumbSink?.invoke('I', tag, safe)
         record('I', safe, about)
         toSession('I', tag, safe, null, about)
     }
@@ -120,6 +126,7 @@ object TrackLog {
     fun w(tag: String, message: String, about: String? = working.get()) {
         val safe = redactSensitive(message)
         echo?.invoke('W', tag, safe, null)
+        breadcrumbSink?.invoke('W', tag, safe)
         record('W', safe, about)
         toSession('W', tag, safe, null, about)
     }
@@ -127,6 +134,7 @@ object TrackLog {
     fun w(tag: String, message: String, error: Throwable, about: String? = working.get()) {
         val safe = redactSensitive(message)
         echo?.invoke('W', tag, safe, error)
+        breadcrumbSink?.invoke('W', tag, safe)
         record('W', withTrace(message, error), about)
         toSession('W', tag, message, error, about)
     }
@@ -134,6 +142,7 @@ object TrackLog {
     fun e(tag: String, message: String, about: String? = working.get()) {
         val safe = redactSensitive(message)
         echo?.invoke('E', tag, safe, null)
+        breadcrumbSink?.invoke('E', tag, safe)
         record('E', safe, about)
         toSession('E', tag, safe, null, about)
     }
@@ -141,6 +150,7 @@ object TrackLog {
     fun e(tag: String, message: String, error: Throwable, about: String? = working.get()) {
         val safe = redactSensitive(message)
         echo?.invoke('E', tag, safe, error)
+        breadcrumbSink?.invoke('E', tag, safe)
         record('E', withTrace(message, error), about)
         toSession('E', tag, message, error, about)
     }

@@ -1876,6 +1876,18 @@
     <string name="save_log">Save to phone</string>
     <string name="log_saved">Log saved</string>
     <string name="log_save_failed">Couldn\'t save the log</string>
+    <string name="crash_diagnostics_title">Automatic Crash &amp; Diagnostic Reports</string>
+    <string name="crash_diagnostics_subtitle">Off by default. Sends anonymous crash, ANR, frame-drop, and device info only — never songs, accounts, or personal data.</string>
+    <string name="crash_diagnostics_onboarding_desc">Optional and off by default. Sends anonymous crash, ANR, and device info only — no songs, accounts, or personal data.</string>
+    <string name="send_diagnostic_report_title">Send Diagnostic Report</string>
+    <string name="send_diagnostic_report_subtitle">Upload recent redacted app diagnostics and active settings to get a copyable Report ID</string>
+    <string name="send_diagnostic_report_sending">Sending diagnostic report…</string>
+    <string name="diagnostic_report_sent_title">Diagnostic Report Sent</string>
+    <string name="diagnostic_report_sent_message">Share this Report ID when reporting an issue. Only redacted technical logs and anonymous settings were sent.</string>
+    <string name="diagnostic_report_copy_id">Copy Report ID</string>
+    <string name="diagnostic_report_id_copied">Report ID copied: %1$s</string>
+    <string name="diagnostic_report_unavailable">Diagnostic reporting isn\'t configured in this build.</string>
+    <string name="diagnostic_report_failed">Couldn\'t send report: %1$s</string>
     <string name="performance_profile">Performance profile</string>
     <string name="performance_profile_auto">Auto</string>
     <string name="performance_profile_balanced">Balanced</string>
@@ -2033,6 +2045,51 @@
     <string name="library_source_all">All</string>
     <string name="library_source_all_subtitle">YouTube Music, Local &amp; connected sources</string>
     <string name="library_source_youtube_music">YouTube Music</string>
+
+    <!-- Audio Effects -->
+    <string name="audio_effects">Audio Effects</string>
+    <string name="fx_lock_on">Keep for next songs</string>
+    <string name="fx_lock_off">This song only</string>
+    <string name="fx_speed">Speed</string>
+    <string name="fx_normal">Normal</string>
+    <string name="fx_pitch_shifted">Pitch Shifted</string>
+    <string name="fx_reverb">Reverb</string>
+    <string name="fx_muffle">Muffle</string>
+    <string name="fx_circle">8D</string>
+    <string name="fx_reset">Reset</string>
+    <string name="fx_always_song">Always for this song</string>
+    <string name="fx_always_song_and_next">Always for this song and the next songs</string>
+    <string name="fx_lock_desc">Always apply to this song</string>
+    <string name="fx_chain_desc">Keep between songs</string>
+
+    <!-- Action Toast Confirmations -->
+    <string name="toast_liked">Added to Liked Songs</string>
+    <string name="toast_unliked">Removed from Liked Songs</string>
+    <string name="toast_speed_dial_pinned">Pinned to Your Space</string>
+    <string name="toast_speed_dial_unpinned">Removed from Your Space</string>
+    <string name="toast_speed_dial_hidden">Hidden from Your Space</string>
+    <string name="toast_download_started">Download started</string>
+    <string name="toast_download_removed">Download removed</string>
+
+    <!-- Song Fixes -->
+    <string name="song_fixes">Song fixes</string>
+    <string name="song_fix_find_song">Find song (audio)</string>
+    <string name="song_fix_find_video">Find video (Canvas)</string>
+    <string name="song_fix_find_details">Find details</string>
+    <string name="song_fix_restore_details">Restore details</string>
+    <string name="song_fix_album_art">Use album art Canvas</string>
+    <string name="song_fix_search_hint">Search song name…</string>
+    <string name="song_fix_no_matches">No matches found</string>
+    <string name="song_fix_applied_song">Audio track updated</string>
+    <string name="song_fix_applied_video">Video Canvas updated</string>
+    <string name="song_fix_applied_details">Song details updated</string>
+    <string name="song_fix_restored_details">Original details restored</string>
+    <string name="song_fix_applied_album_art">Using album art Canvas</string>
+    <string name="lyrics_text_over_art">Lyrics &amp; controls over art</string>
+    <string name="lyrics_text_over_canvas">Lyrics &amp; controls over Canvas</string>
+    <string name="lyrics_text_auto">Auto</string>
+    <string name="lyrics_text_light">Light</string>
+    <string name="lyrics_text_dark">Dark</string>
     <string name="library_source_youtube_music_subtitle">Cloud library, liked songs &amp; playlists</string>
     <string name="library_source_local">Local</string>
     <string name="library_source_local_subtitle">Downloads, device folders &amp; local playlists</string>

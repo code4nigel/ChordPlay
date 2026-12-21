@@ -95,6 +95,7 @@ import com.music.bitchord.data.settings.PlayerLayoutMode
 import com.music.bitchord.data.settings.PlayerOptionsStyle
 import com.music.bitchord.data.settings.ProgressBarStyle
 import com.music.bitchord.data.settings.SurfaceStyle
+import com.music.bitchord.ui.components.ChordPlaySlider
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.player.PlayerCardSlot
@@ -134,8 +135,11 @@ fun PlayerCustomizeSheet(
 
     val initialProgressBarStyle = remember { AppSettings.progressBarStyle.value }
     val initialSquiggleFrequency = remember { AppSettings.squiggleFrequency.value }
+    val initialSquiggleAmplitude = remember { AppSettings.squiggleAmplitude.value }
     val initialSquiggleStrokeWidthDp = remember { AppSettings.squiggleStrokeWidthDp.value }
     val initialSquiggleSpeed = remember { AppSettings.squiggleSpeed.value }
+    val initialSilkStrandsStrokeWidthDp = remember { AppSettings.silkStrandsStrokeWidthDp.value }
+    val initialNeonWaveStrokeWidthDp = remember { AppSettings.neonWaveStrokeWidthDp.value }
     val initialPlayerLayoutMode = remember { AppSettings.playerLayoutMode.value }
     val initialSurfaceStyle = remember { AppSettings.surfaceStyle.value }
     val initialPlayerOptionsStyle = remember { AppSettings.playerOptionsStyle.value }
@@ -151,8 +155,11 @@ fun PlayerCustomizeSheet(
 
     var draftProgressBarStyle by remember { mutableStateOf(initialProgressBarStyle) }
     var draftSquiggleFrequency by remember { mutableStateOf(initialSquiggleFrequency) }
+    var draftSquiggleAmplitude by remember { mutableStateOf(initialSquiggleAmplitude) }
     var draftSquiggleStrokeWidthDp by remember { mutableStateOf(initialSquiggleStrokeWidthDp) }
     var draftSquiggleSpeed by remember { mutableStateOf(initialSquiggleSpeed) }
+    var draftSilkStrandsStrokeWidthDp by remember { mutableStateOf(initialSilkStrandsStrokeWidthDp) }
+    var draftNeonWaveStrokeWidthDp by remember { mutableStateOf(initialNeonWaveStrokeWidthDp) }
     var draftPlayerLayoutMode by remember { mutableStateOf(initialPlayerLayoutMode) }
     var draftSurfaceStyle by remember { mutableStateOf(initialSurfaceStyle) }
     var draftPlayerOptionsStyle by remember { mutableStateOf(initialPlayerOptionsStyle) }
@@ -178,11 +185,20 @@ fun PlayerCustomizeSheet(
         if (draftSquiggleFrequency != initialSquiggleFrequency) {
             AppSettings.setSquiggleFrequency(draftSquiggleFrequency)
         }
+        if (draftSquiggleAmplitude != initialSquiggleAmplitude) {
+            AppSettings.setSquiggleAmplitude(draftSquiggleAmplitude)
+        }
         if (draftSquiggleStrokeWidthDp != initialSquiggleStrokeWidthDp) {
             AppSettings.setSquiggleStrokeWidthDp(draftSquiggleStrokeWidthDp)
         }
         if (draftSquiggleSpeed != initialSquiggleSpeed) {
             AppSettings.setSquiggleSpeed(draftSquiggleSpeed)
+        }
+        if (draftSilkStrandsStrokeWidthDp != initialSilkStrandsStrokeWidthDp) {
+            AppSettings.setSilkStrandsStrokeWidthDp(draftSilkStrandsStrokeWidthDp)
+        }
+        if (draftNeonWaveStrokeWidthDp != initialNeonWaveStrokeWidthDp) {
+            AppSettings.setNeonWaveStrokeWidthDp(draftNeonWaveStrokeWidthDp)
         }
         if (draftPlayerLayoutMode != initialPlayerLayoutMode) {
             AppSettings.setPlayerLayoutMode(draftPlayerLayoutMode)
@@ -314,14 +330,43 @@ fun PlayerCustomizeSheet(
                 isDark = isDark,
                 reduceAnimation = reduceAnimation,
                 squiggleFrequency = draftSquiggleFrequency,
+                squiggleAmplitude = draftSquiggleAmplitude,
                 squiggleStrokeWidthDp = draftSquiggleStrokeWidthDp,
                 squiggleSpeed = draftSquiggleSpeed,
+                silkStrandsStrokeWidthDp = draftSilkStrandsStrokeWidthDp,
+                neonWaveStrokeWidthDp = draftNeonWaveStrokeWidthDp,
                 onSelect = { style ->
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     draftProgressBarStyle = style
                 },
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
+
+            AnimatedVisibility(
+                visible = draftProgressBarStyle == ProgressBarStyle.SILK_STRANDS,
+                enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
+                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(140)),
+            ) {
+                WaveThicknessPanel(
+                    strokeWidthDp = draftSilkStrandsStrokeWidthDp,
+                    onStrokeWidthChange = { draftSilkStrandsStrokeWidthDp = it },
+                    isDark = isDark,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                )
+            }
+
+            AnimatedVisibility(
+                visible = draftProgressBarStyle == ProgressBarStyle.NEON_WAVE,
+                enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
+                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(140)),
+            ) {
+                WaveThicknessPanel(
+                    strokeWidthDp = draftNeonWaveStrokeWidthDp,
+                    onStrokeWidthChange = { draftNeonWaveStrokeWidthDp = it },
+                    isDark = isDark,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                )
+            }
 
             AnimatedVisibility(
                 visible = draftProgressBarStyle == ProgressBarStyle.SQUIGGLE,
@@ -331,6 +376,8 @@ fun PlayerCustomizeSheet(
                 SquiggleCustomizationPanel(
                     frequency = draftSquiggleFrequency,
                     onFrequencyChange = { draftSquiggleFrequency = it },
+                    amplitude = draftSquiggleAmplitude,
+                    onAmplitudeChange = { draftSquiggleAmplitude = it },
                     strokeWidthDp = draftSquiggleStrokeWidthDp,
                     onStrokeWidthChange = { draftSquiggleStrokeWidthDp = it },
                     speed = draftSquiggleSpeed,
@@ -564,8 +611,11 @@ private fun ProgressBarStyleGrid(
     isDark: Boolean,
     reduceAnimation: Boolean,
     squiggleFrequency: Float,
+    squiggleAmplitude: Float,
     squiggleStrokeWidthDp: Float,
     squiggleSpeed: Float,
+    silkStrandsStrokeWidthDp: Float,
+    neonWaveStrokeWidthDp: Float,
     onSelect: (ProgressBarStyle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -608,8 +658,11 @@ private fun ProgressBarStyleGrid(
                     phase = phase,
                     reduceAnimation = reduceAnimation,
                     squiggleFrequency = squiggleFrequency,
+                    squiggleAmplitude = squiggleAmplitude,
                     squiggleStrokeWidthDp = squiggleStrokeWidthDp,
                     squiggleSpeed = squiggleSpeed,
+                    silkStrandsStrokeWidthDp = silkStrandsStrokeWidthDp,
+                    neonWaveStrokeWidthDp = neonWaveStrokeWidthDp,
                     onClick = { onSelect(left) },
                     modifier = Modifier.weight(1f),
                 )
@@ -620,8 +673,11 @@ private fun ProgressBarStyleGrid(
                     phase = phase,
                     reduceAnimation = reduceAnimation,
                     squiggleFrequency = squiggleFrequency,
+                    squiggleAmplitude = squiggleAmplitude,
                     squiggleStrokeWidthDp = squiggleStrokeWidthDp,
                     squiggleSpeed = squiggleSpeed,
+                    silkStrandsStrokeWidthDp = silkStrandsStrokeWidthDp,
+                    neonWaveStrokeWidthDp = neonWaveStrokeWidthDp,
                     onClick = { onSelect(right) },
                     modifier = Modifier.weight(1f),
                 )
@@ -638,8 +694,11 @@ private fun ProgressBarStyleCard(
     phase: Float,
     reduceAnimation: Boolean,
     squiggleFrequency: Float,
+    squiggleAmplitude: Float,
     squiggleStrokeWidthDp: Float,
     squiggleSpeed: Float,
+    silkStrandsStrokeWidthDp: Float,
+    neonWaveStrokeWidthDp: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -687,8 +746,11 @@ private fun ProgressBarStyleCard(
                         accent = accentColor,
                         reduceAnimation = reduceAnimation,
                         squiggleFrequency = squiggleFrequency,
+                        squiggleAmplitude = squiggleAmplitude,
                         squiggleStrokeWidthDp = squiggleStrokeWidthDp,
                         squiggleSpeed = squiggleSpeed,
+                        silkStrandsStrokeWidthDp = silkStrandsStrokeWidthDp,
+                        neonWaveStrokeWidthDp = neonWaveStrokeWidthDp,
                     )
                 }
             }
@@ -713,8 +775,11 @@ private fun DrawScope.drawProgressStylePreview(
     accent: Color,
     reduceAnimation: Boolean = false,
     squiggleFrequency: Float = 1.0f,
+    squiggleAmplitude: Float = 1.0f,
     squiggleStrokeWidthDp: Float = 3.0f,
     squiggleSpeed: Float = 1.0f,
+    silkStrandsStrokeWidthDp: Float = 3.4f,
+    neonWaveStrokeWidthDp: Float = 3.1f,
 ) {
     val w = size.width
     val h = size.height
@@ -1059,7 +1124,14 @@ private fun DrawScope.drawProgressStylePreview(
                     startX = 0f,
                     endX = split.coerceAtLeast(1f),
                 ),
-                style = Stroke(width = 3.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = Stroke(
+                    width = neonWaveStrokeWidthDp.coerceIn(
+                        AppSettings.MIN_WAVE_STROKE_WIDTH_DP,
+                        AppSettings.MAX_WAVE_STROKE_WIDTH_DP,
+                    ).dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
             )
             drawCircle(
                 color = glowAccent.copy(alpha = 0.34f),
@@ -1096,6 +1168,10 @@ private fun DrawScope.drawProgressStylePreview(
             )
             val steps = 40
             val span = (split - 2.dp.toPx()).coerceAtLeast(1f)
+            val baseSilkWidth = silkStrandsStrokeWidthDp.coerceIn(
+                AppSettings.MIN_WAVE_STROKE_WIDTH_DP,
+                AppSettings.MAX_WAVE_STROKE_WIDTH_DP,
+            )
             silkColors.forEachIndexed { layerIndex, layerColor ->
                 val layerPath = Path()
                 val layerPhase = phase + layerIndex * 0.95f
@@ -1111,7 +1187,7 @@ private fun DrawScope.drawProgressStylePreview(
                     path = layerPath,
                     color = layerColor,
                     style = Stroke(
-                        width = (3.4f - layerIndex * 0.6f).dp.toPx(),
+                        width = (baseSilkWidth - layerIndex * 0.6f).coerceAtLeast(0.8f).dp.toPx(),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
                     ),
@@ -1236,9 +1312,9 @@ private fun DrawScope.drawProgressStylePreview(
             }
             val path = Path()
             val steps = 72
-            val amp = 3.6.dp.toPx()
+            val amp = (3.6f * squiggleAmplitude.coerceIn(AppSettings.MIN_SQUIGGLE_AMPLITUDE, AppSettings.MAX_SQUIGGLE_AMPLITUDE)).dp.toPx()
             val span = (split - dotRadius * 0.9f).coerceAtLeast(1f)
-            val cycles = 3.0f * squiggleFrequency.coerceIn(0.5f, 2.2f)
+            val cycles = 3.0f * squiggleFrequency.coerceIn(AppSettings.MIN_SQUIGGLE_FREQUENCY, AppSettings.MAX_SQUIGGLE_FREQUENCY)
             val phaseOffset = if (reduceAnimation || squiggleSpeed <= 0.01f) 0f else phase * squiggleSpeed * 2f
             for (i in 0..steps) {
                 val t = i.toFloat() / steps
@@ -1272,9 +1348,47 @@ private fun DrawScope.drawProgressStylePreview(
 }
 
 @Composable
+private fun WaveThicknessPanel(
+    strokeWidthDp: Float,
+    onStrokeWidthChange: (Float) -> Unit,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val cardBg = if (isDark) Color(0xFF252529) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
+    val accent = if (isDark) Color.White else MaterialTheme.colorScheme.primary
+    val inactive = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.14f)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            SquiggleSliderRow(
+                label = "Thickness",
+                valueText = String.format(Locale.US, "%.1f dp", strokeWidthDp),
+                value = strokeWidthDp,
+                valueRange = AppSettings.MIN_WAVE_STROKE_WIDTH_DP..AppSettings.MAX_WAVE_STROKE_WIDTH_DP,
+                onValueChange = onStrokeWidthChange,
+                activeColor = accent,
+                inactiveColor = inactive,
+            )
+        }
+    }
+}
+
+@Composable
 private fun SquiggleCustomizationPanel(
     frequency: Float,
     onFrequencyChange: (Float) -> Unit,
+    amplitude: Float,
+    onAmplitudeChange: (Float) -> Unit,
     strokeWidthDp: Float,
     onStrokeWidthChange: (Float) -> Unit,
     speed: Float,
@@ -1301,10 +1415,19 @@ private fun SquiggleCustomizationPanel(
         ) {
             SquiggleSliderRow(
                 label = "Wave Frequency",
-                valueText = String.format(Locale.US, "%.1fx", frequency),
+                valueText = String.format(Locale.US, "%.2fx", frequency),
                 value = frequency,
-                valueRange = 0.5f..2.2f,
+                valueRange = AppSettings.MIN_SQUIGGLE_FREQUENCY..AppSettings.MAX_SQUIGGLE_FREQUENCY,
                 onValueChange = onFrequencyChange,
+                activeColor = accent,
+                inactiveColor = inactive,
+            )
+            SquiggleSliderRow(
+                label = "Wave Amplitude",
+                valueText = String.format(Locale.US, "%.1fx", amplitude),
+                value = amplitude,
+                valueRange = AppSettings.MIN_SQUIGGLE_AMPLITUDE..AppSettings.MAX_SQUIGGLE_AMPLITUDE,
+                onValueChange = onAmplitudeChange,
                 activeColor = accent,
                 inactiveColor = inactive,
             )
@@ -1357,15 +1480,12 @@ private fun SquiggleSliderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Slider(
+        ChordPlaySlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = activeColor,
-                activeTrackColor = activeColor,
-                inactiveTrackColor = inactiveColor,
-            ),
+            activeColor = activeColor,
+            inactiveTrackColor = inactiveColor,
             modifier = Modifier.fillMaxWidth(),
         )
     }

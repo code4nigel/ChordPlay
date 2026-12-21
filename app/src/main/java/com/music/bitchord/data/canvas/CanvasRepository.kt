@@ -75,6 +75,33 @@ object CanvasRepository {
      * ([NowPlayingScreen], which checks [AppSettings.canvasOverCellular]).
      */
     suspend fun canvasFor(song: Song): CanvasArtwork? {
+        val fixes = com.music.bitchord.data.CanvasAudioFixes.state.value
+        val pairedVideoId = fixes.pairedVideo[song.videoId]
+        if (pairedVideoId != null) {
+            val maxH = AppSettings.videoQuality.value.let { if (it.isAuto) 1080 else it.maxHeight }
+            val resolved = com.music.bitchord.data.innertube.StreamResolver.resolveVideoStream(
+                videoId = pairedVideoId,
+                maxHeight = maxH,
+                isLive = false,
+            )
+            if (resolved != null) {
+                return CanvasArtwork(
+                    url = resolved.url,
+                    fallbackUrl = resolved.fallbackUrl,
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.albumName,
+                    source = CanvasSource.OTHER,
+                )
+            }
+        }
+        val songAlbum = song.albumName
+        if (song.videoId in fixes.albumArtCanvas && !songAlbum.isNullOrBlank()) {
+            canvasForAlbum(songAlbum, song.artist)?.let { return it }
+        }
+        if (song.videoId in fixes.hiddenCanvas && song.videoId !in fixes.albumArtCanvas) {
+            return null
+        }
         if ((song.isVideo || song.isLive) && song.videoId.isNotBlank()) {
             val maxH = AppSettings.videoQuality.value.let { if (it.isAuto) 1080 else it.maxHeight }
             val resolved = com.music.bitchord.data.innertube.StreamResolver.resolveVideoStream(
@@ -168,6 +195,21 @@ object CanvasRepository {
             if (playing?.source == CanvasSource.OTHER) put(CanvasSource.OTHER, playing)
             apple.await()?.let { put(CanvasSource.APPLE, it) }
             spotify.await()?.let { put(CanvasSource.SPOTIFY, it) }
+        }
+    }
+
+    /** Drops cached lookups for [song] so overrides take effect immediately. */
+    fun forget(song: Song) {
+        val prefix = "song|${song.videoId}|"
+        val albumPrefix = song.albumName?.takeIf { it.isNotBlank() }?.let { "album|${it.cleaned()}|" }
+        synchronized(cache) {
+            val it = cache.entries.iterator()
+            while (it.hasNext()) {
+                val k = it.next().key
+                if (k.startsWith(prefix) || (albumPrefix != null && k.startsWith(albumPrefix))) {
+                    it.remove()
+                }
+            }
         }
     }
 

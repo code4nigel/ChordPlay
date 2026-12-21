@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.data.settings.ProgressBarStyle
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.utils.containSheetGestures
 import com.music.bitchord.ui.components.elasticMenuTouch
@@ -97,6 +98,7 @@ internal fun LyricsOffsetSheet(
     LaunchedEffect(Unit) { shown = true }
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    var isDraggingSlider by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -121,7 +123,7 @@ internal fun LyricsOffsetSheet(
                     .fillMaxWidth()
                     .onSizeChanged { height = it.height }
                     .offset { IntOffset(0, drawerOffset.roundToInt()) }
-                    .elasticMenuTouch(enabled = !reduceAnimation)
+                    .elasticMenuTouch(enabled = !reduceAnimation && !isDraggingSlider)
                     .clip(DrawerShape)
                     .then(
                         if (reduceDynamicBlur) {
@@ -215,7 +217,9 @@ internal fun LyricsOffsetSheet(
                             value = offsetToFraction(offsetMs),
                             onValueChange = { PlayerSettings.setLyricsOffsetMs(fractionToOffset(it)) },
                             idleHeight = 6.dp,
-                            activeHeight = 10.dp,
+                            activeHeight = 14.dp,
+                            styleOverride = ProgressBarStyle.PLAIN,
+                            onDraggingChange = { isDraggingSlider = it },
                             modifier = Modifier.weight(1f),
                         )
                         OffsetButton(

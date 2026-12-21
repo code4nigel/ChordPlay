@@ -34,6 +34,11 @@ val lastfmSecret: String = (
         ?: System.getenv("LASTFM_SECRET")?.takeIf { it.isNotBlank() }
         ?: ""
     ).trim()
+val sentryDsn: String = (
+    localProps.getProperty("SENTRY_DSN")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("SENTRY_DSN")?.takeIf { it.isNotBlank() }
+        ?: ""
+    ).trim()
 
 /*
  * Where Listen Together's party server lives. Not a credential — it is a public
@@ -81,8 +86,8 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = 178
-        versionName = "2.3.7"
+        versionCode = 179
+        versionName = "2.3.7.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -93,6 +98,11 @@ android {
             "String",
             "LISTEN_TOGETHER_SERVER",
             "\"${listenTogetherServer.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
+        buildConfigField(
+            "String",
+            "SENTRY_DSN",
+            "\"${sentryDsn.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
     }
 
@@ -438,6 +448,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-cast-framework:22.2.0")
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation("androidx.mediarouter:mediarouter:1.8.1")
+
+    // ---- Opt-in crash & ANR diagnostics (never auto-initialized) ----
+    implementation("io.sentry:sentry-android:7.20.0")
 
     testImplementation("junit:junit:4.13.2")
     // A real HTTP server for the addon tests. The addon protocol is entirely

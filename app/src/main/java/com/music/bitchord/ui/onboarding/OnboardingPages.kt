@@ -56,6 +56,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOff
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
@@ -396,6 +397,8 @@ internal fun DesignStyleStep(
     onReduceAnimation: (Boolean) -> Unit,
     intensity: Float,
     onIntensity: (Float) -> Unit,
+    crashDiagnosticsEnabled: Boolean,
+    onCrashDiagnosticsEnabled: (Boolean) -> Unit,
     pace: Float?,
     footer: @Composable ColumnScope.() -> Unit,
 ) {
@@ -505,6 +508,14 @@ internal fun DesignStyleStep(
             description = stringResource(R.string.reduce_animation_subtitle),
             checked = reduceAnimation,
             onCheckedChange = onReduceAnimation,
+        )
+        Spacer(Modifier.height(9.dp))
+        OnbToggle(
+            icon = Icons.Rounded.BugReport,
+            title = stringResource(R.string.crash_diagnostics_title),
+            description = stringResource(R.string.crash_diagnostics_onboarding_desc),
+            checked = crashDiagnosticsEnabled,
+            onCheckedChange = onCrashDiagnosticsEnabled,
         )
         if (pace != null && pace > 0.18f && liquidGlass && !reduceBlur) {
             Spacer(Modifier.height(10.dp))

@@ -120,13 +120,14 @@ internal fun SlidingPlayerDeck(
     visible: Boolean,
     reveal: Animatable<Float, AnimationVector1D>,
     modifier: Modifier = Modifier,
+    keepMountedInMiniMode: Boolean = false,
     fadeIn: () -> Boolean = { false },
     content: @Composable () -> Unit,
 ) {
-    var mounted by remember { mutableStateOf(visible) }
+    var mounted by remember { mutableStateOf(visible || keepMountedInMiniMode) }
     val alpha = remember { Animatable(1f) }
 
-    LaunchedEffect(visible) {
+    LaunchedEffect(visible, keepMountedInMiniMode) {
         if (visible) {
             if (fadeIn() && reveal.value < 1f) {
                 alpha.snapTo(0f)
@@ -148,6 +149,10 @@ internal fun SlidingPlayerDeck(
                 )
             }
         } else {
+            if (keepMountedInMiniMode) {
+                alpha.snapTo(1f)
+                mounted = true
+            }
             reveal.animateTo(
                 0f,
                 tween(
@@ -155,7 +160,9 @@ internal fun SlidingPlayerDeck(
                     easing = DreamyEaseOutEasing,
                 ),
             )
-            mounted = false
+            if (!keepMountedInMiniMode) {
+                mounted = false
+            }
         }
     }
 
@@ -165,9 +172,13 @@ internal fun SlidingPlayerDeck(
                 .graphicsLayer { this.alpha = alpha.value }
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints.copy(minHeight = 0))
-                    val animatedHeight = (placeable.height * reveal.value)
-                        .roundToInt()
-                        .coerceIn(constraints.minHeight, constraints.maxHeight)
+                    val animatedHeight = if (keepMountedInMiniMode) {
+                        placeable.height
+                    } else {
+                        (placeable.height * reveal.value)
+                            .roundToInt()
+                            .coerceIn(constraints.minHeight, constraints.maxHeight)
+                    }
                     layout(placeable.width, animatedHeight) {
                         placeable.placeRelative(0, 0)
                     }

@@ -581,6 +581,20 @@ object AppSettings {
     val equalizerPreset = MutableStateFlow(EqualizerPreset.FLAT)
 
     val playbackSpeed = MutableStateFlow(1.0f)
+    /** Audio Effects: whether pitch shifts with playback speed (vinyl style). */
+    val playbackPitchShift = MutableStateFlow(false)
+    /** Audio Effects: Freeverb room mix, 0..100 (%). */
+    val playbackReverb = MutableStateFlow(0)
+    /** Audio Effects: Muffle low-pass filter, 0 (off)..100. */
+    val playbackMuffle = MutableStateFlow(0)
+    /** Audio Effects: 8D circling pan, 0 (off)..100 (fastest). */
+    val playbackCircle = MutableStateFlow(0)
+    /** Audio Effects: whether active effects carry across song changes. */
+    val playbackFxChain = MutableStateFlow(false)
+    /** The effects the chain carries on to subsequent songs. */
+    @Volatile
+    private var carriedFx = AudioFx.NORMAL
+    fun carriedAudioFx(): AudioFx = carriedFx
     val themeMode = MutableStateFlow(ThemeMode.DARK)
     val appDesignStyle = MutableStateFlow(AppDesignStyle.CHORDPLAY)
     val colorPalette = MutableStateFlow(ChordPlayPalette.DYNAMIC_ARTWORK)
@@ -654,6 +668,9 @@ object AppSettings {
 
     /** Full reduced-motion mode (snaps sheets/tabs/dock and stops continuous animations). */
     val reduceAnimation = MutableStateFlow(false)
+
+    /** Strictly opt-in crash & ANR diagnostics toggle (default OFF; zero network traffic when OFF). */
+    val crashDiagnosticsEnabled = MutableStateFlow(false)
 
     /** Derived true only when the active policy resolves to [PerformanceTier.HIGH]. */
     val highPerformanceMode = MutableStateFlow(false)
@@ -773,8 +790,11 @@ object AppSettings {
     val playerWaveStyle = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
     val progressBarStyle = MutableStateFlow(ProgressBarStyle.AURORA_SILK)
     val squiggleFrequency = MutableStateFlow(1.0f)
+    val squiggleAmplitude = MutableStateFlow(1.0f)
     val squiggleStrokeWidthDp = MutableStateFlow(3.0f)
     val squiggleSpeed = MutableStateFlow(1.0f)
+    val silkStrandsStrokeWidthDp = MutableStateFlow(3.4f)
+    val neonWaveStrokeWidthDp = MutableStateFlow(3.1f)
     val playerElasticConfig = MutableStateFlow(PlayerElasticConfig())
     val activeTrackWaveform = MutableStateFlow<TrackAudioWaveform?>(null)
     val liveAudioLevel = MutableStateFlow(0f)
@@ -1362,6 +1382,18 @@ object AppSettings {
         equalizerBands.value = readEqualizerBands()
         equalizerPreset.value = EqualizerPreset.matching(equalizerBands.value)
         playbackSpeed.value = prefs.getFloat(KEY_SPEED, 1.0f)
+        playbackPitchShift.value = prefs.getBoolean(KEY_PITCH_SHIFT, false)
+        playbackReverb.value = prefs.getInt(KEY_REVERB, 0).coerceIn(0, 100)
+        playbackMuffle.value = prefs.getInt(KEY_MUFFLE, 0).coerceIn(0, 100)
+        playbackCircle.value = prefs.getInt(KEY_CIRCLE, 0).coerceIn(0, 100)
+        playbackFxChain.value = prefs.getBoolean(KEY_FX_LOCK, false)
+        carriedFx = AudioFx(
+            speed = playbackSpeed.value,
+            pitchShift = playbackPitchShift.value,
+            reverb = playbackReverb.value,
+            muffle = playbackMuffle.value,
+            circle = playbackCircle.value,
+        )
         themeMode.value = runCatching {
             ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "DARK")
         }.getOrDefault(ThemeMode.DARK)
@@ -1461,9 +1493,12 @@ object AppSettings {
         } else {
             ProgressBarStyle.fromStorage(rawProgressBarStyle)
         }
-        squiggleFrequency.value = prefs.getFloat(KEY_SQUIGGLE_FREQUENCY, 1.0f).coerceIn(0.5f, 2.2f)
+        squiggleFrequency.value = clampSquiggleFrequency(prefs.getFloat(KEY_SQUIGGLE_FREQUENCY, 1.0f))
+        squiggleAmplitude.value = clampSquiggleAmplitude(prefs.getFloat(KEY_SQUIGGLE_AMPLITUDE, 1.0f))
         squiggleStrokeWidthDp.value = prefs.getFloat(KEY_SQUIGGLE_STROKE_WIDTH_DP, 3.0f).coerceIn(1.8f, 5.5f)
         squiggleSpeed.value = prefs.getFloat(KEY_SQUIGGLE_SPEED, 1.0f).coerceIn(0.0f, 2.2f)
+        silkStrandsStrokeWidthDp.value = clampWaveStrokeWidthDp(prefs.getFloat(KEY_SILK_STRANDS_STROKE_WIDTH_DP, 3.4f))
+        neonWaveStrokeWidthDp.value = clampWaveStrokeWidthDp(prefs.getFloat(KEY_NEON_WAVE_STROKE_WIDTH_DP, 3.1f))
         playerElasticConfig.value = PlayerElasticConfig(
             enabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_ENABLED, true),
             podcastEnabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_PODCAST_ENABLED, true),
@@ -1503,6 +1538,7 @@ object AppSettings {
         tapArtworkToToggleFullScreen.value = prefs.getBoolean(KEY_TAP_TOGGLE_FULL_BLEED_ARTWORK, true)
         legacyMeshGradient.value = prefs.getBoolean(KEY_LEGACY_MESH_GRADIENT, false)
         liveBlur.value = prefs.getBoolean(KEY_LIVE_BLUR, false)
+        crashDiagnosticsEnabled.value = prefs.getBoolean(KEY_CRASH_DIAGNOSTICS_ENABLED, false)
         readPerformanceState()
 
         playerInterfaceStyle.value = runCatching {
@@ -2164,6 +2200,83 @@ object AppSettings {
         prefs.edit().putFloat(KEY_SPEED, value).apply()
     }
 
+    fun setPlaybackPitchShift(value: Boolean) {
+        playbackPitchShift.value = value
+        prefs.edit().putBoolean(KEY_PITCH_SHIFT, value).apply()
+    }
+
+    fun setPlaybackReverb(value: Int) {
+        val clamped = value.coerceIn(0, 100)
+        playbackReverb.value = clamped
+        prefs.edit().putInt(KEY_REVERB, clamped).apply()
+    }
+
+    fun setPlaybackMuffle(value: Int) {
+        val clamped = value.coerceIn(0, 100)
+        playbackMuffle.value = clamped
+        prefs.edit().putInt(KEY_MUFFLE, clamped).apply()
+    }
+
+    fun setPlaybackCircle(value: Int) {
+        val clamped = value.coerceIn(0, 100)
+        playbackCircle.value = clamped
+        prefs.edit().putInt(KEY_CIRCLE, clamped).apply()
+    }
+
+    fun setPlaybackFxChain(value: Boolean) {
+        playbackFxChain.value = value
+        prefs.edit().putBoolean(KEY_FX_LOCK, value).apply()
+    }
+
+    /** Current heard Audio Effects settings. */
+    fun audioFx(): AudioFx = AudioFx(
+        speed = playbackSpeed.value,
+        pitchShift = playbackPitchShift.value,
+        reverb = playbackReverb.value,
+        muffle = playbackMuffle.value,
+        circle = playbackCircle.value,
+    )
+
+    /** Applies [fx] immediately in memory without persisting (live preview / undo on dismiss). */
+    fun previewAudioFx(fx: AudioFx) {
+        // Pitch first so speed lands with it.
+        playbackPitchShift.value = fx.pitchShift
+        playbackSpeed.value = fx.speed
+        playbackReverb.value = fx.reverb.coerceIn(0, 100)
+        playbackMuffle.value = fx.muffle.coerceIn(0, 100)
+        playbackCircle.value = fx.circle.coerceIn(0, 100)
+    }
+
+    /**
+     * Persists Audio Effects according to [AudioFx.saveRule].
+     * - [lock]: saves [fx] as [songId]'s own (or removes it when unlocked).
+     * - [chain]: carries [fx] to subsequent songs.
+     */
+    fun saveAudioFx(fx: AudioFx, chain: Boolean, lock: Boolean, songId: String?) {
+        val rule = AudioFx.saveRule(chain, lock)
+        if (songId != null) {
+            if (rule.forSong) SongAudioFx.put(songId, fx) else SongAudioFx.remove(songId)
+        }
+        setPlaybackFxChain(chain)
+        if (rule.keep) {
+            writeAudioFx(fx)
+            if (rule.carry) carriedFx = fx
+        } else {
+            previewAudioFx(fx)
+        }
+    }
+
+    private fun writeAudioFx(fx: AudioFx) {
+        setPlaybackPitchShift(fx.pitchShift)
+        setPlaybackSpeed(fx.speed)
+        setPlaybackReverb(fx.reverb)
+        setPlaybackMuffle(fx.muffle)
+        setPlaybackCircle(fx.circle)
+    }
+
+    /** Resets active Audio Effects back to normal and persists. */
+    fun resetAudioFxToNormal() = writeAudioFx(AudioFx.NORMAL)
+
     fun setShowNerdStats(value: Boolean) {
         showNerdStats.value = value
         prefs.edit().putBoolean(KEY_NERD_STATS, value).apply()
@@ -2547,6 +2660,16 @@ object AppSettings {
         applyPerformancePolicy(syncLinked = false)
     }
 
+    fun setCrashDiagnosticsEnabled(enabled: Boolean) {
+        crashDiagnosticsEnabled.value = enabled
+        if (this::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_CRASH_DIAGNOSTICS_ENABLED, enabled).apply()
+        }
+        if (this::appContext.isInitialized) {
+            com.music.bitchord.data.diagnostics.CrashDiagnostics.setEnabled(appContext, enabled)
+        }
+    }
+
     fun setStopOnTaskRemoved(value: Boolean) {
         stopOnTaskRemoved.value = value
         prefs.edit().putBoolean(KEY_STOP_ON_TASK_REMOVED, value).apply()
@@ -2898,10 +3021,32 @@ object AppSettings {
         }
     }
 
+    const val MIN_SQUIGGLE_FREQUENCY = 0.10f
+    const val MAX_SQUIGGLE_FREQUENCY = 2.2f
+    const val MIN_SQUIGGLE_AMPLITUDE = 0.2f
+    const val MAX_SQUIGGLE_AMPLITUDE = 2.0f
+    const val MIN_WAVE_STROKE_WIDTH_DP = 1.4f
+    const val MAX_WAVE_STROKE_WIDTH_DP = 5.5f
+
+    fun clampSquiggleFrequency(value: Float): Float =
+        value.coerceIn(MIN_SQUIGGLE_FREQUENCY, MAX_SQUIGGLE_FREQUENCY)
+
+    fun clampSquiggleAmplitude(value: Float): Float =
+        value.coerceIn(MIN_SQUIGGLE_AMPLITUDE, MAX_SQUIGGLE_AMPLITUDE)
+
+    fun clampWaveStrokeWidthDp(value: Float): Float =
+        value.coerceIn(MIN_WAVE_STROKE_WIDTH_DP, MAX_WAVE_STROKE_WIDTH_DP)
+
     fun setSquiggleFrequency(value: Float) {
-        val clamped = value.coerceIn(0.5f, 2.2f)
+        val clamped = clampSquiggleFrequency(value)
         squiggleFrequency.value = clamped
         prefs.edit().putFloat(KEY_SQUIGGLE_FREQUENCY, clamped).apply()
+    }
+
+    fun setSquiggleAmplitude(value: Float) {
+        val clamped = clampSquiggleAmplitude(value)
+        squiggleAmplitude.value = clamped
+        prefs.edit().putFloat(KEY_SQUIGGLE_AMPLITUDE, clamped).apply()
     }
 
     fun setSquiggleStrokeWidthDp(value: Float) {
@@ -2914,6 +3059,18 @@ object AppSettings {
         val clamped = value.coerceIn(0.0f, 2.2f)
         squiggleSpeed.value = clamped
         prefs.edit().putFloat(KEY_SQUIGGLE_SPEED, clamped).apply()
+    }
+
+    fun setSilkStrandsStrokeWidthDp(value: Float) {
+        val clamped = clampWaveStrokeWidthDp(value)
+        silkStrandsStrokeWidthDp.value = clamped
+        prefs.edit().putFloat(KEY_SILK_STRANDS_STROKE_WIDTH_DP, clamped).apply()
+    }
+
+    fun setNeonWaveStrokeWidthDp(value: Float) {
+        val clamped = clampWaveStrokeWidthDp(value)
+        neonWaveStrokeWidthDp.value = clamped
+        prefs.edit().putFloat(KEY_NEON_WAVE_STROKE_WIDTH_DP, clamped).apply()
     }
 
     fun setPlayerElasticConfig(value: PlayerElasticConfig) {
@@ -4264,6 +4421,11 @@ object AppSettings {
     private const val KEY_EQ_BALANCE = "equalizer_balance"
     private const val KEY_EQ_BANDS = "equalizer_bands"
     private const val KEY_SPEED = "playback_speed"
+    private const val KEY_PITCH_SHIFT = "playback_pitch_shift"
+    private const val KEY_REVERB = "playback_reverb"
+    private const val KEY_MUFFLE = "playback_muffle"
+    private const val KEY_CIRCLE = "playback_circle"
+    private const val KEY_FX_LOCK = "playback_fx_lock"
     private const val KEY_APP_DESIGN_STYLE = "app_design_style"
     private const val KEY_SHOW_SETTINGS_LIVE_PREVIEWS = "show_settings_live_previews"
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
@@ -4334,8 +4496,11 @@ object AppSettings {
     private const val KEY_PLAYER_WAVE_STYLE = "player_wave_style"
     private const val KEY_PROGRESS_BAR_STYLE = "progress_bar_style"
     private const val KEY_SQUIGGLE_FREQUENCY = "squiggle_frequency"
+    private const val KEY_SQUIGGLE_AMPLITUDE = "squiggle_amplitude"
     private const val KEY_SQUIGGLE_STROKE_WIDTH_DP = "squiggle_stroke_width_dp"
     private const val KEY_SQUIGGLE_SPEED = "squiggle_speed"
+    private const val KEY_SILK_STRANDS_STROKE_WIDTH_DP = "silk_strands_stroke_width_dp"
+    private const val KEY_NEON_WAVE_STROKE_WIDTH_DP = "neon_wave_stroke_width_dp"
     private const val KEY_PLAYER_ELASTIC_ENABLED = "player_elastic_enabled"
     private const val KEY_PLAYER_ELASTIC_PODCAST_ENABLED = "player_elastic_podcast_enabled"
     private const val KEY_PLAYER_ELASTIC_PLAY_PILL = "player_elastic_play_pill"
@@ -4471,6 +4636,7 @@ object AppSettings {
     private const val KEY_FESTIVAL_THEME_TYPE = "festival_theme_type"
     private const val KEY_FESTIVAL_LOGO_DECORATION_URL = "festival_logo_decoration_url"
     private const val KEY_FESTIVAL_QUOTE = "festival_quote"
+    private const val KEY_CRASH_DIAGNOSTICS_ENABLED = "crash_diagnostics_enabled"
 }
 
 

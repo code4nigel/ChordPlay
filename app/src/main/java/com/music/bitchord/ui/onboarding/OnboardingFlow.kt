@@ -122,6 +122,7 @@ fun SetupWizard(
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by AppSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+    val crashDiagnosticsEnabled by AppSettings.crashDiagnosticsEnabled.collectAsStateWithLifecycle()
 
     var demo by remember { mutableStateOf<Song?>(null) }
 
@@ -327,6 +328,8 @@ fun SetupWizard(
                                 onReduceAnimation = AppSettings::setReduceAnimation,
                                 intensity = intensity,
                                 onIntensity = AppSettings::setLiquidGlassIntensity,
+                                crashDiagnosticsEnabled = crashDiagnosticsEnabled,
+                                onCrashDiagnosticsEnabled = AppSettings::setCrashDiagnosticsEnabled,
                                 pace = pace.value,
                                 footer = footer,
                             )

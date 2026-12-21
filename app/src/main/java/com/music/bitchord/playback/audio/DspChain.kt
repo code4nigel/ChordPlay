@@ -34,11 +34,16 @@ class DspChain(
     val equalizer: EqualizerProcessor = EqualizerProcessor(),
     val transition: TransitionFilterProcessor = TransitionFilterProcessor(),
     val loudness: LoudnessProcessor = LoudnessProcessor(),
+    /** Audio Effects' reverb: see [ReverbProcessor]. */
+    val reverb: ReverbProcessor = ReverbProcessor(),
+    /** Audio Effects' Muffle and 8D: see [FxFilterProcessor]. */
+    val fxFilter: FxFilterProcessor = FxFilterProcessor(),
 ) : FloatAudioProcessor {
 
-    /** True when all four DSP stages would pass samples through unmodified. */
+    /** True when all DSP stages would pass samples through unmodified. */
     val isIdle: Boolean
-        get() = spatial.isIdle && equalizer.isIdle && transition.isIdle && loudness.isIdle
+        get() = spatial.isIdle && equalizer.isIdle && reverb.isIdle &&
+            fxFilter.isIdle && transition.isIdle && loudness.isIdle
 
     private var currentSampleRate: Int = 0
     private var processCounter: Long = 0L
@@ -47,6 +52,8 @@ class DspChain(
         this.currentSampleRate = sampleRate
         spatial.configure(sampleRate, channelCount)
         equalizer.configure(sampleRate, channelCount)
+        reverb.configure(sampleRate, channelCount)
+        fxFilter.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
     }
@@ -81,6 +88,8 @@ class DspChain(
 
         spatial.process(block)
         equalizer.process(block)
+        reverb.process(block)
+        fxFilter.process(block)
         transition.process(block)
         loudness.process(block)
     }
@@ -89,6 +98,8 @@ class DspChain(
     override fun flush() {
         spatial.flush()
         equalizer.flush()
+        reverb.flush()
+        fxFilter.flush()
         transition.flush()
         loudness.flush()
     }
@@ -97,6 +108,8 @@ class DspChain(
         processCounter = 0L
         spatial.reset()
         equalizer.reset()
+        reverb.reset()
+        fxFilter.reset()
         transition.reset()
         loudness.reset()
     }

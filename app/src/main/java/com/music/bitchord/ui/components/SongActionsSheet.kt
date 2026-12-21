@@ -187,6 +187,8 @@ fun SongActionsSheet(
     onCopyLog: (() -> Unit)? = null,
     /** Opens the timing control offered only by the main player's menu. */
     onLyricsOffset: (() -> Unit)? = null,
+    /** Opens the floating glass Audio Effects panel for the active track. */
+    onOpenAudioEffects: (() -> Unit)? = null,
     /** Opens the read-only YouTube comments sheet for this track. */
     onOpenComments: (() -> Unit)? = null,
     /**
@@ -450,6 +452,14 @@ fun SongActionsSheet(
                 value = sleepTimerStatus(),
                 accent = palette.accent,
             ) { pickingSleepTimer = true }
+        }
+        onOpenAudioEffects?.let {
+            ActionRow(
+                icon = Icons.Rounded.Tune,
+                label = stringResource(R.string.audio_effects),
+                accent = palette.accent,
+                onClick = it,
+            )
         }
         // Deliberately outside the online-only block below. Local files and
         // completed downloads use the same player lyric clock (including

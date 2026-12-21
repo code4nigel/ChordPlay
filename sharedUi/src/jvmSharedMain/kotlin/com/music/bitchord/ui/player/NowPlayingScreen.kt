@@ -645,11 +645,6 @@ fun NowPlayingScreen(
         animationSpec = panelAnimSpec,
         label = "lyricsReveal",
     )
-    val queueReveal by animateFloatAsState(
-        targetValue = if (!panels.lyricsOpen && !panels.playAlongOpen && panels.queueOpen) 1f else 0f,
-        animationSpec = panelAnimSpec,
-        label = "queueReveal",
-    )
     val playAlongReveal by animateFloatAsState(
         targetValue = if (playAlongEligible && panels.playAlongOpen) 1f else 0f,
         animationSpec = panelAnimSpec,
@@ -1346,7 +1341,6 @@ fun NowPlayingScreen(
             val hasVisibleCards = lyricsCardVisible || playAlongCardVisible || songInfoCardVisible || artistCardVisible
             val hasHiddenCustomizeOnly = !hasVisibleCards && restingDeckOpen && onCustomizePlayerCards != null
             val restingCardsScrollable = hasVisibleCards || hasHiddenCustomizeOnly
-            val scrollContainerActive = restingCardsScrollable || playAlongScrollState.value > 0
             val playAlongPeekReveal by animateFloatAsState(
                 targetValue = if (hasVisibleCards) 1f else 0f,
                 animationSpec = if (reduceAnimation) {
@@ -1359,10 +1353,10 @@ fun NowPlayingScreen(
                 },
                 label = "playAlongPeekReveal",
             )
-            val playAlongCardMounted = playAlongCardVisible || (playAlongEligible && PlayerCardSlot.PLAY_ALONG !in hiddenPlayerCards && playAlongPeekReveal > 0.005f)
-            val lyricsCardMounted = lyricsCardVisible || (lyricsCardEligible && PlayerCardSlot.LYRICS !in hiddenPlayerCards && playAlongPeekReveal > 0.005f)
-            val songInfoCardMounted = songInfoCardVisible || (musicInfoEligible && PlayerCardSlot.SONG_INFO !in hiddenPlayerCards && playAlongPeekReveal > 0.005f)
-            val artistCardMounted = artistCardVisible || (musicInfoEligible && PlayerCardSlot.ARTIST !in hiddenPlayerCards && playAlongPeekReveal > 0.005f)
+            val playAlongCardMounted = playAlongEligible && PlayerCardSlot.PLAY_ALONG !in hiddenPlayerCards
+            val lyricsCardMounted = lyricsCardEligible && PlayerCardSlot.LYRICS !in hiddenPlayerCards
+            val songInfoCardMounted = musicInfoEligible && PlayerCardSlot.SONG_INFO !in hiddenPlayerCards
+            val artistCardMounted = musicInfoEligible && PlayerCardSlot.ARTIST !in hiddenPlayerCards
             LaunchedEffect(restingCardsScrollable, reduceAnimation, animSpeed) {
                 if (!restingCardsScrollable && playAlongScrollState.value != 0) {
                     if (reduceAnimation) {
@@ -1415,7 +1409,6 @@ fun NowPlayingScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (scrollContainerActive) Modifier else Modifier.statusBarsPadding())
                     .navigationBarsPadding()
                     .toggleSpotifyCanvasControlsOnTap(
                         enabled = spotifyCanvasPresentation && !mixing,
@@ -1458,12 +1451,6 @@ fun NowPlayingScreen(
                     )
                 }
 
-                // Only pin the top bar when Play Along isn't part of the resting scroll;
-                // in resting portrait mode it scrolls off-screen naturally with the artwork.
-                if (!scrollContainerActive) {
-                    topBarContent()
-                }
-
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -1471,11 +1458,7 @@ fun NowPlayingScreen(
                         .onGloballyPositioned { measures.dismissBandSpace = it },
                 ) {
                     val viewportHeight = maxHeight
-                    val fullHeightEstimate = if (scrollContainerActive) {
-                        viewportHeight
-                    } else {
-                        viewportHeight + statusBarTop + topStrip
-                    }
+                    val fullHeightEstimate = viewportHeight
                     val anyCardEligibleAndEnabled =
                         (lyricsCardEligible && PlayerCardSlot.LYRICS !in hiddenPlayerCards) ||
                             (playAlongEligible && PlayerCardSlot.PLAY_ALONG !in hiddenPlayerCards) ||
@@ -1485,8 +1468,7 @@ fun NowPlayingScreen(
                     } else {
                         0.dp
                     }
-                    val peekLipHeight = fullPeekLipHeight * playAlongPeekReveal.coerceIn(0f, 1f)
-                    val primaryViewportHeight = (viewportHeight - peekLipHeight).coerceAtLeast(320.dp)
+                    val primaryViewportHeight = (viewportHeight - fullPeekLipHeight).coerceAtLeast(320.dp)
 
                     val immersionFadeOutPx = with(density) { 64.dp.toPx() }
                     val immersionAlpha by remember(immersionFadeOutPx) {
@@ -1538,27 +1520,15 @@ fun NowPlayingScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(
-                                if (scrollContainerActive) {
-                                    Modifier.verticalScroll(
-                                        state = playAlongScrollState,
-                                        enabled = restingCardsScrollable && !overlays.audioPipeline && !overlays.cast && !overlays.comments && !panelScrolling,
-                                    )
-                                } else {
-                                    Modifier
-                                },
+                            .verticalScroll(
+                                state = playAlongScrollState,
+                                enabled = restingCardsScrollable && !overlays.audioPipeline && !overlays.cast && !overlays.comments && !panelScrolling,
                             ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (scrollContainerActive) {
-                            Spacer(Modifier.height(statusBarTop))
-                            topBarContent()
-                        }
-                        val heroContentHeight = if (scrollContainerActive) {
-                            (primaryViewportHeight - statusBarTop - maxOf(topStrip, 44.dp)).coerceAtLeast(260.dp)
-                        } else {
-                            primaryViewportHeight
-                        }
+                        Spacer(Modifier.height(statusBarTop))
+                        topBarContent()
+                        val heroContentHeight = (primaryViewportHeight - statusBarTop - maxOf(topStrip, 44.dp)).coerceAtLeast(260.dp)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1582,7 +1552,7 @@ fun NowPlayingScreen(
                         ) {
                             SideEffect { measures.spotifyExpandedTopHeight = maxHeight }
                         }
-                        val headerSlotHeight = if (useScrollingPills && !spotifyCanvasPresentation) {
+                        val headerSlotHeight = if (useScrollingPills) {
                             HEADER_HEIGHT + ACTION_PILL_STRIP_SLOT_HEIGHT
                         } else {
                             HEADER_HEIGHT
@@ -1615,9 +1585,9 @@ fun NowPlayingScreen(
                         fun artStart(): Dp = lerp((maxWidth - fullArt) / 2, 0.dp, p())
                         fun regularTitleTop(): Dp = lerp(groupTop + fullArt + ART_TITLE_GAP, 0.dp, p())
                         val lyricsBottomLift = if (fullscreenLyricsStyle == com.music.bitchord.data.settings.FullscreenArtworkLyricsStyle.PLAYER_STRIP && syncedLyricsEnabled && !hideLyricsPreview) {
-                            56.dp + maxOf(navBarBottom, 20.dp)
+                            42.dp
                         } else {
-                            maxOf(navBarBottom, 12.dp)
+                            8.dp
                         }
                         val spotifyTitleRange = if (spotifyCanvasPresentation) {
                             val targetFullHeight = if (measures.spotifyDeckHeight > 0.dp && measures.spotifyExpandedTopHeight > 0.dp) {
@@ -1807,7 +1777,9 @@ fun NowPlayingScreen(
                             palette = synesthesiaPalette,
                         )
 
-                        if (useScrollingPills && !spotifyCanvasPresentation && p() < 0.65f) {
+                        if (useScrollingPills && p() < 0.65f &&
+                            (!spotifyCanvasPresentation || clipState.spotifyControlsOpen || spotifyChromeAlpha > 0.01f)
+                        ) {
                             val stripAlpha = { (1f - p() * 2.2f).coerceIn(0f, 1f) * spotifyChromeAlpha }
                             PlayerActionPillStrip(
                                 song = song,
@@ -1883,11 +1855,11 @@ fun NowPlayingScreen(
                         }
 
                         val queuePanelVisible = !panels.lyricsOpen && !panels.playAlongOpen &&
-                            (panels.queueDragging || panels.queueOpen || queueReveal > 0.005f)
+                            (panels.queueDragging || panels.queueOpen || panels.queueSlide.floatValue > 0.005f)
                         if (queuePanelVisible || playerPrewarmStage >= 3) {
                             PortraitQueuePane(
                                 visible = queuePanelVisible,
-                                reveal = { queueReveal },
+                                reveal = { panels.queueSlide.floatValue },
                                 panels = panels,
                                 queue = queue,
                                 queueIndex = queueIndex,
@@ -1930,12 +1902,19 @@ fun NowPlayingScreen(
                         }
                     }
 
+                    val canvasMiniModeEligible = spotifyCanvasPresentation &&
+                        !mixing &&
+                        !panels.lyricsOpen &&
+                        !panels.queueOpen &&
+                        !panels.playAlongOpen &&
+                        !lyricPicker.picking
                     SlidingPlayerDeck(
                         visible = !lyricPicker.picking &&
                             (!panels.lyricsOpen || panels.lyricsControlsOpen) &&
                             (!panels.queueOpen || panels.queueControlsOpen) &&
                             (!spotifyCanvasPresentation || clipState.spotifyControlsOpen || mixing),
                         reveal = playerDeckReveal,
+                        keepMountedInMiniMode = canvasMiniModeEligible,
                         modifier = if (panels.queueOpen) Modifier.pointerInput(panels) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
@@ -1950,6 +1929,8 @@ fun NowPlayingScreen(
                             onSpotifyDeckHeight = {
                                 if (it != measures.spotifyDeckHeight) measures.spotifyDeckHeight = it
                             },
+                            canvasMiniModeEligible = canvasMiniModeEligible,
+                            deckReveal = { playerDeckReveal.value },
                             syncedLyricsEnabled = syncedLyricsEnabled,
                             hideLyricsPreview = hideLyricsPreview,
                             lyricsTranslation = lyricsTranslation,
@@ -2087,11 +2068,12 @@ fun NowPlayingScreen(
                                 )
                             }
                         }
-                        if (restingCardsScrollable && onCustomizePlayerCards != null) {
+                        if (onCustomizePlayerCards != null && !videoMode) {
                             val customizeRevealFadePx = with(density) { 44.dp.toPx() }
                             val customizeScope = rememberCoroutineScope()
                             PlayerCustomizeFooterButton(
                                 onClick = {
+                                    if (!restingCardsScrollable) return@PlayerCustomizeFooterButton
                                     haptics.play(Haptic.Tap)
                                     onCustomizePlayerCards()
                                     if (hasHiddenCustomizeOnly) {
@@ -2105,7 +2087,9 @@ fun NowPlayingScreen(
                                     .padding(horizontal = PLAYER_GUTTER)
                                     .padding(top = 4.dp, bottom = 28.dp)
                                     .graphicsLayer {
-                                        if (hasVisibleCards) {
+                                        if (!restingCardsScrollable) {
+                                            alpha = 0f
+                                        } else if (hasVisibleCards) {
                                             alpha = playAlongPeekReveal.coerceIn(0f, 1f)
                                         } else {
                                             val t = (playAlongScrollState.value / customizeRevealFadePx).coerceIn(0f, 1f)

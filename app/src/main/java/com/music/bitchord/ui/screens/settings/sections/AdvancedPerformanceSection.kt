@@ -61,6 +61,7 @@ import com.music.bitchord.ui.performance.displayDensityLabel
 import com.music.bitchord.ui.performance.resolvePerformanceRefreshRate
 import com.music.bitchord.ui.performance.supportedPerformanceRefreshRates
 import com.music.bitchord.ui.screens.AutomixPerformanceSheet
+import com.music.bitchord.ui.screens.CrashDiagnosticsRows
 import com.music.bitchord.ui.screens.EnableLoggingRow
 import com.music.bitchord.ui.screens.ROW_INSET
 import com.music.bitchord.ui.screens.RowDivider
@@ -196,11 +197,17 @@ fun AdvancedPerformanceSection(
             stringResource(R.string.enable_logging_subtitle),
             "log", "logging", "debug", "bug", "report", "crash", "share", "save", "experimental",
         )
+        val showCrashDiagnostics = matchesSearch(
+            searchQuery,
+            stringResource(R.string.crash_diagnostics_title),
+            stringResource(R.string.crash_diagnostics_subtitle),
+            "sentry", "crash", "anr", "diagnostic", "diagnostics", "report", "id", "telemetry", "privacy",
+        )
 
         val hasDisplayPerf = showPerformanceProfile || showLinkAutomixCanvas || showReduceBlur ||
             showReduceAnimation || showLivePreviewsSetting || showDisplayDensity
         val hasAutomix = showAutomixPerf || showStopOnClose
-        val hasDiagnostics = showNerdStats || showEnableLogging
+        val hasDiagnostics = showNerdStats || showEnableLogging || showCrashDiagnostics
         val anyAdvancedMatch = hasDisplayPerf || hasAutomix || hasDiagnostics
 
         if (searchQuery.isNotBlank() && !anyAdvancedMatch) {
@@ -423,6 +430,11 @@ fun AdvancedPerformanceSection(
                     if (showEnableLogging) {
                         if (showNerdStats) RowDivider()
                         EnableLoggingRow(title = stringResource(R.string.enable_logging))
+                    }
+
+                    if (showCrashDiagnostics) {
+                        if (showNerdStats || showEnableLogging) RowDivider()
+                        CrashDiagnosticsRows()
                     }
                 }
             }

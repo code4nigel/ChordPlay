@@ -54,12 +54,41 @@ object LaunchRevealState {
     private val _irisSettled = MutableStateFlow(false)
     val irisSettled: StateFlow<Boolean> = _irisSettled.asStateFlow()
 
+    private val _splashExitStarted = MutableStateFlow(false)
+    val splashExitStarted: StateFlow<Boolean> = _splashExitStarted.asStateFlow()
+
+    fun markSplashExitStarted() {
+        _splashExitStarted.value = true
+        com.music.bitchord.data.diagnostics.CrashDiagnostics.recordBreadcrumb(
+            "ui.lifecycle",
+            'I',
+            "launch_splash_exit_started",
+        )
+    }
+
     fun markIrisSettled() {
         _irisSettled.value = true
+        com.music.bitchord.data.diagnostics.CrashDiagnostics.recordBreadcrumb(
+            "ui.lifecycle",
+            'I',
+            "launch_iris_settled",
+        )
+    }
+
+    fun settleIfUnsettled(): Boolean {
+        if (_irisSettled.value) return false
+        _irisSettled.value = true
+        com.music.bitchord.data.diagnostics.CrashDiagnostics.recordBreadcrumb(
+            "ui.lifecycle",
+            'I',
+            "launch_iris_settled",
+        )
+        return true
     }
 
     fun reset() {
         _irisSettled.value = false
+        _splashExitStarted.value = false
     }
 }
 
@@ -69,6 +98,8 @@ object ChordPlayLaunchTimings {
     const val STAGE_2_IRIS_MS = 640L
     const val REDUCED_FADE_MS = 180L
     const val FIRST_DRAW_WAIT_MS = 400L
+    const val SPLASH_EXIT_CALLBACK_TIMEOUT_MS = 600L
+    const val LAUNCH_REVEAL_FAILSAFE_MS = 1800L
     const val WAVEFRONT_COUNT = 3
 
     fun computeStage1PulseScale(t: Float): Float {

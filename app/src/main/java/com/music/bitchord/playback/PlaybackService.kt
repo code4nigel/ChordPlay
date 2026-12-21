@@ -1047,6 +1047,9 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
 
+            // Apply per-song locked Audio Effects, carried chain effects, or reset to normal.
+            resetAudioFxOnSongChange(mediaItem?.mediaId, reason)
+
             // A receiver, if it is the speaker, is put on whatever became
             // current — or it is the one that moved, and this is the phone
             // catching up, which [CastPlayback] tells apart by track.
@@ -1855,6 +1858,7 @@ class PlaybackService : MediaLibraryService() {
         }
         if (restored) {
             publishWidgetState()
+            resetAudioFxOnSongChange(exoPlayer.currentMediaItem?.mediaId, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
         } else {
             MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
             MediaWidget.refresh(this)
@@ -2305,7 +2309,7 @@ class PlaybackService : MediaLibraryService() {
             // The listener's speed, not the active player's: straight after an
             // Advanced Automix blend the active player is still easing off its
             // beatmatch stretch, and copying that would keep it for good.
-            standbyPlayer.setPlaybackSpeed(AppSettings.playbackSpeed.value)
+            standbyPlayer.setDialSpeed(AppSettings.playbackSpeed.value)
             standbyPlayer.volume = 0f
             standbyPlayer.setMediaItems(newItems, currentIndex, alignedStartPos)
             spareLoudness().track(mediaId, nextMediaIdOf(standbyPlayer))
@@ -6544,7 +6548,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun applySettings(player: ExoPlayer) {
         player.skipSilenceEnabled = AppSettings.skipSilence.value
-        player.setPlaybackSpeed(AppSettings.playbackSpeed.value)
+        player.setDialSpeed(AppSettings.playbackSpeed.value)
         // Restore persisted shuffle and repeat states on startup. Assign both
         // values: Android can destroy and recreate the service while retaining
         // this process, so QueueShuffle's process-wide object may still hold
@@ -6909,7 +6913,43 @@ class PlaybackService : MediaLibraryService() {
             // when it restores the rate, so the change still lands.
             AppSettings.playbackSpeed.collect { speed ->
                 if (crossfade?.isTransitioning() == true) return@collect
-                crossfade?.applyPlaybackSpeed(speed) ?: eachPlayer { it.setPlaybackSpeed(speed) }
+                crossfade?.applyPlaybackSpeed(speed) ?: eachPlayer { it.setDialSpeed(speed) }
+            }
+        }
+        scope.launch {
+            AppSettings.playbackPitchShift.drop(1).collect {
+                eachPlayer { it.setDialSpeed(it.playbackParameters.speed) }
+            }
+        }
+        scope.launch {
+            AppSettings.playbackReverb.collect { percent ->
+                com.music.bitchord.playback.audio.ReverbProcessor.target =
+                    com.music.bitchord.playback.audio.ReverbProcessor.amountFor(percent)
+            }
+        }
+        scope.launch {
+            AppSettings.playbackMuffle.collect { percent ->
+                com.music.bitchord.playback.audio.FxFilterProcessor.lowPassTarget =
+                    percent.coerceIn(0, 100) / 100f
+            }
+        }
+        scope.launch {
+            AppSettings.playbackCircle.collect { percent ->
+                com.music.bitchord.playback.audio.FxFilterProcessor.panTarget =
+                    percent.coerceIn(0, 100) / 100f
+            }
+        }
+        scope.launch {
+            combine(
+                AppSettings.playbackSpeed,
+                AppSettings.playbackPitchShift,
+                AppSettings.playbackReverb,
+                AppSettings.playbackMuffle,
+                AppSettings.playbackCircle,
+            ) { _, _, _, _, _ -> AppSettings.audioFx() }.collect { fx ->
+                if (!fx.isNormal && audioFxSongId == null) {
+                    audioFxSongId = player?.currentMediaItem?.mediaId
+                }
             }
         }
         scope.launch {
@@ -6984,6 +7024,36 @@ class PlaybackService : MediaLibraryService() {
      * the make-up attenuation walks the whole response ([EqCurve]), and the
      * audio thread is the one place that must not do that.
      */
+    /** The song Audio Effects last saw, to tell a new song from a repeat/seek. */
+    private var audioFxSongId: String? = null
+
+    /**
+     * Honors per-song locked effects first, then chained carried effects, or
+     * resets to normal when chain is off.
+     */
+    private fun resetAudioFxOnSongChange(mediaId: String?, reason: Int) {
+        val from = audioFxSongId
+        audioFxSongId = mediaId
+        com.music.bitchord.data.settings.SongAudioFx.playingId = mediaId
+        val repeat = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+        val own = com.music.bitchord.data.settings.SongAudioFx.of(mediaId)
+        val chain = AppSettings.playbackFxChain.value
+        val target = com.music.bitchord.data.settings.AudioFx.onSongStart(
+            own = own,
+            chain = chain,
+            heard = AppSettings.audioFx(),
+            carried = AppSettings.carriedAudioFx(),
+            fromId = from,
+            toId = mediaId,
+            repeat = repeat,
+        ) ?: return
+        if (own == null && !chain) {
+            AppSettings.resetAudioFxToNormal()
+        } else {
+            AppSettings.previewAudioFx(target)
+        }
+    }
+
     private fun applyEqualizer() = configureEqualizers(equalizerProcessorA, equalizerProcessorB)
 
     private fun configureEqualizers(vararg processors: EqualizerProcessor) {

@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,10 +40,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.isSpokenWord
@@ -57,6 +64,51 @@ private enum class DeckTopStripMode {
     EMPTY,
 }
 
+@Composable
+private fun CollapsibleDeckSection(
+    reveal: () -> Float,
+    active: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (!active) {
+        content()
+        return
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .graphicsLayer { alpha = reveal().coerceIn(0f, 1f) }
+            .pointerInput(active) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (reveal() < 0.05f) {
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            }
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                val r = reveal().coerceIn(0f, 1f)
+                val animatedHeight = (placeable.height * r)
+                    .roundToInt()
+                    .coerceIn(constraints.minHeight, constraints.maxHeight)
+                layout(placeable.width, animatedHeight) {
+                    placeable.placeRelative(0, 0)
+                }
+            },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            content()
+        }
+    }
+}
+
 /**
  * The foot of the portrait player: the lyric strip, scrubber (WavePlay or
  * standard), transport (ChordPlay or standard), volume bar, and action row.
@@ -66,6 +118,8 @@ internal fun PortraitControlDeck(
     panels: PlayerPanelState,
     spotifyCanvasPresentation: Boolean,
     onSpotifyDeckHeight: (Dp) -> Unit,
+    canvasMiniModeEligible: Boolean = false,
+    deckReveal: () -> Float = { 1f },
     syncedLyricsEnabled: Boolean,
     hideLyricsPreview: Boolean = false,
     lyricsTranslation: LyricsTranslationUi,
@@ -126,7 +180,7 @@ internal fun PortraitControlDeck(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.onSizeChanged { size ->
-            if (spotifyCanvasPresentation) {
+            if (spotifyCanvasPresentation && (!canvasMiniModeEligible || deckReveal() >= 0.99f)) {
                 onSpotifyDeckHeight(with(density) { size.height.toDp() })
             }
         },
@@ -172,6 +226,10 @@ internal fun PortraitControlDeck(
                 !panels.playAlongOpen -> DeckTopStripMode.PLACEHOLDER
                 else -> DeckTopStripMode.EMPTY
             }
+            CollapsibleDeckSection(
+                reveal = deckReveal,
+                active = canvasMiniModeEligible,
+            ) {
             AnimatedContent(
                 targetState = stripMode,
                 transitionSpec = {
@@ -316,7 +374,11 @@ internal fun PortraitControlDeck(
             }
 
             Spacer(Modifier.height(if (isWavePlay) (4.dp + controlSpread * 0.12f) else (8.dp + controlSpread / 2)))
+            }
 
+            val canvasMiniProgress: () -> Float = {
+                if (canvasMiniModeEligible) (1f - deckReveal()).coerceIn(0f, 1f) else 0f
+            }
             val previousEnabled = !controlsLocked && if (isLive) hasPrevious else (hasPrevious || pastRestartPoint)
             val deckScope = rememberCoroutineScope()
             val deckCoupling = remember(deckScope) { DeckPhysicsCoupling(deckScope) { reduceAnimation } }
@@ -338,6 +400,7 @@ internal fun PortraitControlDeck(
                         hazeState = playerHaze,
                         queueOpen = panels.queueOpen,
                         isLive = isLive,
+                        canvasMiniProgress = canvasMiniProgress,
                     )
                 } else {
                     TransportRow(
@@ -348,9 +411,14 @@ internal fun PortraitControlDeck(
                         onPrevious = onPrevious,
                         onPlayPause = onPlayPause,
                         onNext = onNext,
+                        canvasMiniProgress = canvasMiniProgress,
                     )
                 }
 
+                CollapsibleDeckSection(
+                    reveal = deckReveal,
+                    active = canvasMiniModeEligible,
+                ) {
                 if (!isWavePlay) {
                     Spacer(Modifier.height(12.dp + controlSpread / 2))
 
@@ -370,8 +438,14 @@ internal fun PortraitControlDeck(
                 }
 
                 playerActions()
+                }
             }
-            Spacer(Modifier.height(18.dp))
+            val bottomSpacer = if (canvasMiniModeEligible) {
+                lerp(18.dp, 10.dp, canvasMiniProgress())
+            } else {
+                18.dp
+            }
+            Spacer(Modifier.height(bottomSpacer))
             }
         }
     }

@@ -82,6 +82,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -271,26 +272,31 @@ fun HomeScreen(
     val irisSettled by AppUi.host.launchIrisSettled.collectAsStateWithLifecycle()
     val chipWave = remember { Animatable(if (irisSettled || reduceAnimation) 1f else 0f) }
     val feedWave = remember { Animatable(if (irisSettled || reduceAnimation) 1f else 0f) }
+    var revealSettled by remember { mutableStateOf(irisSettled || reduceAnimation) }
     LaunchedEffect(irisSettled, reduceAnimation) {
-        if (irisSettled) {
-            if (reduceAnimation) {
-                chipWave.snapTo(1f)
-                feedWave.snapTo(1f)
-            } else if (chipWave.value < 1f || feedWave.value < 1f) {
-                launch {
-                    chipWave.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                    )
-                }
-                launch {
-                    delay(55L)
-                    feedWave.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                    )
+        if (reduceAnimation) {
+            chipWave.snapTo(1f)
+            feedWave.snapTo(1f)
+            revealSettled = true
+        } else if (irisSettled) {
+            if (chipWave.value < 1f || feedWave.value < 1f) {
+                coroutineScope {
+                    launch {
+                        chipWave.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                        )
+                    }
+                    launch {
+                        delay(55L)
+                        feedWave.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                        )
+                    }
                 }
             }
+            revealSettled = true
         }
     }
     var localSelectedMood by remember { mutableStateOf(HomeMood.ALL) }
@@ -587,15 +593,25 @@ fun HomeScreen(
                             seasonalWinter = isWinterTheme,
                             modifier = Modifier
                                 .padding(bottom = 4.dp)
-                                .graphicsLayer {
-                                    val p = chipWave.value
-                                    alpha = p
-                                    translationY = (1f - p) * 8.dp.toPx()
-                                },
+                                .then(
+                                    if (revealSettled) {
+                                        Modifier
+                                    } else {
+                                        Modifier.graphicsLayer {
+                                            val p = chipWave.value
+                                            alpha = p
+                                            translationY = (1f - p) * 8.dp.toPx()
+                                        }
+                                    },
+                                ),
                         )
                     }
                 }
-            val feedScope = WaveSettlingListScope(this) { feedWave.value }
+            val feedScope: LazyListScope = if (revealSettled) {
+                this
+            } else {
+                WaveSettlingListScope(this) { feedWave.value }
+            }
             if (!signedIn && onSignIn != null) {
                 feedScope.item(key = "home:sign-in", contentType = LazyContent.MESSAGE) {
                     SignInBanner(onSignIn = onSignIn, modifier = Modifier.padding(bottom = 8.dp))

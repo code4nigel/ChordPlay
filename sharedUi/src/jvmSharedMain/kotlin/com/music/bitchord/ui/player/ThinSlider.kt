@@ -109,8 +109,10 @@ fun ThinSlider(
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
     markerColor: Color = Color.White.copy(alpha = 0.5f),
     styleOverride: ProgressBarStyle? = null,
+    onDraggingChange: ((Boolean) -> Unit)? = null,
 ) {
     var dragging by remember { mutableStateOf(false) }
+    val changeDragging by rememberUpdatedState(onDraggingChange)
     val changeValue by rememberUpdatedState(onValueChange)
     val finishChange by rememberUpdatedState(onValueChangeFinished)
     val height by animateDpAsState(
@@ -144,16 +146,21 @@ fun ThinSlider(
     // An Automix blend has its own treatment — the beat pulse — and keeps the fill.
     val persistedProgressBarStyle by PlayerPlatform.host.settings.progressBarStyle.collectAsStateWithLifecycle()
     val squiggleFrequency by PlayerPlatform.host.settings.squiggleFrequency.collectAsStateWithLifecycle()
+    val squiggleAmplitude by PlayerPlatform.host.settings.squiggleAmplitude.collectAsStateWithLifecycle()
     val squiggleStrokeWidthDp by PlayerPlatform.host.settings.squiggleStrokeWidthDp.collectAsStateWithLifecycle()
     val squiggleSpeed by PlayerPlatform.host.settings.squiggleSpeed.collectAsStateWithLifecycle()
+    val silkStrandsStrokeWidthDp by PlayerPlatform.host.settings.silkStrandsStrokeWidthDp.collectAsStateWithLifecycle()
+    val neonWaveStrokeWidthDp by PlayerPlatform.host.settings.neonWaveStrokeWidthDp.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerPlatform.host.settings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val progressBarStyle = styleOverride ?: persistedProgressBarStyle
-    val animateSquiggle = progressBarStyle == ProgressBarStyle.SQUIGGLE &&
+    val animateWave = (
+        (progressBarStyle == ProgressBarStyle.SQUIGGLE && squiggleSpeed > 0.01f) ||
+            progressBarStyle == ProgressBarStyle.SILK_STRANDS
+        ) &&
         !reduceAnimation &&
-        !disableInfiniteLoops &&
-        squiggleSpeed > 0.01f
-    val squigglePhase = if (animateSquiggle) {
+        !disableInfiniteLoops
+    val squigglePhase = if (animateWave) {
         val transition = rememberInfiniteTransition(label = "thinSquiggle")
         val animPhase by transition.animateFloat(
             initialValue = 0f,
@@ -188,6 +195,7 @@ fun ThinSlider(
                     val update = changeValue ?: return@awaitEachGesture
                     val down = awaitFirstDown(requireUnconsumed = false)
                     dragging = true
+                    changeDragging?.invoke(true)
                     update((down.position.x / size.width).coerceIn(0f, 1f))
 
                     while (true) {
@@ -204,6 +212,7 @@ fun ThinSlider(
                     }
 
                     dragging = false
+                    changeDragging?.invoke(false)
                     finishChange?.invoke()
                 }
             }),
@@ -282,7 +291,8 @@ fun ThinSlider(
                         val midY = size.height / 2f
                         val amp = size.height * 0.42f
                         val freq = 0.09f
-                        val strokePx = (size.height * 0.44f).coerceAtLeast(2.2.dp.toPx())
+                        val strokePx = (neonWaveStrokeWidthDp.coerceIn(1.4f, 5.5f) * 0.72f).dp.toPx()
+                            .coerceIn(1.2.dp.toPx(), size.height * 0.85f)
                         val path = Path()
                         val steps = (barWidth / 3f).toInt().coerceIn(16, 120)
                         for (i in 0..steps) {
@@ -338,22 +348,28 @@ fun ThinSlider(
                     progressBarStyle == ProgressBarStyle.SILK_STRANDS -> {
                         val midY = size.height / 2f
                         val steps = (barWidth / 3f).toInt().coerceIn(16, 120)
+                        val wavelength = 108.dp.toPx()
+                        val freq = (2f * PI.toFloat()) / wavelength
+                        val basePhase = if (animateWave) squigglePhase * 1.25f else 0f
+                        val strandPhaseOffsets = floatArrayOf(0f, 0.95f, 1.90f)
                         val layerAlphas = floatArrayOf(alpha * 0.38f, alpha * 0.65f, alpha * 0.96f)
                         val layerAmps = floatArrayOf(size.height * 0.50f, size.height * 0.40f, size.height * 0.32f)
+                        val baseSilkPx = (silkStrandsStrokeWidthDp.coerceIn(1.4f, 5.5f) * 0.72f).dp.toPx()
+                            .coerceIn(1.2.dp.toPx(), size.height * 0.85f)
                         val layerWidths = floatArrayOf(
-                            (size.height * 0.46f).coerceAtLeast(2.4.dp.toPx()),
-                            (size.height * 0.38f).coerceAtLeast(2.0.dp.toPx()),
-                            (size.height * 0.30f).coerceAtLeast(1.6.dp.toPx()),
+                            baseSilkPx,
+                            (baseSilkPx * 0.82f).coerceAtLeast(1.0.dp.toPx()),
+                            (baseSilkPx * 0.65f).coerceAtLeast(0.8.dp.toPx()),
                         )
                         for (layerIndex in 0..2) {
                             val path = Path()
-                            val phaseOffset = layerIndex * 0.95f
+                            val layerPhase = basePhase + strandPhaseOffsets[layerIndex]
                             val amp = layerAmps[layerIndex]
                             val color = if (layerIndex == 2) Color.White.copy(alpha = layerAlphas[layerIndex]) else barColor.copy(alpha = layerAlphas[layerIndex])
                             for (i in 0..steps) {
                                 val x = (i.toFloat() / steps) * barWidth
                                 val env = (x / 12f).coerceIn(0f, 1f) * ((barWidth - x) / 8f).coerceIn(0f, 1f)
-                                val y = midY + sin(x * 0.08f - phaseOffset) * amp * env
+                                val y = midY + sin(x * freq - layerPhase) * amp * env
                                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                             }
                             drawPath(
@@ -395,13 +411,18 @@ fun ThinSlider(
                         progressBarStyle == ProgressBarStyle.SQUIGGLE -> {
                         val isSquiggle = progressBarStyle == ProgressBarStyle.SQUIGGLE
                         val midY = size.height / 2f
-                        val amp = if (isSquiggle) size.height * 0.45f else size.height * 0.3f
+                        val amp = if (isSquiggle) {
+                            (size.height * 0.45f * squiggleAmplitude.coerceIn(0.2f, 2.0f))
+                                .coerceAtMost(size.height * 0.85f)
+                        } else {
+                            size.height * 0.3f
+                        }
                         val freq = if (isSquiggle) {
-                            0.14f * squiggleFrequency.coerceIn(0.5f, 2.2f)
+                            0.14f * squiggleFrequency.coerceIn(0.10f, 2.2f)
                         } else {
                             0.06f
                         }
-                        val phaseOffset = if (isSquiggle && animateSquiggle) {
+                        val phaseOffset = if (isSquiggle && animateWave) {
                             squigglePhase * squiggleSpeed * 2.2f
                         } else {
                             0f

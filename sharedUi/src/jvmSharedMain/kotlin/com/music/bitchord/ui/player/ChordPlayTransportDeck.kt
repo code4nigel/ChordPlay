@@ -36,6 +36,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -81,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -93,10 +95,13 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.NerdStats
@@ -298,8 +303,11 @@ fun SynesthesiaWaveformScrubber(
     val persistedWaveStyle by PlayerSettings.playerWaveStyle.collectAsStateWithLifecycle()
     val progressBarStyle by PlayerSettings.progressBarStyle.collectAsStateWithLifecycle()
     val squiggleFrequency by PlayerSettings.squiggleFrequency.collectAsStateWithLifecycle()
+    val squiggleAmplitude by PlayerSettings.squiggleAmplitude.collectAsStateWithLifecycle()
     val squiggleStrokeWidthDp by PlayerSettings.squiggleStrokeWidthDp.collectAsStateWithLifecycle()
     val squiggleSpeed by PlayerSettings.squiggleSpeed.collectAsStateWithLifecycle()
+    val silkStrandsStrokeWidthDp by PlayerSettings.silkStrandsStrokeWidthDp.collectAsStateWithLifecycle()
+    val neonWaveStrokeWidthDp by PlayerSettings.neonWaveStrokeWidthDp.collectAsStateWithLifecycle()
     val effectiveStyle = when {
         liveWaveMotion -> PlayerWaveStyle.OG_WAVE
         styleOverride != null -> styleOverride
@@ -489,6 +497,7 @@ fun SynesthesiaWaveformScrubber(
                         isDragging = isDragging,
                         dragScale = dragScale,
                         clock = auroraClock,
+                        strokeWidthDp = neonWaveStrokeWidthDp,
                         accentColor = accentColor,
                         highlightAccent = highlightAccent,
                         paths = paths,
@@ -499,6 +508,7 @@ fun SynesthesiaWaveformScrubber(
                         isDragging = isDragging,
                         dragScale = dragScale,
                         clock = auroraClock,
+                        strokeWidthDp = silkStrandsStrokeWidthDp,
                         accents = accents,
                         paths = paths,
                     )
@@ -523,6 +533,7 @@ fun SynesthesiaWaveformScrubber(
                         dragScale = dragScale,
                         phase = if (stopInfinite || squiggleSpeed <= 0.01f) 0f else auroraClock.flowPhase * squiggleSpeed,
                         frequencyScale = squiggleFrequency,
+                        amplitudeScale = squiggleAmplitude,
                         strokeWidthDp = squiggleStrokeWidthDp,
                         accentColor = accentColor,
                         paths = paths,
@@ -739,6 +750,7 @@ private fun DrawScope.drawSquiggleProgressScrubber(
     dragScale: Float,
     phase: Float,
     frequencyScale: Float,
+    amplitudeScale: Float,
     strokeWidthDp: Float,
     accentColor: Color,
     paths: WaveformScrubberPaths,
@@ -750,7 +762,9 @@ private fun DrawScope.drawSquiggleProgressScrubber(
     val pad = dotRadius.coerceAtLeast(4.dp.toPx())
     val trackSpan = (w - 2f * pad).coerceAtLeast(1f)
     val thumbX = (pad + progress * trackSpan).coerceIn(pad, w - pad)
-    val amp = (if (isDragging) 4.6.dp else 3.6.dp).toPx() * (0.9f + (dragScale - 1f) * 0.4f)
+    val amp = (if (isDragging) 4.6.dp else 3.6.dp).toPx() *
+        amplitudeScale.coerceIn(0.2f, 2.0f) *
+        (0.9f + (dragScale - 1f) * 0.4f)
     val strokePx = (strokeWidthDp.coerceIn(1.8f, 5.5f) * if (isDragging) 1.12f else 1.0f).dp.toPx()
 
     // Unplayed flat track to the right of playhead
@@ -769,7 +783,7 @@ private fun DrawScope.drawSquiggleProgressScrubber(
     val span = (thumbX - dotRadius * 0.9f).coerceAtLeast(0f)
     if (span > 2f) {
         paths.upperPath.rewind()
-        val freq = 0.14f * frequencyScale.coerceIn(0.5f, 2.2f)
+        val freq = 0.14f * frequencyScale.coerceIn(0.10f, 2.2f)
         val steps = (span / 3f).toInt().coerceIn(24, 220)
         for (i in 0..steps) {
             val x = (i.toFloat() / steps) * span
@@ -807,6 +821,7 @@ private fun DrawScope.drawNeonWaveProgressScrubber(
     isDragging: Boolean,
     dragScale: Float,
     clock: AuroraScrubberClockState,
+    strokeWidthDp: Float,
     accentColor: Color,
     highlightAccent: Color,
     paths: WaveformScrubberPaths,
@@ -837,7 +852,7 @@ private fun DrawScope.drawNeonWaveProgressScrubber(
         val steps = (span / 3f).toInt().coerceIn(24, 160)
         val ampBase = (if (isDragging) 6.6.dp else 5.2.dp).toPx()
         val amp = ampBase * (0.9f + (dragScale - 1f) * 0.35f) * (0.85f + 0.15f * clock.settleMix)
-        val strokePx = (if (isDragging) 3.8.dp else 3.1.dp).toPx()
+        val strokePx = (strokeWidthDp.coerceIn(1.4f, 5.5f) * if (isDragging) 1.15f else 1.0f).dp.toPx()
         val phase = clock.flowPhase * 1.4f
         val wavelength = 56.dp.toPx()
         val freq = (2f * PI.toFloat()) / wavelength
@@ -899,6 +914,7 @@ private fun DrawScope.drawSilkStrandsProgressScrubber(
     isDragging: Boolean,
     dragScale: Float,
     clock: AuroraScrubberClockState,
+    strokeWidthDp: Float,
     accents: ChordPlayLiftedAccents,
     paths: WaveformScrubberPaths,
 ) {
@@ -935,7 +951,7 @@ private fun DrawScope.drawSilkStrandsProgressScrubber(
         val steps = (span / 3f).toInt().coerceIn(24, 160)
         val dragBoost = 0.92f + (dragScale - 1f) * 0.3f
         val motionScale = 0.85f + 0.15f * clock.settleMix
-        val wavelength = 76.dp.toPx()
+        val wavelength = 108.dp.toPx()
         val freq = (2f * PI.toFloat()) / wavelength
         val basePhase = clock.flowPhase * 1.25f
 
@@ -950,17 +966,18 @@ private fun DrawScope.drawSilkStrandsProgressScrubber(
             (if (isDragging) 6.3.dp else 5.2.dp).toPx(),
             (if (isDragging) 5.2.dp else 4.2.dp).toPx(),
         )
+        val baseStrokeDp = strokeWidthDp.coerceIn(1.4f, 5.5f) * if (isDragging) 1.15f else 1.0f
         val strandWidths = floatArrayOf(
-            (if (isDragging) 3.9.dp else 3.4.dp).toPx(),
-            (if (isDragging) 3.2.dp else 2.8.dp).toPx(),
-            (if (isDragging) 2.6.dp else 2.2.dp).toPx(),
+            baseStrokeDp.dp.toPx(),
+            (baseStrokeDp * 0.82f).coerceAtLeast(0.8f).dp.toPx(),
+            (baseStrokeDp * 0.65f).coerceAtLeast(0.6f).dp.toPx(),
         )
         val strandPhaseOffsets = floatArrayOf(0f, 0.95f, 1.90f)
 
         for (layerIndex in 0..2) {
             val layerPath = strandPaths[layerIndex]
             layerPath.rewind()
-            val layerPhase = basePhase + strandPhaseOffsets[layerIndex] + (if (layerIndex == 1) clock.silkPhase * 0.18f else 0f)
+            val layerPhase = basePhase + strandPhaseOffsets[layerIndex]
             val amp = strandAmps[layerIndex] * dragBoost * motionScale
             for (i in 0..steps) {
                 val t = i.toFloat() / steps
@@ -1687,6 +1704,7 @@ fun ChordPlayTransportDeck(
     hazeState: HazeState? = null,
     queueOpen: Boolean = false,
     isLive: Boolean = false,
+    canvasMiniProgress: () -> Float = { 0f },
     elasticOverride: PlayerElasticConfig? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -1950,10 +1968,20 @@ fun ChordPlayTransportDeck(
         (holdPrev * 0.45f + holdShuffle * 0.25f + bHoldLyrics * 0.22f) +
         (w2 * field.pushSign[2] * 0.55f) + (bw2 * bs2 * 0.22f)) * sPlay
 
+    val mini = canvasMiniProgress().coerceIn(0f, 1f)
+    val effectiveSideAlpha = sideButtonsAlpha * (1f - mini)
+    val effectiveSideWidth = lerpDp(sideButtonsWidth, 0.dp, mini)
+    val effectiveSkipButtonSize = lerpDp(skipButtonSize, 48.dp, mini)
+    val effectiveSkipIconSize = lerpDp(skipIconSize, 26.dp, mini)
+    val effectivePlayStageSize = lerpDp(86.dp, 54.dp, mini)
+    val effectivePlayIconSize = lerpDp(33.dp, 28.dp, mini)
+    val orbAlpha = (1f - mini).coerceIn(0f, 1f)
+    val effectiveHorizontalPad = lerpDp(4.dp, 36.dp, mini)
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = effectiveHorizontalPad),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1978,10 +2006,10 @@ fun ChordPlayTransportDeck(
 
         Box(
             modifier = Modifier
-                .width(sideButtonsWidth)
+                .width(effectiveSideWidth)
                 .height(48.dp)
                 .graphicsLayer {
-                    alpha = sideButtonsAlpha
+                    alpha = effectiveSideAlpha
                     translationX = shuffleShiftDp.dp.toPx()
                     translationY = shuffleShiftYDp.dp.toPx()
                     rotationZ = shuffleRotZ
@@ -1990,7 +2018,7 @@ fun ChordPlayTransportDeck(
                 .clickable(
                     interactionSource = shuffleInteraction,
                     indication = null,
-                    enabled = !queueOpen && !isLive,
+                    enabled = !queueOpen && !isLive && mini < 0.5f,
                 ) {
                     haptics.play(if (shuffleEnabled) Haptic.ToggleOff else Haptic.ToggleOn)
                     if (sShuffle > 0f) {
@@ -2001,7 +2029,7 @@ fun ChordPlayTransportDeck(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (sideButtonsWidth > 4.dp) {
+            if (effectiveSideWidth > 4.dp) {
                 // Soft borderless radial artwork bloom behind active droplet
                 if (!isLive && (shuffleActiveGlow > 0.02f || w0 * sShuffle > 0.02f)) {
                     Box(
@@ -2082,7 +2110,7 @@ fun ChordPlayTransportDeck(
 
         Box(
             modifier = Modifier
-                .size(skipButtonSize)
+                .size(effectiveSkipButtonSize)
                 .graphicsLayer {
                     translationX = prevShiftDp.dp.toPx()
                     translationY = prevShiftYDp.dp.toPx()
@@ -2120,7 +2148,7 @@ fun ChordPlayTransportDeck(
                 painter = painterResource(Res.drawable.ic_player_previous),
                 contentDescription = stringResource(Res.string.widget_previous),
                 tint = Color.White.copy(alpha = if (previousEnabled) 0.95f else 0.35f),
-                modifier = Modifier.size(skipIconSize),
+                modifier = Modifier.size(effectiveSkipIconSize),
             )
         }
 
@@ -2143,40 +2171,57 @@ fun ChordPlayTransportDeck(
         }
         val playRotZ = (field.pushSign[2] * 2.8f * w2 + bs2 * 1.5f * bw2) * sPlay
 
+        var playAnchorRect by remember { mutableStateOf<Rect?>(null) }
+
         Box(
             modifier = Modifier
-                .size(86.dp)
+                .size(effectivePlayStageSize)
+                .onGloballyPositioned { c ->
+                    if (c.isAttached) {
+                        val origin = c.positionOnScreen()
+                        playAnchorRect = Rect(origin.x, origin.y, origin.x + c.size.width, origin.y + c.size.height)
+                    }
+                }
                 .graphicsLayer {
-                    val liveBreathScale = breathScaleState.value
+                    val liveBreathScale = 1f + (breathScaleState.value - 1f) * orbAlpha
                     translationX = playShiftDp.dp.toPx()
                     translationY = playShiftYDp.dp.toPx()
                     scaleX = playPulseScaleX * liveBreathScale
                     scaleY = playPulseScaleY * liveBreathScale
                     rotationZ = playRotZ
-                    alpha = buttonDullAlpha
+                    alpha = buttonDullAlpha + (0.95f - buttonDullAlpha) * mini
                     clip = false
                 }
-                .clickable(
+                .combinedClickable(
                     interactionSource = playInteraction,
                     indication = null,
-                ) {
-                    if (sPlay > 0f) {
-                        triggerRipple()
-                        field.triggerWave(origin = 2, strength = 1.05f, directionalSign = 0f)
-                        if (crossScale > 0f) {
-                            deckCoupling?.triggerUpperAction(origin = 2, strength = 1.0f, directionalSign = 0f)
+                    onClick = {
+                        if (sPlay > 0f) {
+                            triggerRipple()
+                            field.triggerWave(origin = 2, strength = 1.05f, directionalSign = 0f)
+                            if (crossScale > 0f) {
+                                deckCoupling?.triggerUpperAction(origin = 2, strength = 1.0f, directionalSign = 0f)
+                            }
                         }
-                    }
-                    haptics.play(if (isPlaying) Haptic.Pause else Haptic.Resume)
-                    onPlayPause()
-                },
+                        haptics.play(if (isPlaying) Haptic.Pause else Haptic.Resume)
+                        onPlayPause()
+                    },
+                    onLongClick = {
+                        haptics.play(Haptic.Expand)
+                        PlayFx.openWindow(playAnchorRect)
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { clip = false },
+                    .graphicsLayer {
+                        clip = false
+                        alpha = orbAlpha
+                    },
             ) {
+                if (orbAlpha <= 0.005f) return@Canvas
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 val coreR = 34.dp.toPx()
@@ -2319,7 +2364,7 @@ fun ChordPlayTransportDeck(
                 CircularProgressIndicator(
                     color = Color.White,
                     strokeWidth = 2.8.dp,
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(lerpDp(30.dp, 26.dp, mini)),
                 )
             } else {
                 Box(contentAlignment = Alignment.Center) {
@@ -2328,7 +2373,7 @@ fun ChordPlayTransportDeck(
                         contentDescription = stringResource(Res.string.pause),
                         tint = Color.White,
                         modifier = Modifier
-                            .size(33.dp)
+                            .size(effectivePlayIconSize)
                             .graphicsLayer {
                                 val s = 0.55f + 0.45f * playMorphProgress
                                 scaleX = s
@@ -2342,7 +2387,7 @@ fun ChordPlayTransportDeck(
                         contentDescription = stringResource(Res.string.play),
                         tint = Color.White,
                         modifier = Modifier
-                            .size(33.dp)
+                            .size(effectivePlayIconSize)
                             .graphicsLayer {
                                 val inv = 1f - playMorphProgress
                                 val s = 0.55f + 0.45f * inv
@@ -2370,7 +2415,7 @@ fun ChordPlayTransportDeck(
 
         Box(
             modifier = Modifier
-                .size(skipButtonSize)
+                .size(effectiveSkipButtonSize)
                 .graphicsLayer {
                     translationX = nextShiftDp.dp.toPx()
                     translationY = nextShiftYDp.dp.toPx()
@@ -2408,7 +2453,7 @@ fun ChordPlayTransportDeck(
                 painter = painterResource(Res.drawable.ic_player_next),
                 contentDescription = stringResource(Res.string.widget_next),
                 tint = Color.White.copy(alpha = if (nextEnabled) 0.95f else 0.35f),
-                modifier = Modifier.size(skipIconSize),
+                modifier = Modifier.size(effectiveSkipIconSize),
             )
         }
 
@@ -2432,10 +2477,10 @@ fun ChordPlayTransportDeck(
 
         Box(
             modifier = Modifier
-                .width(sideButtonsWidth)
+                .width(effectiveSideWidth)
                 .height(48.dp)
                 .graphicsLayer {
-                    alpha = sideButtonsAlpha
+                    alpha = effectiveSideAlpha
                     translationX = repeatShiftDp.dp.toPx()
                     translationY = repeatShiftYDp.dp.toPx()
                     rotationZ = repeatRotZ
@@ -2444,7 +2489,7 @@ fun ChordPlayTransportDeck(
                 .clickable(
                     interactionSource = repeatInteraction,
                     indication = null,
-                    enabled = !queueOpen && !isLive,
+                    enabled = !queueOpen && !isLive && mini < 0.5f,
                 ) {
                     haptics.play(
                         when (repeatMode) {
@@ -2461,7 +2506,7 @@ fun ChordPlayTransportDeck(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (sideButtonsWidth > 4.dp) {
+            if (effectiveSideWidth > 4.dp) {
                 if (!isLive && (repeatActiveGlow > 0.02f || w4 * sRepeat > 0.02f)) {
                     Box(
                         modifier = Modifier

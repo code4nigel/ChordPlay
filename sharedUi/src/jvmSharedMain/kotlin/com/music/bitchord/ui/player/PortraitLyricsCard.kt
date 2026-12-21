@@ -11,8 +11,13 @@
 package com.music.bitchord.ui.player
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -28,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -48,8 +54,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -70,18 +78,47 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.sharedui.resources.Res
+import com.music.bitchord.sharedui.resources.instrumental
 import com.music.bitchord.sharedui.resources.open_lyrics
 import com.music.bitchord.sharedui.resources.play_along_open_short
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
 private val MINI_LYRICS_CARD_HEIGHT = 290.dp
 private val MINI_LYRIC_EASING = CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
 private const val MINI_LYRIC_SETTLE_MS = 400
 private const val MINI_LYRIC_SCROLL_MS = 420
+private const val MINI_BACKING_LEAD_MS = 250L
+private const val MINI_BACKING_ALPHA = 0.72f
+private const val MINI_GAP_DOTS = 3
+private val MINI_GAP_DOT_SIZE = 9.dp
+private val MINI_GAP_DOT_GAP = 5.dp
+private const val MINI_GAP_DOT_REST = 0.28f
+private val MINI_GAP_ROW_HEIGHT = 28.dp
+
+private sealed interface PreviewEntry {
+    val key: String
+    val origIdx: Int
+
+    data class Sung(
+        override val key: String,
+        override val origIdx: Int,
+        val line: LyricLine,
+    ) : PreviewEntry
+
+    data class Gap(
+        override val key: String,
+        override val origIdx: Int,
+        val fromMs: Long,
+        val untilMs: Long,
+        val isIntro: Boolean,
+    ) : PreviewEntry
+}
 
 private fun lyricsPreviewInactiveWeight(active: FontWeight): FontWeight = when {
     active.weight >= FontWeight.ExtraBold.weight -> FontWeight.SemiBold
@@ -263,26 +300,71 @@ private fun SyncedLyricsPreviewLines(
     val activeRows by remember(lines, clock) {
         derivedStateOf { activeLyricRows(lines, clock.longValue) }
     }
-    val activeLineIdx = activeRows.lastOrNull()
-        ?: lines.indexOfFirst { !it.isGap && it.text.isNotBlank() }.coerceAtLeast(0)
 
-    val visibleLines = remember(lines) {
-        lines.mapIndexedNotNull { idx, line ->
-            if (!line.isGap && line.text.isNotBlank()) idx to line else null
+    val entries = remember(trackKey, lines) {
+        buildList {
+            val firstSungIdx = lines.indexOfFirst { !it.isGap && it.text.isNotBlank() }
+            if (firstSungIdx < 0) return@buildList
+            val firstSung = lines[firstSungIdx]
+            // If the song starts with a vocal lead-in and no explicit intro gap row,
+            // add a virtual intro indicator so we never dim or highlight line 0 early.
+            if (lines.firstOrNull()?.isGap != true && firstSung.timeMs > 0L) {
+                add(
+                    PreviewEntry.Gap(
+                        key = "${trackKey}_intro_virtual",
+                        origIdx = -1,
+                        fromMs = 0L,
+                        untilMs = firstSung.timeMs,
+                        isIntro = true,
+                    ),
+                )
+            }
+            lines.forEachIndexed { idx, line ->
+                if (line.isGap) {
+                    // Collapse consecutive gap rows to the last one in the run (Dial parity).
+                    if (lines.getOrNull(idx + 1)?.isGap == true) return@forEachIndexed
+                    var breakStart = idx
+                    while (breakStart > 0 && lines[breakStart - 1].isGap) breakStart--
+                    val from = lines[breakStart].timeMs
+                    val until = lines.getOrNull(idx + 1)?.timeMs ?: line.endMs
+                    add(
+                        PreviewEntry.Gap(
+                            key = "${trackKey}_gap_$idx",
+                            origIdx = idx,
+                            fromMs = from,
+                            untilMs = until.coerceAtLeast(from + 1L),
+                            isIntro = idx < firstSungIdx,
+                        ),
+                    )
+                } else if (line.text.isNotBlank()) {
+                    add(
+                        PreviewEntry.Sung(
+                            key = "${trackKey}_line_$idx",
+                            origIdx = idx,
+                            line = line,
+                        ),
+                    )
+                }
+            }
         }
     }
-    if (visibleLines.isEmpty()) return
+    if (entries.isEmpty()) return
 
-    val activePos = visibleLines.indexOfFirst { (idx, _) -> idx >= activeLineIdx }
-        .let { if (it < 0) visibleLines.lastIndex else it }
+    val activeLineIdx = activeRows.lastOrNull() ?: -1
+    val activePos = remember(entries, activeLineIdx) {
+        when {
+            activeLineIdx < 0 -> entries.indexOfFirst { it is PreviewEntry.Gap && it.isIntro }.coerceAtLeast(0)
+            else -> entries.indexOfFirst { it.origIdx >= activeLineIdx }.let { if (it < 0) entries.lastIndex else it }
+        }
+    }
 
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val targetAnchorPx = with(density) { 42.dp.roundToPx() }
-    var hasPlaced by remember(trackKey, visibleLines.size) { mutableStateOf(false) }
+    var hasPlaced by remember(trackKey, entries.size) { mutableStateOf(false) }
 
     LaunchedEffect(activePos, reduceAnimation) {
-        if (activePos !in visibleLines.indices) return@LaunchedEffect
+        if (activePos !in entries.indices) return@LaunchedEffect
         val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activePos }
         if (!hasPlaced || reduceAnimation) {
             listState.scrollToItem(index = activePos, scrollOffset = -targetAnchorPx)
@@ -296,6 +378,22 @@ private fun SyncedLyricsPreviewLines(
         } else {
             listState.animateScrollToItem(index = activePos, scrollOffset = -targetAnchorPx)
         }
+    }
+
+    val instrumentalLabel = stringResource(Res.string.instrumental)
+    val introPulse = if (!reduceAnimation && isPlaying) {
+        val infinite = rememberInfiniteTransition(label = "miniIntroPulse")
+        infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "miniIntroPhase",
+        )
+    } else {
+        null
     }
 
     Box(
@@ -322,10 +420,13 @@ private fun SyncedLyricsPreviewLines(
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(
-                items = visibleLines,
-                key = { pos, (origIdx, _) -> "${trackKey}_${origIdx}_$pos" },
-            ) { itemPos, (origIdx, line) ->
-                val isActive = origIdx in activeRows || (activeRows.isEmpty() && itemPos == 0)
+                items = entries,
+                key = { _, entry -> entry.key },
+            ) { itemPos, entry ->
+                val isActive = when (entry) {
+                    is PreviewEntry.Gap -> if (activeRows.isEmpty()) entry.isIntro else entry.origIdx in activeRows
+                    is PreviewEntry.Sung -> entry.origIdx in activeRows
+                }
                 val distance = abs(itemPos - activePos)
 
                 val targetAlpha = when {
@@ -356,13 +457,6 @@ private fun SyncedLyricsPreviewLines(
                     label = "miniLyricBlur",
                 )
 
-                val lineStyle = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = fontFamily,
-                    fontSize = if (isActive) 21.sp else 15.5.sp,
-                    lineHeight = if (isActive) 27.sp else 20.sp,
-                    fontWeight = if (isActive) activeWeight else inactiveWeight,
-                )
-
                 val rowModifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
@@ -379,26 +473,144 @@ private fun SyncedLyricsPreviewLines(
                         },
                     )
 
-                Box(modifier = rowModifier) {
-                    if (isActive && line.isWordSynced) {
-                        SweptLyricLine(
-                            line = line,
-                            clock = clock,
-                            style = lineStyle,
-                            dimAlpha = 0.50f,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            feather = true,
-                            rise = false,
+                when (entry) {
+                    is PreviewEntry.Gap -> {
+                        val swell by animateFloatAsState(
+                            targetValue = if (isActive) 1f else 0f,
+                            animationSpec = if (reduceAnimation) snap() else tween(MINI_LYRIC_SETTLE_MS, easing = MINI_LYRIC_EASING),
+                            label = "miniGapSwell",
                         )
-                    } else {
-                        Text(
-                            text = line.text,
-                            style = lineStyle,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                        Box(
+                            contentAlignment = Alignment.CenterStart,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(MINI_GAP_ROW_HEIGHT)
+                                .graphicsLayer {
+                                    val grow = 0.78f + 0.22f * swell
+                                    scaleX = grow
+                                    scaleY = grow
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                    alpha = if (isActive) lineAlpha else lineAlpha * 0.65f
+                                }
+                                .semantics { contentDescription = instrumentalLabel },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(
+                                        width = MINI_GAP_DOT_SIZE * MINI_GAP_DOTS + MINI_GAP_DOT_GAP * (MINI_GAP_DOTS - 1),
+                                        height = MINI_GAP_DOT_SIZE,
+                                    )
+                                    .drawBehind {
+                                        val now = clock.longValue
+                                        val span = (entry.untilMs - entry.fromMs).coerceAtLeast(1L)
+                                        val through = ((now - entry.fromMs).toFloat() / span).coerceIn(0f, 1f)
+                                        val pulsePhase = introPulse?.value
+                                        val radius = MINI_GAP_DOT_SIZE.toPx() / 2f
+                                        val stride = (MINI_GAP_DOT_SIZE + MINI_GAP_DOT_GAP).toPx()
+                                        repeat(MINI_GAP_DOTS) { dot ->
+                                            val lit = when {
+                                                !isActive -> if (now >= entry.untilMs) 1f else 0f
+                                                reduceAnimation -> 1f
+                                                entry.isIntro && pulsePhase != null -> {
+                                                    val wave = sin((pulsePhase * 2f * PI.toFloat()) - dot * 0.8f)
+                                                    (wave * 0.5f + 0.5f).coerceIn(0f, 1f)
+                                                }
+                                                else -> (through * MINI_GAP_DOTS - dot).coerceIn(0f, 1f)
+                                            }
+                                            drawCircle(
+                                                color = Color.White.copy(
+                                                    alpha = MINI_GAP_DOT_REST + (1f - MINI_GAP_DOT_REST) * lit,
+                                                ),
+                                                radius = radius,
+                                                center = Offset(radius + dot * stride, size.height / 2f),
+                                            )
+                                        }
+                                    },
+                            )
+                        }
+                    }
+
+                    is PreviewEntry.Sung -> {
+                        val line = entry.line
+                        val lineStyle = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = fontFamily,
+                            fontSize = if (isActive) 21.sp else 15.5.sp,
+                            lineHeight = if (isActive) 27.sp else 20.sp,
+                            fontWeight = if (isActive) activeWeight else inactiveWeight,
                         )
+                        Column(
+                            modifier = rowModifier,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            if (isActive && line.isWordSynced) {
+                                SweptLyricLine(
+                                    line = line,
+                                    clock = clock,
+                                    style = lineStyle,
+                                    dimAlpha = 0.50f,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    feather = true,
+                                    rise = false,
+                                )
+                            } else {
+                                Text(
+                                    text = line.text,
+                                    style = lineStyle,
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            line.background?.let { backing ->
+                                val cleanBacking = remember(backing) { backing.withoutBracketPunctuation() }
+                                val backingDue by remember(backing, clock) {
+                                    derivedStateOf {
+                                        val now = clock.longValue
+                                        now >= backing.timeMs - MINI_BACKING_LEAD_MS && now < backing.endMs
+                                    }
+                                }
+                                val backingWanted = if (backing.isWordSynced) {
+                                    isActive && backingDue
+                                } else {
+                                    isActive
+                                }
+                                val backingAlpha by animateFloatAsState(
+                                    targetValue = if (backingWanted) MINI_BACKING_ALPHA else MINI_BACKING_ALPHA * 0.65f,
+                                    animationSpec = if (reduceAnimation) snap() else tween(MINI_LYRIC_SETTLE_MS, easing = MINI_LYRIC_EASING),
+                                    label = "miniBackingAlpha",
+                                )
+                                val backingStyle = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = fontFamily,
+                                    fontSize = if (isActive) 14.5.sp else 12.5.sp,
+                                    lineHeight = if (isActive) 19.sp else 16.sp,
+                                    fontWeight = inactiveWeight,
+                                )
+                                if (isActive && cleanBacking.isWordSynced) {
+                                    SweptLyricLine(
+                                        line = cleanBacking,
+                                        clock = clock,
+                                        style = backingStyle,
+                                        dimAlpha = 0.50f,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        feather = true,
+                                        rise = false,
+                                        modifier = Modifier.graphicsLayer { alpha = backingAlpha },
+                                    )
+                                } else {
+                                    Text(
+                                        text = cleanBacking.text,
+                                        style = backingStyle,
+                                        color = Color.White,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.graphicsLayer { alpha = backingAlpha },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

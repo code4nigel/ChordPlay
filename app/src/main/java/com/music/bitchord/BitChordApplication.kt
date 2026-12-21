@@ -95,6 +95,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
                 }
             }
             com.music.bitchord.data.TrackLog.toSession(level, tag, message, error)
+            com.music.bitchord.data.diagnostics.CrashDiagnostics.recordBreadcrumb("debug.$tag", level, message)
+        }
+        com.music.bitchord.data.TrackLog.breadcrumbSink = { level, tag, message ->
+            com.music.bitchord.data.diagnostics.CrashDiagnostics.recordBreadcrumb("track.$tag", level, message)
         }
         if (!BuildConfig.DEBUG) {
             // R8 strips android.util.Log from a release build (proguard-rules.pro);
@@ -165,6 +169,14 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        com.music.bitchord.data.diagnostics.CrashDiagnostics.initIfEnabled(
+            this,
+            AppSettings.crashDiagnosticsEnabled.value,
+        )
+        com.music.bitchord.data.settings.SongAudioFx.install(this)
+        com.music.bitchord.data.CanvasAudioFixStore.install(this)
+        com.music.bitchord.data.SongMetadataFixStore.install(this)
+        com.music.bitchord.ui.components.AudioEffects.install()
         com.music.bitchord.data.NetworkMonitor.start(this)
         com.music.bitchord.data.podcasts.KnownEpisodes.init(this)
         com.music.bitchord.data.podcasts.EpisodeProgress.init(this)

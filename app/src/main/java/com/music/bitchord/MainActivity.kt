@@ -317,6 +317,9 @@ import com.music.bitchord.ui.theme.rememberArtworkPalette
 import com.music.bitchord.ui.utils.containSheetGestures
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.pointerInput
+import com.music.bitchord.ui.components.DialToastHost
+import com.music.bitchord.ui.components.DialToasts
+import com.music.bitchord.ui.components.ToastGlyph
 import com.music.bitchord.ui.components.SongActionsMenu
 import com.music.bitchord.ui.components.SongActionsPresentation
 import com.music.bitchord.ui.components.SongActionsSheet
@@ -737,6 +740,28 @@ class MainActivity : AppCompatActivity() {
                     androidx.compose.runtime.withFrameNanos { }
                     splashHydrationReady.set(true)
                 }
+                LaunchedEffect(Unit) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    if (com.music.bitchord.ui.launch.LaunchRevealState.irisSettled.value) {
+                        launchAnimDone = true
+                        return@LaunchedEffect
+                    }
+                    kotlinx.coroutines.delay(
+                        com.music.bitchord.ui.launch.ChordPlayLaunchTimings.SPLASH_EXIT_CALLBACK_TIMEOUT_MS,
+                    )
+                    if (!com.music.bitchord.ui.launch.LaunchRevealState.splashExitStarted.value) {
+                        com.music.bitchord.ui.launch.LaunchRevealState.settleIfUnsettled()
+                        launchAnimDone = true
+                        return@LaunchedEffect
+                    }
+                    val remaining = com.music.bitchord.ui.launch.ChordPlayLaunchTimings.LAUNCH_REVEAL_FAILSAFE_MS -
+                        com.music.bitchord.ui.launch.ChordPlayLaunchTimings.SPLASH_EXIT_CALLBACK_TIMEOUT_MS
+                    if (remaining > 0L) {
+                        kotlinx.coroutines.delay(remaining)
+                    }
+                    com.music.bitchord.ui.launch.LaunchRevealState.settleIfUnsettled()
+                    launchAnimDone = true
+                }
                 LaunchedEffect(showOnboarding) {
                     if (showOnboarding) {
                         com.music.bitchord.ui.launch.LaunchRevealState.markIrisSettled()
@@ -795,13 +820,18 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             return false
         }
+        if (savedInstanceState != null) {
+            com.music.bitchord.ui.launch.LaunchRevealState.markIrisSettled()
+            return true
+        }
         val showOnboarding = OnboardingState.shouldShow(this)
         val reducedMotion = AppSettings.reduceAnimation.value ||
             AppSettings.disableInfiniteLoops.value ||
             !android.animation.ValueAnimator.areAnimatorsEnabled()
-        val nativeIrisEligible = savedInstanceState == null && !showOnboarding && !reducedMotion
+        val nativeIrisEligible = !showOnboarding && !reducedMotion
 
         splashScreen.setOnExitAnimationListener { splashProvider ->
+            com.music.bitchord.ui.launch.LaunchRevealState.markSplashExitStarted()
             val decor = window.decorView as? android.view.ViewGroup
             if (decor == null || !nativeIrisEligible) {
                 splashProvider.view.animate()
@@ -2439,7 +2469,9 @@ private fun BitChordApp(
                     playbackSourceId = current?.playbackSourceId,
                 ).asQueueEntry(QueueTier.USER_QUEUE, forceNewId = true)
                 it.addMediaItem(at, queued.toMediaItem())
-                showQueueNotice(context.getString(R.string.song_added_to_queue))
+                val queuedMsg = context.getString(R.string.song_added_to_queue)
+                DialToasts.show(queuedMsg, ToastGlyph.DONE)
+                showQueueNotice(queuedMsg)
             }
         }
     }
@@ -2469,7 +2501,9 @@ private fun BitChordApp(
                     playbackSourceId = current?.playbackSourceId,
                 ).asQueueEntry(QueueTier.USER_QUEUE, forceNewId = true)
                 it.addMediaItem(at, queued.toMediaItem())
-                showQueueNotice(context.getString(R.string.song_will_play_next))
+                val playNextMsg = context.getString(R.string.song_will_play_next)
+                DialToasts.show(playNextMsg, ToastGlyph.DONE)
+                showQueueNotice(playNextMsg)
             }
         }
     }
@@ -2596,6 +2630,7 @@ private fun BitChordApp(
                         toAdd.size,
                         toAdd.size,
                     )
+                    DialToasts.show(message, ToastGlyph.DONE)
                     showQueueNotice(message)
                 }
             }
@@ -3252,11 +3287,10 @@ private fun BitChordApp(
             // normally needs no toast — but a refused one leaves the row exactly
             // as it was, and a button that visibly does nothing is worse than a
             // long message. So this one is said whatever the count.
-            blocked -> Toast.makeText(
-                context,
+            blocked -> DialToasts.show(
                 context.getString(R.string.wifi_only_download_refusal),
-                Toast.LENGTH_LONG,
-            ).show()
+                ToastGlyph.WIFI_OFF,
+            )
             requested.size > 1 -> {
                 val message = if (songs.isEmpty()) {
                     context.getString(R.string.already_downloaded)
@@ -3267,8 +3301,15 @@ private fun BitChordApp(
                         songs.size,
                     )
                 }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                DialToasts.show(
+                    message,
+                    if (songs.isEmpty()) ToastGlyph.INFO else ToastGlyph.DOWNLOAD,
+                )
             }
+            songs.size == 1 -> DialToasts.show(
+                context.getString(R.string.toast_download_started),
+                ToastGlyph.DOWNLOAD,
+            )
         }
     }
     val startDownload: (List<Song>, DownloadTarget?) -> Unit = start@{ requested, from ->
@@ -3318,7 +3359,14 @@ private fun BitChordApp(
         when (action) {
             SongSwipeAction.PLAY_NEXT -> playNext(song)
             SongSwipeAction.ADD_TO_QUEUE -> addToQueue(song)
-            SongSwipeAction.TOGGLE_LIKE -> viewModel.toggleLike(song.videoId)
+            SongSwipeAction.TOGGLE_LIKE -> {
+                val wasLiked = viewModel.likeStatusOf(song.videoId) == LikeStatus.LIKE
+                viewModel.toggleLike(song.videoId)
+                DialToasts.show(
+                    context.getString(if (wasLiked) R.string.toast_unliked else R.string.toast_liked),
+                    if (wasLiked) ToastGlyph.REMOVED else ToastGlyph.DONE,
+                )
+            }
             SongSwipeAction.DOWNLOAD -> downloadSong(song)
             SongSwipeAction.REMOVE_FROM_PLAYLIST ->
                 showQueueNotice(context.getString(R.string.cannot_remove_not_in_playlist))
@@ -3621,7 +3669,16 @@ private fun BitChordApp(
             autoplayEnabled = autoplayEnabled,
             signedIn = signedIn,
             likeStatus = likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT,
-            onToggleLike = { viewModel.toggleLike(song.videoId) },
+            onToggleLike = {
+                val wasLiked = (likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT) == LikeStatus.LIKE
+                viewModel.toggleLike(song.videoId)
+                if (signedIn) {
+                    DialToasts.show(
+                        context.getString(if (wasLiked) R.string.toast_unliked else R.string.toast_liked),
+                        if (wasLiked) ToastGlyph.REMOVED else ToastGlyph.DONE,
+                    )
+                }
+            },
             // The service owns both the queue and the Shuffle state. Keeping
             // the toggle on that side prevents the UI from changing the icon
             // before its asynchronous reorder command has actually landed.
@@ -4093,6 +4150,18 @@ private fun BitChordApp(
                     showReplay -> "replay"
                     detail != null -> detail.browseId
                     else -> "$TAB_KEY$selectedTab"
+                }
+                LaunchedEffect(pageDestination) {
+                    val label = if (detail != null && pageDestination == detail.browseId) {
+                        "detail"
+                    } else {
+                        pageDestination
+                    }
+                    com.music.bitchord.data.diagnostics.CrashDiagnostics.recordBreadcrumb(
+                        "ui.lifecycle",
+                        'I',
+                        "route:$label",
+                    )
                 }
                 AnimatedContent(
                     targetState = pageDestination,
@@ -4718,7 +4787,9 @@ private fun BitChordApp(
                                             if (removal.accountId == activeAccountId && removal.profileId == activeProfileId) {
                                                 viewModel.removeFromPlaylist(removal.browseId, removal.song) { removed ->
                                                     val message = if (removed) R.string.song_removed_from_playlist else R.string.playlist_song_remove_failed
-                                                    showQueueNotice(context.getString(message))
+                                                    val text = context.getString(message)
+                                                    DialToasts.show(text, if (removed) ToastGlyph.REMOVED else ToastGlyph.ERROR)
+                                                    showQueueNotice(text)
                                                 }
                                             }
                                         } else {
@@ -6668,7 +6739,16 @@ private fun BitChordApp(
                     },
                 // The sheet stays up for a rating: it shows the new state
                 // in place, and people often thumb a song and then queue it.
-                onToggleLike = { viewModel.toggleLike(song.videoId) },
+                onToggleLike = {
+                val wasLiked = (likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT) == LikeStatus.LIKE
+                viewModel.toggleLike(song.videoId)
+                if (signedIn) {
+                    DialToasts.show(
+                        context.getString(if (wasLiked) R.string.toast_unliked else R.string.toast_liked),
+                        if (wasLiked) ToastGlyph.REMOVED else ToastGlyph.DONE,
+                    )
+                }
+            },
                 onToggleDislike = {
                     val previousStatus = viewModel.toggleDislike(song.videoId)
                     if (
@@ -6796,6 +6876,16 @@ private fun BitChordApp(
                     null
                 },
                 onLyricsOffset = null,
+                onOpenAudioEffects = if (fromPlayer || controller?.currentMediaItem != null) {
+                    {
+                        songActions = null
+                        com.music.bitchord.ui.components.AudioEffects.open(null)
+                    }
+                } else {
+                    null
+                },
+                showSongFixes = fromPlayer,
+                onDismissMenu = { songActions = null },
                 onOpenComments = if (fromPlayer && song.localUri == null &&
                     com.music.bitchord.data.comments.TrackCommentsRepository.isValidYouTubeVideoId(song.videoId)
                 ) {
@@ -6862,18 +6952,24 @@ private fun BitChordApp(
                         onCommit = { toAdd, toRemove ->
                             target?.let { song ->
                                 viewModel.updatePlaylistsForSong(toAdd, toRemove, song) { added, removed, alreadyThere, failed ->
-                                    showQueueNotice(
-                                        when {
-                                            added > 0 && removed > 0 -> context.getString(R.string.playlists_updated)
-                                            added > 1 -> context.resources.getQuantityString(
-                                                R.plurals.added_to_playlists_notice, added, added,
-                                            )
-                                            added == 1 -> context.getString(R.string.song_added_to_playlist)
-                                            removed > 0 -> context.getString(R.string.song_removed_from_playlist)
-                                            alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
-                                            else -> context.getString(R.string.failed)
-                                        },
-                                    )
+                                    val text = when {
+                                        added > 0 && removed > 0 -> context.getString(R.string.playlists_updated)
+                                        added > 1 -> context.resources.getQuantityString(
+                                            R.plurals.added_to_playlists_notice, added, added,
+                                        )
+                                        added == 1 -> context.getString(R.string.song_added_to_playlist)
+                                        removed > 0 -> context.getString(R.string.song_removed_from_playlist)
+                                        alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
+                                        else -> context.getString(R.string.failed)
+                                    }
+                                    val glyph = when {
+                                        added > 0 -> ToastGlyph.DONE
+                                        removed > 0 -> ToastGlyph.REMOVED
+                                        alreadyThere > 0 && failed == 0 -> ToastGlyph.INFO
+                                        else -> ToastGlyph.ERROR
+                                    }
+                                    DialToasts.show(text, glyph)
+                                    showQueueNotice(text)
                                 }
                             }
                             dismissSongOverlay()
@@ -6881,17 +6977,22 @@ private fun BitChordApp(
                         onAdd = { picked ->
                             target?.let { song ->
                                 viewModel.addToPlaylists(picked, song) { added, alreadyThere, failed ->
-                                    showQueueNotice(
-                                        when {
-                                            added > 1 -> context.resources.getQuantityString(
-                                                R.plurals.added_to_playlists_notice, added, added,
-                                            )
-                                            added == 1 -> context.getString(R.string.song_added_to_playlist)
-                                            alreadyThere > 0 && failed == 0 ->
-                                                context.getString(R.string.song_already_in_playlist)
-                                            else -> context.getString(R.string.failed)
-                                        },
-                                    )
+                                    val text = when {
+                                        added > 1 -> context.resources.getQuantityString(
+                                            R.plurals.added_to_playlists_notice, added, added,
+                                        )
+                                        added == 1 -> context.getString(R.string.song_added_to_playlist)
+                                        alreadyThere > 0 && failed == 0 ->
+                                            context.getString(R.string.song_already_in_playlist)
+                                        else -> context.getString(R.string.failed)
+                                    }
+                                    val glyph = when {
+                                        added > 0 -> ToastGlyph.DONE
+                                        alreadyThere > 0 && failed == 0 -> ToastGlyph.INFO
+                                        else -> ToastGlyph.ERROR
+                                    }
+                                    DialToasts.show(text, glyph)
+                                    showQueueNotice(text)
                                 }
                             }
                             dismissSongOverlay()
@@ -7214,7 +7315,9 @@ private fun BitChordApp(
                     if (target.accountId == activeAccountId && target.profileId == activeProfileId) {
                         viewModel.removeFromPlaylist(target.browseId, target.song) { removed ->
                             val message = if (removed) R.string.song_removed_from_playlist else R.string.playlist_song_remove_failed
-                            showQueueNotice(context.getString(message))
+                            val text = context.getString(message)
+                            DialToasts.show(text, if (removed) ToastGlyph.REMOVED else ToastGlyph.ERROR)
+                            showQueueNotice(text)
                         }
                     }
                 },
@@ -7581,7 +7684,7 @@ private fun BitChordApp(
                         scope.launch {
                             val success = Downloads.deleteCollection(context, id)
                             if (success) {
-                                Toast.makeText(context, context.getString(R.string.delete_download), Toast.LENGTH_SHORT).show()
+                                DialToasts.show(context.getString(R.string.toast_download_removed), ToastGlyph.REMOVED)
                                 val currentOpen = detail?.browseId
                                 if (currentOpen != null) {
                                     val currentRecordId = Downloads.recordIdOf(currentOpen) ?: currentOpen
@@ -7887,6 +7990,24 @@ private fun BitChordApp(
             onDismiss = {
                 AudioImportLink.dismiss()
             },
+        )
+    }
+
+    com.music.bitchord.ui.components.AudioEffectsHost(hazeState = hazeState)
+    com.music.bitchord.ui.components.SongFixHost(
+        controller = controller,
+        currentSong = player.song,
+        hazeState = hazeState,
+        onNotice = { glyph, message -> DialToasts.show(message, glyph) },
+    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        DialToastHost(
+            atTop = true,
+            hazeState = hazeState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 8.dp, start = 16.dp, end = 16.dp),
         )
     }
 }

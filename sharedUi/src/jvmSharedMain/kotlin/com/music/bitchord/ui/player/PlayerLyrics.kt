@@ -727,6 +727,8 @@ internal fun SweptLyricLine(
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     glowAlpha: Float = 0f,
     glowRadius: Dp = GLOW_RADIUS,
     glowRoom: Dp = 0.dp,
@@ -849,8 +851,12 @@ internal fun SweptLyricLine(
             style = style,
             color = Color.White.copy(alpha = dimAlpha),
             maxLines = maxLines,
+            softWrap = softWrap,
             overflow = overflow,
-            onTextLayout = { layout = it },
+            onTextLayout = {
+                layout = it
+                onTextLayout?.invoke(it)
+            },
             modifier = riseAgainst(room),
         )
         if (glowAlpha > 0.01f) {
@@ -859,6 +865,7 @@ internal fun SweptLyricLine(
                 style = style,
                 color = Color.White,
                 maxLines = maxLines,
+                softWrap = softWrap,
                 overflow = overflow,
                 modifier = Modifier
                     .graphicsLayer { alpha = glowAlpha }
@@ -891,6 +898,7 @@ internal fun SweptLyricLine(
             style = style,
             color = Color.White,
             maxLines = maxLines,
+            softWrap = softWrap,
             overflow = overflow,
             // The feather erases into this layer, so the layer has to exist —
             // and only while it is being drawn. Every line carrying one would
@@ -2003,7 +2011,7 @@ internal fun LyricsPanel(
     // A newer line replaces an unfinished automatic scroll. Only a user's
     // browsing gesture should suspend following, not our own animation.
     val focusPosition = customStyle.highlightPosition
-    LaunchedEffect(focusLine, browsing, controlsOpen, active, focusPosition) {
+    LaunchedEffect(focusLine, browsing, controlsOpen, active, focusPosition, reduceAnimation) {
         if (active && isSynced && !browsing &&
             focusLine >= 0 && focusLine in lines.indices
         ) {
@@ -2012,7 +2020,7 @@ internal fun LyricsPanel(
             val itemSize = visible?.size ?: 0
             val targetY = ((vHeight * focusPosition.fraction) - (itemSize * 0.4f)).coerceAtLeast(0f)
             when {
-                !placed -> {
+                !placed || reduceAnimation -> {
                     listState.scrollToItem(focusLine, scrollOffset = -targetY.toInt())
                     placed = true
                 }
@@ -2133,10 +2141,10 @@ internal fun LyricsPanel(
             val step = distance.coerceAtMost(LINE_FALLOFF_ALPHA.lastIndex)
             val blur by animateDpAsState(
                 targetValue = when {
-                    !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
+                    !isSynced || reduceDynamicBlur || reduceAnimation || !lyricsBlur || browsing || isActive -> 0.dp
                     else -> LINE_FALLOFF_BLUR[step]
                 },
-                animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+                animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricBlur",
             )
             val lineAlpha by animateFloatAsState(
@@ -2148,35 +2156,35 @@ internal fun LyricsPanel(
                     browsing -> BROWSING_ALPHA
                     else -> LINE_FALLOFF_ALPHA[step]
                 },
-                animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+                animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricAlpha",
             )
             if (line.isGap) {
-                // A break counts itself out rather than being marked: three
-                // dots lighting in turn across the interlude, so a long one
-                // reads as time running down instead of a symbol parked on
-                // screen waiting for the singing to come back.
+                // Collapse consecutive gap stamps into one break row, shown on the
+                // last stamp so the clock marks it active (Dial parity).
+                if (lines.getOrNull(index + 1)?.isGap == true) return@itemsIndexed
+                var breakStart = index
+                while (breakStart > 0 && lines[breakStart - 1].isGap) breakStart--
+                val from = lines[breakStart].timeMs
                 val until = lines.getOrNull(index + 1)?.timeMs ?: line.endMs
                 // How far through the break the song is, held at 0 before it and
                 // 1 after: the dots read the clock only while it is running, so
                 // a break that is not playing never redraws — see SweptLyricLine.
-                val gapFill = remember(line, until, clock) {
+                val gapFill = remember(from, until, clock) {
                     derivedStateOf(structuralEqualityPolicy()) {
                         val now = clock.longValue
                         when {
-                            now <= line.timeMs -> 0f
+                            now <= from -> 0f
                             now >= until -> 1f
                             else -> GAP_RUNNING
                         }
                     }
                 }
-                // The row itself opens and closes with the break, so the list
-                // carries no dead space through the verses either side of it —
-                // which is also what stops the panel scrolling past a hole to
-                // reach the next line that is actually sung.
+                // Keep the row height fixed so surrounding lines never jump vertically
+                // when entering or leaving a musical break (Dial parity).
                 val swell by animateFloatAsState(
                     targetValue = if (isActive) 1f else 0f,
-                    animationSpec = tween(
+                    animationSpec = if (reduceAnimation) snap() else tween(
                         durationMillis = if (isActive) 400 else 350,
                         easing = LYRIC_EASING,
                     ),
@@ -2186,7 +2194,7 @@ internal fun LyricsPanel(
                 Box(
                     contentAlignment = Alignment.CenterStart,
                     modifier = Modifier
-                        .height((GAP_ROW_HEIGHT + GAP_ROW_SPACING) * swell)
+                        .height(GAP_ROW_HEIGHT + GAP_ROW_SPACING)
                         .clipToBounds(),
                 ) {
                 Box(
@@ -2196,7 +2204,7 @@ internal fun LyricsPanel(
                         // A gap is nothing to pick, so it only ever seeks — and
                         // not even that while a pick is open, where a stray tap
                         // in the silence would jump the song.
-                        .clickable(enabled = isSynced && !picking) { onSeekToLine(line.timeMs) }
+                        .clickable(enabled = isSynced && !picking) { onSeekToLine(from) }
                         // Matches the inset every sung line carries, so the
                         // rhythm of the list doesn't break at a break.
                         .padding(GLOW_ROOM)
@@ -2209,15 +2217,15 @@ internal fun LyricsPanel(
                             scaleX = grow
                             scaleY = grow
                             transformOrigin = TransformOrigin(0f, 0.5f)
-                            alpha = lineAlpha * swell
+                            alpha = lineAlpha
                         }
                         .drawBehind {
                             // Read here rather than in composition: the fill
                             // moves every frame, and this way a break costs a
                             // redraw of three circles, not a recomposition.
-                            val span = (until - line.timeMs).coerceAtLeast(1L)
+                            val span = (until - from).coerceAtLeast(1L)
                             val through = gapFill.value.takeUnless { it == GAP_RUNNING }
-                                ?: ((clock.longValue - line.timeMs).toFloat() / span).coerceIn(0f, 1f)
+                                ?: ((clock.longValue - from).toFloat() / span).coerceIn(0f, 1f)
                             val radius = GAP_DOT_SIZE.toPx() / 2f
                             val stride = (GAP_DOT_SIZE + GAP_DOT_GAP).toPx()
                             repeat(GAP_DOTS) { dot ->
@@ -2280,7 +2288,7 @@ internal fun LyricsPanel(
                         isActive -> 1f
                         else -> INACTIVE_SCALE
                     },
-                    animationSpec = tween(
+                    animationSpec = if (reduceAnimation) snap() else tween(
                         durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS,
                         easing = LYRIC_EASING,
                     ),
@@ -2291,7 +2299,7 @@ internal fun LyricsPanel(
                 // light going down as the next one's comes up.
                 val glow by animateFloatAsState(
                     targetValue = if (isActive && glowing) GLOW_ALPHA else 0f,
-                    animationSpec = tween(durationMillis = 420),
+                    animationSpec = if (reduceAnimation) snap() else tween(durationMillis = 420),
                     label = "lyricGlow",
                 )
                 // No width held back for the swell any more: nothing draws past
@@ -2762,7 +2770,7 @@ private fun String.differsFrom(original: String): Boolean =
  * words against the text it draws, and a sweep reading "(echoed" against a
  * line reading "echoed" would search for a substring that is no longer there.
  */
-private fun LyricLine.withoutBracketPunctuation(): LyricLine = copy(
+internal fun LyricLine.withoutBracketPunctuation(): LyricLine = copy(
     text = text.stripParens(),
     words = words.mapNotNull { word -> word.withoutChars { it == '(' || it == ')' } },
 )
@@ -2884,24 +2892,63 @@ private fun CurrentLyricLine(
             },
             label = "currentLyricTransition",
             modifier = Modifier.weight(1f, fill = false),
-        ) { (_, lineItem, lineText) ->
+        ) { (itemIndex, lineItem, lineText) ->
             val itemInstrumental = lineItem == null || lineItem.isGap
             val swept = lineItem?.takeIf { !itemInstrumental && it.isWordSynced }
+            val nextStartMs = lines.getOrNull(itemIndex + 1)?.timeMs
+            val itemEndMs = nextStartMs ?: maxOf(durationMs, lineItem?.endMs ?: 0L, lineItem?.timeMs ?: 0L)
             if (swept != null) {
-                SweptLyricLine(
-                    line = swept,
-                    clock = clock,
-                    style = resolvedStyle,
-                    dimAlpha = UNSUNG_ALPHA_STRIP,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    rise = false,
-                )
+                var wordBounds by remember(swept) { mutableStateOf<List<WordSpanBounds>>(emptyList()) }
+                MarqueeLyricViewport(
+                    offsetPx = { textW, viewW ->
+                        computeWordSyncedMarqueeOffset(
+                            nowMs = clock.longValue,
+                            words = wordBounds,
+                            textWidthPx = textW,
+                            viewportWidthPx = viewW,
+                        )
+                    },
+                    reduceAnimation = reduceAnimation,
+                ) {
+                    SweptLyricLine(
+                        line = swept,
+                        clock = clock,
+                        style = resolvedStyle,
+                        dimAlpha = UNSUNG_ALPHA_STRIP,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Visible,
+                        onTextLayout = { wordBounds = buildWordSpanBounds(swept, it) },
+                        rise = false,
+                    )
+                }
+            } else if (!itemInstrumental && lineItem != null) {
+                MarqueeLyricViewport(
+                    offsetPx = { textW, viewW ->
+                        computeLineSyncedMarqueeOffset(
+                            nowMs = clock.longValue,
+                            lineStartMs = lineItem.timeMs,
+                            lineEndMs = itemEndMs,
+                            textWidthPx = textW,
+                            viewportWidthPx = viewW,
+                        )
+                    },
+                    reduceAnimation = reduceAnimation,
+                ) {
+                    Text(
+                        text = lineText,
+                        style = resolvedStyle,
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Visible,
+                    )
+                }
             } else {
                 Text(
                     text = lineText,
                     style = resolvedStyle,
-                    color = if (itemInstrumental) Color.White.copy(alpha = 0.5f) else Color.White,
+                    color = Color.White.copy(alpha = 0.5f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

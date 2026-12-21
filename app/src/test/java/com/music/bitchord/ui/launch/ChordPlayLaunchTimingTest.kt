@@ -78,9 +78,32 @@ class ChordPlayLaunchTimingTest {
     fun launchRevealStateTransitionsCleanlyOnResetAndSettle() {
         LaunchRevealState.reset()
         assertFalse(LaunchRevealState.irisSettled.value)
+        assertFalse(LaunchRevealState.splashExitStarted.value)
+        LaunchRevealState.markSplashExitStarted()
+        assertTrue(LaunchRevealState.splashExitStarted.value)
         LaunchRevealState.markIrisSettled()
         assertTrue(LaunchRevealState.irisSettled.value)
         LaunchRevealState.reset()
         assertFalse(LaunchRevealState.irisSettled.value)
+        assertFalse(LaunchRevealState.splashExitStarted.value)
+    }
+
+    @Test
+    fun launchRevealSettleIfUnsettledIsIdempotentFallback() {
+        LaunchRevealState.reset()
+        assertTrue(LaunchRevealState.settleIfUnsettled())
+        assertTrue(LaunchRevealState.irisSettled.value)
+        assertFalse(LaunchRevealState.settleIfUnsettled())
+        assertTrue(LaunchRevealState.irisSettled.value)
+    }
+
+    @Test
+    fun failSafeTimeoutConstantsCoverSplashAndIris() {
+        assertTrue(ChordPlayLaunchTimings.SPLASH_EXIT_CALLBACK_TIMEOUT_MS > 0L)
+        val totalAnimMs = ChordPlayLaunchTimings.STAGE_1_PULSE_MS + ChordPlayLaunchTimings.STAGE_2_IRIS_MS
+        assertTrue(
+            "Fail-safe ${ChordPlayLaunchTimings.LAUNCH_REVEAL_FAILSAFE_MS}ms should exceed total animation ${totalAnimMs}ms",
+            ChordPlayLaunchTimings.LAUNCH_REVEAL_FAILSAFE_MS > totalAnimMs,
+        )
     }
 }
