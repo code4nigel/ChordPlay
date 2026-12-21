@@ -13,77 +13,262 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
+ * Pure priority, caching, upgrade-only retry, and cancellation logic backing
+ * [CanvasRepository], extracted so it can be unit-tested without Android or network I/O.
+ */
+internal class CanvasLookupEngine(
+    private val lookupProvider: suspend (CanvasProvider, String, String, String?) -> CanvasArtwork?,
+    private val spotifyConfigured: () -> Boolean,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val fallbackRetryTtlMs: Long = FALLBACK_RETRY_TTL_MS,
+    private val cacheSize: Int = CACHE_SIZE,
+) {
+    private class LookupHit(
+        val artwork: CanvasArtwork,
+        val providerIndex: Int,
+        val isTopPriority: Boolean,
+    )
+
+    private class Entry(
+        val artwork: CanvasArtwork?,
+        val withAlbum: Boolean,
+        val providerIndex: Int,
+        val isTopPriorityHit: Boolean,
+        val cachedAtMs: Long,
+    )
+
+    private val cache = object : LinkedHashMap<String, Entry>(cacheSize, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) =
+            size > cacheSize
+    }
+
+    // Skipping through a queue fires a lookup per track. Serialising them
+    // keeps four providers' worth of requests off the wire at once, and means
+    // a track that was already resolved by the time its turn comes up is
+    // answered from the cache instead of fetched again.
+    private val lock = Mutex()
+
+    suspend fun resolve(
+        baseKey: String,
+        title: String,
+        artist: String,
+        album: String?,
+        order: List<CanvasProvider>,
+        accept: (CanvasArtwork) -> Boolean,
+    ): CanvasArtwork? {
+        if (order.isEmpty()) return null
+        val key = cacheKey(baseKey, order)
+        val withAlbum = album != null
+        val effectiveTopIndex = order.indexOfFirst {
+            it != CanvasProvider.SPOTIFY || spotifyConfigured()
+        }.coerceAtLeast(0)
+
+        return lock.withLock {
+            val now = nowMs()
+            val previous = synchronized(cache) { cache[key] }
+            if (previous != null && previous.reusable(withAlbum, now)) {
+                Log.d(
+                    TAG,
+                    "cache hit for $baseKey (provider=${order.getOrNull(previous.providerIndex)}, " +
+                        "top=${previous.isTopPriorityHit}, order=${order.joinToString(",")})",
+                )
+                return@withLock previous.artwork
+            }
+
+            val maxIndexExclusive = if (previous?.artwork != null) {
+                previous.providerIndex
+            } else {
+                order.size
+            }
+            if (maxIndexExclusive <= 0) {
+                return@withLock previous?.artwork
+            }
+
+            val hit = withContext(Dispatchers.IO) {
+                firstHit(
+                    order = order,
+                    maxIndexExclusive = maxIndexExclusive,
+                    effectiveTopIndex = effectiveTopIndex,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    accept = accept,
+                )
+            }
+
+            if (hit != null) {
+                if (previous?.artwork != null && hit.providerIndex < previous.providerIndex) {
+                    Log.d(
+                        TAG,
+                        "upgraded $baseKey from ${order.getOrNull(previous.providerIndex)} " +
+                            "to ${order[hit.providerIndex]} (order=${order.joinToString(",")})",
+                    )
+                } else {
+                    Log.d(
+                        TAG,
+                        "resolved $baseKey via ${order[hit.providerIndex]} " +
+                            "(top=${hit.isTopPriority}, order=${order.joinToString(",")})",
+                    )
+                }
+                synchronized(cache) {
+                    cache[key] = Entry(
+                        artwork = hit.artwork,
+                        withAlbum = withAlbum,
+                        providerIndex = hit.providerIndex,
+                        isTopPriorityHit = hit.isTopPriority,
+                        cachedAtMs = nowMs(),
+                    )
+                }
+                return@withLock hit.artwork
+            }
+
+            if (previous?.artwork != null) {
+                synchronized(cache) {
+                    cache[key] = Entry(
+                        artwork = previous.artwork,
+                        withAlbum = withAlbum || previous.withAlbum,
+                        providerIndex = previous.providerIndex,
+                        isTopPriorityHit = previous.isTopPriorityHit,
+                        cachedAtMs = nowMs(),
+                    )
+                }
+                return@withLock previous.artwork
+            }
+
+            synchronized(cache) {
+                cache[key] = Entry(
+                    artwork = null,
+                    withAlbum = withAlbum,
+                    providerIndex = order.size,
+                    isTopPriorityHit = false,
+                    cachedAtMs = nowMs(),
+                )
+            }
+            null
+        }
+    }
+
+    fun cached(baseKey: String, order: List<CanvasProvider>): CanvasArtwork? {
+        if (order.isEmpty()) return null
+        val key = cacheKey(baseKey, order)
+        return synchronized(cache) { cache[key]?.artwork }
+    }
+
+    fun forget(prefix: String, albumPrefix: String?) {
+        synchronized(cache) {
+            val it = cache.entries.iterator()
+            while (it.hasNext()) {
+                val k = it.next().key
+                if (k.startsWith(prefix) || (albumPrefix != null && k.startsWith(albumPrefix))) {
+                    it.remove()
+                }
+            }
+        }
+    }
+
+    fun clear() {
+        synchronized(cache) { cache.clear() }
+    }
+
+    private fun Entry.reusable(withAlbum: Boolean, nowMs: Long): Boolean = when {
+        artwork != null && isTopPriorityHit -> true
+        artwork != null -> !(withAlbum && !this.withAlbum) && (nowMs - cachedAtMs) < fallbackRetryTtlMs
+        else -> this.withAlbum || !withAlbum
+    }
+
+    private suspend fun firstHit(
+        order: List<CanvasProvider>,
+        maxIndexExclusive: Int,
+        effectiveTopIndex: Int,
+        title: String,
+        artist: String,
+        album: String?,
+        accept: (CanvasArtwork) -> Boolean,
+    ): LookupHit? {
+        for (index in 0 until maxIndexExclusive) {
+            val provider = order[index]
+            if (provider == CanvasProvider.SPOTIFY && !spotifyConfigured()) continue
+            val found = try {
+                lookupProvider(provider, title, artist, album)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.d(TAG, "$provider failed: ${t.message}")
+                null
+            } ?: continue
+            if (!accept(found)) {
+                Log.d(TAG, "$provider rejected '${found.title}' by '${found.artist}'")
+                continue
+            }
+            return LookupHit(
+                artwork = found,
+                providerIndex = index,
+                isTopPriority = index <= effectiveTopIndex,
+            )
+        }
+        return null
+    }
+
+    /** Priority and enabled sources are part of the question, so changes never reuse another answer. */
+    private fun cacheKey(base: String, order: List<CanvasProvider>): String =
+        "$base|order=${order.joinToString(",") { it.name }}"
+
+    companion object {
+        private const val TAG = "CanvasRepository"
+        const val CACHE_SIZE = 64
+        const val FALLBACK_RETRY_TTL_MS = 60_000L
+    }
+}
+
+/**
  * Finds the looping video that belongs behind a track's or a release's cover
  * art — Spotify's Canvas, Apple's motion artwork.
  *
- * Four sources, asked in turn until one answers. They cover genuinely
- * different ground rather than being four routes to the same catalogue:
- * Apple has the most, Tidal has square covers on a lot of what Apple misses,
- * the community index is the only one that reaches back catalogue, and
- * Spotify has the original Canvas but needs the listener's own session
- * cookie to reach (see [SpotifyCanvas]) and is a free no-op without one.
- * Spotify goes last by default even once it's set up: it's the heaviest of the
- * four to reach (an offscreen WebView, not just a request) and the other three
- * between them already cover most of what it would have answered. The Spotify
- * integration setting can deliberately put it first when its original Canvas
- * is more important to the listener than that lookup cost.
+ * Four sources, asked in the listener's configured priority order until one
+ * answers. They cover genuinely different ground rather than being four routes
+ * to the same catalogue: Apple has the most, Tidal has square covers on a lot
+ * of what Apple misses, the community index is the only one that reaches back
+ * catalogue, and Spotify has the original Canvas when the listener's `sp_dc`
+ * cookie is configured (see [SpotifyCanvas]).
  *
- * Every one of them is a public endpoint belonging to someone else, reached
- * without an account, and all of them will confidently answer a search with
- * the wrong record. So the shape of this is: ask, then re-check the answer
- * against what was asked for ([CanvasArtwork.matches]), and treat any failure
- * — network, parse, mismatch — as simply no canvas. The still art is always
- * underneath, so nothing here can break the player or the album page.
- *
- * Results are cached, misses included: nothing having a canvas is the common
- * case, and without negative caching every revisit would pay for three
- * lookups again to learn the same thing.
+ * Results are cached, misses included. Fallback hits (from a lower-priority
+ * provider than the effective #1 source) are provisional and retry only
+ * strictly higher-priority providers when album metadata arrives or after
+ * [CanvasLookupEngine.FALLBACK_RETRY_TTL_MS].
  */
 object CanvasRepository {
 
     private const val TAG = "CanvasRepository"
-    private const val CACHE_SIZE = 64
-    private const val FALLBACK_RETRY_TTL_MS = 60_000L
 
-    private class LookupHit(val artwork: CanvasArtwork, val isTopPriority: Boolean)
-
-    /**
-     * A settled answer for one track or release.
-     *
-     * [withAlbum] records whether the album name was known when this was
-     * worked out. It is the one thing that can turn a miss into a hit later:
-     * the album is what makes the catalogue searches land, and on the player
-     * it resolves a beat after the track starts. A miss reached without it is
-     * therefore provisional; everything else is final.
-     *
-     * [isTopPriorityHit] marks whether [artwork] came from the listener's #1
-     * provider. Fallback hits are provisional so a higher-priority source
-     * (e.g. Spotify) can upgrade them once album metadata arrives or after
-     * [FALLBACK_RETRY_TTL_MS].
-     */
-    private class Entry(
-        val artwork: CanvasArtwork?,
-        val withAlbum: Boolean,
-        val isTopPriorityHit: Boolean,
-        val cachedAtMs: Long = System.currentTimeMillis(),
+    private val trackEngine = CanvasLookupEngine(
+        lookupProvider = { provider, title, artist, album ->
+            when (provider) {
+                CanvasProvider.SPOTIFY -> SpotifyCanvas.search(title, artist, album)
+                CanvasProvider.APPLE_MUSIC -> AppleMusicCanvas.search(title, artist, album)
+                CanvasProvider.TIDAL -> TidalCanvas.search(title, artist, album)
+                CanvasProvider.COMMUNITY -> CommunityCanvas.search(title, artist, album)
+            }
+        },
+        spotifyConfigured = { AppSettings.spotifySpdcToken.value.isNotBlank() },
     )
 
-    private val cache = object : LinkedHashMap<String, Entry>(CACHE_SIZE, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) =
-            size > CACHE_SIZE
-    }
-
-    // Skipping through a queue fires a lookup per track. Serialising them
-    // keeps three providers' worth of requests off the wire at once, and means
-    // a track that was already resolved by the time its turn comes up is
-    // answered from the cache instead of fetched again.
-    private val lock = Mutex()
+    private val albumEngine = CanvasLookupEngine(
+        lookupProvider = { provider, album, artist, _ ->
+            when (provider) {
+                CanvasProvider.SPOTIFY -> SpotifyCanvas.searchAlbum(album, artist)
+                CanvasProvider.APPLE_MUSIC -> AppleMusicCanvas.searchAlbum(album, artist)
+                CanvasProvider.TIDAL -> TidalCanvas.searchAlbum(album, artist)
+                CanvasProvider.COMMUNITY -> CommunityCanvas.searchAlbum(album, artist)
+            }
+        },
+        spotifyConfigured = { AppSettings.spotifySpdcToken.value.isNotBlank() },
+    )
 
     /**
      * The canvas for [song], or null when there isn't one. Never throws.
      *
      * A local file with no catalogue identity (no [Song.videoId]) is answered
-     * as a miss without a request — there is nothing to search on.  Downloaded
+     * as a miss without a request — there is nothing to search on. Downloaded
      * tracks carry a videoId and full metadata, so they get the same canvas
      * lookup as streaming ones; network guards live in the caller
      * ([NowPlayingScreen], which checks [AppSettings.canvasOverCellular]).
@@ -139,49 +324,38 @@ object CanvasRepository {
         // Only skip when there is no catalogue identity to search on.
         if (song.videoId.isBlank() && (song.localUri != null || song.localPath != null)) return null
 
-        val title = song.title.cleaned()
-        val artist = song.artist.cleaned()
+        val title = song.title.cleanedForCanvas()
+        val artist = song.artist.cleanedForCanvas()
         if (title.isBlank() || artist.isBlank()) return null
 
-        // Keyed on the track alone. The album is deliberately not part of
-        // this: it arrives after the player opens, and keying on it made the
-        // late arrival look like a different question and run the whole chain
-        // a second time. [reusable] decides when the earlier answer still
-        // stands instead.
         val album = song.albumName
         val order = AppSettings.activeCanvasProviders()
         if (order.isEmpty()) return null
-        val key = cacheKey("song|${song.videoId}", order)
 
-        return resolve(key, album != null) {
-            val lookups: List<suspend () -> CanvasArtwork?> = order.map { provider ->
-                when (provider) {
-                    CanvasProvider.SPOTIFY -> suspend { SpotifyCanvas.search(title, artist, album) }
-                    CanvasProvider.APPLE_MUSIC -> suspend { AppleMusicCanvas.search(title, artist, album) }
-                    CanvasProvider.TIDAL -> suspend { TidalCanvas.search(title, artist, album) }
-                    CanvasProvider.COMMUNITY -> suspend { CommunityCanvas.search(title, artist, album) }
-                }
-            }
-            firstHit(*lookups.toTypedArray()) { it.matches(title, artist, album) }
-        }
+        return trackEngine.resolve(
+            baseKey = "song|${song.videoId}",
+            title = title,
+            artist = artist,
+            album = album,
+            order = order,
+        ) { it.matches(title, artist, album) }
     }
 
     /**
      * A canvas already worked out for [song], without going near the network.
      *
-     * Lets a caller paint what it knows before it starts waiting on anything —
-     * reopening the player on a track resolved a minute ago should not go
-     * through the settling delay again to arrive back at the same clip.
+     * Respects per-song [CanvasAudioFixes] overrides so a hidden, paired-video,
+     * or album-art override never briefly paints a stale track canvas.
      */
     fun cached(song: Song): CanvasArtwork? {
         if (song.isVideo || song.isLive) return null
+        val fixes = com.music.bitchord.data.CanvasAudioFixes.state.value
+        if (fixes.pairedVideo[song.videoId] != null) return null
+        if (song.videoId in fixes.albumArtCanvas) return null
+        if (song.videoId in fixes.hiddenCanvas) return null
         val order = AppSettings.activeCanvasProviders()
         if (order.isEmpty()) return null
-        val key = cacheKey(
-            base = "song|${song.videoId}",
-            order = order,
-        )
-        return synchronized(cache) { cache[key]?.artwork }
+        return trackEngine.cached(baseKey = "song|${song.videoId}", order = order)
     }
 
     /**
@@ -190,8 +364,8 @@ object CanvasRepository {
      */
     suspend fun shareClipsFor(song: Song): Map<CanvasSource, CanvasArtwork> = coroutineScope {
         val playing = cached(song)
-        val title = song.title.cleaned()
-        val artist = song.artist.cleaned()
+        val title = song.title.cleanedForCanvas()
+        val artist = song.artist.cleanedForCanvas()
         if (title.isBlank() || artist.isBlank()) {
             return@coroutineScope playing?.let { mapOf(it.source to it) }.orEmpty()
         }
@@ -227,145 +401,35 @@ object CanvasRepository {
     /** Drops cached lookups for [song] so overrides take effect immediately. */
     fun forget(song: Song) {
         val prefix = "song|${song.videoId}|"
-        val albumPrefix = song.albumName?.takeIf { it.isNotBlank() }?.let { "album|${it.cleaned()}|" }
-        synchronized(cache) {
-            val it = cache.entries.iterator()
-            while (it.hasNext()) {
-                val k = it.next().key
-                if (k.startsWith(prefix) || (albumPrefix != null && k.startsWith(albumPrefix))) {
-                    it.remove()
-                }
-            }
-        }
+        val albumPrefix = song.albumName?.takeIf { it.isNotBlank() }?.let { "album|${it.cleanedForCanvas()}|" }
+        trackEngine.forget(prefix, albumPrefix)
+        albumEngine.forget(prefix, albumPrefix)
     }
 
     /** Drops cached lookups so changes to credentials or provider settings take effect immediately. */
     fun clearCache() {
-        synchronized(cache) { cache.clear() }
+        trackEngine.clear()
+        albumEngine.clear()
+        SpotifyCanvas.clearCache()
+        Log.d(TAG, "cleared canvas repository and Spotify caches")
     }
 
     /**
      * The canvas for a release, for the album page's header artwork.
-     *
-     * A separate lookup rather than the first track's: the services hang
-     * motion artwork off the album, so asking for it directly is both fewer
-     * requests and a better match than picking a song and hoping it sits on
-     * the right edition.
      */
     suspend fun canvasForAlbum(album: String, artist: String): CanvasArtwork? {
-        val name = album.cleaned()
-        val credit = artist.cleaned()
+        val name = album.cleanedForCanvas()
+        val credit = artist.cleanedForCanvas()
         if (name.isBlank() || credit.isBlank()) return null
 
         val order = AppSettings.activeCanvasProviders()
         if (order.isEmpty()) return null
-        return resolve(cacheKey("album|$name|$credit", order), withAlbum = true) {
-            val lookups: List<suspend () -> CanvasArtwork?> = order.map { provider ->
-                when (provider) {
-                    CanvasProvider.SPOTIFY -> suspend { SpotifyCanvas.searchAlbum(name, credit) }
-                    CanvasProvider.APPLE_MUSIC -> suspend { AppleMusicCanvas.searchAlbum(name, credit) }
-                    CanvasProvider.TIDAL -> suspend { TidalCanvas.searchAlbum(name, credit) }
-                    CanvasProvider.COMMUNITY -> suspend { CommunityCanvas.searchAlbum(name, credit) }
-                }
-            }
-            firstHit(*lookups.toTypedArray()) { it.matches(name, credit, name) }
-        }
+        return albumEngine.resolve(
+            baseKey = "album|$name|$credit",
+            title = name,
+            artist = credit,
+            album = name,
+            order = order,
+        ) { it.matches(name, credit, name) }
     }
-
-    /** Priority and enabled sources are part of the question, so changes never reuse another answer. */
-    private fun cacheKey(base: String, order: List<CanvasProvider>): String =
-        "$base|order=${order.joinToString(",") { it.name }}"
-
-    private suspend fun resolve(
-        key: String,
-        withAlbum: Boolean,
-        lookUp: suspend () -> LookupHit?,
-    ): CanvasArtwork? = lock.withLock {
-        val nowMs = System.currentTimeMillis()
-        val previous = synchronized(cache) { cache[key] }
-        if (previous != null && previous.reusable(withAlbum, nowMs)) {
-            return@withLock previous.artwork
-        }
-        val hit = withContext(Dispatchers.IO) { lookUp() }
-        if (hit != null) {
-            synchronized(cache) {
-                cache[key] = Entry(hit.artwork, withAlbum, hit.isTopPriority)
-            }
-            return@withLock hit.artwork
-        }
-        if (previous?.artwork != null) {
-            synchronized(cache) {
-                cache[key] = Entry(
-                    artwork = previous.artwork,
-                    withAlbum = withAlbum || previous.withAlbum,
-                    isTopPriorityHit = previous.isTopPriorityHit,
-                )
-            }
-            return@withLock previous.artwork
-        }
-        synchronized(cache) { cache[key] = Entry(null, withAlbum, isTopPriorityHit = false) }
-        null
-    }
-
-    /**
-     * Whether this answer can stand in for a lookup that now knows [withAlbum].
-     *
-     * A hit from the #1 provider is final. A fallback hit is provisional and
-     * retries when album metadata arrives or once [FALLBACK_RETRY_TTL_MS] has
-     * elapsed. A miss stands too, unless it was reached blind and there is now
-     * an album name to try.
-     */
-    private fun Entry.reusable(withAlbum: Boolean, nowMs: Long): Boolean = when {
-        artwork != null && isTopPriorityHit -> true
-        artwork != null -> !(withAlbum && !this.withAlbum) && (nowMs - cachedAtMs) < FALLBACK_RETRY_TTL_MS
-        else -> this.withAlbum || !withAlbum
-    }
-
-    /**
-     * The first source that answers with something that survives [accept].
-     *
-     * Sources are passed unevaluated so each is only reached — and only paid
-     * for — if the ones before it came up empty. One that throws is treated as
-     * one that found nothing: none of these hosts are ours, and a missing
-     * canvas is not worth surfacing as an error.
-     */
-    private suspend fun firstHit(
-        vararg sources: suspend () -> CanvasArtwork?,
-        accept: (CanvasArtwork) -> Boolean,
-    ): LookupHit? {
-        for ((index, source) in sources.withIndex()) {
-            val found = try {
-                source()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                Log.d(TAG, "source failed: ${t.message}")
-                null
-            } ?: continue
-            if (!accept(found)) {
-                Log.d(TAG, "rejected '${found.title}' by '${found.artist}'")
-                continue
-            }
-            return LookupHit(found, isTopPriority = index == 0)
-        }
-        return null
-    }
-
-    /**
-     * YouTube Music titles carry packaging the catalogue services never see —
-     * "| Official Video", bracketed tags, "(Lyrical)". Searching with it finds
-     * nothing and matching against it rejects everything, so it comes off
-     * before either. Same treatment as the lyrics lookup gives it.
-     */
-    private fun String.cleaned(): String = replace(NOISE, " ")
-        .substringBefore(" | ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-        .ifBlank { this }
-
-    private val NOISE = Regex(
-        """\((?:from|official|lyrical|video|audio)[^)]*\)|\[[^]]*]|""" +
-            """\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b""",
-        RegexOption.IGNORE_CASE,
-    )
 }

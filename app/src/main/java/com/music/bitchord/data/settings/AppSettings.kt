@@ -3380,6 +3380,7 @@ object AppSettings {
         spotifySpdcToken.value = value
         writeSecret(KEY_SPOTIFY_SPDC_TOKEN, value)
         SpotifyToken.invalidate()
+        com.music.bitchord.data.spotify.SpotifyRateLimit.reset()
         CanvasRepository.clearCache()
     }
 

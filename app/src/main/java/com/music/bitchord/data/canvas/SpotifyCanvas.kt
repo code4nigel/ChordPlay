@@ -33,6 +33,7 @@ import java.io.ByteArrayOutputStream
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 /**
@@ -65,7 +66,7 @@ object SpotifyCanvas {
     private const val MAX_PATHFINDER_HITS = 5
     private const val MAX_CANVAS_CANDIDATES = 3
     private const val HIT_TTL_MS = 15 * 60_000L
-    private const val MISS_TTL_MS = 5 * 60_000L
+    private const val MISS_TTL_MS = 60_000L
     private const val TRACK_CACHE_SIZE = 128
     private const val ALBUM_CACHE_SIZE = 64
 
@@ -95,11 +96,22 @@ object SpotifyCanvas {
     private val canvasUrlCache = newLruCache<String?>(TRACK_CACHE_SIZE)
     private val inFlightTrackSearch = ConcurrentHashMap<String, Deferred<CanvasArtwork?>>()
     private val inFlightAlbumSearch = ConcurrentHashMap<String, Deferred<CanvasArtwork?>>()
+    private val cacheGeneration = AtomicLong(0L)
+
+    fun clearCache() {
+        cacheGeneration.incrementAndGet()
+        synchronized(trackSearchCache) { trackSearchCache.clear() }
+        synchronized(albumSearchCache) { albumSearchCache.clear() }
+        synchronized(canvasUrlCache) { canvasUrlCache.clear() }
+    }
 
     private fun cacheKey(vararg parts: String?): String =
         parts.joinToString("|") { it.orEmpty().trim().lowercase(Locale.ROOT) }
 
     private data class TrackHit(val uri: String, val title: String, val artist: String, val album: String?)
+    private data class SearchResult(val hits: List<TrackHit>, val transientFailure: Boolean)
+    private data class CanvasUrlOutcome(val url: String?, val transientFailure: Boolean)
+    private data class TrackSearchOutcome(val artwork: CanvasArtwork?, val cacheableMiss: Boolean)
 
     suspend fun search(title: String, artist: String, album: String?): CanvasArtwork? {
         if (SpotifyRateLimit.remainingCooldownMs() > 0L) {
@@ -116,16 +128,20 @@ object SpotifyCanvas {
             return null
         }
 
+        val startGen = cacheGeneration.get()
         val job = inFlightTrackSearch.computeIfAbsent(key) {
             scope.async {
                 try {
-                    performTrackSearch(title, artist, album, token).also { found ->
-                        // Only cache misses when we weren't blocked by a 429 cooldown.
-                        if (found != null || SpotifyRateLimit.remainingCooldownMs() == 0L) {
+                    performTrackSearch(title, artist, album, token, startGen).also { outcome ->
+                        val found = outcome.artwork
+                        if (cacheGeneration.get() == startGen &&
+                            SpotifyRateLimit.remainingCooldownMs() == 0L &&
+                            (found != null || outcome.cacheableMiss)
+                        ) {
                             val ttl = if (found != null) HIT_TTL_MS else MISS_TTL_MS
                             trackSearchCache[key] = CacheEntry(found, System.currentTimeMillis() + ttl)
                         }
-                    }
+                    }.artwork
                 } finally {
                     inFlightTrackSearch.remove(key)
                 }
@@ -139,51 +155,76 @@ object SpotifyCanvas {
         artist: String,
         album: String?,
         token: String,
-    ): CanvasArtwork? {
-        // Pathfinder first: it's the search the web player's own search box
-        // calls, and in practice the one this kind of token is reliably let
-        // near — the plain REST endpoint below answers some requests and
-        // 429s others in a pattern that hasn't been possible to pin down from
-        // outside Spotify. Kept as the fallback rather than dropped, since a
-        // client token failing to mint takes Pathfinder down with it but
-        // leaves REST still reachable.
-        val triedUris = HashSet<String>(MAX_CANVAS_CANDIDATES * 2)
-        val pathfinderHits = searchViaPathfinder(title, artist, album, token)
-        for ((index, hit) in pathfinderHits.take(MAX_CANVAS_CANDIDATES).withIndex()) {
-            if (SpotifyRateLimit.remainingCooldownMs() > 0L) return null
-            if (index > 0) delay(Random.nextLong(50L, 120L))
-            triedUris.add(hit.uri)
-            val canvasUrl = fetchCanvasUrl(hit.uri, token) ?: continue
-            Log.d(TAG, "canvas for '${hit.title}' by '${hit.artist}'")
-            return CanvasArtwork(
-                url = canvasUrl,
-                title = hit.title,
-                artist = hit.artist,
-                album = hit.album,
-                source = CanvasSource.SPOTIFY,
-            )
+        startGen: Long,
+    ): TrackSearchOutcome {
+        val triedUris = HashSet<String>(MAX_CANVAS_CANDIDATES * 4)
+        var anyTransientFailure = false
+
+        suspend fun tryCandidates(
+            label: String,
+            hits: List<TrackHit>,
+            queryAlbum: String?,
+        ): CanvasArtwork? {
+            val wantAlbumNorm = album?.takeIf { it.isNotBlank() }?.normalizeForMatch()
+            for ((index, hit) in hits.asSequence().filter { it.uri !in triedUris }.take(MAX_CANVAS_CANDIDATES).withIndex()) {
+                if (SpotifyRateLimit.remainingCooldownMs() > 0L) {
+                    anyTransientFailure = true
+                    return null
+                }
+                if (index > 0) delay(Random.nextLong(50L, 120L))
+                triedUris.add(hit.uri)
+                val outcome = fetchCanvasUrl(hit.uri, token, startGen)
+                if (outcome.transientFailure) anyTransientFailure = true
+                val canvasUrl = outcome.url ?: continue
+                val safeAlbum = hit.album?.takeIf {
+                    wantAlbumNorm == null || it.normalizeForMatch() == wantAlbumNorm
+                }
+                Log.d(TAG, "canvas for '${hit.title}' by '${hit.artist}' ($label, queryAlbum=${queryAlbum != null})")
+                return CanvasArtwork(
+                    url = canvasUrl,
+                    title = hit.title,
+                    artist = hit.artist,
+                    album = safeAlbum,
+                    source = CanvasSource.SPOTIFY,
+                )
+            }
+            return null
         }
 
-        if (SpotifyRateLimit.remainingCooldownMs() > 0L) return null
-
-        val restHits = searchViaRest(title, artist, album, token)
-        for ((index, hit) in restHits.asSequence().filter { it.uri !in triedUris }.take(MAX_CANVAS_CANDIDATES).withIndex()) {
-            if (SpotifyRateLimit.remainingCooldownMs() > 0L) return null
-            if (index > 0) delay(Random.nextLong(50L, 120L))
-            triedUris.add(hit.uri)
-            val canvasUrl = fetchCanvasUrl(hit.uri, token) ?: continue
-            Log.d(TAG, "canvas for '${hit.title}' by '${hit.artist}' (REST fallback)")
-            return CanvasArtwork(
-                url = canvasUrl,
-                title = hit.title,
-                artist = hit.artist,
-                album = hit.album,
-                source = CanvasSource.SPOTIFY,
-            )
+        // Pathfinder first (web player search), then REST fallback; retry both
+        // without the album qualifier if YouTube Music's album name prevented hits.
+        val attempts: List<Pair<String, String?>> = if (album.isNullOrBlank()) {
+            listOf("primary" to null)
+        } else {
+            listOf("with-album" to album, "album-free" to null)
         }
 
-        Log.d(TAG, "no canvas for '$title' by '$artist'")
-        return null
+        for ((phase, queryAlbum) in attempts) {
+            if (SpotifyRateLimit.remainingCooldownMs() > 0L) {
+                anyTransientFailure = true
+                break
+            }
+            val pathfinder = searchViaPathfinder(title, artist, queryAlbum, token)
+            if (pathfinder.transientFailure) anyTransientFailure = true
+            Log.d(TAG, "pathfinder ($phase) returned ${pathfinder.hits.size} hit(s) (transient=${pathfinder.transientFailure})")
+            tryCandidates("pathfinder/$phase", pathfinder.hits, queryAlbum)?.let {
+                return TrackSearchOutcome(it, cacheableMiss = true)
+            }
+
+            if (SpotifyRateLimit.remainingCooldownMs() > 0L) {
+                anyTransientFailure = true
+                break
+            }
+            val rest = searchViaRest(title, artist, queryAlbum, token)
+            if (rest.transientFailure) anyTransientFailure = true
+            Log.d(TAG, "rest ($phase) returned ${rest.hits.size} hit(s) (transient=${rest.transientFailure})")
+            tryCandidates("rest/$phase", rest.hits, queryAlbum)?.let {
+                return TrackSearchOutcome(it, cacheableMiss = true)
+            }
+        }
+
+        Log.d(TAG, "no canvas for '$title' by '$artist' (tried=${triedUris.size}, transientFailure=$anyTransientFailure)")
+        return TrackSearchOutcome(artwork = null, cacheableMiss = !anyTransientFailure)
     }
 
     /**
@@ -199,12 +240,12 @@ object SpotifyCanvas {
         album: String?,
         token: String,
         isRetry: Boolean = false,
-    ): List<TrackHit> {
-        if (SpotifyRateLimit.remainingCooldownMs() > 0L) return emptyList()
+    ): SearchResult {
+        if (SpotifyRateLimit.remainingCooldownMs() > 0L) return SearchResult(emptyList(), transientFailure = true)
         val clientToken = SpotifyToken.clientToken()
         if (clientToken == null) {
             Log.d(TAG, "no client token; skipping pathfinder search")
-            return emptyList()
+            return SearchResult(emptyList(), transientFailure = true)
         }
         val hash = queryHashes.hashFor(
             operation = SpotifyCanvasQuery.SEARCH_TRACKS_OPERATION,
@@ -244,7 +285,7 @@ object SpotifyCanvas {
         if (v2Res.code == 429) {
             SpotifyRateLimit.recordRateLimit(v2Res.retryAfterMs?.div(1_000L)?.toString())
             Log.w(TAG, "pathfinder v2 search rate-limited (429)")
-            return emptyList()
+            return SearchResult(emptyList(), transientFailure = true)
         }
         if (v2Res.code in 200..299) SpotifyRateLimit.reset()
 
@@ -256,10 +297,11 @@ object SpotifyCanvas {
             return searchViaPathfinder(title, artist, album, token, isRetry = true)
         }
         val v2Hits = parsePathfinderHits(v2Root, title, artist, album)
-        if (v2Hits.isNotEmpty()) return v2Hits
+        if (v2Hits.isNotEmpty()) return SearchResult(v2Hits, transientFailure = false)
+        val v2ValidResponse = v2Res.code in 200..299 && v2Root != null && v2Root["data"] is JsonObject
         if (v2Res.body == null) Log.w(TAG, "pathfinder v2 search failed, http ${v2Res.code}; trying v1")
 
-        if (SpotifyRateLimit.remainingCooldownMs() > 0L) return emptyList()
+        if (SpotifyRateLimit.remainingCooldownMs() > 0L) return SearchResult(emptyList(), transientFailure = true)
 
         val extensions = buildJsonObject {
             putJsonObject("persistedQuery") {
@@ -279,20 +321,21 @@ object SpotifyCanvas {
         if (v1Res.code == 429) {
             SpotifyRateLimit.recordRateLimit(v1Res.retryAfterMs?.div(1_000L)?.toString())
             Log.w(TAG, "pathfinder v1 search rate-limited (429)")
-            return emptyList()
+            return SearchResult(emptyList(), transientFailure = true)
         }
         if (v1Res.code in 200..299) SpotifyRateLimit.reset()
         val v1Body = v1Res.body
         if (v1Body == null) {
             Log.w(TAG, "pathfinder search failed, http ${v1Res.code}")
-            return emptyList()
+            return SearchResult(emptyList(), transientFailure = !v2ValidResponse)
         }
         val v1Root = runCatching { json.parseToJsonElement(v1Body) as? JsonObject }.getOrNull()
+        val v1ValidResponse = v1Res.code in 200..299 && v1Root != null && v1Root["data"] is JsonObject
         val v1Hits = parsePathfinderHits(v1Root, title, artist, album)
         if (v1Hits.isEmpty()) {
-            Log.w(TAG, "pathfinder response had no hits (http ${v1Res.code}): ${v1Body.take(200)}")
+            Log.w(TAG, "pathfinder response had no hits (http ${v1Res.code})")
         }
-        return v1Hits
+        return SearchResult(v1Hits, transientFailure = !v2ValidResponse && !v1ValidResponse)
     }
 
     private fun parsePathfinderHits(
@@ -341,8 +384,8 @@ object SpotifyCanvas {
         return (rankedExact + unlabelled).distinctBy { it.uri }.take(MAX_PATHFINDER_HITS)
     }
 
-    private suspend fun searchViaRest(title: String, artist: String, album: String?, token: String): List<TrackHit> {
-        if (SpotifyRateLimit.remainingCooldownMs() > 0L) return emptyList()
+    private suspend fun searchViaRest(title: String, artist: String, album: String?, token: String): SearchResult {
+        if (SpotifyRateLimit.remainingCooldownMs() > 0L) return SearchResult(emptyList(), transientFailure = true)
         val query = listOfNotNull(title, artist, album)
             .filter { it.isNotBlank() }
             .joinToString(" ")
@@ -359,23 +402,23 @@ object SpotifyCanvas {
         if (res.code == 429) {
             SpotifyRateLimit.recordRateLimit(res.retryAfterMs?.div(1_000L)?.toString())
             Log.w(TAG, "search request rate-limited (429)")
-            return emptyList()
+            return SearchResult(emptyList(), transientFailure = true)
         }
         if (res.code in 200..299) SpotifyRateLimit.reset()
         val body = res.body
         if (body == null) {
             Log.w(TAG, "search request failed, http ${res.code}")
-            return emptyList()
+            return SearchResult(emptyList(), transientFailure = true)
         }
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
         if (root == null) {
             Log.w(TAG, "search response wasn't JSON (http ${res.code})")
-            return emptyList()
+            return SearchResult(emptyList(), transientFailure = true)
         }
         val items = root["tracks"]?.jsonObject?.get("items")?.jsonArray
         if (items == null) {
-            Log.w(TAG, "search response had no tracks.items (http ${res.code}): ${body.take(200)}")
-            return emptyList()
+            Log.w(TAG, "search response had no tracks.items (http ${res.code})")
+            return SearchResult(emptyList(), transientFailure = true)
         }
 
         val wantAlbumNorm = album?.takeIf { it.isNotBlank() }?.normalizeForMatch()
@@ -394,7 +437,7 @@ object SpotifyCanvas {
             val safeAlbum = albumName?.takeIf { album.isNullOrBlank() || it.normalizeForMatch() == wantAlbumNorm }
             matches += TrackHit(uri, trackTitle, artists.joinToString(", ").ifBlank { artist }, safeAlbum) to albumExact
         }
-        return matches.sortedByDescending { it.second }.map { it.first }
+        return SearchResult(matches.sortedByDescending { it.second }.map { it.first }, transientFailure = false)
     }
 
     /**
@@ -412,15 +455,20 @@ object SpotifyCanvas {
         albumSearchCache[key]?.takeIf { now < it.expiresAtMs }?.let { return it.value }
 
         val token = SpotifyToken.accessToken() ?: return null
+        val startGen = cacheGeneration.get()
         val job = inFlightAlbumSearch.computeIfAbsent(key) {
             scope.async {
                 try {
-                    performAlbumSearch(album, artist, token).also { found ->
-                        if (found != null || SpotifyRateLimit.remainingCooldownMs() == 0L) {
+                    performAlbumSearch(album, artist, token, startGen).also { outcome ->
+                        val found = outcome.artwork
+                        if (cacheGeneration.get() == startGen &&
+                            SpotifyRateLimit.remainingCooldownMs() == 0L &&
+                            (found != null || outcome.cacheableMiss)
+                        ) {
                             val ttl = if (found != null) HIT_TTL_MS else MISS_TTL_MS
                             albumSearchCache[key] = CacheEntry(found, System.currentTimeMillis() + ttl)
                         }
-                    }
+                    }.artwork
                 } finally {
                     inFlightAlbumSearch.remove(key)
                 }
@@ -429,7 +477,12 @@ object SpotifyCanvas {
         return job.await()
     }
 
-    private suspend fun performAlbumSearch(album: String, artist: String, token: String): CanvasArtwork? {
+    private suspend fun performAlbumSearch(
+        album: String,
+        artist: String,
+        token: String,
+        startGen: Long,
+    ): TrackSearchOutcome {
         val url = SEARCH_URL.toHttpUrl().newBuilder()
             .addQueryParameter("q", "$album $artist")
             .addQueryParameter("type", "album")
@@ -442,15 +495,21 @@ object SpotifyCanvas {
         }
         if (res.code == 429) {
             SpotifyRateLimit.recordRateLimit(res.retryAfterMs?.div(1_000L)?.toString())
-            return null
+            return TrackSearchOutcome(null, cacheableMiss = false)
         }
         if (res.code in 200..299) SpotifyRateLimit.reset()
-        val body = res.body ?: return null
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
-        val items = root["albums"]?.jsonObject?.get("items")?.jsonArray ?: return null
+        val body = res.body ?: return TrackSearchOutcome(null, cacheableMiss = false)
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+            ?: return TrackSearchOutcome(null, cacheableMiss = false)
+        val items = root["albums"]?.jsonObject?.get("items")?.jsonArray
+            ?: return TrackSearchOutcome(null, cacheableMiss = false)
 
+        var anyTransientFailure = false
         for (item in items) {
-            if (SpotifyRateLimit.remainingCooldownMs() > 0L) return null
+            if (SpotifyRateLimit.remainingCooldownMs() > 0L) {
+                anyTransientFailure = true
+                break
+            }
             val record = item as? JsonObject ?: continue
             val recordTitle = record["name"]?.jsonPrimitive?.contentOrNull ?: continue
             val artists = record["artists"]?.jsonArray
@@ -460,18 +519,23 @@ object SpotifyCanvas {
 
             val albumId = record["id"]?.jsonPrimitive?.contentOrNull ?: continue
             val trackUri = firstTrackUri(albumId, token) ?: continue
-            val canvasUrl = fetchCanvasUrl(trackUri, token) ?: continue
+            val outcome = fetchCanvasUrl(trackUri, token, startGen)
+            if (outcome.transientFailure) anyTransientFailure = true
+            val canvasUrl = outcome.url ?: continue
 
             Log.d(TAG, "canvas for album '$recordTitle' by ${artists.joinToString()}")
-            return CanvasArtwork(
-                url = canvasUrl,
-                title = recordTitle,
-                artist = artists.joinToString(", ").ifBlank { null },
-                album = recordTitle,
-                source = CanvasSource.SPOTIFY,
+            return TrackSearchOutcome(
+                artwork = CanvasArtwork(
+                    url = canvasUrl,
+                    title = recordTitle,
+                    artist = artists.joinToString(", ").ifBlank { null },
+                    album = recordTitle,
+                    source = CanvasSource.SPOTIFY,
+                ),
+                cacheableMiss = true,
             )
         }
-        return null
+        return TrackSearchOutcome(null, cacheableMiss = !anyTransientFailure)
     }
 
     private suspend fun firstTrackUri(albumId: String, token: String): String? {
@@ -515,13 +579,9 @@ object SpotifyCanvas {
         return headers
     }
 
-    private fun isMatch(gotName: String, gotArtists: List<String>, wantName: String, wantArtist: String): Boolean {
-        if (gotName.normalizeForMatch() != wantName.normalizeForMatch()) return false
-        val wanted = splitArtists(wantArtist)
-        val credited = gotArtists.map { it.normalizeForMatch() }.filter { it.isNotBlank() }
-        if (wanted.isEmpty() || credited.isEmpty()) return false
-        return wanted.all { want -> credited.any { it == want } }
-    }
+    private fun isMatch(gotName: String, gotArtists: List<String>, wantName: String, wantArtist: String): Boolean =
+        titlesMatchForCanvas(gotName, wantName) &&
+            artistsMatchForCanvas(gotArtists, wantArtist, gotTitle = gotName, wantTitle = wantName)
 
     // ---- Pathfinder: the `canvas` GraphQL query ------------------------
 
@@ -532,35 +592,50 @@ object SpotifyCanvas {
 
     /**
      * The track's canvas, asked for the way the current web player does; the
-     * older `canvaz-cache` endpoint only when that query fails outright (not
-     * when it answers that there's no canvas — that answer is final).
+     * older `canvaz-cache` endpoint when Pathfinder fails or has no playable MP4.
      */
-    private suspend fun fetchCanvasUrl(trackUri: String, token: String): String? {
-        if (SpotifyRateLimit.remainingCooldownMs() > 0L) return null
+    private suspend fun fetchCanvasUrl(trackUri: String, token: String, startGen: Long): CanvasUrlOutcome {
+        if (SpotifyRateLimit.remainingCooldownMs() > 0L) {
+            return CanvasUrlOutcome(null, transientFailure = true)
+        }
         val now = System.currentTimeMillis()
-        canvasUrlCache[trackUri]?.takeIf { now < it.expiresAtMs }?.let { return it.value }
+        canvasUrlCache[trackUri]?.takeIf { now < it.expiresAtMs }?.let {
+            return CanvasUrlOutcome(it.value, transientFailure = false)
+        }
 
-        val resolved = when (val answer = fetchCanvasViaPathfinder(trackUri, token)) {
+        val outcome = when (val answer = fetchCanvasViaPathfinder(trackUri, token)) {
             is SpotifyCanvasQuery.Answer.Found -> {
                 Log.d(TAG, "pathfinder canvas (${answer.type ?: "no type"}) for $trackUri")
-                answer.url
+                CanvasUrlOutcome(answer.url, transientFailure = false)
             }
             is SpotifyCanvasQuery.Answer.NoCanvas -> {
                 // Pathfinder's answer isn't the last word: a video canvas can come back there
                 // in a shape this can't play while canvaz-cache still hands out the plain .cnvs.mp4.
                 Log.d(TAG, "pathfinder: no playable canvas for $trackUri (${answer.detail}); trying canvaz-cache")
-                if (SpotifyRateLimit.remainingCooldownMs() > 0L) null else fetchCanvasViaCanvaz(trackUri, token)
+                if (SpotifyRateLimit.remainingCooldownMs() > 0L) {
+                    CanvasUrlOutcome(null, transientFailure = true)
+                } else {
+                    fetchCanvasViaCanvaz(trackUri, token)
+                }
             }
             is SpotifyCanvasQuery.Answer.Failed -> {
                 Log.w(TAG, "pathfinder canvas query failed (${answer.reason}); trying canvaz-cache")
-                if (SpotifyRateLimit.remainingCooldownMs() > 0L) null else fetchCanvasViaCanvaz(trackUri, token)
+                if (SpotifyRateLimit.remainingCooldownMs() > 0L) {
+                    CanvasUrlOutcome(null, transientFailure = true)
+                } else {
+                    val canvaz = fetchCanvasViaCanvaz(trackUri, token)
+                    CanvasUrlOutcome(canvaz.url, transientFailure = canvaz.url == null && canvaz.transientFailure)
+                }
             }
         }
-        if (resolved != null || SpotifyRateLimit.remainingCooldownMs() == 0L) {
-            val ttl = if (resolved != null) HIT_TTL_MS else MISS_TTL_MS
-            canvasUrlCache[trackUri] = CacheEntry(resolved, System.currentTimeMillis() + ttl)
+        if (cacheGeneration.get() == startGen &&
+            SpotifyRateLimit.remainingCooldownMs() == 0L &&
+            (outcome.url != null || !outcome.transientFailure)
+        ) {
+            val ttl = if (outcome.url != null) HIT_TTL_MS else MISS_TTL_MS
+            canvasUrlCache[trackUri] = CacheEntry(outcome.url, System.currentTimeMillis() + ttl)
         }
-        return resolved
+        return outcome
     }
 
     private suspend fun fetchCanvasViaPathfinder(
@@ -598,8 +673,10 @@ object SpotifyCanvas {
 
     private data class CanvasHit(val id: String?, val url: String, val trackUri: String?)
 
-    private suspend fun fetchCanvasViaCanvaz(trackUri: String, token: String): String? {
-        if (SpotifyRateLimit.remainingCooldownMs() > 0L) return null
+    private suspend fun fetchCanvasViaCanvaz(trackUri: String, token: String): CanvasUrlOutcome {
+        if (SpotifyRateLimit.remainingCooldownMs() > 0L) {
+            return CanvasUrlOutcome(null, transientFailure = true)
+        }
         val requestBody = encodeCanvasRequest(trackUri)
             .toRequestBody("application/protobuf".toMediaType())
         // spclient uses the mobile app fingerprint ONLY — never attach WebPlayer
@@ -613,23 +690,29 @@ object SpotifyCanvas {
             .header("User-Agent", SPOTIFY_APP_UA)
             .build()
 
+        var transientFailure = false
         val bytes = requestSemaphore.withPermit {
             runCatching {
                 Http.client.newCall(request).execute().use { response ->
                     if (response.code == 429) {
                         SpotifyRateLimit.recordRateLimit(response.header("Retry-After"))
                         Log.w(TAG, "canvaz-cache http 429 for $trackUri")
+                        transientFailure = true
                         return@use null
                     }
                     if (!response.isSuccessful) {
                         Log.w(TAG, "canvaz-cache http ${response.code} for $trackUri")
+                        transientFailure = true
                         return@use null
                     }
                     SpotifyRateLimit.reset()
                     response.body?.bytes()
                 }
-            }.onFailure { Log.w(TAG, "canvaz-cache request threw: ${it.message}") }.getOrNull()
-        } ?: return null
+            }.onFailure {
+                Log.w(TAG, "canvaz-cache request threw: ${it.message}")
+                transientFailure = true
+            }.getOrNull()
+        } ?: return CanvasUrlOutcome(null, transientFailure = transientFailure)
 
         // The structured parse first — it can tell this track's own clip apart
         // from another one Spotify bundled in the same response. The regex is
@@ -639,7 +722,10 @@ object SpotifyCanvas {
         // above already picked the right track.
         val hits = decodeCanvasResponse(bytes)
         val structured = hits.firstOrNull { it.trackUri == trackUri }?.url ?: hits.firstOrNull()?.url
-        if (structured != null) return structured
+        if (structured != null) {
+            Log.d(TAG, "canvaz-cache hit for $trackUri")
+            return CanvasUrlOutcome(structured, transientFailure = false)
+        }
 
         val fallback = CANVAS_URL_REGEX.find(String(bytes, Charsets.ISO_8859_1))?.value
         if (fallback == null) {
@@ -647,7 +733,7 @@ object SpotifyCanvas {
         } else {
             Log.d(TAG, "canvaz-cache url recovered by regex fallback for $trackUri")
         }
-        return fallback
+        return CanvasUrlOutcome(fallback, transientFailure = false)
     }
 
     /** `CanvasRequest { repeated Track tracks = 1; Track { string track_uri = 1; } }` */

@@ -58,9 +58,11 @@ object CanvasCache {
      * plain streaming rather than surfacing as a playback error, the same
      * choice [com.music.bitchord.playback.AudioCache] makes for audio.
      */
-    fun dataSourceFactory(upstream: DataSource.Factory): DataSource.Factory =
-        CacheDataSource.Factory()
+    fun dataSourceFactory(upstream: DataSource.Factory): DataSource.Factory {
+        if (!::cache.isInitialized) return upstream
+        return CacheDataSource.Factory()
             .setCache(cache)
             .setUpstreamDataSourceFactory(upstream)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
 }

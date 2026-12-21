@@ -23,12 +23,12 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.SurfaceTexture
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import android.view.PixelCopy
 import android.view.Surface
 import android.view.TextureView
@@ -69,7 +69,9 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.ui.rememberIsForeground
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.canvas.CANVAS_UA
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasCache
 import kotlinx.coroutines.delay
@@ -319,6 +321,18 @@ internal fun AndroidCanvasArtworkPlayer(
 
     LaunchedEffect(targetUrl) {
         if (loadedTargetUrl != targetUrl) {
+            // Reset prior clip state before flipping loadedTargetUrl so
+            // canvasMatches cannot briefly become true while rendered/revealAlpha
+            // still reflect the previous video (1-frame flash).
+            rendered = false
+            awaitingFirstFrame = true
+            awaitingSurfaceRepaint = false
+            clipAspect = 0f
+            currentVideoSize = null
+            reportRendered(false)
+            reportCover(0f)
+            reportAspect(0f)
+            revealAlpha.snapTo(0f)
             loadedTargetUrl = targetUrl
             bypassCache = false
             url = targetUrl
@@ -334,10 +348,12 @@ internal fun AndroidCanvasArtworkPlayer(
     val currentShouldPlay by rememberUpdatedState(shouldPlay)
 
     val cachedSourceFactory = remember {
-        DefaultMediaSourceFactory(CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client)))
+        DefaultMediaSourceFactory(
+            CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client).setUserAgent(CANVAS_UA)),
+        )
     }
     val directSourceFactory = remember {
-        DefaultMediaSourceFactory(OkHttpDataSource.Factory(Http.client))
+        DefaultMediaSourceFactory(OkHttpDataSource.Factory(Http.client).setUserAgent(CANVAS_UA))
     }
 
     val player = remember {
@@ -390,10 +406,15 @@ internal fun AndroidCanvasArtworkPlayer(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (!isValidCanvasVideoSize(videoSize.width, videoSize.height)) {
+                    Log.d(TAG, "ignoring unknown/empty video size ${videoSize.width}x${videoSize.height}")
+                    return
+                }
                 val width = videoSize.width * videoSize.pixelWidthHeightRatio
                 val aspect = if (width.isFinite() && width > 0f && videoSize.height > 0) {
                     width / videoSize.height
                 } else 0f
+                if (aspect <= 0f) return
                 if (aspect != clipAspect) rendered = false
                 clipAspect = aspect
                 currentVideoSize = videoSize
@@ -408,6 +429,14 @@ internal fun AndroidCanvasArtworkPlayer(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                val label = when (playbackState) {
+                    Player.STATE_IDLE -> "IDLE"
+                    Player.STATE_BUFFERING -> "BUFFERING"
+                    Player.STATE_READY -> "READY"
+                    Player.STATE_ENDED -> "ENDED"
+                    else -> playbackState.toString()
+                }
+                Log.d(TAG, "state=$label source=${currentCanvas.source} host=${urlHost(url)} shouldPlay=$currentShouldPlay")
                 if (playbackState == Player.STATE_ENDED && currentShouldPlay) {
                     player.seekTo(0L)
                     player.playWhenReady = true
@@ -418,8 +447,14 @@ internal fun AndroidCanvasArtworkPlayer(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val causeName = error.cause?.javaClass?.simpleName
+                val host = urlHost(url)
                 if (!bypassCache) {
-                    Log.w(TAG, "cached canvas playback failed (${error.errorCodeName}), retrying uncached")
+                    Log.w(
+                        TAG,
+                        "cached canvas playback failed (${error.errorCodeName}, cause=$causeName, " +
+                            "source=${currentCanvas.source}, host=$host), retrying uncached: ${error.message}",
+                    )
                     bypassCache = true
                     return
                 }
@@ -428,10 +463,19 @@ internal fun AndroidCanvasArtworkPlayer(
                 // art up rather than looping through a broken URL.
                 val alternate = currentCanvas.fallbackUrl
                 if (alternate != null && alternate != url) {
+                    Log.w(
+                        TAG,
+                        "canvas playback failed (${error.errorCodeName}, cause=$causeName, " +
+                            "source=${currentCanvas.source}, host=$host), trying fallback URL",
+                    )
                     bypassCache = false
                     url = alternate
                 } else {
-                    Log.w(TAG, "canvas playback failed (${error.errorCodeName}): ${error.message}")
+                    Log.w(
+                        TAG,
+                        "canvas playback failed (${error.errorCodeName}, cause=$causeName, " +
+                            "source=${currentCanvas.source}, host=$host): ${error.message}",
+                    )
                     rendered = false
                 }
             }
@@ -460,6 +504,9 @@ internal fun AndroidCanvasArtworkPlayer(
     LaunchedEffect(url, bypassCache) {
         rendered = false
         awaitingFirstFrame = true
+        if (textureView?.isAvailable == true) {
+            awaitingSurfaceRepaint = false
+        }
         clipAspect = 0f
         currentVideoSize = null
         reportRendered(false)
@@ -469,7 +516,8 @@ internal fun AndroidCanvasArtworkPlayer(
         val itemBuilder = MediaItem.Builder().setUri(url)
         mimeTypeOf(url)?.let { itemBuilder.setMimeType(it) }
         val factory = if (bypassCache) directSourceFactory else cachedSourceFactory
-        player.setMediaSource(factory.createMediaSource(itemBuilder.build()))
+        Log.d(TAG, "loading canvas source=${currentCanvas.source} host=${urlHost(url)} bypassCache=$bypassCache")
+        player.setMediaSource(factory.createMediaSource(itemBuilder.build()), true)
         player.prepare()
         syncPlayback(currentShouldPlay)
     }
@@ -652,7 +700,11 @@ internal fun AndroidCanvasArtworkPlayer(
                         // racing MediaCodec while swapping surfaces.
                         mainHandler.postDelayed({ teardown.releaseOrphan() }, REPAINT_TIMEOUT_MS)
                         // The first surface needs nothing: prepare() paints it.
-                        if (!replacing) return
+                        if (!replacing) {
+                            awaitingSurfaceRepaint = false
+                            tryMarkRendered()
+                            return
+                        }
                         replacing = false
                         Log.d(TAG, "surface recreated (gen $surfaceGeneration), waiting for frame")
                         surfaceGeneration++
@@ -664,7 +716,13 @@ internal fun AndroidCanvasArtworkPlayer(
                         height: Int,
                     ) {
                         delegate?.onSurfaceTextureSizeChanged(surface, width, height)
-                        if (currentContentMode == CanvasContentMode.FIT_PORTRAIT && clipAspect in 0f..1f) {
+                        if (shouldResetPortraitOnSurfaceSizeChange(
+                                contentMode = currentContentMode,
+                                clipAspect = clipAspect,
+                                portraitRevealBounds = currentPortraitRevealBounds,
+                                newSize = IntSize(width, height),
+                            )
+                        ) {
                             rendered = false
                         } else {
                             tryMarkRendered()
@@ -1099,6 +1157,9 @@ internal class FadingBottomFrame(context: Context) : FrameLayout(context) {
         canvas.restoreToCount(layer)
     }
 }
+
+private fun urlHost(url: String): String =
+    runCatching { Uri.parse(url).host }.getOrNull().takeUnless { it.isNullOrBlank() } ?: "unknown"
 
 /**
  * Apple serves HLS, Tidal and the community index serve MP4. Naming the type

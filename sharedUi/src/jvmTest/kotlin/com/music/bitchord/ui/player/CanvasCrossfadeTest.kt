@@ -209,4 +209,42 @@ class CanvasCrossfadeTest {
         }
         assertFalse(dock.settled)
     }
+
+    @Test
+    fun isValidCanvasVideoSizeIgnoresUnknownZeroDimensions() {
+        assertFalse(isValidCanvasVideoSize(0, 0))
+        assertFalse(isValidCanvasVideoSize(1080, 0))
+        assertFalse(isValidCanvasVideoSize(0, 1920))
+        assertFalse(isValidCanvasVideoSize(-1, 1920))
+        assertTrue(isValidCanvasVideoSize(1080, 1920))
+    }
+
+    @Test
+    fun shouldResetPortraitOnSurfaceSizeChangeOnlyWhenBoundsMismatch() {
+        val fullBounds = IntSize(1080, 2400)
+        assertFalse(
+            shouldResetPortraitOnSurfaceSizeChange(
+                contentMode = CanvasContentMode.FIT_PORTRAIT,
+                clipAspect = 0.75f,
+                portraitRevealBounds = fullBounds,
+                newSize = fullBounds,
+            ),
+        )
+        assertTrue(
+            shouldResetPortraitOnSurfaceSizeChange(
+                contentMode = CanvasContentMode.FIT_PORTRAIT,
+                clipAspect = 0.75f,
+                portraitRevealBounds = fullBounds,
+                newSize = IntSize(540, 1200),
+            ),
+        )
+        assertFalse(
+            shouldResetPortraitOnSurfaceSizeChange(
+                contentMode = CanvasContentMode.CROP,
+                clipAspect = 9f / 16f,
+                portraitRevealBounds = fullBounds,
+                newSize = IntSize(540, 1200),
+            ),
+        )
+    }
 }

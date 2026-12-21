@@ -638,6 +638,23 @@ fun isCanvasFrameReady(
     return (contentMode == CanvasContentMode.CROP || transformed) && layoutReady
 }
 
+/** Ignores transient `VideoSize.UNKNOWN` (`0x0`) emissions during source swaps. */
+fun isValidCanvasVideoSize(width: Int, height: Int): Boolean = width > 0 && height > 0
+
+/**
+ * In portrait-fit mode, only drop the rendered frame on a surface resize when
+ * the new surface size does not match the expected full-player reveal bounds.
+ */
+fun shouldResetPortraitOnSurfaceSizeChange(
+    contentMode: CanvasContentMode,
+    clipAspect: Float,
+    portraitRevealBounds: IntSize,
+    newSize: IntSize,
+): Boolean = contentMode == CanvasContentMode.FIT_PORTRAIT &&
+    clipAspect in 0f..1f &&
+    portraitRevealBounds != IntSize.Zero &&
+    newSize != portraitRevealBounds
+
 /** Everything [CanvasArtworkPlayer] is asked, handed to the platform's decoder as one value. */
 class CanvasVideoSpec(
     val canvas: CanvasArtwork,

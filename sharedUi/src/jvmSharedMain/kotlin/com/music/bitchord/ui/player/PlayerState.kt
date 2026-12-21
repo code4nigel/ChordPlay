@@ -26,7 +26,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.size.Precision
+import com.music.bitchord.data.CanvasAudioFixes
 import com.music.bitchord.data.canvas.CanvasArtwork
+import com.music.bitchord.data.canvas.cleanedForCanvas
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import kotlin.math.abs
@@ -48,18 +50,26 @@ internal fun rememberCanvasArtwork(song: Song, enabled: Boolean = true): CanvasA
     val spotifySpdcToken by PlayerSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val meteredConnection by PlayerSettings.meteredConnection.collectAsStateWithLifecycle()
     val videoQuality by PlayerSettings.videoQuality.collectAsStateWithLifecycle()
+    val canvasFixes by CanvasAudioFixes.state.collectAsStateWithLifecycle()
+    val songFixKey = remember(canvasFixes, song.videoId) {
+        Triple(
+            canvasFixes.pairedVideo[song.videoId],
+            song.videoId in canvasFixes.albumArtCanvas,
+            song.videoId in canvasFixes.hiddenCanvas,
+        )
+    }
     // The switch turns the feature off outright; this is the narrower "not
     // over cellular" case — see [PlayerSettings.canvasOverCellular] for why a
     // clip's own loop makes that worth guarding separately from a still image.
     val canvasAllowedNow = (canvasEnabled && (meteredConnection != true || canvasOverCellular)) || song.isVideo
     // Initialize synchronously from cache so previously resolved tracks paint on
     // frame 0 instead of flashing a 1-frame null -> non-null transition.
-    var canvas by remember(song.videoId, song.isVideo, canvasAllowedNow, canvasProviderOrder, disabledCanvasProviders, spotifySpdcToken, enabled) {
+    var canvas by remember(song.videoId, song.isVideo, canvasAllowedNow, canvasProviderOrder, disabledCanvasProviders, spotifySpdcToken, songFixKey, enabled) {
         mutableStateOf(
             if (enabled && (canvasAllowedNow || song.isVideo)) PlayerPlatform.host.cachedCanvas(song) else null,
         )
     }
-    LaunchedEffect(song.videoId, song.albumName, canvasAllowedNow, canvasProviderOrder, disabledCanvasProviders, spotifySpdcToken, song.isVideo, videoQuality, enabled) {
+    LaunchedEffect(song.videoId, song.albumName, canvasAllowedNow, canvasProviderOrder, disabledCanvasProviders, spotifySpdcToken, songFixKey, song.isVideo, videoQuality, enabled) {
         if (!enabled || (!canvasAllowedNow && !song.isVideo)) {
             canvas = null
             return@LaunchedEffect
@@ -72,8 +82,10 @@ internal fun rememberCanvasArtwork(song: Song, enabled: Boolean = true): CanvasA
         // search, so the same clip — and only while it still *answers* to
         // what is playing: [CanvasArtwork.matches] is what stops a preserved
         // clip from being a different song's that happens to share a title.
+        val cleanedTitle = song.title.cleanedForCanvas()
+        val cleanedArtist = song.artist.cleanedForCanvas()
         canvas = PlayerPlatform.host.cachedCanvas(song)
-            ?: canvas?.takeIf { it.matches(song.title, song.artist, song.albumName) }
+            ?: canvas?.takeIf { it.matches(cleanedTitle, cleanedArtist, song.albumName) }
 
         // The album name is looked up separately and lands a moment after the
         // player opens, and it is the field that makes the catalogue searches

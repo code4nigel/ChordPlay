@@ -45,13 +45,15 @@ data class CanvasArtwork(
      */
     fun matches(wantTitle: String, wantArtist: String, wantAlbum: String?): Boolean {
         val titleOk = title == null || wantTitle.isBlank() ||
-            title.normalizeForMatch() == wantTitle.normalizeForMatch()
+            titlesMatchForCanvas(title, wantTitle)
 
-        val titleArtists = splitArtists(wantArtist)
-        val ourArtists = splitArtists(artist.orEmpty())
         val artistOk = artist == null || wantArtist.isBlank() ||
-            (titleArtists.isNotEmpty() && ourArtists.isNotEmpty() &&
-                titleArtists.all { want -> ourArtists.any { it == want } })
+            artistsMatchForCanvas(
+                gotArtists = listOf(artist),
+                wantArtist = wantArtist,
+                gotTitle = title,
+                wantTitle = wantTitle,
+            )
 
         val albumOk = album.isNullOrBlank() || wantAlbum.isNullOrBlank() ||
             album.normalizeForMatch() == wantAlbum.normalizeForMatch()
@@ -59,6 +61,95 @@ data class CanvasArtwork(
         return titleOk && artistOk && albumOk
     }
 }
+
+/**
+ * Removes YouTube Music packaging ("| Official Video", bracketed tags,
+ * "(Lyrical)") that catalogue services do not include in track metadata.
+ */
+fun String.cleanedForCanvas(): String = replace(CANVAS_NOISE, " ")
+    .substringBefore(" | ")
+    .replace(Regex("\\s+"), " ")
+    .trim()
+    .ifBlank { this }
+
+/**
+ * Compares track titles across services after normalizing accents/punctuation
+ * and tolerating parenthetical/bracketed feature credits and edition suffixes.
+ */
+fun titlesMatchForCanvas(gotTitle: String, wantTitle: String): Boolean {
+    val gotNorm = gotTitle.normalizeForMatch()
+    val wantNorm = wantTitle.normalizeForMatch()
+    if (gotNorm.isNotEmpty() && gotNorm == wantNorm) return true
+
+    val gotBase = stripCanvasTitleSuffixes(gotTitle).normalizeForMatch()
+    val wantBase = stripCanvasTitleSuffixes(wantTitle).normalizeForMatch()
+    return gotBase.isNotEmpty() && gotBase == wantBase
+}
+
+/**
+ * Compares artist credits across services, accepting tracks where a featured
+ * artist appears in the track title (`(feat. ...)`, `(with ...)`) on one
+ * platform and in the artist credit list on the other.
+ */
+fun artistsMatchForCanvas(
+    gotArtists: List<String>,
+    wantArtist: String,
+    gotTitle: String? = null,
+    wantTitle: String? = null,
+): Boolean {
+    val wanted = splitArtists(wantArtist)
+    val credited = gotArtists.flatMap(::splitArtists).distinct()
+    if (wanted.isEmpty() || credited.isEmpty()) return false
+    if (wanted.all { want -> credited.any { it == want } }) return true
+
+    // Primary artist must still be credited directly; only featured artists may
+    // come from the title's "(feat. ...)" / "(with ...)" suffix.
+    val primaryWanted = wanted.first()
+    if (credited.none { it == primaryWanted }) return false
+
+    val creditedWithFeatures = (credited + extractFeaturedArtists(gotTitle) + extractFeaturedArtists(wantTitle)).distinct()
+    return wanted.all { want -> creditedWithFeatures.any { it == want } }
+}
+
+private fun stripCanvasTitleSuffixes(raw: String): String = raw
+    .replace(CANVAS_FEATURE_SUFFIX, " ")
+    .replace(CANVAS_EDITION_PAREN_SUFFIX, " ")
+    .replace(CANVAS_EDITION_DASH_SUFFIX, " ")
+    .replace(Regex("\\s+"), " ")
+    .trim()
+
+private fun extractFeaturedArtists(title: String?): List<String> {
+    if (title.isNullOrBlank()) return emptyList()
+    return CANVAS_FEATURE_EXTRACT.findAll(title)
+        .flatMap { match -> splitArtists(match.groupValues[1]) }
+        .toList()
+}
+
+private val CANVAS_NOISE = Regex(
+    """\((?:from|official|lyrical|video|audio)[^)]*\)|\[[^]]*]|""" +
+        """\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val CANVAS_FEATURE_SUFFIX = Regex(
+    """[\[(]\s*(?:feat\.?|ft\.?|featuring|with)\s+[^)\]]+[\])]""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val CANVAS_FEATURE_EXTRACT = Regex(
+    """[\[(]\s*(?:feat\.?|ft\.?|featuring|with)\s+([^)\]]+)[\])]""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val CANVAS_EDITION_PAREN_SUFFIX = Regex(
+    """[\[(]\s*(?:radio edit|single version|album version|remastered(?:\s+\d{4})?|remaster(?:\s+\d{4})?|explicit|clean|mono|stereo)\s*[\])]""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val CANVAS_EDITION_DASH_SUFFIX = Regex(
+    """\s+-\s+(?:radio edit|single version|album version|remastered(?:\s+\d{4})?|remaster(?:\s+\d{4})?|explicit|clean|mono|stereo)\s*$""",
+    RegexOption.IGNORE_CASE,
+)
 
 /**
  * Case, accents and punctuation all differ between YouTube Music, Apple and

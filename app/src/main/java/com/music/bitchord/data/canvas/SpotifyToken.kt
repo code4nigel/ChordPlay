@@ -14,10 +14,11 @@ import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -54,7 +55,8 @@ internal object SpotifyToken {
     private const val DEFAULT_TOKEN_LIFETIME_MS = 3_600_000L
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-    private val harvestMutex = Mutex()
+    private val harvestScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    private val harvestLock = Any()
 
     @Volatile private var appContext: Context? = null
 
@@ -65,6 +67,7 @@ internal object SpotifyToken {
     @Volatile private var cachedSession: SessionInfo? = null
     @Volatile private var cachedClientToken: String? = null
     @Volatile private var clientTokenExpiresAtMs = 0L
+    private var inFlightHarvest: Pair<String, Deferred<HarvestedToken?>>? = null
 
     private data class SessionInfo(val clientVersion: String, val deviceId: String)
     private data class HarvestedToken(val token: String, val expiresAt: Long, val clientId: String?)
@@ -74,11 +77,15 @@ internal object SpotifyToken {
     }
 
     fun invalidate() {
-        cachedAccessToken = null
-        accessTokenExpiresAtMs = 0L
-        cachedClientId = null
-        cachedClientToken = null
-        clientTokenExpiresAtMs = 0L
+        synchronized(harvestLock) {
+            inFlightHarvest?.second?.cancel()
+            inFlightHarvest = null
+            cachedAccessToken = null
+            accessTokenExpiresAtMs = 0L
+            cachedClientId = null
+            cachedClientToken = null
+            clientTokenExpiresAtMs = 0L
+        }
     }
 
     /**
@@ -91,6 +98,11 @@ internal object SpotifyToken {
      * listener's cookie applied and reading the token it mints for itself —
      * see [harvestViaWebView] for why signing the request ourselves isn't
      * enough.
+     *
+     * Harvests run in [harvestScope] so a caller cancelling (e.g. when track
+     * album metadata arrives and restarts the canvas lookup) only cancels its
+     * own `await()`, allowing the in-flight WebView harvest to finish and cache
+     * the token for the restarted lookup.
      */
     suspend fun accessToken(): String? {
         val cookie = AppSettings.spotifySpdcToken.value
@@ -99,28 +111,52 @@ internal object SpotifyToken {
         val now = System.currentTimeMillis()
         cachedAccessToken?.let { if (now < accessTokenExpiresAtMs - 30_000) return it }
 
-        return harvestMutex.withLock {
+        val deferred: Deferred<HarvestedToken?> = synchronized(harvestLock) {
             val stillNow = System.currentTimeMillis()
-            cachedAccessToken?.let { if (stillNow < accessTokenExpiresAtMs - 30_000) return@withLock it }
+            cachedAccessToken?.let { if (stillNow < accessTokenExpiresAtMs - 30_000) return it }
 
             val context = appContext
             if (context == null) {
                 Log.w(TAG, "SpotifyToken.init was never called; no context for the harvest")
-                return@withLock null
+                return null
             }
 
-            val harvested = withContext(Dispatchers.Main) { harvestViaWebView(context, cookie) }
-            if (harvested == null) {
-                Log.w(TAG, "token harvest failed or timed out")
-                return@withLock null
+            val existing = inFlightHarvest
+            if (existing != null && existing.first == cookie && existing.second.isActive) {
+                existing.second
+            } else {
+                existing?.second?.cancel()
+                lateinit var job: Deferred<HarvestedToken?>
+                job = harvestScope.async {
+                    try {
+                        val harvested = harvestViaWebView(context, cookie)
+                        if (harvested == null) {
+                            Log.w(TAG, "token harvest failed or timed out")
+                            return@async null
+                        }
+                        if (AppSettings.spotifySpdcToken.value == cookie) {
+                            synchronized(harvestLock) {
+                                cachedAccessToken = harvested.token
+                                accessTokenExpiresAtMs = harvested.expiresAt
+                                harvested.clientId?.let { cachedClientId = it }
+                            }
+                            Log.d(TAG, "harvested access token, good until ${java.util.Date(harvested.expiresAt)}")
+                        }
+                        harvested
+                    } finally {
+                        synchronized(harvestLock) {
+                            if (inFlightHarvest?.second === job) {
+                                inFlightHarvest = null
+                            }
+                        }
+                    }
+                }
+                inFlightHarvest = cookie to job
+                job
             }
-
-            cachedAccessToken = harvested.token
-            accessTokenExpiresAtMs = harvested.expiresAt
-            harvested.clientId?.let { cachedClientId = it }
-            Log.d(TAG, "harvested access token, good until ${java.util.Date(harvested.expiresAt)}")
-            harvested.token
         }
+
+        return deferred.await()?.token
     }
 
     /**
