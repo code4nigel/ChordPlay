@@ -6,6 +6,30 @@ For full historical per-release announcements (v2.0.0–v2.1.0), see [app/versio
 
 ---
 
+## [v2.3.7.2] — 2026-12-21 (vc184)
+
+### Added
+- **Audio Effects Studio (DSP)** (`AudioEffectsWindow`, `AudioFx`, `SongAudioFx`, `FxFilterProcessor`, `ReverbProcessor`, `DspChain`, `DialSpeed`): Live Speed, Pitch Shifted, Reverb, Muffle, and 8D spatial circle effects with per-song memory ("Always for this song") and queue chaining ("Keep between songs").
+- **Per-Song Fixes Suite** (`CanvasAudioFixes`, `SongMetadataFixes`, `SongFixSheet`, `SongActionsMenu`): Find song (audio), Find video (Canvas), Find/Restore local song details, toggleable **Use album art Canvas** switch, per-song Lyrics & controls brightness over Art/Canvas (Auto / Light / Dark), and one-tap **Reset to default**.
+- **Speed Dial Widget Styles & Direct Background Playback** (`SpeedDialWidgetStyle`, `AppearanceSection`, `SpeedDialWidget`, `MediaWidgetActions`, `PlaybackService`): Frosted Glass, Wallpaper, and Artwork widget backgrounds plus background playback for Speed Dial song, album, and playlist tiles without opening the app.
+- **Mini Lyrics Card Word-Sync & Backing Vocals** (`PortraitLyricsCard`, `LyricMarqueeMath`): Word-synced sweep rendering (`SweptLyricLine`) and timed backing vocals directly on the Now Playing lyrics card.
+- **Progress Bar Fine-Tuning** (`PlayerCustomizeSheet`, `ThinSlider`): Squiggle Amplitude control plus stroke-width customization for Silk Strands and Neon Wave progress bars.
+- **Dial Toast Confirmations** (`DialToast`): Tactile toast feedback for Like/Unlike, Your Space pin/unpin/hide, downloads, and Song Fixes.
+- **Opt-In Crash & Diagnostic Reports** (`CrashDiagnostics`, `LoggingSettings`, `OnboardingPages`): Privacy-first, off-by-default Sentry diagnostics with automatic redaction of tokens, cookies, URLs, and emails, plus 1-tap **Send Diagnostic Report** with a copyable short Report ID.
+
+### Changed & Improved
+- **Canvas Priority & Spotify Canvas Reliability** (`CanvasRepository`, `CanvasLookupEngine`, `SpotifyToken`, `SpotifyCanvas`, `CanvasArtwork`): App-scoped WebView token harvesting that survives mid-lookup album metadata updates, transient-failure-aware caching with album-free fallback search and `(feat. ...)` / edition matching, upgrade-only provisional fallback retry TTL (60 s), `CancellationException` propagation, and `DebugLog` tracing.
+- **Mini Canvas Deck Collapse, Queue Motion & Playlist Picker**: Continuous deck collapse in Mini Canvas mode without bottom-edge snap-back, unified queue collapse ownership (`queueOwnsRestCollapse`), parallelized playlist batch updates (`MainViewModel`), streamlined `PlaylistPickerSheet`, and off-main-thread offline autoplay assembly (`PlaybackService`).
+- **Launch Iris Failsafe** (`ChordPlayLaunchIris`, `LaunchRevealState`): Splash-exit timeout (`600ms`) and reveal failsafe (`1800ms`) preventing stalled launch animations.
+
+### Fixed
+- **Spotify Canvas 1-Frame Flash & Stuck Album-Art Override** (`CanvasArtworkPlayer`, `CanvasRepository`, `CanvasAudioFixes`, `SongActionsMenu`, `CanvasCache`): Eliminated the 1-frame stale clip flash on URL swaps, stopped `albumArtCanvas` overrides from falling through to track Canvas while `song.albumName` is still loading, added frame-0 cached album canvas lookups, guarded `CanvasCache` cold-start init, ignored `0x0` unknown video sizes, and made "Use album art Canvas" toggleable with a Reset option.
+
+### Tests Added
+- `CanvasRepositoryTest` (6 tests), `CanvasCrossfadeTest` (10 tests), `SongFixesTest` (4 tests), `AudioEffectsTest`, `CrashDiagnosticsTest`, `DialToastTest`, `LyricMarqueeMathTest`, `ProgressBarSettingsTest`, `ChordPlayLaunchTimingTest`.
+
+---
+
 ## [v2.3.7] — 2026-12-21 (vc178)
 
 ### Added

@@ -1,5 +1,29 @@
 [
   {
+    "timestamp": "2026-12-21 21:12:04",
+    "versionCode": 184,
+    "versionName": "2.3.7.2",
+    "variant": "prodRelease",
+    "files": [
+      {
+        "FileName": "ChordPlay-v2.3.7.2-vc184-prodRelease-arm64-v8a.apk",
+        "SizeMB": 39.2
+      },
+      {
+        "FileName": "ChordPlay-v2.3.7.2-vc184-prodRelease-armeabi-v7a.apk",
+        "SizeMB": 38.06
+      },
+      {
+        "FileName": "ChordPlay-v2.3.7.2-vc184-prodRelease-universal.apk",
+        "SizeMB": 64.56
+      },
+      {
+        "FileName": "ChordPlay-v2.3.7.2-vc184-prodRelease-x86_64.apk",
+        "SizeMB": 41.09
+      }
+    ]
+  },
+  {
     "timestamp": "2026-12-21 20:36:20",
     "versionCode": 183,
     "versionName": "2.3.8",
