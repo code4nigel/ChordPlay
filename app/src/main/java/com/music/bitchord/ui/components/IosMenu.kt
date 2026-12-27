@@ -234,7 +234,7 @@ fun Modifier.iosMenuPanel(
     }
 
     // 2. Liquid Glass Mode (Refractive AGSL lens UI matching other Liquid elements)
-    if (effectiveStyle == SurfaceStyle.LIQUID_GLASS && isLiquidGlass && isGlassSupported()) {
+    if (effectiveStyle.isLiquidLike && isLiquidGlass && isGlassSupported()) {
         val liquidPanel = shadowed.liquidGlass(
             shape = IosMenuShape as CornerBasedShape,
             backdrop = backdrop,
@@ -900,7 +900,7 @@ fun <T : Any> IosMenuPopover(
         rememberArtworkPalette(imageUrl = artworkUrl)
     } else null
     val effectiveStyle = rememberEffectiveSurfaceStyle()
-    val isLiquidGlassOn = effectiveStyle == SurfaceStyle.LIQUID_GLASS
+    val isLiquidGlassOn = effectiveStyle.isLiquidLike
 
     val context = LocalContext.current
     val appReduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()

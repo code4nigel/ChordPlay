@@ -50,12 +50,15 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -66,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.R
@@ -75,10 +79,18 @@ import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.data.settings.DownloadFormat
 import com.music.bitchord.data.settings.DownloadQuality
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.components.backdrop.Backdrop
+import com.music.bitchord.ui.components.glassv3.OpticalGlassV3Spec
+import com.music.bitchord.ui.components.glassv3.opticalGlassV3
+import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.components.lightweightLiquidGlass
+import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
 import java.util.Locale
+
+internal val LocalSettingsBackdrop = compositionLocalOf<Backdrop?> { null }
 
 
 internal val GroupShape = RoundedCornerShape(16.dp)
@@ -704,13 +716,48 @@ internal fun SettingsGroup(
         } else {
             Spacer(Modifier.height(topSpacing))
         }
-        Column(
-            modifier = Modifier
+        val effectiveStyle = rememberEffectiveSurfaceStyle()
+        val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+        val settingsBackdrop = LocalSettingsBackdrop.current
+        val useGlassV3 = effectiveStyle == SurfaceStyle.OPTICAL_GLASS_V3 &&
+            !reduceDynamicBlur &&
+            settingsBackdrop != null &&
+            isGlassSupported()
+
+        val cardModifier = if (useGlassV3) {
+            val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+            val v3Blur by AppSettings.opticalGlassV3Blur.collectAsStateWithLifecycle()
+            val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+            val spec = remember(isLightSurface, intensity, v3Blur) {
+                OpticalGlassV3Spec.adaptiveFrostedCapsule(
+                    isLightSurface = isLightSurface,
+                    intensity = intensity,
+                    blurStrength = v3Blur,
+                )
+            }
+            val scrim = if (isLightSurface) {
+                Color.White.copy(alpha = 0.28f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.16f)
+            }
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = GROUP_INSET)
+                .opticalGlassV3(
+                    backdrop = settingsBackdrop!!,
+                    shape = GroupShape,
+                    spec = spec,
+                    adaptiveScrimColor = scrim,
+                    castsShadow = true,
+                )
+        } else {
+            Modifier
                 .fillMaxWidth()
                 .padding(horizontal = GROUP_INSET)
                 .clip(GroupShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        }
+        Column(modifier = cardModifier) {
             content()
         }
         if (footer != null) {
@@ -730,10 +777,16 @@ internal fun SettingsGroup(
 
 @Composable
 internal fun RowDivider() {
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val dividerColor = if (effectiveStyle == SurfaceStyle.OPTICAL_GLASS_V3) {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+    } else {
+        MaterialTheme.colorScheme.outline
+    }
     HorizontalDivider(
         modifier = Modifier.padding(start = TEXT_INSET),
         thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outline,
+        color = dividerColor,
     )
 }
 

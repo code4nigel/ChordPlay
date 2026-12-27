@@ -115,7 +115,7 @@ internal fun SegmentedControl(
     val glassDensity = rememberFrostedGlassDensity()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val lens = rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS &&
+    val lens = rememberEffectiveSurfaceStyle().isLiquidLike &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     val count = options.size

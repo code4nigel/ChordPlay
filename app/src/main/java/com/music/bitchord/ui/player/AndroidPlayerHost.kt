@@ -65,8 +65,12 @@ import com.music.bitchord.ui.components.LocalActionRowStyle
 import com.music.bitchord.ui.components.LocalPlayerControlBackdrop
 import com.music.bitchord.ui.components.LocalPlayerOverlayBackdrop
 import com.music.bitchord.ui.components.SleepTimerPicker
+import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberPacedPlayerBackdropBinding
 import com.music.bitchord.ui.components.isGlassSupported
+import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
+import com.music.bitchord.ui.components.rememberPlayerCardSurfaceModifier
 import com.music.bitchord.ui.components.rememberPlayerControlLiquidGlassModifier
 import com.music.bitchord.ui.components.rememberPlayerLiquidGlassSurfaceModifier
 import com.music.bitchord.ui.components.resolveEffectiveSurfaceStyle
@@ -107,7 +111,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
             selected = style,
             glassSupported = isGlassSupported(),
             reduceDynamicBlur = reduceBlur,
-        ) == SurfaceStyle.LIQUID_GLASS
+        ).isLiquidLike
     }.stateIn(
         scope,
         SharingStarted.Eagerly,
@@ -115,7 +119,26 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
             selected = AppSettings.surfaceStyle.value,
             glassSupported = isGlassSupported(),
             reduceDynamicBlur = AppSettings.reduceDynamicBlur.value,
-        ) == SurfaceStyle.LIQUID_GLASS,
+        ).isLiquidLike,
+    )
+
+    private val opticalGlassV3Flow: StateFlow<Boolean> = combine(
+        AppSettings.surfaceStyle,
+        AppSettings.reduceDynamicBlur,
+    ) { style, reduceBlur ->
+        resolveEffectiveSurfaceStyle(
+            selected = style,
+            glassSupported = isGlassSupported(),
+            reduceDynamicBlur = reduceBlur,
+        ) == SurfaceStyle.OPTICAL_GLASS_V3
+    }.stateIn(
+        scope,
+        SharingStarted.Eagerly,
+        resolveEffectiveSurfaceStyle(
+            selected = AppSettings.surfaceStyle.value,
+            glassSupported = isGlassSupported(),
+            reduceDynamicBlur = AppSettings.reduceDynamicBlur.value,
+        ) == SurfaceStyle.OPTICAL_GLASS_V3,
     )
 
     private val solidSurfaceFlow: StateFlow<Boolean> = combine(
@@ -166,6 +189,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val playerAnimationSpeed get() = AppSettings.playerAnimationSpeed
         override val reduceDynamicBlur get() = AppSettings.reduceDynamicBlur
         override val liquidGlass get() = liquidGlassFlow
+        override val opticalGlassV3 get() = opticalGlassV3Flow
         override val solidSurface get() = solidSurfaceFlow
         override val liquidGlassIntensity get() = AppSettings.liquidGlassIntensity
         override val showNerdStats get() = AppSettings.showNerdStats
@@ -520,21 +544,15 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         content: @Composable (controlBackdropSourceModifier: Modifier) -> Unit,
     ) {
         val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-        val glassEnabled by liquidGlassFlow.collectAsStateWithLifecycle()
-        val captureEnabled = glassEnabled && !reduceDynamicBlur
-        val binding = rememberPacedPlayerBackdropBinding(
-            overlayOpen = true,
-            reduceDynamicBlur = reduceDynamicBlur,
-            liveCanvasVisible = liveCanvasVisible,
-            isPlaying = isPlaying,
-            trackKey = trackKey,
-            releaseDelayMs = PLAYER_OVERLAY_STILL_RELEASE_MS,
-            captureEnabled = captureEnabled,
-        )
+        val effectiveStyle = rememberEffectiveSurfaceStyle()
+        val captureEnabled = effectiveStyle != SurfaceStyle.SOLID &&
+            !reduceDynamicBlur &&
+            isGlassSupported()
+        val controlBackdrop = rememberLayerBackdrop()
         CompositionLocalProvider(
-            LocalPlayerControlBackdrop provides if (captureEnabled) binding.backdrop else null,
+            LocalPlayerControlBackdrop provides if (captureEnabled) controlBackdrop else null,
         ) {
-            content(if (captureEnabled) binding.sourceModifier else Modifier)
+            content(if (captureEnabled) Modifier.layerBackdrop(controlBackdrop) else Modifier)
         }
     }
 
@@ -554,10 +572,29 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         shape: CornerBasedShape,
         accentColor: Color?,
         showBorder: Boolean,
+        active: Boolean,
+        isHeroControl: Boolean,
+        isContainer: Boolean,
+        isTopBar: Boolean,
     ): Modifier? = rememberPlayerControlLiquidGlassModifier(
         shape = shape,
         accentColor = accentColor,
         showBorder = showBorder,
+        active = active,
+        isHeroControl = isHeroControl,
+        isContainer = isContainer,
+        isTopBar = isTopBar,
+    )
+
+    @Composable
+    override fun playerCardGlassModifier(
+        shape: CornerBasedShape,
+        accentColor: Color?,
+        freezeGeometry: () -> Boolean,
+    ): Modifier = rememberPlayerCardSurfaceModifier(
+        shape = shape,
+        accentColor = accentColor,
+        freezeGeometry = freezeGeometry,
     )
 }
 

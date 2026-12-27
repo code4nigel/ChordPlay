@@ -85,11 +85,6 @@ fun PlayerSection(
     modifier: Modifier = Modifier,
 ) {
     val playerLayoutMode by AppSettings.playerLayoutMode.collectAsStateWithLifecycle()
-    val surfaceStyle by AppSettings.surfaceStyle.collectAsStateWithLifecycle()
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
-    val adaptiveDockBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
-    val liquidGlassSupported = isGlassSupported()
     val playerOptionsStyle by AppSettings.playerOptionsStyle.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val playerAnimationSpeed by AppSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
@@ -128,18 +123,6 @@ fun PlayerSection(
             stringResource(R.string.player_layout),
             playerLayoutMode.localizedDetail(),
             "layout", "compact", "normal",
-        )
-        val showSurfaceStyle = matchesSearch(
-            searchQuery,
-            stringResource(R.string.surface_style),
-            stringResource(R.string.surface_style_liquid_glass),
-            stringResource(R.string.surface_style_frost),
-            stringResource(R.string.surface_style_solid),
-            stringResource(R.string.glass_intensity),
-            stringResource(R.string.frost_blur_intensity),
-            stringResource(R.string.frost_blur_intensity_subtitle),
-            "surface", "surface style", "liquid", "glass", "frost", "frosted",
-            "acrylic", "solid", "matte", "blur", "intensity", "refraction",
         )
         val showPlayerOptionsStyle = matchesSearch(
             searchQuery,
@@ -209,7 +192,7 @@ fun PlayerSection(
             "landscape", "car", "in-car", "font", "size", "auto", "text", "auto",
         )
 
-        val anyPlayerMatch = showPlayerLayout || showSurfaceStyle || showPlayerOptionsStyle || showPlayerAnimationSpeed ||
+        val anyPlayerMatch = showPlayerLayout || showPlayerOptionsStyle || showPlayerAnimationSpeed ||
             showMiniplayerAnimationSpeed ||
             showHideSongStatus || showHideLyricsPreview || showPlayNextOnSwipe || showStopMusicOnClose ||
             showLandscapeFontScale || showPlayAlongNeuralModel || showSmartAlignment || showNerdStats
@@ -238,109 +221,8 @@ fun PlayerSection(
                     )
                 }
 
-                if (showSurfaceStyle) {
-                    if (showPlayerLayout) RowDivider()
-                    val surfaceStyleSubtitle = when {
-                        reduceDynamicBlur -> stringResource(R.string.surface_style_blur_reduced)
-                        surfaceStyle == SurfaceStyle.LIQUID_GLASS && !liquidGlassSupported ->
-                            stringResource(R.string.surface_style_unavailable)
-                        else -> surfaceStyle.localizedDescription()
-                    }
-                    SettingsRow(
-                        icon = Icons.Rounded.WaterDrop,
-                        title = stringResource(R.string.surface_style),
-                        subtitle = surfaceStyleSubtitle,
-                    )
-                    SegmentedControl(
-                        options = SurfaceStyle.entries.map { it.localizedLabel() },
-                        selectedIndex = SurfaceStyle.entries.indexOf(surfaceStyle),
-                        onSelect = { index ->
-                            AppSettings.setSurfaceStyle(SurfaceStyle.entries[index])
-                        },
-                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
-                    )
-
-                    AnimatedVisibility(
-                        visible = surfaceStyle == SurfaceStyle.LIQUID_GLASS && liquidGlassSupported && !reduceDynamicBlur,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = TEXT_INSET, end = ROW_INSET, top = 2.dp, bottom = 12.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.glass_intensity),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = "${(liquidGlassIntensity * 100).toInt()}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            ChordPlaySlider(
-                                value = liquidGlassIntensity,
-                                onValueChange = AppSettings::setLiquidGlassIntensity,
-                                valueRange = 0.1f..1f,
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = (surfaceStyle == SurfaceStyle.FROST || (surfaceStyle == SurfaceStyle.LIQUID_GLASS && !liquidGlassSupported)) && !reduceDynamicBlur,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = TEXT_INSET, end = ROW_INSET, top = 2.dp, bottom = 12.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                                    Text(
-                                        text = stringResource(R.string.frost_blur_intensity),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.frost_blur_intensity_subtitle),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Text(
-                                    text = "${(adaptiveDockBlurIntensity * 100).toInt()}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            ChordPlaySlider(
-                                value = adaptiveDockBlurIntensity,
-                                onValueChange = AppSettings::setAdaptiveDockBlurIntensity,
-                                valueRange = 0f..1f,
-                            )
-                        }
-                    }
-                }
-
                 if (showPlayerOptionsStyle) {
-                    if (showPlayerLayout || showSurfaceStyle) RowDivider()
+                    if (showPlayerLayout) RowDivider()
                     SettingsRow(
                         icon = Icons.Rounded.ViewCarousel,
                         title = stringResource(R.string.player_options_style),
@@ -362,7 +244,7 @@ fun PlayerSection(
                     ) {
                         Column {
                             if (showPlayerAnimationSpeed) {
-                                if (showPlayerLayout || showSurfaceStyle || showPlayerOptionsStyle) RowDivider()
+                                if (showPlayerLayout || showPlayerOptionsStyle) RowDivider()
                                 SliderRow(
                                     icon = Icons.Rounded.Speed,
                                     title = stringResource(R.string.player_animation_speed),
@@ -375,7 +257,7 @@ fun PlayerSection(
                                 )
                             }
                             if (showMiniplayerAnimationSpeed) {
-                                if (showPlayerLayout || showSurfaceStyle || showPlayerOptionsStyle || showPlayerAnimationSpeed) RowDivider()
+                                if (showPlayerLayout || showPlayerOptionsStyle || showPlayerAnimationSpeed) RowDivider()
                                 SliderRow(
                                     icon = Icons.Rounded.Speed,
                                     title = stringResource(R.string.miniplayer_animation_speed),
@@ -391,7 +273,7 @@ fun PlayerSection(
                     }
                 }
 
-                val hasTopVisuals = showPlayerLayout || showSurfaceStyle || showPlayerOptionsStyle || ((showPlayerAnimationSpeed || showMiniplayerAnimationSpeed) && !reduceAnimation)
+                val hasTopVisuals = showPlayerLayout || showPlayerOptionsStyle || ((showPlayerAnimationSpeed || showMiniplayerAnimationSpeed) && !reduceAnimation)
 
                 // Preferences Section Divider
                 val hasPreferences = showHideSongStatus || showHideLyricsPreview || showPlayNextOnSwipe || showStopMusicOnClose

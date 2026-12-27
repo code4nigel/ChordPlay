@@ -251,6 +251,22 @@ interface PlayerHost {
         shape: CornerBasedShape,
         accentColor: Color? = null,
         showBorder: Boolean = true,
+        active: Boolean = false,
+        isHeroControl: Boolean = false,
+        isContainer: Boolean = false,
+        isTopBar: Boolean = false,
+    ): Modifier? = null
+
+    /**
+     * Returns a 4-style surface modifier for large swappable Player cards
+     * (`PortraitLyricsCard`, `PlayAlongCard`, `PortraitArtistCard`, `PortraitSongInfoCard`),
+     * or `null` when unavailable (e.g. Desktop JVM) so callers fall back to Haze/opaque styling.
+     */
+    @Composable
+    fun playerCardGlassModifier(
+        shape: CornerBasedShape,
+        accentColor: Color? = null,
+        freezeGeometry: () -> Boolean = { false },
     ): Modifier? = null
 
     /** Spoken-word (podcast & audiobook) playback speed multiplier. */
@@ -365,6 +381,7 @@ interface PlayerSettingsSource {
     val playerAnimationSpeed: StateFlow<Float> get() = DEFAULT_PLAYER_ANIMATION_SPEED
     val reduceDynamicBlur: StateFlow<Boolean>
     val liquidGlass: StateFlow<Boolean> get() = DEFAULT_LIQUID_GLASS
+    val opticalGlassV3: StateFlow<Boolean> get() = DEFAULT_OPTICAL_GLASS_V3
     val solidSurface: StateFlow<Boolean> get() = DEFAULT_SOLID_SURFACE
     val liquidGlassIntensity: StateFlow<Float> get() = DEFAULT_LIQUID_GLASS_INTENSITY
     val showNerdStats: StateFlow<Boolean>
@@ -445,6 +462,7 @@ private val DEFAULT_HIDDEN_PLAYER_CARDS = MutableStateFlow<Set<String>>(emptySet
 
 private val DEFAULT_PLAYER_ANIMATION_SPEED = MutableStateFlow(1.0f)
 private val DEFAULT_LIQUID_GLASS = MutableStateFlow(false)
+private val DEFAULT_OPTICAL_GLASS_V3 = MutableStateFlow(false)
 private val DEFAULT_SOLID_SURFACE = MutableStateFlow(false)
 private val DEFAULT_PLAYER_OPTIONS_STYLE = MutableStateFlow(PlayerOptionsStyle.COMPACT)
 private val DEFAULT_LIQUID_GLASS_INTENSITY = MutableStateFlow(0.75f)

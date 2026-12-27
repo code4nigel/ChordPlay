@@ -116,7 +116,7 @@ import dev.chrisbanes.haze.materials.HazeMaterials
 import org.jetbrains.compose.resources.stringResource
 
 /** Height reserved directly below the track title when [PlayerOptionsStyle.SCROLLING_PILLS] is active. */
-internal val ACTION_PILL_STRIP_SLOT_HEIGHT = 56.dp
+internal val ACTION_PILL_STRIP_SLOT_HEIGHT = 64.dp
 
 private val LIKED_ACCENT = Color(0xFFFF3B66)
 private val DOWNLOADED_ACCENT = Color(0xFF34C759)
@@ -223,10 +223,10 @@ internal fun PlayerActionPillStrip(
     LazyRow(
         state = listState,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = horizontalEdgePadding),
+        contentPadding = PaddingValues(horizontal = horizontalEdgePadding, vertical = 4.dp),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 56.dp)
             .graphicsLayer {
                 compositingStrategy = if (canScrollStart || canScrollEnd) {
                     CompositingStrategy.Offscreen
@@ -536,6 +536,7 @@ private fun ActionGlassPill(
         label = "actionPillScale",
     )
     val useSolid = solidSurface || reduceDynamicBlur
+    val opticalGlassV3 by PlayerSettings.opticalGlassV3.collectAsStateWithLifecycle()
     val pillGlassAccent = remember(active, activeAccent, isBrightBackdrop, paletteTint) {
         when {
             active -> activeAccent
@@ -543,15 +544,12 @@ private fun ActionGlassPill(
             else -> paletteTint
         }
     }
-    val liquidGlassMod = if (!useSolid) {
-        PlayerPlatform.host.playerControlGlassModifier(
-            shape = CircleShape,
-            accentColor = pillGlassAccent,
-            showBorder = false,
-        )
-    } else {
-        null
-    }
+    val pillGlassMod = PlayerPlatform.host.playerControlGlassModifier(
+        shape = CircleShape,
+        accentColor = pillGlassAccent,
+        showBorder = true,
+        active = active,
+    )
 
     val animatedTint by animateColorAsState(
         targetValue = when {
@@ -572,7 +570,7 @@ private fun ActionGlassPill(
     val darkBoost = remember(paletteTint) {
         ((0.22f - paletteTint.luminance()) / 0.22f).coerceIn(0f, 1f)
     }
-    val surfaceFill = remember(active, activeAccent, paletteTint, darkBoost, useSolid, isBrightBackdrop, liquidGlassMod != null) {
+    val surfaceFill = remember(active, activeAccent, paletteTint, darkBoost, useSolid, isBrightBackdrop, pillGlassMod != null) {
         when {
             useSolid -> Brush.verticalGradient(
                 colors = when {
@@ -606,6 +604,13 @@ private fun ActionGlassPill(
                     }
                 },
             )
+            active && pillGlassMod != null -> Brush.horizontalGradient(
+                colors = listOf(
+                    activeAccent.copy(alpha = 0.20f),
+                    lerpColor(activeAccent, Color.White, 0.16f).copy(alpha = 0.12f),
+                    activeAccent.copy(alpha = 0.18f),
+                ),
+            )
             active -> Brush.horizontalGradient(
                 colors = listOf(
                     activeAccent.copy(alpha = 0.36f),
@@ -613,18 +618,14 @@ private fun ActionGlassPill(
                     activeAccent.copy(alpha = 0.32f),
                 ),
             )
-            liquidGlassMod != null -> Brush.verticalGradient(
+            pillGlassMod != null -> Brush.verticalGradient(
                 colors = if (isBrightBackdrop) {
-                    val warmTint = paletteTint.deepenArtworkTone(0.52f)
                     listOf(
-                        warmTint.copy(alpha = 0.38f),
-                        warmTint.copy(alpha = 0.26f),
+                        Color.Black.copy(alpha = 0.16f),
+                        Color.Black.copy(alpha = 0.10f),
                     )
                 } else {
-                    listOf(
-                        Color.White.copy(alpha = 0.14f + 0.08f * darkBoost),
-                        Color.White.copy(alpha = 0.05f + 0.05f * darkBoost),
-                    )
+                    listOf(Color.Transparent, Color.Transparent)
                 },
             )
             else -> Brush.verticalGradient(
@@ -644,7 +645,6 @@ private fun ActionGlassPill(
         }
     }
 
-    // Outer 48.dp touch target box hosts a soft radial-faded ambient shadow strictly inside its bounds.
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -653,33 +653,6 @@ private fun ActionGlassPill(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            }
-            .drawBehind {
-                val cx = size.width / 2f
-                val cy = size.height / 2f + 1.5.dp.toPx()
-                val rx = (size.width / 2f - 1.dp.toPx()).coerceAtLeast(1f)
-                val ry = (size.height - cy - 1.dp.toPx()).coerceAtLeast(1f)
-                val shadowAlpha = if (isBrightBackdrop) {
-                    0.18f
-                } else {
-                    0.22f + 0.10f * darkBoost
-                }
-                scale(scaleX = rx / ry, scaleY = 1f, pivot = Offset(cx, cy)) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Black.copy(alpha = shadowAlpha),
-                                0.45f to Color.Black.copy(alpha = shadowAlpha * 0.55f),
-                                0.78f to Color.Black.copy(alpha = shadowAlpha * 0.16f),
-                                1.0f to Color.Transparent,
-                            ),
-                            center = Offset(cx, cy),
-                            radius = ry,
-                        ),
-                        radius = ry,
-                        center = Offset(cx, cy),
-                    )
-                }
             }
             .semantics {
                 role = Role.Button
@@ -700,17 +673,19 @@ private fun ActionGlassPill(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .height(38.dp)
-                .clip(CircleShape)
                 .then(
-                    when {
-                        useSolid -> Modifier
-                        liquidGlassMod != null -> Modifier
-                            .optimizedHazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
-                            .then(liquidGlassMod)
-                        else -> Modifier.optimizedHazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
+                    pillGlassMod ?: Modifier
+                        .clip(CircleShape)
+                        .optimizedHazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
+                        .background(surfaceFill, CircleShape),
+                )
+                .then(
+                    if (pillGlassMod != null && isBrightBackdrop && !opticalGlassV3) {
+                        Modifier.background(Color.Black.copy(alpha = 0.16f), CircleShape)
+                    } else {
+                        Modifier
                     },
                 )
-                .background(surfaceFill, CircleShape)
                 .drawWithContent {
                     if (progressFraction != null) {
                         val clamped = progressFraction.coerceIn(0f, 1f)

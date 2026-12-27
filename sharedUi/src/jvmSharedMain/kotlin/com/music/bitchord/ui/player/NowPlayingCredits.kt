@@ -223,7 +223,7 @@ internal fun PortraitCredits(
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
                     },
                 )
-                .videoDockGlassPill(hazeState = playerHaze, accentColor = pillAccent)
+                .videoDockGlassPill(hazeState = playerHaze, accentColor = pillAccent, active = false)
                 .padding(
                     horizontal = if (standaloneCircle) 0.dp else 4.dp,
                     vertical = if (standaloneCircle) 0.dp else 2.dp,
@@ -246,7 +246,7 @@ internal fun PortraitCredits(
                 Box(
                     modifier = Modifier
                         .likeButtonTarget(likeBurstState)
-                        .size(34.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .clickable(
                             enabled = miniActionVisible,
@@ -314,7 +314,7 @@ internal fun PortraitCredits(
                     } else if (showAddToPlaylist) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .clickable(
                                     enabled = miniActionVisible,
@@ -339,7 +339,7 @@ internal fun PortraitCredits(
             }
             Box(
                 modifier = Modifier
-                    .size(if (standaloneCircle) lerp(40.dp, 38.dp, p()) else 34.dp)
+                    .size(40.dp)
                     .menuAnchor()
                     .clip(CircleShape)
                     .clickable(

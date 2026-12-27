@@ -13,6 +13,8 @@ package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.components.ChordPlaySlider
 import com.music.bitchord.ui.components.WinterSantaHatOverlay
+import com.music.bitchord.ui.screens.settings.localizedDescription
+import com.music.bitchord.ui.screens.settings.localizedLabel
 
 import android.content.Intent
 import android.net.Uri
@@ -140,7 +142,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -165,6 +170,7 @@ import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.spotify_logo
 import com.music.bitchord.ui.components.ChordPlayWaveUpdateMark
@@ -172,9 +178,12 @@ import com.music.bitchord.ui.components.GitHubIconBadge
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.MIN_CHECK_SPIN_MS
 import com.music.bitchord.ui.components.RedditIconBadge
+import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.components.languageDisplayNameRes
 import com.music.bitchord.ui.components.lightweightLiquidGlass
+import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -255,35 +264,74 @@ fun SettingsScreen(
         updateSection(effectiveSection?.parentSection())
     }
 
-    CompositionLocalProvider(LocalSettingsSearchHost provides searchHost) {
-        AnimatedContent(
-            targetState = effectiveSection,
-            transitionSpec = {
-                if (targetState != null && initialState == null) {
-                    (slideInHorizontally(
-                        animationSpec = tween(durationMillis = 260, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)),
-                        initialOffsetX = { fullWidth -> (fullWidth * 0.12f).toInt() },
-                    ) + fadeIn(animationSpec = tween(200))) togetherWith
-                    (slideOutHorizontally(
-                        animationSpec = tween(durationMillis = 200, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
-                        targetOffsetX = { fullWidth -> -(fullWidth * 0.12f).toInt() },
-                    ) + fadeOut(animationSpec = tween(150)))
-                } else if (targetState == null && initialState != null) {
-                    (slideInHorizontally(
-                        animationSpec = tween(durationMillis = 240, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)),
-                        initialOffsetX = { fullWidth -> -(fullWidth * 0.12f).toInt() },
-                    ) + fadeIn(animationSpec = tween(200))) togetherWith
-                    (slideOutHorizontally(
-                        animationSpec = tween(durationMillis = 200, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
-                        targetOffsetX = { fullWidth -> (fullWidth * 0.12f).toInt() },
-                    ) + fadeOut(animationSpec = tween(150)))
-                } else {
-                    fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(150))
-                }
-            },
-            label = "SettingsNavigation",
-            modifier = modifier.fillMaxSize(),
-        ) { section ->
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val showSettingsAurora = effectiveStyle == SurfaceStyle.OPTICAL_GLASS_V3 &&
+        !reduceDynamicBlur &&
+        isGlassSupported()
+    val settingsBackdrop = rememberLayerBackdrop()
+    val auroraPrimary = MaterialTheme.colorScheme.primary
+    val auroraTertiary = MaterialTheme.colorScheme.tertiary
+    val settingsBg = MaterialTheme.colorScheme.background
+    val isLightBg = settingsBg.luminance() > 0.5f
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (showSettingsAurora) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(settingsBackdrop)
+                    .background(settingsBg)
+                    .background(
+                        Brush.linearGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color.Transparent,
+                                0.16f to auroraPrimary.copy(alpha = if (isLightBg) 0.10f else 0.16f),
+                                0.30f to Color.Transparent,
+                                0.52f to auroraTertiary.copy(alpha = if (isLightBg) 0.09f else 0.14f),
+                                0.68f to Color.Transparent,
+                                0.84f to auroraPrimary.copy(alpha = if (isLightBg) 0.08f else 0.12f),
+                                1.00f to Color.Transparent,
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(1000f, 1800f),
+                        ),
+                    ),
+            )
+        }
+
+        CompositionLocalProvider(
+            LocalSettingsSearchHost provides searchHost,
+            LocalSettingsBackdrop provides if (showSettingsAurora) settingsBackdrop else null,
+        ) {
+            AnimatedContent(
+                targetState = effectiveSection,
+                transitionSpec = {
+                    if (targetState != null && initialState == null) {
+                        (slideInHorizontally(
+                            animationSpec = tween(durationMillis = 260, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)),
+                            initialOffsetX = { fullWidth -> (fullWidth * 0.12f).toInt() },
+                        ) + fadeIn(animationSpec = tween(200))) togetherWith
+                        (slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 200, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
+                            targetOffsetX = { fullWidth -> -(fullWidth * 0.12f).toInt() },
+                        ) + fadeOut(animationSpec = tween(150)))
+                    } else if (targetState == null && initialState != null) {
+                        (slideInHorizontally(
+                            animationSpec = tween(durationMillis = 240, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)),
+                            initialOffsetX = { fullWidth -> -(fullWidth * 0.12f).toInt() },
+                        ) + fadeIn(animationSpec = tween(200))) togetherWith
+                        (slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 200, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
+                            targetOffsetX = { fullWidth -> (fullWidth * 0.12f).toInt() },
+                        ) + fadeOut(animationSpec = tween(150)))
+                    } else {
+                        fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(150))
+                    }
+                },
+                label = "SettingsNavigation",
+                modifier = Modifier.fillMaxSize(),
+            ) { section ->
             CompositionLocalProvider(LocalSettingsSearchPageActive provides (section == effectiveSection)) {
                 val query = pendingSectionSearchQuery ?: ""
                 when (section) {
@@ -453,6 +501,7 @@ fun SettingsScreen(
                 }
             }
         }
+    }
     }
 }
 
@@ -1045,9 +1094,17 @@ private fun OfflineModeQuickRow() {
 
 @Composable
 private fun LiquidGlassQuickSection() {
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val surfaceStyle by AppSettings.surfaceStyle.collectAsStateWithLifecycle()
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+    val opticalGlassV3Blur by AppSettings.opticalGlassV3Blur.collectAsStateWithLifecycle()
+    val adaptiveDockBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
     val glassSupported = isGlassSupported()
+    val subtitle = when {
+        reduceDynamicBlur -> stringResource(R.string.surface_style_blur_reduced)
+        surfaceStyle.isLiquidLike && !glassSupported -> stringResource(R.string.surface_style_unavailable)
+        else -> surfaceStyle.localizedDescription()
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1074,35 +1131,39 @@ private fun LiquidGlassQuickSection() {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.liquid_glass),
+                    text = stringResource(R.string.surface_style),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
                 Text(
-                    text = if (glassSupported) stringResource(R.string.glass_refraction_desc) else stringResource(R.string.liquid_glass_unavailable),
+                    text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
-            IosSwitch(
-                checked = liquidGlass,
-                onCheckedChange = AppSettings::setLiquidGlass,
-                enabled = glassSupported,
-            )
         }
 
+        SegmentedControl(
+            options = com.music.bitchord.data.settings.SurfaceStyle.entries.map { it.localizedLabel() },
+            selectedIndex = com.music.bitchord.data.settings.SurfaceStyle.entries.indexOf(surfaceStyle),
+            onSelect = { index ->
+                AppSettings.setSurfaceStyle(com.music.bitchord.data.settings.SurfaceStyle.entries[index])
+            },
+            modifier = Modifier.padding(top = 10.dp),
+        )
+
         AnimatedVisibility(
-            visible = liquidGlass && glassSupported,
+            visible = surfaceStyle.isLiquidLike && glassSupported && !reduceDynamicBlur,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp, start = 52.dp),
+                    .padding(top = 10.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1125,6 +1186,78 @@ private fun LiquidGlassQuickSection() {
                     value = liquidGlassIntensity,
                     onValueChange = AppSettings::setLiquidGlassIntensity,
                     valueRange = 0.1f..1f,
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = surfaceStyle == com.music.bitchord.data.settings.SurfaceStyle.OPTICAL_GLASS_V3 &&
+                glassSupported && !reduceDynamicBlur,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Blur Strength",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "${(opticalGlassV3Blur * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                ChordPlaySlider(
+                    value = opticalGlassV3Blur,
+                    onValueChange = AppSettings::setOpticalGlassV3Blur,
+                    valueRange = 0f..1f,
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = (surfaceStyle == com.music.bitchord.data.settings.SurfaceStyle.FROST ||
+                (surfaceStyle.isLiquidLike && !glassSupported)) && !reduceDynamicBlur,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.frost_blur_intensity),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "${(adaptiveDockBlurIntensity * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                ChordPlaySlider(
+                    value = adaptiveDockBlurIntensity,
+                    onValueChange = AppSettings::setAdaptiveDockBlurIntensity,
+                    valueRange = 0f..1f,
                 )
             }
         }

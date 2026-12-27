@@ -66,7 +66,9 @@ fun ChordPlaySlider(
     val glassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
     val frostIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
     val densityFactor = when (effectiveStyle) {
-        SurfaceStyle.LIQUID_GLASS -> (1f - 0.35f * glassIntensity).coerceIn(0.60f, 1.0f)
+        SurfaceStyle.LIQUID_GLASS,
+        SurfaceStyle.OPTICAL_GLASS_V3,
+        -> (1f - 0.35f * glassIntensity).coerceIn(0.60f, 1.0f)
         SurfaceStyle.FROST -> (1f - 0.22f * frostIntensity).coerceIn(0.72f, 1.0f)
         SurfaceStyle.SOLID -> 1f
     }

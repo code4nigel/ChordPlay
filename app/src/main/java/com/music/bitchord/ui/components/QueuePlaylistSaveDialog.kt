@@ -300,7 +300,7 @@ private fun QueuePlaylistSaveBottomSheet(
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val effectiveStyle = rememberEffectiveSurfaceStyle()
-    val liquidGlass = effectiveStyle == SurfaceStyle.LIQUID_GLASS
+    val liquidGlass = effectiveStyle.isLiquidLike
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val glassSupported = isGlassSupported() && !reduceDynamicBlur
     val menuColors = iosMenuColors()
@@ -521,7 +521,7 @@ private fun FrostedQueueDialog(
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val effectiveStyle = rememberEffectiveSurfaceStyle()
-    val liquidGlass = effectiveStyle == SurfaceStyle.LIQUID_GLASS
+    val liquidGlass = effectiveStyle.isLiquidLike
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val glassSupported = isGlassSupported() && !reduceDynamicBlur
     val menuColors = iosMenuColors()

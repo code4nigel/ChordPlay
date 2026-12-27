@@ -11,6 +11,11 @@
 package com.music.bitchord.ui.screens.settings.sections
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -55,6 +60,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewWeek
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -99,12 +105,15 @@ import com.music.bitchord.data.settings.MiniPlayerTimelineStyle
 import com.music.bitchord.data.settings.NavPage
 import com.music.bitchord.data.settings.PlayerWaveStyle
 import com.music.bitchord.data.settings.SpeedDialWidgetStyle
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.widget.SpeedDialWidget
+import com.music.bitchord.ui.components.ChordPlaySlider
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.performance.displayDensityLabel
 import com.music.bitchord.ui.screens.*
+import com.music.bitchord.ui.screens.settings.localizedDescription
 import com.music.bitchord.ui.screens.settings.localizedDetail
 import com.music.bitchord.ui.screens.settings.localizedLabel
 import com.music.bitchord.ui.screens.settings.previews.AppearanceLivePreview
@@ -146,6 +155,11 @@ fun AppearanceSection(
     val miniPlayerTimelineStyle by AppSettings.miniPlayerTimelineStyle.collectAsStateWithLifecycle()
     val playerWaveStyle by AppSettings.playerWaveStyle.collectAsStateWithLifecycle()
     val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
+    val surfaceStyle by AppSettings.surfaceStyle.collectAsStateWithLifecycle()
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+    val opticalGlassV3Blur by AppSettings.opticalGlassV3Blur.collectAsStateWithLifecycle()
+    val adaptiveDockBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
     val speedDialWidgetStyle by AppSettings.speedDialWidgetStyle.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
     val navTabs by AppSettings.navTabs.collectAsStateWithLifecycle()
@@ -242,7 +256,20 @@ fun AppearanceSection(
             stringResource(R.string.keep_screen_on_indefinitely),
             "screen", "awake", "timeout", "display", "sleep", "indefinitely", "minutes",
         )
-        val showDockSection = showDockStyle || showNavTabs || showKeepScreenOn
+        val showSurfaceStyle = matchesSearch(
+            searchQuery,
+            stringResource(R.string.surface_style),
+            stringResource(R.string.surface_style_liquid_glass),
+            stringResource(R.string.surface_style_frost),
+            stringResource(R.string.surface_style_solid),
+            stringResource(R.string.glass_intensity),
+            stringResource(R.string.frost_blur_intensity),
+            stringResource(R.string.frost_blur_intensity_subtitle),
+            "surface", "surface style", "liquid", "glass", "glass v3", "optical",
+            "frost", "frosted", "acrylic", "solid", "matte", "blur", "blur strength",
+            "intensity", "refraction",
+        )
+        val showDockSection = showSurfaceStyle || showDockStyle || showNavTabs || showKeepScreenOn
         val showWidgetsSection = matchesSearch(
             searchQuery,
             "widgets", "widget", "speed dial", "frosted glass", "wallpaper", "artwork", "style", "home screen",
@@ -656,7 +683,151 @@ fun AppearanceSection(
                     SettingsSectionDivider(title = stringResource(R.string.dock_style_section))
                 }
 
+                if (showSurfaceStyle) {
+                    val surfaceStyleSubtitle = when {
+                        reduceDynamicBlur -> stringResource(R.string.surface_style_blur_reduced)
+                        surfaceStyle.isLiquidLike && !liquidGlassSupported ->
+                            stringResource(R.string.surface_style_unavailable)
+                        else -> surfaceStyle.localizedDescription()
+                    }
+                    SettingsRow(
+                        icon = Icons.Rounded.WaterDrop,
+                        title = stringResource(R.string.surface_style),
+                        subtitle = surfaceStyleSubtitle,
+                    )
+                    SegmentedControl(
+                        options = SurfaceStyle.entries.map { it.localizedLabel() },
+                        selectedIndex = SurfaceStyle.entries.indexOf(surfaceStyle),
+                        onSelect = { index ->
+                            AppSettings.setSurfaceStyle(SurfaceStyle.entries[index])
+                        },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
+                    )
+
+                    AnimatedVisibility(
+                        visible = surfaceStyle.isLiquidLike && liquidGlassSupported && !reduceDynamicBlur,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = TEXT_INSET, end = ROW_INSET, top = 2.dp, bottom = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.glass_intensity),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = "${(liquidGlassIntensity * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            ChordPlaySlider(
+                                value = liquidGlassIntensity,
+                                onValueChange = AppSettings::setLiquidGlassIntensity,
+                                valueRange = 0.1f..1f,
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = surfaceStyle == SurfaceStyle.OPTICAL_GLASS_V3 && liquidGlassSupported && !reduceDynamicBlur,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = TEXT_INSET, end = ROW_INSET, top = 2.dp, bottom = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(
+                                        text = "Blur Strength",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "0% crystal clear lens to 100% frosted glass",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    text = "${(opticalGlassV3Blur * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            ChordPlaySlider(
+                                value = opticalGlassV3Blur,
+                                onValueChange = AppSettings::setOpticalGlassV3Blur,
+                                valueRange = 0f..1f,
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = (surfaceStyle == SurfaceStyle.FROST || (surfaceStyle.isLiquidLike && !liquidGlassSupported)) && !reduceDynamicBlur,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = TEXT_INSET, end = ROW_INSET, top = 2.dp, bottom = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.frost_blur_intensity),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.frost_blur_intensity_subtitle),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    text = "${(adaptiveDockBlurIntensity * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            ChordPlaySlider(
+                                value = adaptiveDockBlurIntensity,
+                                onValueChange = AppSettings::setAdaptiveDockBlurIntensity,
+                                valueRange = 0f..1f,
+                            )
+                        }
+                    }
+                }
+
                 if (showDockStyle) {
+                    if (showSurfaceStyle) RowDivider()
                     SettingsRow(
                         icon = Icons.Rounded.ViewAgenda,
                         title = stringResource(R.string.dock_style),

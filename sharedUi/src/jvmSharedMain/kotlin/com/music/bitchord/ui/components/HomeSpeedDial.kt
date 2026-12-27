@@ -219,14 +219,20 @@ fun SpeedDialSectionHeader(
             modifier = Modifier.height(48.dp),
             contentAlignment = Alignment.Center,
         ) {
+            val headerCapsuleMod = AppUi.hostOrNull?.chromeSurfaceModifier(
+                shape = CircleShape,
+                isContainer = true,
+            )
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .padding(vertical = 5.dp)
-                    .frostedGlassFill(
-                        tint = frostedTrackTint(isDark, glassDensity * 0.72f),
-                        shape = capsuleShape,
-                        dark = isDark,
+                    .then(
+                        headerCapsuleMod ?: Modifier.frostedGlassFill(
+                            tint = frostedTrackTint(isDark, glassDensity * 0.72f),
+                            shape = capsuleShape,
+                            dark = isDark,
+                        ),
                     ),
             )
             Row(

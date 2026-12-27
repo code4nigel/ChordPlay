@@ -11,8 +11,11 @@
  */
 package com.music.bitchord.ui
 
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.music.bitchord.data.settings.AppDesignStyle
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.data.settings.LibrarySort
@@ -185,12 +188,30 @@ interface AppUiHost {
     val launchIrisSettled: StateFlow<Boolean>
         get() = DefaultIrisSettled
 
+    /** True when the effective app-wide surface style is [Optical Glass v3]. */
+    val isGlassV3Active: StateFlow<Boolean>
+        get() = DefaultGlassV3Active
+
+    /**
+     * Returns a non-recursive 4-style surface modifier for inline Home, Library,
+     * Explore, and Search chrome (`MoodFilterChips`, `Your Space` capsule,
+     * `PillSegmentedControl`, filter/action pills), or `null` when unavailable.
+     */
+    @Composable
+    fun chromeSurfaceModifier(
+        shape: CornerBasedShape,
+        accentColor: Color? = null,
+        active: Boolean = false,
+        isContainer: Boolean = false,
+    ): Modifier? = null
+
     /** Video ids of the tracks already downloaded, for the mark on their rows. */
     @Composable
     fun downloadedIds(): Set<String>
 }
 
 private val DefaultIrisSettled = MutableStateFlow(true)
+private val DefaultGlassV3Active = MutableStateFlow(false)
 
 object AppUi {
     @Volatile

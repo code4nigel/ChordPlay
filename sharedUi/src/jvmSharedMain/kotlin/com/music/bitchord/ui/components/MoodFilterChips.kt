@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.player.PlayerSettings
@@ -170,7 +171,7 @@ fun MoodFilterChips(
     selectedMood: HomeMood,
     onMoodSelect: (HomeMood) -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = PAGE_GUTTER, vertical = 6.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = PAGE_GUTTER, vertical = 8.dp),
     accentColors: List<Color> = emptyList(),
     replayYear: ReplayYearBadge? = null,
     seasonalWinter: Boolean = false,
@@ -347,12 +348,21 @@ private fun ReplayMoodPill(
         "Replay " + (badge.year % 100).toString().padStart(2, '0')
     }
     val interactionSource = remember { MutableInteractionSource() }
+    val replayChromeMod = AppUi.hostOrNull?.chromeSurfaceModifier(
+        shape = CircleShape,
+        accentColor = null,
+        active = false,
+        isContainer = false,
+    )
 
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 36.dp)
-            .clip(CircleShape)
-            .background(baseFill)
+            .then(
+                replayChromeMod ?: Modifier
+                    .clip(CircleShape)
+                    .background(baseFill),
+            )
             .drawWithContent {
                 if (glowAlpha > 0.01f) {
                     val fillAlpha = glowAlpha * 0.72f
@@ -514,45 +524,59 @@ private fun MoodChip(
 
     val interactionSource = remember { MutableInteractionSource() }
     val chipLabel = mood.localizedLabel()
+    val activeAccent = remember(activeStart, activeEnd) { lerp(activeStart, activeEnd, 0.5f) }
+    val chromeMod = AppUi.hostOrNull?.chromeSurfaceModifier(
+        shape = CircleShape,
+        accentColor = if (isSelected) activeAccent else null,
+        active = isSelected,
+        isContainer = false,
+    )
 
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 36.dp)
             .then(
-                if (isSelected) {
-                    Modifier.shadow(
-                        elevation = if (isLightPrimary) 4.dp else 10.dp,
-                        shape = CircleShape,
-                        spotColor = if (isLightPrimary) Color.Black.copy(alpha = 0.25f) else activeStart.copy(alpha = 0.55f),
-                        ambientColor = if (isLightPrimary) Color.Black.copy(alpha = 0.12f) else activeEnd.copy(alpha = 0.30f),
-                    )
+                if (chromeMod != null) {
+                    chromeMod
                 } else {
                     Modifier
+                        .then(
+                            if (isSelected) {
+                                Modifier.shadow(
+                                    elevation = if (isLightPrimary) 4.dp else 10.dp,
+                                    shape = CircleShape,
+                                    spotColor = if (isLightPrimary) Color.Black.copy(alpha = 0.25f) else activeStart.copy(alpha = 0.55f),
+                                    ambientColor = if (isLightPrimary) Color.Black.copy(alpha = 0.12f) else activeEnd.copy(alpha = 0.30f),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .clip(CircleShape)
+                        .background(Brush.horizontalGradient(listOf(startBg, endBg)))
+                        .then(
+                            if (!isSelected) {
+                                Modifier.background(
+                                    Brush.verticalGradient(
+                                        0f to Color.White.copy(alpha = if (isDarkTheme) 0.07f else 0.18f),
+                                        0.55f to Color.Transparent,
+                                    ),
+                                )
+                            } else {
+                                Modifier.background(
+                                    Brush.verticalGradient(
+                                        0f to Color.White.copy(alpha = if (isLightPrimary) 0.10f else 0.18f),
+                                        0.5f to Color.Transparent,
+                                    ),
+                                )
+                            },
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(listOf(topBorderColor, bottomBorderColor)),
+                            shape = CircleShape,
+                        )
                 },
-            )
-            .clip(CircleShape)
-            .background(Brush.horizontalGradient(listOf(startBg, endBg)))
-            .then(
-                if (!isSelected) {
-                    Modifier.background(
-                        Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = if (isDarkTheme) 0.07f else 0.18f),
-                            0.55f to Color.Transparent,
-                        ),
-                    )
-                } else {
-                    Modifier.background(
-                        Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = if (isLightPrimary) 0.10f else 0.18f),
-                            0.5f to Color.Transparent,
-                        ),
-                    )
-                },
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(listOf(topBorderColor, bottomBorderColor)),
-                shape = CircleShape,
             )
             .drawWithContent {
                 drawContent()

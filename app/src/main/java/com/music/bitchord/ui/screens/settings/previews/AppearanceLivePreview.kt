@@ -91,6 +91,7 @@ fun AppearanceLivePreview(
     val effectiveSurfaceStyle = rememberEffectiveSurfaceStyle()
     val adaptiveDockBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
     val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+    val opticalGlassV3Blur by AppSettings.opticalGlassV3Blur.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val navTabs by AppSettings.navTabs.collectAsStateWithLifecycle()
     val miniPlayerTimelineStyle by AppSettings.miniPlayerTimelineStyle.collectAsStateWithLifecycle()
@@ -165,12 +166,13 @@ fun AppearanceLivePreview(
 
     val effectiveGlassIntensity = when (effectiveSurfaceStyle) {
         SurfaceStyle.LIQUID_GLASS -> liquidGlassIntensity
+        SurfaceStyle.OPTICAL_GLASS_V3 -> (liquidGlassIntensity * (1f - 0.35f * opticalGlassV3Blur)).coerceIn(0.1f, 1f)
         SurfaceStyle.FROST -> adaptiveDockBlurIntensity
         SurfaceStyle.SOLID -> 0f
     }.coerceIn(0f, 1f)
 
     val frostRimBrush = rememberFrostSpecularRimBrush(isLightSurface = isLight)
-    val isLiquidSurface = effectiveSurfaceStyle == SurfaceStyle.LIQUID_GLASS
+    val isLiquidSurface = effectiveSurfaceStyle.isLiquidLike
     val isFrostSurface = effectiveSurfaceStyle == SurfaceStyle.FROST
     val isSolidSurface = effectiveSurfaceStyle == SurfaceStyle.SOLID
 

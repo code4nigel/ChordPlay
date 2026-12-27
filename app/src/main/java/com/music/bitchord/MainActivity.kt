@@ -701,14 +701,16 @@ class MainActivity : AppCompatActivity() {
                 )
                 val seasonalTheme by SeasonalThemeState.current.collectAsStateWithLifecycle()
                 val frostedGlassDensity = when (effectiveSurfaceStyle) {
-                    SurfaceStyle.LIQUID_GLASS -> (0.65f + 0.55f * liquidGlassIntensity).coerceIn(0.55f, 1.25f)
+                    SurfaceStyle.LIQUID_GLASS,
+                    SurfaceStyle.OPTICAL_GLASS_V3,
+                    -> (0.65f + 0.55f * liquidGlassIntensity).coerceIn(0.55f, 1.25f)
                     SurfaceStyle.FROST -> (0.78f + 0.40f * adaptiveBlurIntensity).coerceIn(0.65f, 1.18f)
                     SurfaceStyle.SOLID -> 1f
                 }
                 CompositionLocalProvider(
                     LocalDensity provides scaledDensity,
                     LocalOverscrollFactory provides iosOverscrollFactory,
-                    LocalLiquidGlassEnabled provides (effectiveSurfaceStyle == SurfaceStyle.LIQUID_GLASS),
+                    LocalLiquidGlassEnabled provides effectiveSurfaceStyle.isLiquidLike,
                     LocalSurfaceStyle provides surfaceStyle,
                     LocalFrostedGlassDensity provides frostedGlassDensity,
                     LocalSeasonalTheme provides seasonalTheme,
@@ -1098,7 +1100,7 @@ private fun BitChordApp(
     val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
     val useIntegratedDock = dockStyle != DockStyle.NORMAL
     val effectiveSurfaceStyle = rememberEffectiveSurfaceStyle()
-    val glassActive = effectiveSurfaceStyle == SurfaceStyle.LIQUID_GLASS
+    val glassActive = effectiveSurfaceStyle.isLiquidLike
     // "Reduce dynamic blur" keeps the glass bar's *shape* — the folding
     // now-playing-and-tabs component is a layout, not an effect, and dropping
     // back to the two stacked bars would be answering a question about material
@@ -8143,7 +8145,7 @@ private fun <T : Any> AnimatedPlaylistOverlaySheet(
     val animationSpeed by AppSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
     val reduceMotion by rememberUpdatedState(reduceAnimation)
     val speed = animationSpeed.coerceIn(0.5f, 2.0f)
-    val isLiquidGlassActive = rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS
+    val isLiquidGlassActive = rememberEffectiveSurfaceStyle().isLiquidLike
     val artworkPalette = thumbnailUrl(shown)?.takeIf { it.isNotBlank() }?.let {
         rememberArtworkPalette(imageUrl = it)
     }

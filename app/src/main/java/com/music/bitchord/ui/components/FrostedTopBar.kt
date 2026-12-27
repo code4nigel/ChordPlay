@@ -439,7 +439,7 @@ fun FrostedTopBar(
             ) {
                 if (accessory != null) {
                     if (accessoryHasOwnSurface) {
-                        val glass = useFloatingChrome && rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS
+                        val glass = useFloatingChrome && rememberEffectiveSurfaceStyle().isLiquidLike
                         Box(modifier = Modifier.weight(1f)) {
                             CompositionLocalProvider(LocalSearchFieldOnSurface provides true) {
                                 if (glass) {
@@ -499,7 +499,7 @@ private fun AccessoryPill(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val glass = floating && rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS
+    val glass = floating && rememberEffectiveSurfaceStyle().isLiquidLike
     val shape = remember { SquirclePillShape() }
     Box(
         modifier = modifier
@@ -559,7 +559,7 @@ private fun HomeMorphingBrandLockup(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val effectiveStyle = rememberEffectiveSurfaceStyle()
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val collapsedContentColor = if (effectiveStyle == SurfaceStyle.LIQUID_GLASS) {
+    val collapsedContentColor = if (effectiveStyle.isLiquidLike) {
         glassContentColor()
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -1278,7 +1278,7 @@ private fun ArtworkPageBackButton(
 ) {
     val shape = CircleShape
     val effectiveStyle = rememberEffectiveSurfaceStyle()
-    val contentColor = if (effectiveStyle == SurfaceStyle.LIQUID_GLASS) {
+    val contentColor = if (effectiveStyle.isLiquidLike) {
         glassContentColor()
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -1366,6 +1366,8 @@ internal fun artworkPageSurface(
                 SurfaceStyle.LIQUID_GLASS -> Modifier
                     .liquidGlass(shape)
                     .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+                SurfaceStyle.OPTICAL_GLASS_V3 -> Modifier
+                    .liquidGlass(shape)
                 SurfaceStyle.FROST -> Modifier
                     .liquidGlass(shape, hazeStateOverride = hazeState)
                 SurfaceStyle.SOLID -> Modifier

@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SurfaceStyle
+import com.music.bitchord.ui.components.glassv3.recessedOpticalCavity
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.theme.LocalSeasonalTheme
@@ -167,7 +169,9 @@ fun FloatingBottomBar(
     val pillShape = RoundedCornerShape(percent = 50)
     val container = MaterialTheme.colorScheme.surface
     val effectiveStyle = rememberEffectiveSurfaceStyle()
-    val useGlass = effectiveStyle == SurfaceStyle.LIQUID_GLASS
+    val useGlass = effectiveStyle.isLiquidLike
+    val useOpticalV3 = effectiveStyle == SurfaceStyle.OPTICAL_GLASS_V3
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     // The glass settle is exactly the motion "reduce animation" promises to
     // drop — snapping both the indicator's travel and the glyph's pop to
@@ -241,6 +245,8 @@ fun FloatingBottomBar(
                     SurfaceStyle.LIQUID_GLASS -> Modifier
                         .liquidGlass(shape = pillShape)
                         .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, pillShape)
+                    SurfaceStyle.OPTICAL_GLASS_V3 -> Modifier
+                        .liquidGlass(shape = pillShape)
                 },
             )
             .padding(horizontal = PILL_INSET, vertical = PILL_INSET),
@@ -260,10 +266,20 @@ fun FloatingBottomBar(
                         scaleX = 1f + lag * STRETCH
                         scaleY = 1f - lag * STRETCH * SQUASH
                     }
-                    .clip(pillShape)
-                    .background(
-                        if (useGlass) glassIndicatorColor()
-                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    .then(
+                        if (useOpticalV3) {
+                            Modifier.recessedOpticalCavity(
+                                shape = pillShape,
+                                isLightSurface = isLightSurface,
+                            )
+                        } else {
+                            Modifier
+                                .clip(pillShape)
+                                .background(
+                                    if (useGlass) glassIndicatorColor()
+                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                )
+                        },
                     ),
             )
         }

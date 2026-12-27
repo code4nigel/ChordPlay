@@ -77,7 +77,7 @@ internal fun AudioPopupCard(
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val animationSpeed by AppSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
     val effectiveStyle = rememberEffectiveSurfaceStyle()
-    val useLiquidGlass = effectiveStyle == SurfaceStyle.LIQUID_GLASS
+    val useLiquidGlass = effectiveStyle.isLiquidLike
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current

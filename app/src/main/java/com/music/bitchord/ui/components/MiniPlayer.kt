@@ -716,6 +716,8 @@ fun MiniPlayer(
                     SurfaceStyle.LIQUID_GLASS -> Modifier
                         .liquidGlass(shape = shape)
                         .border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
+                    SurfaceStyle.OPTICAL_GLASS_V3 -> Modifier
+                        .liquidGlass(shape = shape)
                 },
             )
             .drawWithContent {

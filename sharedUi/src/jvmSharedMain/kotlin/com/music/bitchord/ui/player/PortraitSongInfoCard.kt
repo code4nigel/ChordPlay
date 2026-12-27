@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -103,10 +104,17 @@ internal fun rememberPortraitCardSurface(
     accents: ChordPlayLiftedAccents,
     hazeState: HazeState?,
     reduceDynamicBlur: Boolean,
-    shape: Shape = PORTRAIT_CARD_SHAPE,
+    shape: CornerBasedShape = PORTRAIT_CARD_SHAPE,
 ): Pair<Color, Modifier> {
     val tintedBase = remember(accents.primary) {
         lerpColor(Color(0xFF14161E), accents.primary, 0.14f)
+    }
+    val hostCardMod = PlayerPlatform.host.playerCardGlassModifier(
+        shape = shape,
+        accentColor = accents.primary,
+    )
+    if (hostCardMod != null) {
+        return tintedBase to hostCardMod
     }
     val surfaceGradient = remember(accents.primary, accents.secondary, tintedBase) {
         Brush.verticalGradient(

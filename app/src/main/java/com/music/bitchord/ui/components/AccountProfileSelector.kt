@@ -164,7 +164,9 @@ fun AccountProfileSelector(
                             shape = shape,
                             hazeStateOverride = hazeState,
                         )
-                        SurfaceStyle.LIQUID_GLASS -> Modifier.liquidGlass(shape = shape)
+                        SurfaceStyle.LIQUID_GLASS,
+                        SurfaceStyle.OPTICAL_GLASS_V3,
+                        -> Modifier.liquidGlass(shape = shape)
                     },
                 )
                 .clickable(
@@ -372,7 +374,9 @@ fun AccountProfileSelector(
                                     shape = dialogShape,
                                     hazeStateOverride = hazeState,
                                 )
-                                SurfaceStyle.LIQUID_GLASS -> Modifier.liquidGlass(shape = dialogShape)
+                                SurfaceStyle.LIQUID_GLASS,
+                                SurfaceStyle.OPTICAL_GLASS_V3,
+                                -> Modifier.liquidGlass(shape = dialogShape)
                             },
                         )
                         .border(GLASS_EDGE_WIDTH, activeAccent.copy(alpha = 0.28f), dialogShape),

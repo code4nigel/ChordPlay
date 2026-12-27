@@ -210,7 +210,9 @@ fun LibrarySourceSwitcher(
     val rimBrush = rememberFrostSpecularRimBrush(isLightSurface)
     val showCaustic = effectiveStyle != SurfaceStyle.SOLID && !reduceDynamicBlur
     val contentColor = when (effectiveStyle) {
-        SurfaceStyle.LIQUID_GLASS -> glassContentColor()
+        SurfaceStyle.LIQUID_GLASS,
+        SurfaceStyle.OPTICAL_GLASS_V3,
+        -> glassContentColor()
         SurfaceStyle.FROST, SurfaceStyle.SOLID -> MaterialTheme.colorScheme.onSurface
     }
     val resolvedHaze = hazeState ?: LocalAppHazeState.current
@@ -219,6 +221,8 @@ fun LibrarySourceSwitcher(
         SurfaceStyle.LIQUID_GLASS -> Modifier
             .liquidGlass(shape = pillShape, castsShadow = true)
             .border(1.dp, rimBrush, pillShape)
+        SurfaceStyle.OPTICAL_GLASS_V3 -> Modifier
+            .liquidGlass(shape = pillShape, castsShadow = true)
         SurfaceStyle.FROST -> Modifier
             .liquidGlass(shape = pillShape, hazeStateOverride = resolvedHaze, castsShadow = true)
         SurfaceStyle.SOLID -> Modifier
@@ -395,7 +399,9 @@ internal fun LibrarySourceDropdownPopup(
     val showCaustic = effectiveStyle != SurfaceStyle.SOLID && !reduceDynamicBlur
     val menuColor = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp)
     val primaryInk = when (effectiveStyle) {
-        SurfaceStyle.LIQUID_GLASS -> glassContentColor()
+        SurfaceStyle.LIQUID_GLASS,
+        SurfaceStyle.OPTICAL_GLASS_V3,
+        -> glassContentColor()
         SurfaceStyle.FROST, SurfaceStyle.SOLID -> MaterialTheme.colorScheme.onSurface
     }
     val secondaryInk = primaryInk.copy(alpha = 0.62f)
@@ -405,6 +411,8 @@ internal fun LibrarySourceDropdownPopup(
             .shadow(elevation = 16.dp, shape = panelShape, clip = false)
             .liquidGlass(shape = panelShape, surfaceTintOverride = menuColor, castsShadow = true)
             .border(width = 1.dp, brush = rimBrush, shape = panelShape)
+        SurfaceStyle.OPTICAL_GLASS_V3 -> Modifier
+            .liquidGlass(shape = panelShape, surfaceTintOverride = menuColor, castsShadow = true)
         SurfaceStyle.FROST -> Modifier
             .shadow(elevation = 14.dp, shape = panelShape, clip = false)
             .liquidGlass(

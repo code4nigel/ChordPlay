@@ -965,7 +965,7 @@ private fun SharedTransitionScope.ExpandedTabs(
     // recording. There the flat pill carries the whole motion on its own.
     // Glass pill lens is exclusively enabled for Liquid Glass mode, avoiding transparency/refraction in Adaptive mode.
     val effectiveStyle = rememberEffectiveSurfaceStyle()
-    val glassPill = effectiveStyle == SurfaceStyle.LIQUID_GLASS
+    val glassPill = effectiveStyle.isLiquidLike
     val barGlass = rememberLayerBackdrop()
     val tabRow = rememberLayerBackdrop()
 

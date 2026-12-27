@@ -268,12 +268,13 @@ internal fun NowPlayingTopBar(
                     val resolvedHaze = playerHaze ?: LocalPlayerHazeState.current
                     Box(
                         modifier = Modifier
-                            .requiredSize(38.dp)
+                            .requiredSize(40.dp)
                             .playerTopBarGlassButton(
                                 isTopBright = isTopBright,
                                 accentColor = topAccents.primary,
                                 hazeState = resolvedHaze,
                                 pressed = backPressed,
+                                isTopBar = true,
                             )
                             .clickable(
                                 interactionSource = backInteraction,
@@ -285,7 +286,7 @@ internal fun NowPlayingTopBar(
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = null,
-                            tint = topBarGlyphTint,
+                            tint = Color.White,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -335,6 +336,8 @@ internal fun Modifier.playerTopBarGlassButton(
     accentColor: Color? = null,
     hazeState: HazeState? = null,
     pressed: Boolean = false,
+    active: Boolean = false,
+    isTopBar: Boolean = true,
 ): Modifier {
     val resolvedHaze = hazeState ?: LocalPlayerHazeState.current
     val scale by animateFloatAsState(
@@ -342,15 +345,6 @@ internal fun Modifier.playerTopBarGlassButton(
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 850f),
         label = "topBarGlassButtonScale",
     )
-    // Adapt subtle rim & backdrop tint on very bright/white artworks while sharing the
-    // exact same circular liquid glass + frosted haze pill used by the three-dot button.
-    val contrastMod = if (isTopBright) {
-        Modifier
-            .background(Color.Black.copy(alpha = 0.14f), CircleShape)
-            .border(0.6.dp, Color.Black.copy(alpha = 0.16f), CircleShape)
-    } else {
-        Modifier
-    }
     return this
         .graphicsLayer {
             scaleX = scale
@@ -359,8 +353,9 @@ internal fun Modifier.playerTopBarGlassButton(
         .videoDockGlassPill(
             hazeState = resolvedHaze,
             accentColor = accentColor,
+            active = active,
+            isTopBar = isTopBar,
         )
-        .then(contrastMod)
 }
 
 /**
@@ -380,11 +375,11 @@ internal fun ChordPlayCanvasToggleButton(
     iconSize: Dp = 20.dp,
     contentAlignment: Alignment = Alignment.Center,
     showGlassSurface: Boolean = true,
-    inactiveTint: Color = if (isTopBright) Color(0xFF4F545E) else Color(0xFF9EA3AE),
+    inactiveTint: Color = if (showGlassSurface) Color.White.copy(alpha = 0.78f) else if (isTopBright) Color(0xFF4F545E) else Color(0xFF9EA3AE),
     reduceAnimation: Boolean = PlayerSettings.reduceAnimation.collectAsStateWithLifecycle().value,
 ) {
     val topAccents = rememberLiftedArtworkAccents(palette)
-    val activeTintTarget = if (isTopBright) Color(0xFF14161A) else Color.White
+    val activeTintTarget = if (showGlassSurface) Color.White else if (isTopBright) Color(0xFF14161A) else Color.White
     val iconTint by animateColorAsState(
         targetValue = if (animatedCanvas) activeTintTarget else inactiveTint,
         animationSpec = if (reduceAnimation) snap() else tween(260, easing = DreamyEaseOutEasing),
@@ -464,12 +459,14 @@ internal fun ChordPlayCanvasToggleButton(
     val togglePressed by toggleInteraction.collectIsPressedAsState()
     val buttonSurfaceModifier = if (showGlassSurface) {
         Modifier
-            .requiredSize(38.dp)
+            .requiredSize(40.dp)
             .playerTopBarGlassButton(
                 isTopBright = isTopBright,
                 accentColor = topAccents.primary,
                 hazeState = hazeState ?: LocalPlayerHazeState.current,
                 pressed = togglePressed,
+                active = animatedCanvas,
+                isTopBar = true,
             )
     } else {
         Modifier.size(36.dp)
@@ -489,21 +486,6 @@ internal fun ChordPlayCanvasToggleButton(
                 .size(stageSize)
                 .drawBehind {
                     val center = Offset(size.width / 2f, size.height / 2f)
-                    val contrastHaloRadius = size.minDimension * 0.62f
-                    val contrastHaloColor = if (isTopBright) {
-                        Color.White.copy(alpha = 0.30f)
-                    } else {
-                        Color.Black.copy(alpha = 0.26f)
-                    }
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(contrastHaloColor, Color.Transparent),
-                            center = center,
-                            radius = contrastHaloRadius,
-                        ),
-                        center = center,
-                        radius = contrastHaloRadius,
-                    )
                     val wave = rippleWave.value
                     if (wave > 0.001f && wave < 0.999f) {
                         val ringRadius = size.minDimension * (0.36f + 0.50f * wave)
@@ -517,24 +499,6 @@ internal fun ChordPlayCanvasToggleButton(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            val shadowTint = if (isTopBright) {
-                Color.White.copy(alpha = 0.45f)
-            } else {
-                Color.Black.copy(alpha = 0.55f)
-            }
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = shadowTint,
-                modifier = Modifier
-                    .size(iconSize)
-                    .offset(y = 1.dp)
-                    .graphicsLayer {
-                        scaleX = pulseScale.value
-                        scaleY = pulseScale.value
-                        rotationZ = pulseRotation.value
-                    },
-            )
             Icon(
                 painter = painterResource(Res.drawable.ic_logo),
                 contentDescription = if (animatedCanvas) "Turn off Animated Canvas" else "Turn on Animated Canvas",

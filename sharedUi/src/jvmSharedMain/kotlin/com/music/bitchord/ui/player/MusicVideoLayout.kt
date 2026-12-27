@@ -493,27 +493,19 @@ internal fun VideoLoadingBackdrop(modifier: Modifier = Modifier) {
 internal fun Modifier.videoDockGlassPill(
     hazeState: HazeState? = null,
     accentColor: Color? = null,
+    active: Boolean = false,
+    isTopBar: Boolean = false,
 ): Modifier {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val liquidGlassMod = PlayerPlatform.host.playerControlGlassModifier(
         shape = CircleShape,
         accentColor = accentColor,
         showBorder = true,
+        active = active,
+        isTopBar = isTopBar,
     )
     if (liquidGlassMod != null) {
-        return this
-            .clip(CircleShape)
-            .then(
-                if (!reduceDynamicBlur && hazeState != null) {
-                    Modifier.optimizedHazeEffect(
-                        state = hazeState,
-                        style = HazeMaterials.ultraThin(),
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .then(liquidGlassMod)
+        return this.then(liquidGlassMod)
     }
     val dockGradient = remember(accentColor) {
         if (accentColor != null) {

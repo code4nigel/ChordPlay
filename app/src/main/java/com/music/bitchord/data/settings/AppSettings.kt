@@ -302,8 +302,14 @@ enum class SpeedDialWidgetStyle(val label: String) {
  */
 enum class SurfaceStyle(val label: String) {
     LIQUID_GLASS("Liquid Glass"),
+    OPTICAL_GLASS_V3("Optical Glass v3"),
     FROST("Frost"),
     SOLID("Solid"),
+    ;
+
+    /** True for optical refraction styles that require backdrop capture. */
+    val isLiquidLike: Boolean
+        get() = this == LIQUID_GLASS || this == OPTICAL_GLASS_V3
 }
 
 enum class ThemeMode(val label: String) {
@@ -761,6 +767,7 @@ object AppSettings {
     val adaptiveDockBlurIntensity = MutableStateFlow(DEFAULT_ADAPTIVE_DOCK_BLUR_INTENSITY)
     val liquidGlass = MutableStateFlow(false)
     val liquidGlassIntensity = MutableStateFlow(0.75f)
+    val opticalGlassV3Blur = MutableStateFlow(0f)
 
     /** Blurs unfocused lyric lines, keeping the active line sharp. */
     val lyricsBlur = MutableStateFlow(true)
@@ -1459,12 +1466,13 @@ object AppSettings {
             prefs.edit().putString(KEY_SURFACE_STYLE, migrated.name).apply()
         }
         surfaceStyle.value = migratedSurfaceStyle
-        liquidGlass.value = migratedSurfaceStyle == SurfaceStyle.LIQUID_GLASS
+        liquidGlass.value = migratedSurfaceStyle.isLiquidLike
         adaptiveDockBlurIntensity.value = prefs.getFloat(
             KEY_ADAPTIVE_DOCK_BLUR_INTENSITY,
             DEFAULT_ADAPTIVE_DOCK_BLUR_INTENSITY,
         ).coerceIn(0f, 1f)
         liquidGlassIntensity.value = prefs.getFloat(KEY_LIQUID_GLASS_INTENSITY, 0.75f).coerceIn(0.1f, 1f)
+        opticalGlassV3Blur.value = prefs.getFloat(KEY_OPTICAL_GLASS_V3_BLUR, 0f).coerceIn(0f, 1f)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = 0
         if (prefs.contains(KEY_LYRICS_OFFSET_MS)) {
@@ -2784,7 +2792,7 @@ object AppSettings {
     }
 
     fun setSurfaceStyle(value: SurfaceStyle) {
-        val isLiquid = value == SurfaceStyle.LIQUID_GLASS
+        val isLiquid = value.isLiquidLike
         surfaceStyle.value = value
         liquidGlass.value = isLiquid
         val editor = prefs.edit()
@@ -2810,7 +2818,7 @@ object AppSettings {
         val editor = prefs.edit().putString(KEY_DOCK_STYLE, value.name)
         if (value != DockStyle.LIQUID) {
             editor.putString(KEY_PREVIOUS_DOCK_STYLE, value.name)
-            if (surfaceStyle.value == SurfaceStyle.LIQUID_GLASS) {
+            if (surfaceStyle.value.isLiquidLike) {
                 val nextSurface = if (value == DockStyle.NORMAL) SurfaceStyle.SOLID else SurfaceStyle.FROST
                 surfaceStyle.value = nextSurface
                 editor.putString(KEY_SURFACE_STYLE, nextSurface.name)
@@ -2850,6 +2858,12 @@ object AppSettings {
         val clamped = value.coerceIn(0.1f, 1f)
         liquidGlassIntensity.value = clamped
         prefs.edit().putFloat(KEY_LIQUID_GLASS_INTENSITY, clamped).apply()
+    }
+
+    fun setOpticalGlassV3Blur(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        opticalGlassV3Blur.value = clamped
+        prefs.edit().putFloat(KEY_OPTICAL_GLASS_V3_BLUR, clamped).apply()
     }
 
     fun setHighPerformanceMode(value: Boolean) {
@@ -4507,6 +4521,7 @@ object AppSettings {
     private const val KEY_ADAPTIVE_DOCK_BLUR_INTENSITY = "adaptive_dock_blur_intensity"
     const val DEFAULT_ADAPTIVE_DOCK_BLUR_INTENSITY = 0.60f
     private const val KEY_LIQUID_GLASS_INTENSITY = "liquid_glass_intensity"
+    private const val KEY_OPTICAL_GLASS_V3_BLUR = "optical_glass_v3_blur"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"

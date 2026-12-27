@@ -11,10 +11,13 @@
  */
 package com.music.bitchord.ui
 
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.ChordPlayPalette
 import com.music.bitchord.data.settings.LibrarySort
@@ -24,7 +27,11 @@ import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.SpeedDialLayoutMode
 import com.music.bitchord.data.settings.SpeedDialSource
 import com.music.bitchord.data.settings.SpeedDialTileStyle
+import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.ui.components.isGlassSupported
+import com.music.bitchord.ui.components.rememberAppChromeSurfaceModifier
+import com.music.bitchord.ui.components.resolveEffectiveSurfaceStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -104,6 +111,38 @@ object AndroidAppUiHost : AppUiHost {
     override val disableInfiniteLoops = AppSettings.disableInfiniteLoops
     override val idleAnimationFrameMs = AppSettings.idleAnimationFrameMs
     override val launchIrisSettled = com.music.bitchord.ui.launch.LaunchRevealState.irisSettled
+
+    override val isGlassV3Active: StateFlow<Boolean> = combine(
+        AppSettings.surfaceStyle,
+        AppSettings.reduceDynamicBlur,
+    ) { style, reduceBlur ->
+        resolveEffectiveSurfaceStyle(
+            selected = style,
+            glassSupported = isGlassSupported(),
+            reduceDynamicBlur = reduceBlur,
+        ) == SurfaceStyle.OPTICAL_GLASS_V3
+    }.stateIn(
+        scope = CoroutineScope(Dispatchers.Main.immediate),
+        started = SharingStarted.Eagerly,
+        initialValue = resolveEffectiveSurfaceStyle(
+            selected = AppSettings.surfaceStyle.value,
+            glassSupported = isGlassSupported(),
+            reduceDynamicBlur = AppSettings.reduceDynamicBlur.value,
+        ) == SurfaceStyle.OPTICAL_GLASS_V3,
+    )
+
+    @Composable
+    override fun chromeSurfaceModifier(
+        shape: CornerBasedShape,
+        accentColor: Color?,
+        active: Boolean,
+        isContainer: Boolean,
+    ): Modifier = rememberAppChromeSurfaceModifier(
+        shape = shape,
+        accentColor = accentColor,
+        active = active,
+        isContainer = isContainer,
+    )
 
     /**
      * [Downloads.saved]'s ids, mirrored once into snapshot state for every row

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.graphics.fadingEdges
 import com.music.bitchord.ui.player.PlayerSettings
 import kotlinx.coroutines.flow.first
@@ -93,12 +94,25 @@ fun PillSegmentedControl(
     val unselectedLabelColor = if (light) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.65f)
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val selected = selectedIndex.takeIf { it in options.indices }
+    val trackChromeMod = AppUi.hostOrNull?.chromeSurfaceModifier(
+        shape = TrackShape,
+        isContainer = true,
+    )
+    val activePillChromeMod = AppUi.hostOrNull?.chromeSurfaceModifier(
+        shape = PillShape,
+        accentColor = pillColor,
+        active = true,
+        isContainer = false,
+    )
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .clip(TrackShape)
-            .background(trackColor),
+            .then(
+                trackChromeMod ?: Modifier
+                    .clip(TrackShape)
+                    .background(trackColor),
+            ),
     ) {
         val inset = with(density) { TRACK_PADDING.toPx() }
         val labelPadding = with(density) { labelHorizontalPadding.toPx() }
@@ -175,8 +189,11 @@ fun PillSegmentedControl(
                                     placeable.place(pillStart.roundToInt(), 0)
                                 }
                             }
-                            .clip(PillShape)
-                            .background(pillColor),
+                            .then(
+                                activePillChromeMod ?: Modifier
+                                    .clip(PillShape)
+                                    .background(pillColor),
+                            ),
                     )
                 }
                 options.forEachIndexed { index, label ->

@@ -142,6 +142,7 @@ fun PlayerCustomizeSheet(
     val initialNeonWaveStrokeWidthDp = remember { AppSettings.neonWaveStrokeWidthDp.value }
     val initialPlayerLayoutMode = remember { AppSettings.playerLayoutMode.value }
     val initialSurfaceStyle = remember { AppSettings.surfaceStyle.value }
+    val initialOpticalGlassV3Blur = remember { AppSettings.opticalGlassV3Blur.value }
     val initialPlayerOptionsStyle = remember { AppSettings.playerOptionsStyle.value }
     val initialCoverAnimation = remember { AppSettings.coverAnimation.value }
     val initialHideLyricsPreview = remember { AppSettings.hideLyricsPreview.value }
@@ -162,6 +163,7 @@ fun PlayerCustomizeSheet(
     var draftNeonWaveStrokeWidthDp by remember { mutableStateOf(initialNeonWaveStrokeWidthDp) }
     var draftPlayerLayoutMode by remember { mutableStateOf(initialPlayerLayoutMode) }
     var draftSurfaceStyle by remember { mutableStateOf(initialSurfaceStyle) }
+    var draftOpticalGlassV3Blur by remember { mutableStateOf(initialOpticalGlassV3Blur) }
     var draftPlayerOptionsStyle by remember { mutableStateOf(initialPlayerOptionsStyle) }
     var draftCoverAnimation by remember { mutableStateOf(initialCoverAnimation) }
     var draftHideLyricsPreview by remember { mutableStateOf(initialHideLyricsPreview) }
@@ -205,6 +207,9 @@ fun PlayerCustomizeSheet(
         }
         if (draftSurfaceStyle != initialSurfaceStyle) {
             AppSettings.setSurfaceStyle(draftSurfaceStyle)
+        }
+        if (draftOpticalGlassV3Blur != initialOpticalGlassV3Blur) {
+            AppSettings.setOpticalGlassV3Blur(draftOpticalGlassV3Blur)
         }
         if (draftPlayerOptionsStyle != initialPlayerOptionsStyle) {
             AppSettings.setPlayerOptionsStyle(draftPlayerOptionsStyle)
@@ -534,7 +539,7 @@ fun PlayerCustomizeSheet(
                 RowDivider()
                 val surfaceStyleSubtitle = when {
                     reduceDynamicBlur -> stringResource(R.string.surface_style_blur_reduced)
-                    draftSurfaceStyle == SurfaceStyle.LIQUID_GLASS && !liquidGlassSupported ->
+                    draftSurfaceStyle.isLiquidLike && !liquidGlassSupported ->
                         stringResource(R.string.surface_style_unavailable)
                     else -> draftSurfaceStyle.localizedDescription()
                 }
@@ -547,8 +552,51 @@ fun PlayerCustomizeSheet(
                     options = SurfaceStyle.entries.map { it.localizedLabel() },
                     selectedIndex = SurfaceStyle.entries.indexOf(draftSurfaceStyle),
                     onSelect = { draftSurfaceStyle = SurfaceStyle.entries[it] },
-                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
                 )
+                AnimatedVisibility(
+                    visible = draftSurfaceStyle == SurfaceStyle.OPTICAL_GLASS_V3 &&
+                        liquidGlassSupported && !reduceDynamicBlur,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = ROW_INSET, end = ROW_INSET, top = 2.dp, bottom = 12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = "Blur Strength",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "0% crystal clear lens to 100% frosted glass",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = "${(draftOpticalGlassV3Blur * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        ChordPlaySlider(
+                            value = draftOpticalGlassV3Blur,
+                            onValueChange = { draftOpticalGlassV3Blur = it },
+                            valueRange = 0f..1f,
+                        )
+                    }
+                }
                 RowDivider()
                 SettingsRow(
                     icon = Icons.Rounded.ViewCarousel,

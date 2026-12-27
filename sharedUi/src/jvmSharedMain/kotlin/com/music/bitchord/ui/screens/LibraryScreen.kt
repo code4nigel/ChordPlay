@@ -1617,6 +1617,20 @@ private fun Modifier.calmFrostedSurface(
 ): Modifier {
     val scheme = MaterialTheme.colorScheme
     val isLight = scheme.surface.luminance() > 0.5f
+    val cornerShape = shape as? androidx.compose.foundation.shape.CornerBasedShape
+    val chromeMod = if (cornerShape != null) {
+        AppUi.hostOrNull?.chromeSurfaceModifier(
+            shape = cornerShape,
+            accentColor = if (active) scheme.primary else null,
+            active = active,
+            isContainer = shape != CircleShape,
+        )
+    } else {
+        null
+    }
+    if (chromeMod != null) {
+        return this.then(chromeMod)
+    }
     val fill = when {
         active -> scheme.primary.copy(alpha = if (isLight) 0.16f else 0.24f)
         isLight -> Color.Black.copy(alpha = 0.05f)
@@ -1740,7 +1754,7 @@ private fun LibraryCalmControlStrip(
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                         color = if (isSelected) {
-                            if (isLight) scheme.primary else scheme.onBackground
+                            if (scheme.primary.luminance() > 0.45f) Color(0xFF141414) else Color.White
                         } else {
                             scheme.onSurfaceVariant
                         },
@@ -1786,7 +1800,11 @@ private fun LibraryCalmControlStrip(
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             ),
-                            color = if (selected) scheme.onBackground else scheme.onSurfaceVariant,
+                            color = if (selected) {
+                                if (scheme.primary.luminance() > 0.45f) Color(0xFF141414) else Color.White
+                            } else {
+                                scheme.onSurfaceVariant
+                            },
                             maxLines = 1,
                         )
                     }
@@ -1895,7 +1913,11 @@ private fun LibraryCalmControlStrip(
                     } else {
                         stringResource(Res.string.library_search_hint)
                     },
-                    tint = scheme.onBackground,
+                    tint = if (searchActive) {
+                        if (scheme.primary.luminance() > 0.45f) Color(0xFF141414) else Color.White
+                    } else {
+                        scheme.onBackground
+                    },
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -3277,6 +3299,12 @@ private fun LibraryNestedPill(
     val bg = if (selected) activeColor else trackFill
     val fg = if (selected) activeLabelColor else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.84f)
     val pillShape = SquirclePillShape()
+    val chromeMod = AppUi.hostOrNull?.chromeSurfaceModifier(
+        shape = pillShape,
+        accentColor = if (selected) activeColor else null,
+        active = selected,
+        isContainer = false,
+    )
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -3287,8 +3315,11 @@ private fun LibraryNestedPill(
         Box(
             modifier = Modifier
                 .height(36.dp)
-                .clip(pillShape)
-                .background(bg)
+                .then(
+                    chromeMod ?: Modifier
+                        .clip(pillShape)
+                        .background(bg),
+                )
                 .then(
                     if (seamColor != null) {
                         Modifier.border(width = 1.5.dp, color = seamColor, shape = pillShape)

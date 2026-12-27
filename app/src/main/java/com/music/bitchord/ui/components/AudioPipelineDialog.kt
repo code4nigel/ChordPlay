@@ -179,7 +179,7 @@ fun AudioPipelineDialog(
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by AppSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val idleFrameMs by AppSettings.idleAnimationFrameMs.collectAsStateWithLifecycle()
-    val useLiquidGlass = rememberEffectiveSurfaceStyle() == SurfaceStyle.LIQUID_GLASS
+    val useLiquidGlass = rememberEffectiveSurfaceStyle().isLiquidLike
     val isReducedMotion = remember(context) {
         try {
             val resolver = context.contentResolver

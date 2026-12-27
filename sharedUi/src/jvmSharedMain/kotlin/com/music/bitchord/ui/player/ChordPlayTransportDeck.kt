@@ -1969,6 +1969,20 @@ fun ChordPlayTransportDeck(
     val effectivePlayIconSize = lerpDp(33.dp, 28.dp, mini)
     val orbAlpha = (1f - mini).coerceIn(0f, 1f)
     val effectiveHorizontalPad = lerpDp(4.dp, 36.dp, mini)
+    val isSolidSurface by PlayerSettings.solidSurface.collectAsStateWithLifecycle()
+    val playGlassMod = PlayerPlatform.host.playerControlGlassModifier(
+        shape = CircleShape,
+        accentColor = accentColor,
+        showBorder = false,
+        active = true,
+        isHeroControl = true,
+    )
+    val useGlassPlayOrb = playGlassMod != null
+    val playIconTint = if (isSolidSurface && useGlassPlayOrb) {
+        lerp(Color(0xFF0A141E), accentColor, 0.24f)
+    } else {
+        Color.White
+    }
 
     Row(
         modifier = modifier
@@ -2022,8 +2036,17 @@ fun ChordPlayTransportDeck(
             contentAlignment = Alignment.Center,
         ) {
             if (effectiveSideWidth > 4.dp) {
-                // Soft borderless radial artwork bloom behind active droplet
-                if (!isLive && (shuffleActiveGlow > 0.02f || w0 * sShuffle > 0.02f)) {
+                // Pure borderless translucent glass droplet (40.dp — uniform with Lyrics/Queue/Three-dot)
+                val dropletIdleAlpha = 0.065f * (1f - shuffleActiveGlow)
+                val shuffleGlassMod = PlayerPlatform.host.playerControlGlassModifier(
+                    shape = CircleShape,
+                    accentColor = if (shuffleActiveGlow > 0.05f) accentColor else null,
+                    showBorder = true,
+                    active = shuffleEnabled,
+                )
+                // Only draw the soft radial outer halo when the legacy non-glass fallback is used;
+                // Glass v3 renders internal volumetric subsurface tinting directly inside the lens.
+                if (shuffleGlassMod == null && !isLive && (shuffleActiveGlow > 0.02f || w0 * sShuffle > 0.02f)) {
                     Box(
                         modifier = Modifier
                             .size(46.dp)
@@ -2045,31 +2068,25 @@ fun ChordPlayTransportDeck(
                             ),
                     )
                 }
-
-                // Pure borderless translucent glass droplet (34.dp — clearly secondary vs 68.dp Play orb)
-                val dropletIdleAlpha = 0.065f * (1f - shuffleActiveGlow)
-                val shuffleGlassMod = PlayerPlatform.host.playerControlGlassModifier(
-                    shape = CircleShape,
-                    accentColor = accentColor,
-                    showBorder = false,
-                )
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(40.dp)
                         .graphicsLayer {
                             scaleX = shuffleScaleX
                             scaleY = shuffleScaleY
                         }
-                        .clip(CircleShape)
-                        .then(shuffleGlassMod ?: Modifier)
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = dropletIdleAlpha + 0.22f * shuffleActiveGlow),
-                                    accentColor.copy(alpha = 0.28f * shuffleActiveGlow),
-                                    Color.White.copy(alpha = 0.025f + 0.08f * shuffleActiveGlow),
+                        .then(
+                            shuffleGlassMod ?: Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = dropletIdleAlpha + 0.22f * shuffleActiveGlow),
+                                            accentColor.copy(alpha = 0.28f * shuffleActiveGlow),
+                                            Color.White.copy(alpha = 0.025f + 0.08f * shuffleActiveGlow),
+                                        ),
+                                    ),
                                 ),
-                            ),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2311,50 +2328,62 @@ fun ChordPlayTransportDeck(
                     }
                 }
 
-                // Core Orb synced with artwork palette + dynamic directional highlight drift
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = 0.94f),
-                            palette.colors.getOrElse(0) { accentColor },
-                            secondaryAccent,
+                // Core Orb: render through the active SurfaceStyle modifier (Solid / Frost /
+                // Liquid Glass / Glass v3); otherwise fall back to the classic opaque orb.
+                if (!useGlassPlayOrb) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = 0.94f),
+                                palette.colors.getOrElse(0) { accentColor },
+                                secondaryAccent,
+                            ),
+                            center = Offset(cx + biasX * 0.7f, cy - coreR * 0.16f),
+                            radius = coreR * 1.06f,
                         ),
-                        center = Offset(cx + biasX * 0.7f, cy - coreR * 0.16f),
-                        radius = coreR * 1.06f,
-                    ),
-                    center = Offset(cx, cy),
-                    radius = coreR,
-                )
-                drawCircle(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.25f), Color.Transparent),
-                        startY = cy - coreR,
-                        endY = cy + coreR * 0.2f,
-                    ),
-                    center = Offset(cx, cy),
-                    radius = coreR * 0.96f,
-                )
+                        center = Offset(cx, cy),
+                        radius = coreR,
+                    )
+                    drawCircle(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.25f), Color.Transparent),
+                            startY = cy - coreR,
+                            endY = cy + coreR * 0.2f,
+                        ),
+                        center = Offset(cx, cy),
+                        radius = coreR * 0.96f,
+                    )
 
-                // Soft luminous rim
-                drawCircle(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.86f),
-                            highlightAccent.copy(alpha = 0.70f),
-                            secondaryAccent.copy(alpha = 0.90f),
+                    // Soft luminous rim
+                    drawCircle(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.86f),
+                                highlightAccent.copy(alpha = 0.70f),
+                                secondaryAccent.copy(alpha = 0.90f),
+                            ),
+                            start = Offset(cx - coreR, cy - coreR),
+                            end = Offset(cx + coreR, cy + coreR),
                         ),
-                        start = Offset(cx - coreR, cy - coreR),
-                        end = Offset(cx + coreR, cy + coreR),
-                    ),
-                    center = Offset(cx, cy),
-                    radius = coreR,
-                    style = Stroke(width = 1.6.dp.toPx()),
+                        center = Offset(cx, cy),
+                        radius = coreR,
+                        style = Stroke(width = 1.6.dp.toPx()),
+                    )
+                }
+            }
+
+            if (useGlassPlayOrb) {
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .graphicsLayer { alpha = orbAlpha }
+                        .then(playGlassMod!!),
                 )
             }
 
             if (isLoading) {
                 CircularProgressIndicator(
-                    color = Color.White,
+                    color = playIconTint,
                     strokeWidth = 2.8.dp,
                     modifier = Modifier.size(lerpDp(30.dp, 26.dp, mini)),
                 )
@@ -2363,7 +2392,7 @@ fun ChordPlayTransportDeck(
                     Icon(
                         painter = painterResource(Res.drawable.ic_player_pause),
                         contentDescription = stringResource(Res.string.pause),
-                        tint = Color.White,
+                        tint = playIconTint,
                         modifier = Modifier
                             .size(effectivePlayIconSize)
                             .graphicsLayer {
@@ -2377,7 +2406,7 @@ fun ChordPlayTransportDeck(
                     Icon(
                         painter = painterResource(Res.drawable.ic_player_play),
                         contentDescription = stringResource(Res.string.play),
-                        tint = Color.White,
+                        tint = playIconTint,
                         modifier = Modifier
                             .size(effectivePlayIconSize)
                             .graphicsLayer {
@@ -2499,7 +2528,15 @@ fun ChordPlayTransportDeck(
             contentAlignment = Alignment.Center,
         ) {
             if (effectiveSideWidth > 4.dp) {
-                if (!isLive && (repeatActiveGlow > 0.02f || w4 * sRepeat > 0.02f)) {
+                // Pure borderless translucent glass droplet (40.dp — uniform with Lyrics/Queue/Three-dot)
+                val dropletIdleAlpha = 0.065f * (1f - repeatActiveGlow)
+                val repeatGlassMod = PlayerPlatform.host.playerControlGlassModifier(
+                    shape = CircleShape,
+                    accentColor = if (repeatActiveGlow > 0.05f) accentColor else null,
+                    showBorder = true,
+                    active = repeatActive,
+                )
+                if (repeatGlassMod == null && !isLive && (repeatActiveGlow > 0.02f || w4 * sRepeat > 0.02f)) {
                     Box(
                         modifier = Modifier
                             .size(46.dp)
@@ -2521,31 +2558,25 @@ fun ChordPlayTransportDeck(
                             ),
                     )
                 }
-
-                // Pure borderless translucent glass droplet (34.dp)
-                val dropletIdleAlpha = 0.065f * (1f - repeatActiveGlow)
-                val repeatGlassMod = PlayerPlatform.host.playerControlGlassModifier(
-                    shape = CircleShape,
-                    accentColor = accentColor,
-                    showBorder = false,
-                )
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(40.dp)
                         .graphicsLayer {
                             scaleX = repeatScaleX
                             scaleY = repeatScaleY
                         }
-                        .clip(CircleShape)
-                        .then(repeatGlassMod ?: Modifier)
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = dropletIdleAlpha + 0.22f * repeatActiveGlow),
-                                    accentColor.copy(alpha = 0.28f * repeatActiveGlow),
-                                    Color.White.copy(alpha = 0.025f + 0.08f * repeatActiveGlow),
+                        .then(
+                            repeatGlassMod ?: Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = dropletIdleAlpha + 0.22f * repeatActiveGlow),
+                                            accentColor.copy(alpha = 0.28f * repeatActiveGlow),
+                                            Color.White.copy(alpha = 0.025f + 0.08f * repeatActiveGlow),
+                                        ),
+                                    ),
                                 ),
-                            ),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2606,6 +2637,7 @@ fun ChordPlayPipelineBottomPill(
     rightInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     focalBias: Float = 0f,
     highlightBoost: Float = 0f,
+    insideContainer: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     val videoQuality by PlayerSettings.videoQuality.collectAsStateWithLifecycle()
@@ -2671,12 +2703,18 @@ fun ChordPlayPipelineBottomPill(
             ),
         )
     }
-    val liquidGlassSurface = PlayerPlatform.host.playerControlGlassModifier(
-        shape = CircleShape,
-        accentColor = accentColor,
-        showBorder = false,
-    )
-    val hazeMod = if (!reduceDynamicBlur && hazeState != null) {
+    val isPipelineActive = stats?.isHiRes == true || isVideoPlayback
+    val liquidGlassSurface = if (!insideContainer) {
+        PlayerPlatform.host.playerControlGlassModifier(
+            shape = CircleShape,
+            accentColor = accentColor,
+            showBorder = true,
+            active = isPipelineActive,
+        )
+    } else {
+        null
+    }
+    val hazeMod = if (!insideContainer && !reduceDynamicBlur && hazeState != null) {
         Modifier.optimizedHazeEffect(
             state = hazeState,
             style = HazeMaterials.ultraThin(),
@@ -2684,14 +2722,19 @@ fun ChordPlayPipelineBottomPill(
     } else {
         Modifier
     }
-    val surfaceModifier = if (liquidGlassSurface != null) {
-        Modifier
+    val surfaceModifier = when {
+        insideContainer -> Modifier
             .clip(CircleShape)
-            .then(hazeMod)
-            .then(liquidGlassSurface)
-            .background(accentColor.copy(alpha = (0.06f + 0.06f * highlightBoost).coerceAtMost(0.16f)))
-    } else {
-        Modifier
+            .background(
+                color = if (isPipelineActive) {
+                    accentColor.copy(alpha = 0.20f)
+                } else {
+                    Color.Transparent
+                },
+                shape = CircleShape,
+            )
+        liquidGlassSurface != null -> liquidGlassSurface
+        else -> Modifier
             .clip(CircleShape)
             .then(
                 if (!reduceDynamicBlur && hazeState != null) {
@@ -2784,7 +2827,22 @@ fun ChordPlayPipelineBottomPill(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(width = 42.dp, height = 42.dp)
+                .size(width = 40.dp, height = 36.dp)
+                .then(
+                    if (liquidGlassSurface != null) {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color(0xFF0A171F).copy(alpha = 0.44f),
+                                    0.55f to Color(0xFF10222B).copy(alpha = 0.28f),
+                                    1.0f to Color(0xFF1A2F3A).copy(alpha = 0.16f),
+                                ),
+                            )
+                    } else {
+                        Modifier
+                    },
+                )
                 .clickable(
                     interactionSource = rightInteractionSource,
                     indication = null,

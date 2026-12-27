@@ -27,7 +27,9 @@ internal fun rememberFrostedGlassDensity(): Float {
     val liquidIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
     val frostIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
     return when (effectiveStyle) {
-        SurfaceStyle.LIQUID_GLASS -> (0.65f + 0.55f * liquidIntensity).coerceIn(0.55f, 1.25f)
+        SurfaceStyle.LIQUID_GLASS,
+        SurfaceStyle.OPTICAL_GLASS_V3,
+        -> (0.65f + 0.55f * liquidIntensity).coerceIn(0.55f, 1.25f)
         SurfaceStyle.FROST -> (0.78f + 0.40f * frostIntensity).coerceIn(0.65f, 1.18f)
         SurfaceStyle.SOLID -> 1f
     }
