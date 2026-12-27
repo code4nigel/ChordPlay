@@ -16,7 +16,7 @@
 
 <br/>
 
-[Overview](#overview) • [Demo Video](#demo-video) • [Screenshots](#screenshots) • [Key Features](#key-features) • [Design System](#design-system--aesthetics) • [Changelog](CHANGELOG.md) • [Downloads](#downloads) • [Community](#community) • [Acknowledgments](#acknowledgments) • [Disclaimer](#disclaimer--legal-notice) • [License](#license) • [Support](#support-the-project)
+[Overview](#overview) • [Demo Video](#demo-video) • [Screenshots](#screenshots) • [Custom App Icons](#custom-app-icons) • [Key Features](#key-features) • [Design System](#design-system--aesthetics) • [Changelog](CHANGELOG.md) • [Downloads](#downloads) • [Community](#community) • [Acknowledgments](#acknowledgments) • [Disclaimer](#disclaimer--legal-notice) • [License](#license) • [Support](#support-the-project)
 
 </div>
 
@@ -93,6 +93,25 @@ ChordPlay is a modern, high-performance music client designed for listeners who 
     </tr>
   </table>
 </div>
+
+---
+
+## Custom App Icons
+
+<div align="center">
+  <img src="Images/Banners/ChordPlay-Custom-Icons-banner.png" alt="ChordPlay Custom App Icons Showcase" width="100%" />
+</div>
+
+<br/>
+
+Personalize ChordPlay's identity on both your Android home screen and inside the app with **8 handcrafted adaptive icon styles** — switchable anytime from **Settings → Support**:
+
+| Style | Aesthetic | Style | Aesthetic |
+| :--- | :--- | :--- | :--- |
+| **Classic Glass** | Signature glossy magenta glass | **Verdant Leaf** | Botanical emerald & sunlit leaf veins |
+| **Liquid Metal** | Sculpted liquid chrome & ripples | **Thunder Gold** | Anime cel-shaded golden lightning |
+| **Doomsday** | Cracked volcanic obsidian & lava | **Neon Wave** | Luminous synth equalizer pulse |
+| **Vinyl Gold** | Brushed gold on micro-grooved vinyl | **Midnight OLED** | Minimal dark pearl glass |
 
 ---
 

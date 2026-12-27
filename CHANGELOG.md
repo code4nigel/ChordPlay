@@ -6,6 +6,28 @@ For full historical per-release announcements (v2.0.0–v2.1.0), see [app/versio
 
 ---
 
+## [v2.3.8] — 2026-12-28 (vc186)
+
+### Added
+- **Wave Glass (Optical Glass v3)** (`OpticalGlassV3`, `OpticalGlassV3Shaders`, `LiquidGlass`): Physically grounded 3D optical glass surface engine with AGSL bevel refraction, specular highlights, live page backdrop wiring, and customizable Glass Depth & Blur Strength sliders.
+- **Dedicated Lock Screen Player** (`LockScreenActivity`, `LockScreenPlayer`, `LockScreenNowPlaying`, `LockScreenController`, `LockScreenSection`): Full lock screen playback interface with dedicated settings and policy controls.
+- **Custom App Icons (8 Styles)** (`AppIconVariant`, `SeasonalIconManager`, `SupportSection`, `AndroidManifest.xml`): Selectable adaptive launcher and in-app icons — **Classic Glass**, **Liquid Metal**, **Doomsday**, **Vinyl Gold**, **Verdant Leaf**, **Thunder Gold**, **Neon Wave**, and **Midnight OLED**.
+- **Built-In SponsorBlock** (`SponsorBlock`, `SponsorBlockSkipper`, `SponsorBlockStore`, `SponsorBlockSection`): Configurable automatic skipping of non-music segments, intros, outros, and sponsor sections.
+- **Direct Source Stream & Audio Cache** (`DirectSourceGate`, `AudioCache`, `SourceResolver`): Direct audio source gating with local audio caching and improved stream quality upgrades.
+- **BetterYTAlgo Recommendations** (`Innertube`, `InnertubeParser`, `QueueBuilder`, `Autoplay`): Improved YouTube Music algorithm parsing and autoplay queue discovery.
+- **Per-Song Lyrics Provider Persistence** (`AppSettings`, `LyricsSourcesDialog`, `LyricsSection`): Persists the user's preferred lyrics provider per track alongside redesigned ChordPlay lyrics source menus.
+
+### Changed & Improved
+- **R8 Release Compatibility for Wave Glass**: Preserved Optical Glass v3 host modifiers across R8 minification and wired live page backdrops across Home, Library, and Player hosts.
+- **Lyrics Provider Cleanup**: Removed deprecated Musixmatch and PaxSenix providers (`Musixmatch.kt`, `PaxSenix.kt`, `MusixmatchTest.kt`) and streamlined `LyricsRepository`.
+- **Library, Action Strip & Share Sheets**: Refined `LibraryScreen`, `DetailScreen`, `PlayerActionPillStrip`, `ThinSlider`, `AndroidSongShareSheet`, `AndroidLyricsShareSheet`, and `ReplayShareSheet`.
+- **Localization**: Added translated strings across 18 language resource packs.
+
+### Tests Added
+- `OpticalGlassV3SpecTest`, `LockScreenPolicyTest`, `SponsorBlockTest`, `BetterYtAlgoParserTest`, updated `ProviderLyricsTest`, `TrackCommentsParserTest`, and `LibraryActivitySortingTest`.
+
+---
+
 ## [v2.3.7.2] — 2026-12-21 (vc184)
 
 ### Added
