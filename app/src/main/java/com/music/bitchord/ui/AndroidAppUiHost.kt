@@ -132,12 +132,12 @@ object AndroidAppUiHost : AppUiHost {
     )
 
     @Composable
-    override fun chromeSurfaceModifier(
+    override fun resolveChromeSurfaceModifier(
         shape: CornerBasedShape,
         accentColor: Color?,
         active: Boolean,
         isContainer: Boolean,
-    ): Modifier = rememberAppChromeSurfaceModifier(
+    ): Modifier? = rememberAppChromeSurfaceModifier(
         shape = shape,
         accentColor = accentColor,
         active = active,

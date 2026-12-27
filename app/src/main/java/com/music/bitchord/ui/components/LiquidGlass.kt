@@ -174,6 +174,13 @@ val LocalPlayerOverlayBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 val LocalPlayerControlBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 /**
+ * Recorded page background layer (sibling to page bodies in `MainActivity`)
+ * so inline Home, Library, Explore, and Search chrome can apply live optical
+ * Glass v3 shader refraction without recursive self-capture.
+ */
+internal val LocalPageBackgroundBackdrop = compositionLocalOf<Backdrop?> { null }
+
+/**
  * Where a [liquidGlass] surface composed under it also records the glass it
  * draws — the sampled, blurred and tinted backdrop, without its rim or shadow —
  * so a lens above it can refract that surface rather than the page behind it.
@@ -1254,7 +1261,10 @@ internal fun rememberAppChromeSurfaceModifier(
     isContainer: Boolean = false,
 ): Modifier {
     val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+    val v3Blur by AppSettings.opticalGlassV3Blur.collectAsStateWithLifecycle()
+    val pageBgBackdrop = LocalPageBackgroundBackdrop.current
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val hasAccent = active && accentColor != null && accentColor != Color.Transparent
 
@@ -1283,30 +1293,46 @@ internal fun rememberAppChromeSurfaceModifier(
         }
 
         SurfaceStyle.OPTICAL_GLASS_V3 -> {
-            val spec = remember(isLightSurface, isContainer, intensity) {
+            val spec = remember(isLightSurface, isContainer, intensity, v3Blur) {
                 OpticalGlassV3Spec.adaptiveInlineChrome(
                     isLightSurface = isLightSurface,
                     isContainer = isContainer,
                     intensity = intensity,
+                    blurStrength = v3Blur,
                 )
             }
-            val activeTint = if (hasAccent) accentColor.copy(alpha = 0.84f) else Color.Transparent
-            val scrim = if (!hasAccent && isLightSurface) {
-                Color.White.copy(alpha = 0.48f)
-            } else if (!hasAccent) {
-                Color(0xFF0E161E).copy(alpha = 0.42f)
-            } else {
-                Color.Transparent
+            val activeTint = if (hasAccent) accentColor.copy(alpha = 0.72f) else Color.Transparent
+            val scrim = when {
+                hasAccent -> Color.Transparent
+                isLightSurface -> Color.White.copy(alpha = 0.24f)
+                else -> Color(0xFF0E161E).copy(alpha = 0.16f)
             }
-            Modifier.opticalGlassV3(
-                backdrop = LocalAppBackdrop.current,
-                shape = shape,
-                spec = spec,
-                activeTint = activeTint,
-                adaptiveScrimColor = scrim,
-                castsShadow = true,
-                useShader = false,
-            )
+            if (pageBgBackdrop != null && isRuntimeShaderSupported() && !reduceDynamicBlur) {
+                Modifier.opticalGlassV3(
+                    backdrop = pageBgBackdrop,
+                    shape = shape,
+                    spec = spec,
+                    activeTint = activeTint,
+                    adaptiveScrimColor = scrim,
+                    castsShadow = true,
+                    useShader = true,
+                    frozen = {
+                        GlassMotion.sheet.frozen() ||
+                            GlassMotion.nav.frozen() ||
+                            GlassMotion.scroll.frozen()
+                    },
+                )
+            } else {
+                Modifier.opticalGlassV3(
+                    backdrop = LocalAppBackdrop.current,
+                    shape = shape,
+                    spec = spec,
+                    activeTint = activeTint,
+                    adaptiveScrimColor = scrim,
+                    castsShadow = true,
+                    useShader = false,
+                )
+            }
         }
 
         SurfaceStyle.FROST -> {

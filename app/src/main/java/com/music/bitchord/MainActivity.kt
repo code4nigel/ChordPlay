@@ -351,6 +351,7 @@ import com.music.bitchord.ui.components.LastfmLoginAlert
 import com.music.bitchord.ui.components.LocalAppBackdrop
 import com.music.bitchord.ui.components.LocalAppBackdropFrozen
 import com.music.bitchord.ui.components.LocalAppHazeState
+import com.music.bitchord.ui.components.LocalPageBackgroundBackdrop
 import com.music.bitchord.ui.components.LocalFrostedGlassDensity
 import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
 import com.music.bitchord.ui.components.LocalSurfaceStyle
@@ -3973,9 +3974,14 @@ private fun BitChordApp(
         }
     }
     val effectiveAppBackdrop = rememberLayerBackdrop(onDraw = paintBackdrop)
+    val pageBackgroundBackdrop = rememberLayerBackdrop()
+    val capturePageBgBackdrop = rememberEffectiveSurfaceStyle() == SurfaceStyle.OPTICAL_GLASS_V3 &&
+        !reduceDynamicBlur &&
+        isGlassSupported()
 
     CompositionLocalProvider(
         LocalAppBackdrop provides effectiveAppBackdrop,
+        LocalPageBackgroundBackdrop provides if (capturePageBgBackdrop) pageBackgroundBackdrop else null,
         LocalAppHazeState provides hazeState,
         LocalCarConnected provides isCarMode,
     ) {
@@ -3984,19 +3990,26 @@ private fun BitChordApp(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
-        if (!reduceDynamicBlur && appBlurImage != null) {
-            FullArtworkBlurBackdrop(
-                image = appBlurImage,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (darkTheme) Color.Black.copy(alpha = 0.50f)
-                        else MaterialTheme.colorScheme.background.copy(alpha = 0.70f),
-                    ),
-            )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (capturePageBgBackdrop) Modifier.layerBackdrop(pageBackgroundBackdrop) else Modifier)
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            if (!reduceDynamicBlur && appBlurImage != null) {
+                FullArtworkBlurBackdrop(
+                    image = appBlurImage,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            if (darkTheme) Color.Black.copy(alpha = 0.50f)
+                            else MaterialTheme.colorScheme.background.copy(alpha = 0.70f),
+                        ),
+                )
+            }
         }
         // A pushed album/artist/playlist page replaces the tab content but
         // leaves the tab bar and mini player in place.

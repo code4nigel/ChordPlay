@@ -231,42 +231,42 @@ interface PlayerHost {
     }
 
     /**
-     * Returns a Liquid Glass modal surface modifier when Liquid Glass is active
-     * and dynamic blur is permitted, or `null` to fall back to Haze/solid tinting.
+     * Non-default-parameter implementation hook for [playerModalGlassModifier].
+     *
+     * Kept free of default parameter values because `@Composable` interface
+     * methods with both default parameters and a default body (`= null`) can
+     * be constant-folded to `null` by R8 through Compose's generated
+     * `$ComposeDefaultImpls.*$default` bridge.
      */
     @Composable
-    fun playerModalGlassModifier(
+    fun resolvePlayerModalGlassModifier(
         shape: CornerBasedShape,
         accentColor: Color?,
-        freezeGeometry: () -> Boolean = { false },
+        freezeGeometry: () -> Boolean,
     ): Modifier? = null
 
     /**
-     * Returns a lightweight Liquid Glass modifier for always-visible player controls
-     * (top bar buttons, bottom quality pill, action pill) when Liquid Glass is enabled,
-     * or `null` when disabled or unsupported.
+     * Non-default-parameter implementation hook for [playerControlGlassModifier].
      */
     @Composable
-    fun playerControlGlassModifier(
+    fun resolvePlayerControlGlassModifier(
         shape: CornerBasedShape,
-        accentColor: Color? = null,
-        showBorder: Boolean = true,
-        active: Boolean = false,
-        isHeroControl: Boolean = false,
-        isContainer: Boolean = false,
-        isTopBar: Boolean = false,
+        accentColor: Color?,
+        showBorder: Boolean,
+        active: Boolean,
+        isHeroControl: Boolean,
+        isContainer: Boolean,
+        isTopBar: Boolean,
     ): Modifier? = null
 
     /**
-     * Returns a 4-style surface modifier for large swappable Player cards
-     * (`PortraitLyricsCard`, `PlayAlongCard`, `PortraitArtistCard`, `PortraitSongInfoCard`),
-     * or `null` when unavailable (e.g. Desktop JVM) so callers fall back to Haze/opaque styling.
+     * Non-default-parameter implementation hook for [playerCardGlassModifier].
      */
     @Composable
-    fun playerCardGlassModifier(
+    fun resolvePlayerCardGlassModifier(
         shape: CornerBasedShape,
-        accentColor: Color? = null,
-        freezeGeometry: () -> Boolean = { false },
+        accentColor: Color?,
+        freezeGeometry: () -> Boolean,
     ): Modifier? = null
 
     /** Spoken-word (podcast & audiobook) playback speed multiplier. */
@@ -351,6 +351,61 @@ object PlayerPlatform {
         installed = host
     }
 }
+
+/**
+ * Returns a Liquid Glass modal surface modifier when Liquid Glass is active
+ * and dynamic blur is permitted, or `null` to fall back to Haze/solid tinting.
+ */
+@Composable
+fun PlayerHost.playerModalGlassModifier(
+    shape: CornerBasedShape,
+    accentColor: Color?,
+    freezeGeometry: () -> Boolean = { false },
+): Modifier? = resolvePlayerModalGlassModifier(
+    shape = shape,
+    accentColor = accentColor,
+    freezeGeometry = freezeGeometry,
+)
+
+/**
+ * Returns a lightweight Liquid Glass modifier for always-visible player controls
+ * (top bar buttons, bottom quality pill, action pill) when Liquid Glass is enabled,
+ * or `null` when disabled or unsupported.
+ */
+@Composable
+fun PlayerHost.playerControlGlassModifier(
+    shape: CornerBasedShape,
+    accentColor: Color? = null,
+    showBorder: Boolean = true,
+    active: Boolean = false,
+    isHeroControl: Boolean = false,
+    isContainer: Boolean = false,
+    isTopBar: Boolean = false,
+): Modifier? = resolvePlayerControlGlassModifier(
+    shape = shape,
+    accentColor = accentColor,
+    showBorder = showBorder,
+    active = active,
+    isHeroControl = isHeroControl,
+    isContainer = isContainer,
+    isTopBar = isTopBar,
+)
+
+/**
+ * Returns a 4-style surface modifier for large swappable Player cards
+ * (`PortraitLyricsCard`, `PlayAlongCard`, `PortraitArtistCard`, `PortraitSongInfoCard`),
+ * or `null` when unavailable (e.g. Desktop JVM) so callers fall back to Haze/opaque styling.
+ */
+@Composable
+fun PlayerHost.playerCardGlassModifier(
+    shape: CornerBasedShape,
+    accentColor: Color? = null,
+    freezeGeometry: () -> Boolean = { false },
+): Modifier? = resolvePlayerCardGlassModifier(
+    shape = shape,
+    accentColor = accentColor,
+    freezeGeometry = freezeGeometry,
+)
 
 /** The settings the player reads, named and typed as the phone's AppSettings has them. */
 interface PlayerSettingsSource {

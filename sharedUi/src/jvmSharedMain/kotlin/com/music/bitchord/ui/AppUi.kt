@@ -193,22 +193,43 @@ interface AppUiHost {
         get() = DefaultGlassV3Active
 
     /**
-     * Returns a non-recursive 4-style surface modifier for inline Home, Library,
-     * Explore, and Search chrome (`MoodFilterChips`, `Your Space` capsule,
-     * `PillSegmentedControl`, filter/action pills), or `null` when unavailable.
+     * Non-default-parameter implementation hook for [chromeSurfaceModifier].
+     *
+     * Kept free of default parameter values because `@Composable` interface
+     * methods with both default parameters and a default body (`= null`) can
+     * be constant-folded to `null` by R8 through Compose's generated
+     * `$ComposeDefaultImpls.*$default` bridge.
      */
     @Composable
-    fun chromeSurfaceModifier(
+    fun resolveChromeSurfaceModifier(
         shape: CornerBasedShape,
-        accentColor: Color? = null,
-        active: Boolean = false,
-        isContainer: Boolean = false,
+        accentColor: Color?,
+        active: Boolean,
+        isContainer: Boolean,
     ): Modifier? = null
 
     /** Video ids of the tracks already downloaded, for the mark on their rows. */
     @Composable
     fun downloadedIds(): Set<String>
 }
+
+/**
+ * Returns a non-recursive 4-style surface modifier for inline Home, Library,
+ * Explore, and Search chrome (`MoodFilterChips`, `Your Space` capsule,
+ * `PillSegmentedControl`, filter/action pills), or `null` when unavailable.
+ */
+@Composable
+fun AppUiHost.chromeSurfaceModifier(
+    shape: CornerBasedShape,
+    accentColor: Color? = null,
+    active: Boolean = false,
+    isContainer: Boolean = false,
+): Modifier? = resolveChromeSurfaceModifier(
+    shape = shape,
+    accentColor = accentColor,
+    active = active,
+    isContainer = isContainer,
+)
 
 private val DefaultIrisSettled = MutableStateFlow(true)
 private val DefaultGlassV3Active = MutableStateFlow(false)

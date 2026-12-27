@@ -353,14 +353,16 @@ data class OpticalGlassV3Spec(
             isLightSurface: Boolean,
             isContainer: Boolean = false,
             intensity: Float = 1f,
+            blurStrength: Float = 0f,
         ): OpticalGlassV3Spec {
             val scale = 0.75f + 0.35f * intensity.coerceIn(0f, 1f)
+            val blur = blurStrength.coerceIn(0f, 1f)
             return ClearLens.copy(
-                blurRadius = 2.dp,
+                blurRadius = (1.5f + 12f * blur).dp,
                 bevelWidth = if (isContainer) 10.dp else 8.dp,
                 refractionAmount = 14.dp * scale,
                 dispersion = 0.35.dp * scale,
-                frostBevelStrength = 0.18f,
+                frostBevelStrength = 0.06f + 0.34f * blur,
                 specularStrength = (if (isLightSurface) 1.02f else 1.16f) * (0.90f + 0.10f * scale),
                 meniscusStrength = if (isLightSurface) 0.72f else 1.06f,
                 fresnelStrength = if (isLightSurface) 0.56f else 1.02f,

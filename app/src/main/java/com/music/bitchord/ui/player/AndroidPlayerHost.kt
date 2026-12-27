@@ -557,7 +557,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     }
 
     @Composable
-    override fun playerModalGlassModifier(
+    override fun resolvePlayerModalGlassModifier(
         shape: CornerBasedShape,
         accentColor: Color?,
         freezeGeometry: () -> Boolean,
@@ -568,7 +568,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     )
 
     @Composable
-    override fun playerControlGlassModifier(
+    override fun resolvePlayerControlGlassModifier(
         shape: CornerBasedShape,
         accentColor: Color?,
         showBorder: Boolean,
@@ -587,11 +587,11 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     )
 
     @Composable
-    override fun playerCardGlassModifier(
+    override fun resolvePlayerCardGlassModifier(
         shape: CornerBasedShape,
         accentColor: Color?,
         freezeGeometry: () -> Boolean,
-    ): Modifier = rememberPlayerCardSurfaceModifier(
+    ): Modifier? = rememberPlayerCardSurfaceModifier(
         shape = shape,
         accentColor = accentColor,
         freezeGeometry = freezeGeometry,

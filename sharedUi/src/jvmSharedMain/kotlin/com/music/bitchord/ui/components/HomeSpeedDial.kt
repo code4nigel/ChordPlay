@@ -140,6 +140,7 @@ import com.music.bitchord.sharedui.resources.your_space_tab_artists
 import com.music.bitchord.sharedui.resources.your_space_tab_mixes
 import com.music.bitchord.sharedui.resources.your_space_tab_space
 import com.music.bitchord.ui.AppUi
+import com.music.bitchord.ui.chromeSurfaceModifier
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons

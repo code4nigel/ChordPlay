@@ -185,6 +185,7 @@ import com.music.bitchord.sharedui.resources.saved_to_youtube_music
 import com.music.bitchord.sharedui.resources.sign_in
 import com.music.bitchord.sharedui.resources.spotify_logo
 import com.music.bitchord.ui.AppUi
+import com.music.bitchord.ui.chromeSurfaceModifier
 import com.music.bitchord.ui.components.FastScroller
 import com.music.bitchord.ui.components.LIBRARY_GRID_SPACING
 import com.music.bitchord.ui.components.LazyContent
