@@ -237,6 +237,7 @@ fun NowPlayingScreen(
     accountName: String?,
     likeStatus: LikeStatus,
     onToggleLike: () -> Unit,
+    onToggleDislike: (() -> Unit)? = null,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -302,6 +303,9 @@ fun NowPlayingScreen(
     var loadedCommentsCount by remember(song.videoId) {
         mutableStateOf(TrackCommentsRepository.cachedCount(song.videoId))
     }
+    var loadedLikeCount by remember(song.videoId) {
+        mutableStateOf(TrackCommentsRepository.cachedEngagement(song.videoId)?.likesCount)
+    }
     LaunchedEffect(openCommentsNonce, commentsEligible) {
         if (openCommentsNonce > 0 && commentsEligible) {
             overlays.comments = true
@@ -336,6 +340,15 @@ fun NowPlayingScreen(
     val playerLayoutMode by PlayerSettings.playerLayoutMode.collectAsStateWithLifecycle()
     val playerOptionsStyle by PlayerSettings.playerOptionsStyle.collectAsStateWithLifecycle()
     val useScrollingPills = playerOptionsStyle == PlayerOptionsStyle.SCROLLING_PILLS
+    LaunchedEffect(song.videoId, useScrollingPills, commentsEligible) {
+        if (useScrollingPills && commentsEligible) {
+            val summary = TrackCommentsRepository.prefetchEngagement(song)
+            if (summary != null) {
+                if (summary.commentsCount != null) loadedCommentsCount = summary.commentsCount
+                if (summary.likesCount != null) loadedLikeCount = summary.likesCount
+            }
+        }
+    }
     val enableBreathingAura by PlayerSettings.enableBreathingAura.collectAsStateWithLifecycle()
     val fullscreenLyricsStyle by PlayerSettings.fullscreenArtworkLyricsStyle.collectAsStateWithLifecycle()
     val isChordPlay = appDesignStyle == AppDesignStyle.CHORDPLAY
@@ -399,7 +412,24 @@ fun NowPlayingScreen(
 
     val canvas = rememberCanvasArtwork(song, enabled = !videoMode)?.takeUnless { videoMode }
     val clipState = remember(canvas?.url) { CanvasClipState() }
-    val synesthesiaPalette = rememberPlayerArtworkPalette(remoteArt, clipState)
+    val activePlayerPreset by PlayerSettings.activePlayerPreset.collectAsStateWithLifecycle()
+    val backdropArtworkUrl = activePlayerPreset?.artworkUrl?.takeIf { it.isNotBlank() } ?: remoteArt
+    val dynamicSynesthesiaPalette = rememberPlayerArtworkPalette(backdropArtworkUrl, clipState)
+    val synesthesiaPalette = remember(activePlayerPreset, dynamicSynesthesiaPalette) {
+        val preset = activePlayerPreset
+        if (preset != null) {
+            MeshPalette(
+                listOf(
+                    Color(preset.primaryHex),
+                    Color(preset.secondaryHex),
+                    Color(preset.surfaceHex),
+                    Color(preset.backgroundHex),
+                ),
+            )
+        } else {
+            dynamicSynesthesiaPalette
+        }
+    }
     val queueActions = queueTools?.let {
         QueueActions(
             save = it.onSave,
@@ -902,7 +932,7 @@ fun NowPlayingScreen(
     }
     val sheetSettled = dock?.settled ?: true
     val fullArtworkBlurImage = rememberFullArtworkBlurImage(
-        imageUrl = remoteArt,
+        imageUrl = backdropArtworkUrl,
         artPx = artPx,
         prepare = sheetSettled || landscape || tabletArtworkBackdrop || panels.lyricsOpen || panels.queueOpen ||
             panels.playAlongOpen || playerPrewarmStage >= 1,
@@ -1173,8 +1203,8 @@ fun NowPlayingScreen(
                 isWavePlay = isWavePlay,
                 isPlaying = isPlaying,
                 synesthesiaPalette = synesthesiaPalette,
-                trackKey = song.videoId,
-                imageUrl = remoteArt,
+                trackKey = activePlayerPreset?.artworkUrl ?: song.videoId,
+                imageUrl = backdropArtworkUrl,
                 artPx = artPx,
                 meshLiveFrames = meshLiveFrames,
                 seam = {
@@ -1815,6 +1845,8 @@ fun NowPlayingScreen(
                                 isBrightBackdrop = isTopBright,
                                 reduceAnimation = reduceAnimation,
                                 onToggleLike = onToggleLike,
+                                onToggleDislike = onToggleDislike,
+                                likeCount = loadedLikeCount,
                                 onOpenComments = effectiveOpenComments,
                                 commentsCount = effectiveCommentsCount,
                                 onAddToPlaylist = onAddToPlaylist,

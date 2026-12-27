@@ -57,7 +57,7 @@ import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.outlined.HeartBroken
 import androidx.compose.material.icons.rounded.HeartBroken
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Videocam
@@ -226,7 +226,7 @@ fun SongActionsMenu(
                 }
                 shareAction?.let {
                     IosMenuQuickAction(
-                        icon = Icons.Rounded.Share,
+                        icon = Icons.Rounded.IosShare,
                         label = stringResource(R.string.share),
                         onClick = it,
                     )

@@ -224,7 +224,42 @@ fun ThinSlider(
                 .height(height),
         ) {
             val radius = CornerRadius(size.height / 2f)
-            drawRoundRect(color = inactiveColor, cornerRadius = radius)
+            // While a blend runs the whole bar is the fill, outgoing song and
+            // incoming alike, and it is the fill's opacity that carries the mix:
+            // brightest on each beat, easing down between them over the unplayed
+            // track colour. A drag in progress always shows the finger.
+            val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
+            val base = value.coerceIn(0f, 1f)
+            val fraction = base + (1f - base) * cover
+            // Scaled by [fillFactor]: retracted to nothing while the sheen
+            // runs (two white signals on one bar would read as progress
+            // fighting the wait) and slid back in when the switch lands. The
+            // capsule's minimum width rides the same factor, so the nub at
+            // zero progress retires with the fill instead of sitting as a
+            // dot under the sheen.
+            val filled = size.width * fraction * fillFactor
+            val barWidth = filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width)
+            val isWaveStyle = !sheenVisible &&
+                mixPulse?.active != true &&
+                progressBarStyle != ProgressBarStyle.PLAIN &&
+                progressBarStyle != ProgressBarStyle.GLOW
+
+            if (isWaveStyle) {
+                // Draw only the slim unplayed track to the right of the playhead so wave/squiggle
+                // styles never show a plain bar sitting behind the active waveform.
+                val unplayedStart = if (filled > 0f) (barWidth + 4.dp.toPx()).coerceAtMost(size.width) else 0f
+                if (unplayedStart < size.width) {
+                    drawLine(
+                        color = inactiveColor,
+                        start = Offset(unplayedStart, size.height / 2f),
+                        end = Offset(size.width, size.height / 2f),
+                        strokeWidth = 2.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            } else {
+                drawRoundRect(color = inactiveColor, cornerRadius = radius)
+            }
             // Between the two track colours, and drawn *under* the played fill:
             // once the playhead reaches the window the transition is no longer
             // upcoming, and the ordinary progress colour taking it over is what
@@ -241,24 +276,9 @@ fun ThinSlider(
                     )
                 }
             }
-            // While a blend runs the whole bar is the fill, outgoing song and
-            // incoming alike, and it is the fill's opacity that carries the mix:
-            // brightest on each beat, easing down between them over the unplayed
-            // track colour. A drag in progress always shows the finger.
-            val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
-            val base = value.coerceIn(0f, 1f)
-            val fraction = base + (1f - base) * cover
-            // Scaled by [fillFactor]: retracted to nothing while the sheen
-            // runs (two white signals on one bar would read as progress
-            // fighting the wait) and slid back in when the switch lands. The
-            // capsule's minimum width rides the same factor, so the nub at
-            // zero progress retires with the fill instead of sitting as a
-            // dot under the sheen.
-            val filled = size.width * fraction * fillFactor
             if (filled > 0f) {
                 val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
                 val barColor = activeColor.copy(alpha = alpha)
-                val barWidth = filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width)
                 when {
                     sheenVisible || mixPulse?.active == true || progressBarStyle == ProgressBarStyle.PLAIN -> {
                         drawRoundRect(
@@ -291,8 +311,8 @@ fun ThinSlider(
                         val midY = size.height / 2f
                         val amp = size.height * 0.42f
                         val freq = 0.09f
-                        val strokePx = (neonWaveStrokeWidthDp.coerceIn(1.4f, 5.5f) * 0.72f).dp.toPx()
-                            .coerceIn(1.2.dp.toPx(), size.height * 0.85f)
+                        val strokePx = (neonWaveStrokeWidthDp.coerceIn(0.5f, 10.5f) * 0.72f).dp.toPx()
+                            .coerceIn(0.5.dp.toPx(), 10.5.dp.toPx())
                         val path = Path()
                         val steps = (barWidth / 3f).toInt().coerceIn(16, 120)
                         for (i in 0..steps) {
@@ -354,8 +374,8 @@ fun ThinSlider(
                         val strandPhaseOffsets = floatArrayOf(0f, 0.95f, 1.90f)
                         val layerAlphas = floatArrayOf(alpha * 0.38f, alpha * 0.65f, alpha * 0.96f)
                         val layerAmps = floatArrayOf(size.height * 0.50f, size.height * 0.40f, size.height * 0.32f)
-                        val baseSilkPx = (silkStrandsStrokeWidthDp.coerceIn(1.4f, 5.5f) * 0.72f).dp.toPx()
-                            .coerceIn(1.2.dp.toPx(), size.height * 0.85f)
+                        val baseSilkPx = (silkStrandsStrokeWidthDp.coerceIn(0.5f, 10.5f) * 0.72f).dp.toPx()
+                            .coerceIn(0.5.dp.toPx(), 10.5.dp.toPx())
                         val layerWidths = floatArrayOf(
                             baseSilkPx,
                             (baseSilkPx * 0.82f).coerceAtLeast(1.0.dp.toPx()),
@@ -428,8 +448,8 @@ fun ThinSlider(
                             0f
                         }
                         val strokePx = if (isSquiggle) {
-                            (squiggleStrokeWidthDp.coerceIn(1.8f, 5.5f) * 0.72f).dp.toPx()
-                                .coerceIn(1.5.dp.toPx(), size.height * 0.85f)
+                            (squiggleStrokeWidthDp.coerceIn(0.5f, 10.5f) * 0.72f).dp.toPx()
+                                .coerceIn(0.5.dp.toPx(), 10.5.dp.toPx())
                         } else {
                             (size.height * 0.42f).coerceAtLeast(2.2.dp.toPx())
                         }

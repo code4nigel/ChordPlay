@@ -13,46 +13,47 @@ package com.music.bitchord.ui.theme
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import com.music.bitchord.data.settings.AppIconVariant
 
 /**
- * Switches the Android launcher icon between the standard ChordPlay icon and the
- * Winter/Christmas seasonal icon via manifest `<activity-alias>` entries.
+ * Switches the Android launcher icon across ChordPlay's default, seasonal, and
+ * user-selectable custom icons via manifest `<activity-alias>` entries.
  */
 object SeasonalIconManager {
-    private const val ALIAS_DEFAULT = "com.music.bitchord.MainActivityDefault"
-    private const val ALIAS_WINTER = "com.music.bitchord.MainActivityWinter"
 
     fun apply(context: Context, winterEnabled: Boolean) {
+        applyVariant(
+            context = context,
+            variant = if (winterEnabled) AppIconVariant.WINTER else AppIconVariant.DEFAULT,
+        )
+    }
+
+    fun applyVariant(context: Context, variant: AppIconVariant) {
         runCatching {
             val pm = context.packageManager
             val pkg = context.packageName
-            val defaultComponent = ComponentName(pkg, ALIAS_DEFAULT)
-            val winterComponent = ComponentName(pkg, ALIAS_WINTER)
 
-            val desiredDefault = if (winterEnabled) {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            }
-            val desiredWinter = if (winterEnabled) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            }
-
-            if (pm.getComponentEnabledSetting(winterComponent) != desiredWinter) {
+            // Enable the target alias first so at least one launcher component is always active.
+            val targetComponent = ComponentName(pkg, variant.aliasName)
+            if (pm.getComponentEnabledSetting(targetComponent) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
                 pm.setComponentEnabledSetting(
-                    winterComponent,
-                    desiredWinter,
+                    targetComponent,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                     PackageManager.DONT_KILL_APP,
                 )
             }
-            if (pm.getComponentEnabledSetting(defaultComponent) != desiredDefault) {
-                pm.setComponentEnabledSetting(
-                    defaultComponent,
-                    desiredDefault,
-                    PackageManager.DONT_KILL_APP,
-                )
+
+            // Disable all other launcher aliases.
+            for (other in AppIconVariant.entries) {
+                if (other == variant) continue
+                val otherComponent = ComponentName(pkg, other.aliasName)
+                if (pm.getComponentEnabledSetting(otherComponent) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                    pm.setComponentEnabledSetting(
+                        otherComponent,
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP,
+                    )
+                }
             }
         }
     }

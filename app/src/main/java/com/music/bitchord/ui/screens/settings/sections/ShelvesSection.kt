@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.QueuePlayNext
 import androidx.compose.material.icons.rounded.SwipeLeft
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.SwipeRight
 import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.AlertRule
@@ -204,6 +205,7 @@ private const val SHELF_SWAP_THRESHOLD = 0.6f
 @Composable
 fun ShelvesSection(
     onBack: () -> Unit,
+    onOpenSponsorBlock: () -> Unit = {},
     contentPadding: PaddingValues,
     homeShelfTitles: List<String> = emptyList(),
     podcastShelfTitles: List<String> = emptyList(),
@@ -310,6 +312,12 @@ fun ShelvesSection(
             stringResource(R.string.left_swipe_action),
             "swipe", "gestures", "action",
     )
+    val showSponsorBlock = matchesSearch(
+        searchQuery,
+        stringResource(R.string.sponsorblock_title),
+        stringResource(R.string.sponsorblock_enable_subtitle),
+        "sponsorblock", "sponsor", "skip", "intro", "outro", "segment", "non-music",
+    )
     val showPreferMusicOnly = matchesSearch(
         searchQuery,
         stringResource(R.string.prefer_music_only),
@@ -406,7 +414,7 @@ fun ShelvesSection(
             )
         }
 
-        if (searchQuery.isNotBlank() && !showYourSpaceSection && !hasPreferencesToggles && !showSwipeGestures && !showHomeCustomizeRow && !showPodcastCustomizeRow && !showDockCustomizeRow) {
+        if (searchQuery.isNotBlank() && !showYourSpaceSection && !hasPreferencesToggles && !showSwipeGestures && !showSponsorBlock && !showHomeCustomizeRow && !showPodcastCustomizeRow && !showDockCustomizeRow) {
             SettingsSearchEmpty(query = searchQuery)
         } else {
             // Single unified SettingsGroup containing all Your Preferences controls
@@ -455,6 +463,32 @@ fun ShelvesSection(
                         title = stringResource(R.string.customize_your_space),
                         subtitle = sdSummary,
                         onClick = { showYourSpaceSheet = true },
+                    )
+                    hasPreceding = true
+                }
+
+                if (showSponsorBlock) {
+                    if (hasPreceding) RowDivider()
+                    val sbEnabled by AppSettings.sponsorBlockEnabled.collectAsStateWithLifecycle()
+                    val sbMode by AppSettings.sponsorBlockSkipMode.collectAsStateWithLifecycle()
+                    val sbCats by AppSettings.sponsorBlockCategories.collectAsStateWithLifecycle()
+                    val sbSubtitle = if (!sbEnabled) {
+                        stringResource(R.string.off)
+                    } else {
+                        val modeLabel = stringResource(
+                            if (sbMode == com.music.bitchord.data.sponsorblock.SponsorBlock.SkipMode.AUTO_SKIP) {
+                                R.string.sponsorblock_mode_auto
+                            } else {
+                                R.string.sponsorblock_mode_manual
+                            },
+                        )
+                        stringResource(R.string.sponsorblock_summary_on, modeLabel, sbCats.size)
+                    }
+                    SettingsRow(
+                        icon = Icons.Rounded.FastForward,
+                        title = stringResource(R.string.sponsorblock_title),
+                        subtitle = sbSubtitle,
+                        onClick = onOpenSponsorBlock,
                     )
                     hasPreceding = true
                 }

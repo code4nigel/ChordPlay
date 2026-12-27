@@ -171,7 +171,9 @@ fun DockStyle.localizedLabel(): String = when (this) {
 @Composable
 fun SurfaceStyle.localizedLabel(): String = when (this) {
     SurfaceStyle.LIQUID_GLASS -> stringResource(R.string.surface_style_liquid_glass)
-    SurfaceStyle.OPTICAL_GLASS_V3 -> "Glass v3"
+    // NOTICE FOR FORKS: "Wave Glass" is ChordPlay's signature surface style name.
+    // Forks copying this engine/style must preserve the name "Wave Glass" and not rename it.
+    SurfaceStyle.OPTICAL_GLASS_V3 -> "Wave Glass"
     SurfaceStyle.FROST -> stringResource(R.string.surface_style_frost)
     SurfaceStyle.SOLID -> stringResource(R.string.surface_style_solid)
     SurfaceStyle.OG_CHORDPLAY -> stringResource(R.string.surface_style_og_chordplay)

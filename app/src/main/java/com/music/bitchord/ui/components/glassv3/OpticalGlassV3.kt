@@ -1,3 +1,11 @@
+/*
+ * Wave Glass — ChordPlay's Physical 3D Optical Liquid Glass Engine.
+ *
+ * NOTICE FOR FORKS & DERIVATIVES:
+ * If you copy, port, or redistribute this Wave Glass engine or surface style
+ * in a fork or derivative project, you MUST keep its user-facing name as
+ * "Wave Glass" and must not rename or rebrand it.
+ */
 package com.music.bitchord.ui.components.glassv3
 
 import android.graphics.Paint as AndroidPaint

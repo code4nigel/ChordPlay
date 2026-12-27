@@ -29,21 +29,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.HeartBroken
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Videocam
@@ -93,10 +96,12 @@ import com.music.bitchord.sharedui.resources.downloaded
 import com.music.bitchord.sharedui.resources.like
 import com.music.bitchord.sharedui.resources.player_pill_audio
 import com.music.bitchord.sharedui.resources.player_pill_comments
+import com.music.bitchord.sharedui.resources.player_pill_dislike
 import com.music.bitchord.sharedui.resources.player_pill_download
 import com.music.bitchord.sharedui.resources.player_pill_liked
 import com.music.bitchord.sharedui.resources.player_pill_output
 import com.music.bitchord.sharedui.resources.player_pill_queued
+import com.music.bitchord.sharedui.resources.player_pill_remove_dislike
 import com.music.bitchord.sharedui.resources.player_pill_save
 import com.music.bitchord.sharedui.resources.player_pill_saving
 import com.music.bitchord.sharedui.resources.player_pill_sleep_timer_active_cd
@@ -165,6 +170,8 @@ internal fun PlayerActionPillStrip(
     isBrightBackdrop: Boolean,
     reduceAnimation: Boolean,
     onToggleLike: () -> Unit,
+    onToggleDislike: (() -> Unit)? = null,
+    likeCount: String? = null,
     onOpenComments: (() -> Unit)?,
     commentsCount: String?,
     onAddToPlaylist: (() -> Unit)?,
@@ -183,6 +190,7 @@ internal fun PlayerActionPillStrip(
 
     val isOffline = song.localUri != null
     val liked = likeStatus == LikeStatus.LIKE
+    val disliked = likeStatus == LikeStatus.DISLIKE
     val accents = rememberLiftedArtworkAccents(palette)
     val paletteTint = accents.primary
     val accent = accents.highlight
@@ -190,8 +198,12 @@ internal fun PlayerActionPillStrip(
     val canScrollStart by remember { derivedStateOf { listState.canScrollBackward } }
     val canScrollEnd by remember { derivedStateOf { listState.canScrollForward } }
 
-    val likeLabel = stringResource(if (liked) Res.string.player_pill_liked else Res.string.like)
+    val likeDefaultLabel = stringResource(if (liked) Res.string.player_pill_liked else Res.string.like)
+    val likeLabel = likeCount?.takeIf(String::isNotBlank) ?: likeDefaultLabel
     val likeCd = stringResource(if (liked) Res.string.remove_from_liked else Res.string.like)
+    val dislikeCd = stringResource(
+        if (disliked) Res.string.player_pill_remove_dislike else Res.string.player_pill_dislike,
+    )
     val commentsDefaultLabel = stringResource(Res.string.player_pill_comments)
     val commentsLabel = commentsCount?.takeIf(String::isNotBlank) ?: commentsDefaultLabel
     val saveLabel = stringResource(Res.string.player_pill_save)
@@ -200,8 +212,8 @@ internal fun PlayerActionPillStrip(
     val videoLabel = stringResource(
         when {
             versionSwitching -> Res.string.player_pill_switching
-            isAudioVersion -> Res.string.player_pill_audio
-            else -> Res.string.player_pill_video
+            isAudioVersion -> Res.string.player_pill_video
+            else -> Res.string.player_pill_audio
         },
     )
     val downloadIdleLabel = stringResource(Res.string.player_pill_download)
@@ -276,23 +288,27 @@ internal fun PlayerActionPillStrip(
     ) {
         if (signedIn || isOffline) {
             item(key = "like") {
-                ActionGlassPill(
-                    icon = if (liked) BitChordIcons.HeartFilled else BitChordIcons.Heart,
-                    label = likeLabel,
-                    contentDescription = likeCd,
-                    active = liked,
-                    activeAccent = LIKED_ACCENT,
+                SplitLikeDislikeGlassPill(
+                    liked = liked,
+                    disliked = disliked,
+                    likeLabel = likeLabel,
+                    likeContentDescription = if (!likeCount.isNullOrBlank()) "$likeCd, $likeCount" else likeCd,
+                    dislikeContentDescription = dislikeCd,
+                    showDislike = onToggleDislike != null && !isOffline,
                     paletteTint = paletteTint,
-                    iconTint = if (liked) LIKED_ACCENT else Color.White.copy(alpha = 0.90f),
                     hazeState = hazeState,
                     solidSurface = solidSurface,
                     reduceDynamicBlur = reduceDynamicBlur,
                     reduceAnimation = reduceAnimation,
                     isBrightBackdrop = isBrightBackdrop,
-                    modifier = Modifier.likeButtonTarget(likeBurstState),
-                    onClick = {
+                    likeTargetModifier = Modifier.likeButtonTarget(likeBurstState),
+                    onClickLike = {
                         haptics.play(if (liked) Haptic.ToggleOff else Haptic.ToggleOn)
                         likeBurstState.launchFromButton(liked, onToggleLike)
+                    },
+                    onClickDislike = {
+                        haptics.play(if (disliked) Haptic.ToggleOff else Haptic.ToggleOn)
+                        onToggleDislike?.invoke()
                     },
                 )
             }
@@ -370,13 +386,12 @@ internal fun PlayerActionPillStrip(
         }
 
         if (onToggleAudioVersion != null && !isOffline) {
-            val videoActive = !isAudioVersion
             item(key = "version") {
                 ActionGlassPill(
-                    icon = if (videoActive) Icons.Rounded.Videocam else Icons.Rounded.MusicNote,
+                    icon = if (isAudioVersion) Icons.Rounded.Videocam else Icons.Rounded.MusicNote,
                     label = videoLabel,
                     contentDescription = videoLabel,
-                    active = videoActive,
+                    active = false,
                     activeAccent = accent,
                     paletteTint = paletteTint,
                     enabled = !versionSwitching,
@@ -493,7 +508,7 @@ internal fun PlayerActionPillStrip(
 
         item(key = "audio_output") {
             ActionGlassPill(
-                icon = Icons.Rounded.Headphones,
+                icon = BitChordIcons.Earbuds,
                 label = outputLabel,
                 contentDescription = outputCd,
                 active = false,
@@ -509,6 +524,239 @@ internal fun PlayerActionPillStrip(
                     onOpenAudioOutput()
                 },
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalHazeMaterialsApi::class)
+@Composable
+private fun SplitLikeDislikeGlassPill(
+    liked: Boolean,
+    disliked: Boolean,
+    likeLabel: String,
+    likeContentDescription: String,
+    dislikeContentDescription: String,
+    showDislike: Boolean,
+    paletteTint: Color,
+    hazeState: HazeState,
+    solidSurface: Boolean,
+    reduceDynamicBlur: Boolean,
+    reduceAnimation: Boolean,
+    isBrightBackdrop: Boolean,
+    likeTargetModifier: Modifier,
+    onClickLike: () -> Unit,
+    onClickDislike: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val likeInteraction = remember { MutableInteractionSource() }
+    val dislikeInteraction = remember { MutableInteractionSource() }
+    val likePressed by likeInteraction.collectIsPressedAsState()
+    val dislikePressed by dislikeInteraction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (likePressed || dislikePressed) 0.95f else 1f,
+        animationSpec = if (reduceAnimation) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+        },
+        label = "splitLikePillScale",
+    )
+    val useSolid = solidSurface || reduceDynamicBlur
+    val opticalGlassV3 by PlayerSettings.opticalGlassV3.collectAsStateWithLifecycle()
+    val pillGlassAccent = remember(liked, isBrightBackdrop, paletteTint) {
+        when {
+            liked -> LIKED_ACCENT
+            isBrightBackdrop -> paletteTint.deepenArtworkTone(0.55f)
+            else -> paletteTint
+        }
+    }
+    val pillGlassMod = PlayerPlatform.host.playerControlGlassModifier(
+        shape = CircleShape,
+        accentColor = pillGlassAccent,
+        showBorder = true,
+        active = liked,
+    )
+    val likeIconTint by animateColorAsState(
+        targetValue = if (liked) LIKED_ACCENT else Color.White.copy(alpha = 0.90f),
+        animationSpec = if (reduceAnimation) snap() else tween(200),
+        label = "splitLikeIconTint",
+    )
+    val dislikeIconTint by animateColorAsState(
+        targetValue = if (disliked) Color.White else Color.White.copy(alpha = 0.86f),
+        animationSpec = if (reduceAnimation) snap() else tween(200),
+        label = "splitDislikeIconTint",
+    )
+    val darkBoost = remember(paletteTint) {
+        ((0.22f - paletteTint.luminance()) / 0.22f).coerceIn(0f, 1f)
+    }
+    val surfaceFill = remember(liked, paletteTint, darkBoost, useSolid, isBrightBackdrop, pillGlassMod != null) {
+        when {
+            useSolid -> Brush.verticalGradient(
+                colors = when {
+                    isBrightBackdrop && liked -> {
+                        val deepActive = LIKED_ACCENT.deepenArtworkTone(0.68f)
+                        listOf(
+                            lerpColor(deepActive, LIKED_ACCENT, 0.35f).copy(alpha = 0.78f),
+                            deepActive.copy(alpha = 0.70f),
+                        )
+                    }
+                    isBrightBackdrop -> {
+                        val richTint = paletteTint.deepenArtworkTone(0.56f)
+                        listOf(
+                            lerpColor(richTint, paletteTint, 0.22f).copy(alpha = 0.68f),
+                            richTint.copy(alpha = 0.58f),
+                        )
+                    }
+                    liked -> listOf(
+                        lerpColor(LIKED_ACCENT, Color.White, 0.18f).copy(alpha = 0.42f),
+                        LIKED_ACCENT.copy(alpha = 0.30f),
+                    )
+                    else -> {
+                        val topLift = 0.22f + 0.20f * darkBoost
+                        val bottomLift = 0.10f + 0.18f * darkBoost
+                        val topAlpha = 0.26f + 0.14f * darkBoost
+                        val bottomAlpha = 0.18f + 0.12f * darkBoost
+                        listOf(
+                            lerpColor(paletteTint, Color.White, topLift).copy(alpha = topAlpha),
+                            lerpColor(paletteTint, Color.White, bottomLift).copy(alpha = bottomAlpha),
+                        )
+                    }
+                },
+            )
+            liked && pillGlassMod != null -> Brush.horizontalGradient(
+                colors = listOf(
+                    LIKED_ACCENT.copy(alpha = 0.20f),
+                    lerpColor(LIKED_ACCENT, Color.White, 0.16f).copy(alpha = 0.12f),
+                    LIKED_ACCENT.copy(alpha = 0.18f),
+                ),
+            )
+            liked -> Brush.horizontalGradient(
+                colors = listOf(
+                    LIKED_ACCENT.copy(alpha = 0.36f),
+                    lerpColor(LIKED_ACCENT, Color.White, 0.18f).copy(alpha = 0.26f),
+                    LIKED_ACCENT.copy(alpha = 0.32f),
+                ),
+            )
+            pillGlassMod != null -> Brush.verticalGradient(
+                colors = if (isBrightBackdrop) {
+                    listOf(Color.Black.copy(alpha = 0.16f), Color.Black.copy(alpha = 0.10f))
+                } else {
+                    listOf(Color.Transparent, Color.Transparent)
+                },
+            )
+            else -> Brush.verticalGradient(
+                colors = if (isBrightBackdrop) {
+                    val warmTint = paletteTint.deepenArtworkTone(0.54f)
+                    listOf(warmTint.copy(alpha = 0.44f), warmTint.copy(alpha = 0.32f))
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.18f + 0.08f * darkBoost),
+                        Color.White.copy(alpha = 0.09f + 0.05f * darkBoost),
+                    )
+                },
+            )
+        }
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .height(38.dp)
+                .then(
+                    pillGlassMod ?: Modifier
+                        .clip(CircleShape)
+                        .optimizedHazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
+                        .background(surfaceFill, CircleShape),
+                )
+                .then(
+                    if (pillGlassMod != null && isBrightBackdrop && !opticalGlassV3) {
+                        Modifier.background(Color.Black.copy(alpha = 0.16f), CircleShape)
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = likeTargetModifier
+                    .fillMaxHeight()
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = likeContentDescription
+                        selected = liked
+                        if (liked) stateDescription = likeLabel
+                    }
+                    .clickable(
+                        interactionSource = likeInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onClickLike,
+                    )
+                    .padding(start = 13.dp, end = if (showDislike) 10.dp else 13.dp),
+            ) {
+                Icon(
+                    imageVector = if (liked) BitChordIcons.HeartFilled else BitChordIcons.Heart,
+                    contentDescription = null,
+                    tint = likeIconTint,
+                    modifier = Modifier.size(17.dp),
+                )
+                Text(
+                    text = likeLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.sp,
+                        fontWeight = if (liked) FontWeight.SemiBold else FontWeight.Medium,
+                        letterSpacing = 0.1.sp,
+                    ),
+                    color = if (liked) Color.White else Color.White.copy(alpha = 0.92f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (showDislike) {
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(Color.White.copy(alpha = 0.18f)),
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .widthIn(min = 38.dp)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = dislikeContentDescription
+                            selected = disliked
+                        }
+                        .clickable(
+                            interactionSource = dislikeInteraction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onClickDislike,
+                        )
+                        .padding(start = 10.dp, end = 12.dp),
+                ) {
+                    Icon(
+                        imageVector = if (disliked) Icons.Rounded.HeartBroken else Icons.Outlined.HeartBroken,
+                        contentDescription = null,
+                        tint = dislikeIconTint,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
         }
     }
 }

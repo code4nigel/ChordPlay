@@ -13,6 +13,7 @@ package com.music.bitchord.data.stats
 import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.download.CoalescingWriter
+import com.music.bitchord.ui.screens.normalizeArtistActivityKey
 import com.music.bitchord.ui.screens.normalizeCollectionBrowseId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,11 +22,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Persists lightweight local play counts, `lastPlayedAt` timestamps, and playlist `modifiedAt`
- * timestamps for Library and Detail track-list sorting.
+ * Persists lightweight local play counts, `lastPlayedAt` timestamps, playlist `modifiedAt`
+ * timestamps, and artist listening metrics for Library and Detail track-list sorting.
  */
 object ActivityStatsStore {
     private const val PREF_NAME = "bitchord_activity_stats"
@@ -37,27 +40,63 @@ object ActivityStatsStore {
     private val _snapshot = MutableStateFlow(ActivityStatsSnapshot())
     val snapshot = _snapshot.asStateFlow()
 
+    /** Per-artist set of distinct videoIds heard on this device (keyed by normalized artist name). */
+    private val artistSongIds = ConcurrentHashMap<String, MutableSet<String>>()
+
     @Volatile
     var activeCollectionBrowseId: String? = null
         private set
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        ioScope.launch { load() }
+        ioScope.launch {
+            load()
+            hydrateHistoricalArtists()
+        }
     }
 
     fun setActiveCollection(browseId: String?) {
         activeCollectionBrowseId = browseId?.trim()?.takeIf { it.isNotEmpty() }
     }
 
+    /**
+     * Marks a playlist/album/artist collection as played right when playback starts from it
+     * so "Recently Played" immediately reflects the collection even before a full track completes.
+     */
+    fun recordCollectionPlayed(
+        browseId: String?,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        val normalizedId = normalizeCollectionBrowseId(browseId) ?: return
+        _snapshot.update { current ->
+            val prevCol = current.collections[normalizedId] ?: CollectionActivityStats()
+            current.copy(
+                collections = current.collections + (
+                    normalizedId to prevCol.copy(
+                        lastPlayedAt = maxOf(prevCol.lastPlayedAt, nowMs),
+                    )
+                ),
+            )
+        }
+        persist()
+    }
+
     fun recordSongPlay(
         videoId: String,
         collectionBrowseId: String? = activeCollectionBrowseId,
+        collectionBrowseIds: List<String?> = listOf(collectionBrowseId),
+        artistNames: List<String> = emptyList(),
         nowMs: Long = System.currentTimeMillis(),
     ) {
         val cleanVideoId = videoId.trim()
         if (cleanVideoId.isEmpty()) return
-        val normalizedCollectionId = normalizeCollectionBrowseId(collectionBrowseId)
+        val normalizedCollections = collectionBrowseIds
+            .mapNotNull { normalizeCollectionBrowseId(it) }
+            .distinct()
+        val normalizedArtists = artistNames
+            .mapNotNull { normalizeArtistActivityKey(it) }
+            .distinct()
+
         _snapshot.update { current ->
             val prevSong = current.songs[cleanVideoId] ?: SongActivityStats()
             val updatedSongs = current.songs + (
@@ -66,18 +105,40 @@ object ActivityStatsStore {
                     lastPlayedAt = maxOf(prevSong.lastPlayedAt, nowMs),
                 )
             )
-            val updatedCollections = if (normalizedCollectionId != null) {
-                val prevCol = current.collections[normalizedCollectionId] ?: CollectionActivityStats()
-                current.collections + (
-                    normalizedCollectionId to prevCol.copy(
+            val updatedCollections = if (normalizedCollections.isNotEmpty()) {
+                val next = HashMap(current.collections)
+                for (colId in normalizedCollections) {
+                    val prevCol = next[colId] ?: CollectionActivityStats()
+                    next[colId] = prevCol.copy(
                         playCount = prevCol.playCount + 1,
                         lastPlayedAt = maxOf(prevCol.lastPlayedAt, nowMs),
                     )
-                )
+                }
+                next
             } else {
                 current.collections
             }
-            ActivityStatsSnapshot(songs = updatedSongs, collections = updatedCollections)
+            val updatedArtists = if (normalizedArtists.isNotEmpty()) {
+                val next = HashMap(current.artists)
+                for (artistKey in normalizedArtists) {
+                    val songSet = artistSongIds.getOrPut(artistKey) { ConcurrentHashMap.newKeySet() }
+                    songSet.add(cleanVideoId)
+                    val prevArtist = next[artistKey] ?: ArtistActivityStats()
+                    next[artistKey] = prevArtist.copy(
+                        playCount = prevArtist.playCount + 1,
+                        lastPlayedAt = maxOf(prevArtist.lastPlayedAt, nowMs),
+                        distinctSongCount = maxOf(prevArtist.distinctSongCount, songSet.size),
+                    )
+                }
+                next
+            } else {
+                current.artists
+            }
+            ActivityStatsSnapshot(
+                songs = updatedSongs,
+                collections = updatedCollections,
+                artists = updatedArtists,
+            )
         }
         persist()
     }
@@ -108,6 +169,62 @@ object ActivityStatsStore {
         }
     }
 
+    /**
+     * Backfills historical artist play counts, last-played timestamps, and distinct song counts
+     * from [ListeningStats] so Library -> Artists sorting reflects all prior listening immediately.
+     */
+    private suspend fun hydrateHistoricalArtists() {
+        val buckets = runCatching { ListeningStats.exportAll() }.getOrNull() ?: return
+        if (buckets.isEmpty()) return
+        val playsByArtist = HashMap<String, Int>()
+        val lastByArtist = HashMap<String, Long>()
+        val songsByArtist = HashMap<String, MutableSet<String>>()
+
+        for (bucket in buckets) {
+            for (track in bucket.tracks) {
+                val primary = ListeningStats.primaryArtist(track.artist) ?: track.artist
+                val key = normalizeArtistActivityKey(primary) ?: continue
+                if (track.plays > 0) {
+                    playsByArtist[key] = (playsByArtist[key] ?: 0) + track.plays
+                }
+                if (track.last > 0L) {
+                    lastByArtist[key] = maxOf(lastByArtist[key] ?: 0L, track.last)
+                }
+                if (track.id.isNotBlank()) {
+                    songsByArtist.getOrPut(key) { HashSet() }.add(track.id)
+                }
+            }
+            for (artist in bucket.artists) {
+                val primary = ListeningStats.primaryArtist(artist.name) ?: artist.name
+                val key = normalizeArtistActivityKey(primary) ?: continue
+                if (artist.plays > 0) {
+                    playsByArtist[key] = maxOf(playsByArtist[key] ?: 0, artist.plays)
+                }
+            }
+        }
+
+        if (playsByArtist.isEmpty() && songsByArtist.isEmpty()) return
+        for ((key, ids) in songsByArtist) {
+            artistSongIds.getOrPut(key) { ConcurrentHashMap.newKeySet() }.addAll(ids)
+        }
+        _snapshot.update { current ->
+            val merged = HashMap(current.artists)
+            val allKeys = playsByArtist.keys + lastByArtist.keys + songsByArtist.keys
+            for (key in allKeys) {
+                val existing = merged[key] ?: ArtistActivityStats()
+                val histPlays = playsByArtist[key] ?: 0
+                val histLast = lastByArtist[key] ?: 0L
+                val histSongs = artistSongIds[key]?.size ?: songsByArtist[key]?.size ?: 0
+                merged[key] = ArtistActivityStats(
+                    playCount = maxOf(existing.playCount, histPlays),
+                    lastPlayedAt = maxOf(existing.lastPlayedAt, histLast),
+                    distinctSongCount = maxOf(existing.distinctSongCount, histSongs),
+                )
+            }
+            current.copy(artists = merged)
+        }
+    }
+
     private fun mergeSnapshots(
         disk: ActivityStatsSnapshot,
         memory: ActivityStatsSnapshot,
@@ -129,7 +246,16 @@ object ActivityStatsStore {
                 modifiedAt = maxOf(old.modifiedAt, mem.modifiedAt),
             )
         }
-        return ActivityStatsSnapshot(songs = songs, collections = collections)
+        val artists = HashMap<String, ArtistActivityStats>(disk.artists)
+        for ((id, mem) in memory.artists) {
+            val old = artists[id]
+            artists[id] = if (old == null) mem else ArtistActivityStats(
+                playCount = old.playCount + mem.playCount,
+                lastPlayedAt = maxOf(old.lastPlayedAt, mem.lastPlayedAt),
+                distinctSongCount = maxOf(old.distinctSongCount, mem.distinctSongCount),
+            )
+        }
+        return ActivityStatsSnapshot(songs = songs, collections = collections, artists = artists)
     }
 
     private val writer = CoalescingWriter { _ -> writeNow(_snapshot.value) }
@@ -168,8 +294,26 @@ object ActivityStatsStore {
                 },
             )
         }
+        val artistsObj = JSONObject()
+        for ((id, stats) in state.artists) {
+            artistsObj.put(
+                id,
+                JSONObject().apply {
+                    put("c", stats.playCount)
+                    put("l", stats.lastPlayedAt)
+                    put("d", stats.distinctSongCount)
+                    val trackedSongs = artistSongIds[id]
+                    if (!trackedSongs.isNullOrEmpty()) {
+                        val arr = JSONArray()
+                        trackedSongs.take(250).forEach { arr.put(it) }
+                        put("s", arr)
+                    }
+                },
+            )
+        }
         root.put("songs", songsObj)
         root.put("collections", colsObj)
+        root.put("artists", artistsObj)
         return root.toString()
     }
 
@@ -200,6 +344,29 @@ object ActivityStatsStore {
                 )
             }
         }
-        return ActivityStatsSnapshot(songs = songs, collections = collections)
+        val artists = HashMap<String, ArtistActivityStats>()
+        root.optJSONObject("artists")?.let { artistsObj ->
+            val keys = artistsObj.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val obj = artistsObj.optJSONObject(id) ?: continue
+                val arr = obj.optJSONArray("s")
+                val songSet = if (arr != null && arr.length() > 0) {
+                    val set = artistSongIds.getOrPut(id) { ConcurrentHashMap.newKeySet() }
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i)?.takeIf { it.isNotBlank() }?.let { set.add(it) }
+                    }
+                    set
+                } else {
+                    null
+                }
+                artists[id] = ArtistActivityStats(
+                    playCount = obj.optInt("c", 0),
+                    lastPlayedAt = obj.optLong("l", 0L),
+                    distinctSongCount = maxOf(obj.optInt("d", 0), songSet?.size ?: 0),
+                )
+            }
+        }
+        return ActivityStatsSnapshot(songs = songs, collections = collections, artists = artists)
     }
 }

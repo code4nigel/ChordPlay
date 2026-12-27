@@ -111,6 +111,7 @@ import com.music.bitchord.BitChordApplication
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.listentogether.partyQueueIndexOf
 import com.music.bitchord.data.listentogether.partyUpcomingAfter
+import com.music.bitchord.ui.screens.settings.sections.titleRes
 import com.music.bitchord.R
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.innertube.InnertubeParser
@@ -838,6 +839,31 @@ class PlaybackService : MediaLibraryService() {
     /** Logical queue request, before a video id is replaced by its audio counterpart. */
     private var preferredPrefetchRequest: Pair<Boolean, List<String>>? = null
     private var autoplaySeed: String? = null
+    private var sponsorBlockSkipper: SponsorBlockSkipper? = null
+    private var lastSeekAt: Long = 0L
+    private var directWindowJob: Job? = null
+    private var lockScreenReceiverRegistered: Boolean = false
+    private val lockScreenReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val playing = player?.let {
+                it.mediaItemCount > 0 && (it.playWhenReady || AppSettings.lockScreenWhenPaused.value)
+            } == true
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> com.music.bitchord.lockscreen.LockScreenController.onScreenOff(context, playing)
+                Intent.ACTION_SCREEN_ON -> com.music.bitchord.lockscreen.LockScreenController.onScreenOn(context, playing)
+                Intent.ACTION_USER_PRESENT -> com.music.bitchord.lockscreen.LockScreenController.onUserPresent()
+            }
+        }
+    }
+    private var autoplayContinuation: String? = null
+    private var autoplayBuffer: List<Song> = emptyList()
+    private var autoplaySessionSeedId: String? = null
+
+    private fun clearAutoplaySession() {
+        autoplayContinuation = null
+        autoplayBuffer = emptyList()
+        autoplaySessionSeedId = null
+    }
 
     /** Index in the live queue represented by entry zero of the persisted window. */
     private var persistedQueueStart = 0
@@ -934,6 +960,7 @@ class PlaybackService : MediaLibraryService() {
             // Nothing to read ahead for while paused, and a pause is often
             // the last thing that happens before the process goes idle.
             if (isPlaying) prefetchAround(exoPlayer) else cancelPrefetch()
+            driveDirectWindow()
             if (isPlaying) lookForBetterCopy(exoPlayer)
             savePlaybackState(exoPlayer)
             // Not strictly needed for the glyph — onPlayWhenReadyChanged has
@@ -1023,6 +1050,8 @@ class PlaybackService : MediaLibraryService() {
         ) {
             val exoPlayer = player ?: return
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                lastSeekAt = SystemClock.elapsedRealtime()
+                sponsorBlockSkipper?.onSeek(newPosition.positionMs)
                 AndroidCoverPlayback.seekWithinEntry(oldPosition.mediaItem, newPosition.mediaItem)
                 pendingRecovery?.cancel()
                 automixStudio?.cancelPreview()
@@ -1054,6 +1083,8 @@ class PlaybackService : MediaLibraryService() {
 
             // Apply per-song locked Audio Effects, carried chain effects, or reset to normal.
             resetAudioFxOnSongChange(mediaItem?.mediaId, reason)
+            sponsorBlockSkipper?.onTransition(mediaItem)
+            driveDirectWindow()
 
             // A receiver, if it is the speaker, is put on whatever became
             // current — or it is the one that moved, and this is the phone
@@ -1409,6 +1440,49 @@ class PlaybackService : MediaLibraryService() {
         NerdStats.forgetLastSession()
         localBitrateCache.clear()
         QualityUpgrade.forgetLastSession()
+        com.music.bitchord.data.sponsorblock.SponsorBlockStore.init(applicationContext)
+        sponsorBlockSkipper = SponsorBlockSkipper(
+            scope = scope,
+            player = { player },
+            onSkipped = { categoryKey, undo ->
+                val catRes = com.music.bitchord.data.sponsorblock.SponsorBlock.Category.of(categoryKey)?.titleRes()
+                val label = catRes?.let { getString(it) } ?: categoryKey
+                com.music.bitchord.ui.components.DialToasts.show(
+                    text = getString(R.string.sponsorblock_skipped_toast, label),
+                    kind = com.music.bitchord.ui.components.ToastKind.ACTION,
+                    actionLabel = "Undo",
+                    onAction = undo,
+                    glyph = com.music.bitchord.ui.components.ToastGlyph.SKIPPED,
+                )
+            },
+            onManualPrompt = { categoryKey, skipNow ->
+                val catRes = com.music.bitchord.data.sponsorblock.SponsorBlock.Category.of(categoryKey)?.titleRes()
+                val label = catRes?.let { getString(it) } ?: categoryKey
+                com.music.bitchord.ui.components.DialToasts.show(
+                    text = getString(R.string.sponsorblock_manual_toast, label),
+                    kind = com.music.bitchord.ui.components.ToastKind.ACTION,
+                    actionLabel = getString(R.string.sponsorblock_skip_action),
+                    onAction = skipNow,
+                    glyph = com.music.bitchord.ui.components.ToastGlyph.SKIPPED,
+                )
+            },
+        ).also { skipper ->
+            skipper.start()
+            scope.launch {
+                kotlinx.coroutines.flow.combine(
+                    AppSettings.sponsorBlockEnabled,
+                    AppSettings.sponsorBlockCategories,
+                    AppSettings.sponsorBlockSkipMode,
+                ) { _, _, _ -> Unit }.collect { skipper.onSettingsChanged() }
+            }
+        }
+        directWindowJob?.cancel()
+        directWindowJob = scope.launch {
+            while (true) {
+                delay(1_000L)
+                driveDirectWindow()
+            }
+        }
 
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
@@ -1464,6 +1538,7 @@ class PlaybackService : MediaLibraryService() {
             // because these carry no `v` parameter and would otherwise fall
             // straight through unresolved.
             if (dataSpec.uri.authority == "source") {
+                mediaIdIn(dataSpec.uri)?.let { id -> runBlocking(about) { DirectSourceGate.awaitOpen(id) } }
                 val directYouTube =
                     dataSpec.uri.getQueryParameter(DIRECT_YOUTUBE_PARAMETER) == "1"
                 val stream = runBlocking(about) {
@@ -1517,6 +1592,10 @@ class PlaybackService : MediaLibraryService() {
             }
             val videoId = dataSpec.uri.getQueryParameter("v")
                 ?: return@Resolver dataSpec
+            val analysisRead = AutomixAnalysisSource.requestsYouTubeOpus(
+                dataSpec.uri.getQueryParameter(AutomixAnalysisSource.OPUS_QUERY_PARAMETER),
+            )
+            if (!analysisRead) runBlocking(about) { DirectSourceGate.awaitOpen(videoId) }
             com.music.bitchord.data.audiobooks.LibriVox.streamUrlForVideoId(videoId)?.let { mp3Url ->
                 NerdStats.recordSource(videoId, "LibriVox")
                 TrackLog.d("BitChord", "serving LibriVox chapter $videoId", about = videoId)
@@ -1659,7 +1738,8 @@ class PlaybackService : MediaLibraryService() {
                 // Only substituted, non-lossless choices need this. A pinned
                 // YouTube URL has no source result to promote, and a lossless
                 // module result already satisfies the request.
-                if (StreamChoice.isSubstitute(videoId) &&
+                if (!DirectSourceGate.isActive() &&
+                    StreamChoice.isSubstitute(videoId) &&
                     serving.format.isLossless != true &&
                     QualityUpgrade.couldStillUpgrade(videoId, dataSpec.uri)
                 ) {
@@ -1817,6 +1897,19 @@ class PlaybackService : MediaLibraryService() {
         )
         player = exoPlayer
         spare = sparePlayer
+        if (!lockScreenReceiverRegistered) {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                lockScreenReceiver,
+                android.content.IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                },
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            lockScreenReceiverRegistered = true
+        }
         // Both sinks feed the same session id, so the system equalizer and any
         // other effect attached to the app applies to whichever player happens
         // to be audible. Without it a crossfade would audibly change EQ halfway
@@ -2009,7 +2102,7 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun resolveForCast(item: MediaItem): CastStream? = withContext(Dispatchers.IO) {
         val uri = item.localConfiguration?.uri ?: return@withContext null
         val resolver = streamResolver ?: return@withContext null
-        val resolved = resolver.resolveDataSpec(DataSpec(uri)).uri
+        val resolved = DirectSourceGate.ungated { resolver.resolveDataSpec(DataSpec(uri)) }.uri
         if (resolved.scheme != "http" && resolved.scheme != "https") {
             null
         } else {
@@ -2775,6 +2868,7 @@ class PlaybackService : MediaLibraryService() {
             autoplayLoadJob?.cancel()
             autoplayLoadJob = null
             autoplaySeed = null
+            clearAutoplaySession()
             if (AppSettings.offlineMode.value) {
             pruneUnplayedOnlineAutoplayTracks()
         }
@@ -2783,6 +2877,7 @@ class PlaybackService : MediaLibraryService() {
             autoplayLoadJob?.cancel()
             autoplayLoadJob = null
             autoplaySeed = null
+            clearAutoplaySession()
             dropAutoplayTracksFromQueue()
             // Switching AutoPlay off is the listener saying they don't want
             // those tracks; leaving a stash behind would put them back the next
@@ -2845,6 +2940,16 @@ class PlaybackService : MediaLibraryService() {
                     queueSongs
                 }
                 val offlineNow = AppSettings.offlineMode.value || !NetworkMonitor.online.value
+                val useBetterYtAlgo = !offlineNow && AppSettings.betterYtAlgoEnabled.value
+                if (!useBetterYtAlgo) {
+                    clearAutoplaySession()
+                } else if (activePlayer.currentMediaItem?.fromAutoplay != true &&
+                    autoplaySessionSeedId != null &&
+                    autoplaySessionSeedId != current.videoId
+                ) {
+                    // User jumped to a manual track: start a fresh watch continuation session.
+                    clearAutoplaySession()
+                }
                 val result = if (offlineNow) {
                     loadOfflineAutoplayTracks(
                         existing = existing,
@@ -2856,8 +2961,47 @@ class PlaybackService : MediaLibraryService() {
                         },
                         limit = remaining,
                     )
+                } else if (useBetterYtAlgo) {
+                    if (autoplayBuffer.isNotEmpty()) {
+                        val (head, remainder) = splitAutoplayBatch(
+                            existing = existing,
+                            candidates = autoplayBuffer,
+                            limit = remaining,
+                            useYtmAlgorithm = true,
+                        )
+                        autoplayBuffer = remainder
+                        if (head.isNotEmpty()) {
+                            Result.success(head)
+                        } else {
+                            loadAutoplayTracksPage(
+                                existing = existing,
+                                seedSong = current,
+                                limit = remaining,
+                                continuation = autoplayContinuation,
+                                useYtmAlgorithm = true,
+                            ).map { batch ->
+                                autoplayContinuation = batch.continuation
+                                autoplayBuffer = batch.bufferedRemainder
+                                if (autoplaySessionSeedId == null) autoplaySessionSeedId = current.videoId
+                                batch.tracks
+                            }
+                        }
+                    } else {
+                        loadAutoplayTracksPage(
+                            existing = existing,
+                            seedSong = current,
+                            limit = remaining,
+                            continuation = autoplayContinuation,
+                            useYtmAlgorithm = true,
+                        ).map { batch ->
+                            autoplayContinuation = batch.continuation
+                            autoplayBuffer = batch.bufferedRemainder
+                            if (autoplaySessionSeedId == null) autoplaySessionSeedId = current.videoId
+                            batch.tracks
+                        }
+                    }
                 } else {
-                    loadAutoplayTracks(existing, current, remaining)
+                    loadAutoplayTracks(existing, current, remaining, useYtmAlgorithm = false)
                 }
                 val resolved = result.getOrElse {
                     TrackLog.w(
@@ -5595,6 +5739,7 @@ class PlaybackService : MediaLibraryService() {
         if (StreamChoice.substitutesRefused(videoId)) {
             return Resolved.YouTube(StreamResolver.resolve(videoId))
         }
+        if (DirectSourceGate.isActive()) return resolveDirect(videoId, target)
         NerdStats.onLosslessRaceStart(videoId)
         // Both legs are parented to the service's scope rather than to the
         // caller, so neither inherits whose track this is — see
@@ -5718,6 +5863,36 @@ class PlaybackService : MediaLibraryService() {
             playing = NerdStats.pickedBitrateKbps(videoId)?.let { StreamFormat(kbps = it) },
         )
         if (!pending) NerdStats.onLosslessRaceEnd(videoId)
+        return Resolved.YouTube(url)
+    }
+
+    /**
+     * Direct Source Stream's resolve: addons first and alone, YouTube only when
+     * none answers in time — see [DirectSourceGate].
+     */
+    private suspend fun resolveDirect(videoId: String, target: TrackMatcher.Target): Resolved {
+        val direct = runCatching { DirectSourceGate.lookup(videoId, target) }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+        if (direct != null) return Resolved.Module(direct)
+        val running = DirectSourceGate.stillLooking(videoId)
+        TrackLog.d(
+            "BitChord",
+            if (running != null) {
+                "no addon answered for '${target.title}' within " +
+                    "${DirectSourceGate.LOOKUP_TIMEOUT_MS / 1000}s; starting it on YouTube and still looking"
+            } else {
+                "no addon served '${target.title}' directly; playing it from YouTube"
+            },
+            about = videoId,
+        )
+        val url = try {
+            StreamResolver.resolve(videoId)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return Resolved.Module(running?.await() ?: throw e)
+        }
+        DirectSourceGate.startedOnYouTube(videoId, target)
         return Resolved.YouTube(url)
     }
 
@@ -6239,11 +6414,49 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * Direct Source Stream's read-ahead: tells [DirectSourceGate] what is audible
+     * and opens the next track once the playing one is within [DirectSourceGate.WINDOW_MS]
+     * of its end (after [SEEK_SETTLE_MS] since the last seek).
+     */
+    private fun driveDirectWindow() {
+        val exoPlayer = player ?: return
+        val audible = buildSet {
+            exoPlayer.currentMediaItem?.mediaId?.let(::add)
+            if (crossfade?.isTransitioning() == true) spare?.currentMediaItem?.mediaId?.let(::add)
+        }
+        if (DirectSourceGate.onPlaying(audible)) AudioCache.cancelDirect()
+        if (!DirectSourceGate.isActive() || !exoPlayer.isPlaying) return
+        if (SystemClock.elapsedRealtime() - lastSeekAt < 2_500L) return
+        val nextIndex = exoPlayer.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET) return
+        val next = exoPlayer.getMediaItemAt(nextIndex)
+        val duration = exoPlayer.duration
+        if (duration == C.TIME_UNSET || duration <= 0L) return
+        val speed = exoPlayer.playbackParameters.speed.coerceAtLeast(0.5f)
+        val remaining = ((duration - exoPlayer.currentPosition) / speed).toLong()
+        if (remaining > DirectSourceGate.WINDOW_MS) return
+        if (!DirectSourceGate.openNext(next.mediaId)) return
+        TrackLog.d(
+            "BitChord",
+            "direct window open: ${next.mediaId} with ${remaining}ms to the transition",
+            about = next.mediaId,
+        )
+        val song = next.toSong()
+        AudioCache.noteSongs(listOf(song))
+        AudioCache.prefetchDirect(AudioCache.Upcoming(song.videoId, TrackMatcher.targetOf(song)))
+    }
+
+    /**
      * Hands the cache the queue ahead of the one playing: [AudioCache.QUEUE_DEPTH]
      * tracks is more than it does anything with, but it decides that, not this.
      */
     private fun prefetchAround(player: ExoPlayer) {
         if (!NetworkMonitor.online.value) return
+        if (DirectSourceGate.isActive()) {
+            cancelPrefetch()
+            driveDirectWindow()
+            return
+        }
         val nextIndex = player.nextMediaItemIndex
         val upcomingSongs = if (nextIndex != C.INDEX_UNSET) {
             val end = (nextIndex + AudioCache.QUEUE_DEPTH - 1).coerceAtMost(player.mediaItemCount - 1)
@@ -7665,6 +7878,13 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        directWindowJob?.cancel()
+        directWindowJob = null
+        AudioCache.cancelDirect()
+        if (lockScreenReceiverRegistered) {
+            runCatching { unregisterReceiver(lockScreenReceiver) }
+            lockScreenReceiverRegistered = false
+        }
         smoothPause.cancel(restoreVolume = false)
         automixStudio?.detach()
         automixStudio = null

@@ -1,6 +1,10 @@
 package com.music.bitchord.ui.replay
 
 import com.music.bitchord.R
+import com.music.bitchord.data.settings.SurfaceStyle
+import com.music.bitchord.ui.components.liquidGlass
+import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
+import com.music.bitchord.ui.components.solidSurface
 
 import android.content.ContentValues
 import android.content.Context
@@ -13,6 +17,7 @@ import android.provider.MediaStore
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -224,6 +230,8 @@ internal fun ShareAction(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val buttonShape = RoundedCornerShape(14.dp)
     val background = when {
         accent -> MaterialTheme.colorScheme.primary
         plainFill != null -> plainFill
@@ -234,16 +242,59 @@ internal fun ShareAction(
         plainFill != null -> Color.White
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+    val surfaceModifier = when {
+        accent -> Modifier
+            .clip(buttonShape)
+            .background(background.copy(alpha = if (enabled) 1f else 0.4f))
+            .then(
+                if (effectiveStyle.isLiquidLike) {
+                    Modifier.border(
+                        width = 0.9.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (enabled) 0.30f else 0.12f),
+                                Color.White.copy(alpha = 0.04f),
+                            ),
+                        ),
+                        shape = buttonShape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+        effectiveStyle == SurfaceStyle.SOLID -> Modifier
+            .solidSurface(
+                shape = buttonShape,
+                color = if (plainFill != null) {
+                    Color(0xFF262628).copy(alpha = if (enabled) 1f else 0.45f)
+                } else {
+                    background.copy(alpha = if (enabled) 1f else 0.4f)
+                },
+            )
+        effectiveStyle.isLiquidLike -> Modifier
+            .liquidGlass(shape = buttonShape)
             .background(
-                if (plainFill != null && !accent) {
+                Color.White.copy(alpha = if (enabled) 0.06f else 0.02f),
+                buttonShape,
+            )
+        else -> Modifier
+            .clip(buttonShape)
+            .background(
+                if (plainFill != null) {
                     background.copy(alpha = background.alpha * if (enabled) 1f else 0.4f)
                 } else {
                     background.copy(alpha = if (enabled) 1f else 0.4f)
                 },
             )
+            .border(
+                width = 0.75.dp,
+                color = Color.White.copy(alpha = if (enabled) 0.14f else 0.06f),
+                shape = buttonShape,
+            )
+    }
+    Row(
+        modifier = modifier
+            .then(surfaceModifier)
             .clickable(enabled = enabled, onClick = onClick)
             // The sides carried nothing but the label's own advance, so the
             // words sat against the pill's edges; the vertical rhythm is the

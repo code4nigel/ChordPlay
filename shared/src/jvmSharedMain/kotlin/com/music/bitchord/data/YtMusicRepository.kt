@@ -933,13 +933,83 @@ object YtMusicRepository {
         }
     }
 
+    /** One page of a YouTube Music Up Next / radio queue. */
+    data class RadioPage(
+        val songs: List<Song>,
+        val continuation: String? = null,
+    )
+
+    /**
+     * What YouTube Music would play on after [videoId] (or from a [continuation] token).
+     * Feeds AutoPlay; when [useYtmAlgorithm] is true, resolves YouTube Music's own
+     * automix endpoint (`automixPreviewVideoRenderer`) for normal single-song playback
+     * while still honoring the user's independent [AiMusicFilter] toggle.
+     */
+    suspend fun radioPage(
+        videoId: String? = null,
+        playlistId: String? = null,
+        continuation: String? = null,
+        useYtmAlgorithm: Boolean = false,
+    ): Result<RadioPage> = call("radio:${continuation ?: playlistId ?: videoId.orEmpty()}:$useYtmAlgorithm") {
+        val response = when {
+            !useYtmAlgorithm -> Innertube.next(
+                videoId = videoId,
+                playlistId = playlistId,
+                continuation = continuation,
+            )
+            continuation != null -> Innertube.next(
+                continuation = continuation,
+                enablePersistentPlaylistPanel = true,
+                tunerSettingValue = "AUTOMIX_SETTING_NORMAL",
+            )
+            playlistId != null || videoId == null -> Innertube.next(
+                videoId = videoId,
+                playlistId = playlistId,
+                enablePersistentPlaylistPanel = true,
+                tunerSettingValue = "AUTOMIX_SETTING_NORMAL",
+            )
+            else -> {
+                val seedResponse = Innertube.next(
+                    videoId = videoId,
+                    includeDefaultPlaylistFallback = false,
+                    enablePersistentPlaylistPanel = true,
+                    tunerSettingValue = "AUTOMIX_SETTING_NORMAL",
+                )
+                val seedQueue = InnertubeParser.parseWatchQueue(seedResponse)
+                val automix = InnertubeParser.parseWatchAutomixEndpoint(seedResponse)
+                when {
+                    seedQueue.size > 1 -> seedResponse
+                    automix != null -> Innertube.next(
+                        videoId = videoId,
+                        playlistId = automix.playlistId,
+                        params = automix.params,
+                        enablePersistentPlaylistPanel = true,
+                        tunerSettingValue = "AUTOMIX_SETTING_NORMAL",
+                    )
+                    else -> Innertube.next(
+                        videoId = videoId,
+                        playlistId = "RDAMVM$videoId",
+                        params = "wAEB",
+                        enablePersistentPlaylistPanel = true,
+                        tunerSettingValue = "AUTOMIX_SETTING_NORMAL",
+                    )
+                }
+            }
+        }
+        val parsed = InnertubeParser.parseWatchQueue(response)
+        val songs = AiMusicFilter.songs(parsed, keepVideoId = videoId)
+        RadioPage(
+            songs = songs,
+            continuation = InnertubeParser.parseWatchContinuation(response),
+        )
+    }
+
     /**
      * What YouTube Music would play on after [videoId]. Feeds AutoPlay; the
      * seed track itself comes back first, so callers filter what they have.
      */
-    suspend fun radio(videoId: String): Result<List<Song>> = call("radio:$videoId") {
-        AiMusicFilter.songs(InnertubeParser.parseWatchQueue(Innertube.next(videoId)), keepVideoId = videoId)
-    }
+    suspend fun radio(videoId: String): Result<List<Song>> =
+        radioPage(videoId = videoId).map { it.songs }
 
     /**
      * The page of the artist called exactly [name], or null when there is none.

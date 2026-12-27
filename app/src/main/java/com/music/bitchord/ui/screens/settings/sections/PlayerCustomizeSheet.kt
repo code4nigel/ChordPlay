@@ -910,10 +910,10 @@ private fun DrawScope.drawProgressStylePreview(
     reduceAnimation: Boolean = false,
     squiggleFrequency: Float = 1.0f,
     squiggleAmplitude: Float = 1.0f,
-    squiggleStrokeWidthDp: Float = 3.0f,
+    squiggleStrokeWidthDp: Float = AppSettings.DEFAULT_WAVE_STROKE_WIDTH_DP,
     squiggleSpeed: Float = 1.0f,
-    silkStrandsStrokeWidthDp: Float = 3.4f,
-    neonWaveStrokeWidthDp: Float = 3.1f,
+    silkStrandsStrokeWidthDp: Float = AppSettings.DEFAULT_WAVE_STROKE_WIDTH_DP,
+    neonWaveStrokeWidthDp: Float = AppSettings.DEFAULT_WAVE_STROKE_WIDTH_DP,
 ) {
     val w = size.width
     val h = size.height
@@ -1461,7 +1461,10 @@ private fun DrawScope.drawProgressStylePreview(
                 path = path,
                 color = active,
                 style = Stroke(
-                    width = squiggleStrokeWidthDp.coerceIn(1.8f, 5.5f).dp.toPx(),
+                    width = squiggleStrokeWidthDp.coerceIn(
+                    AppSettings.MIN_WAVE_STROKE_WIDTH_DP,
+                    AppSettings.MAX_WAVE_STROKE_WIDTH_DP,
+                ).dp.toPx(),
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 ),
@@ -1569,7 +1572,7 @@ private fun SquiggleCustomizationPanel(
                 label = "Stroke Width",
                 valueText = String.format(Locale.US, "%.1f dp", strokeWidthDp),
                 value = strokeWidthDp,
-                valueRange = 1.8f..5.5f,
+                valueRange = AppSettings.MIN_WAVE_STROKE_WIDTH_DP..AppSettings.MAX_WAVE_STROKE_WIDTH_DP,
                 onValueChange = onStrokeWidthChange,
                 activeColor = accent,
                 inactiveColor = inactive,

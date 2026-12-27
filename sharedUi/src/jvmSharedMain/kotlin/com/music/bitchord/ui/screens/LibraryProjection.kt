@@ -13,6 +13,7 @@ package com.music.bitchord.ui.screens
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.settings.ArtistSort
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.stats.ActivityStatsSnapshot
 
@@ -222,6 +223,86 @@ fun deduplicateWithDeviceItems(
 
     val remainingDevice = deviceByKey.values.filter { seenKeys.add(dedupKeyFor(it, localPlaylistIds)) }
     return remainingDevice + mergedRemote
+}
+
+/** Normalizes an artist display name into a stable case-insensitive stats lookup key. */
+fun normalizeArtistActivityKey(name: String?): String? =
+    name?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+
+/**
+ * Projects Library's `Artists` tab using dedicated [ArtistSort] options backed by
+ * [ActivityStatsSnapshot.artists] (play count, distinct songs listened, and last played time).
+ */
+fun projectLibraryArtists(
+    items: List<ShelfItem>,
+    isOffline: Boolean = false,
+    downloadedCollectionIds: Set<String> = emptySet(),
+    localPlaylistIds: Set<String> = emptySet(),
+    searchQuery: String = "",
+    artistSort: ArtistSort = ArtistSort.DEFAULT,
+    deviceItemsForInference: List<ShelfItem> = items,
+    activityStats: ActivityStatsSnapshot = ActivityStatsSnapshot(),
+): List<ProjectedLibraryItem> {
+    val normalizedDownloadedIds = buildNormalizedDownloadedIdSet(
+        downloadedCollectionIds = downloadedCollectionIds,
+        deviceItems = deviceItemsForInference,
+        localPlaylistIds = localPlaylistIds,
+    )
+    val filtered = if (searchQuery.isBlank()) {
+        items
+    } else {
+        val q = searchQuery.trim()
+        items.filter {
+            it.title.contains(q, ignoreCase = true) ||
+                it.subtitle.contains(q, ignoreCase = true)
+        }
+    }
+    fun artistStatsFor(item: ShelfItem) =
+        normalizeArtistActivityKey(item.title)?.let { activityStats.artists[it] }
+
+    val sorted = when (artistSort) {
+        ArtistSort.DEFAULT -> filtered
+        ArtistSort.MOST_PLAYED -> filtered.sortedWith(
+            compareByDescending<ShelfItem> { artistStatsFor(it)?.playCount ?: 0 }
+                .thenByDescending { artistStatsFor(it)?.distinctSongCount ?: 0 }
+                .thenByDescending { artistStatsFor(it)?.lastPlayedAt ?: 0L }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+        )
+        ArtistSort.MOST_SONGS -> filtered.sortedWith(
+            compareByDescending<ShelfItem> { artistStatsFor(it)?.distinctSongCount ?: 0 }
+                .thenByDescending { artistStatsFor(it)?.playCount ?: 0 }
+                .thenByDescending { artistStatsFor(it)?.lastPlayedAt ?: 0L }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+        )
+        ArtistSort.RECENTLY_PLAYED -> filtered.sortedWith(
+            compareByDescending<ShelfItem> { artistStatsFor(it)?.lastPlayedAt ?: 0L }
+                .thenByDescending { artistStatsFor(it)?.playCount ?: 0 }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+        )
+        ArtistSort.TITLE_ASC -> filtered.sortedWith(
+            compareBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+        )
+        ArtistSort.TITLE_DESC -> filtered.sortedWith(
+            compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title },
+        )
+    }
+
+    val projected = sorted.map { item ->
+        ProjectedLibraryItem(
+            item = item,
+            metadata = classifyLibraryItemInternal(
+                item = item,
+                isOffline = isOffline,
+                normalizedDownloadedIds = normalizedDownloadedIds,
+                localPlaylistIds = localPlaylistIds,
+            ),
+        )
+    }
+    return if (isOffline) {
+        projected.sortedByDescending { it.metadata.isOfflinePlayable }
+    } else {
+        projected
+    }
 }
 
 /** Projects a flat list of Library items with search, sort, pinned order, badges, and offline prioritization. */
@@ -585,13 +666,21 @@ private fun List<ShelfItem>.applyLibraryFilterAndSort(
         normalizeCollectionBrowseId(item.browseId, localPlaylistIds)?.let { activityStats.collections[it] }
     val pinnedFirst = compareByDescending<ShelfItem> { it.browseId != null && it.browseId in pinned }
     return when (sort) {
-        LibrarySort.DEFAULT, LibrarySort.DATE_OLDEST -> {
+        LibrarySort.DEFAULT -> {
             filtered.sortedWith(pinnedFirst)
         }
         LibrarySort.DATE_NEWEST -> {
             filtered.sortedWith(
                 pinnedFirst
+                    .thenBy { it.libraryAddedAt == null }
                     .thenByDescending { it.libraryAddedAt ?: Long.MIN_VALUE },
+            )
+        }
+        LibrarySort.DATE_OLDEST -> {
+            filtered.sortedWith(
+                pinnedFirst
+                    .thenBy { it.libraryAddedAt == null }
+                    .thenBy { it.libraryAddedAt ?: Long.MAX_VALUE },
             )
         }
         LibrarySort.RECENTLY_PLAYED -> {

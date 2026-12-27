@@ -17,10 +17,12 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Speed
@@ -43,6 +45,8 @@ enum class SettingsSection(
     MINIPLAYER(R.string.settings_miniplayer, Icons.Rounded.Waves),
     PLAYER_STYLE(R.string.settings_player_style, Icons.Rounded.GraphicEq),
     SHELVES(R.string.your_preferences, Icons.Rounded.ViewAgenda),
+    SPONSOR_BLOCK(R.string.sponsorblock_title, Icons.Rounded.FastForward),
+    LOCK_SCREEN(R.string.lock_screen_title, Icons.Rounded.Lock),
     PLAYER(R.string.playback, Icons.Rounded.SmartDisplay),
     LYRICS(R.string.synced_lyrics, Icons.AutoMirrored.Rounded.Notes),
     AUDIO(R.string.audio_quality, Icons.Rounded.GraphicEq),
@@ -60,6 +64,7 @@ enum class SettingsSection(
 
     fun parentSection(): SettingsSection? = when (this) {
         COVER, MINIPLAYER, PLAYER_STYLE -> APPEARANCE
+        SPONSOR_BLOCK -> SHELVES
         DRIVE_DEVICES -> DRIVE_BACKUP
         DRIVE_BACKUP -> YOUR_DATA
         else -> null

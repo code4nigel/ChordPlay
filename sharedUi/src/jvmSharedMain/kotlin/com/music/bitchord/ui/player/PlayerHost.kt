@@ -407,8 +407,20 @@ fun PlayerHost.playerCardGlassModifier(
     freezeGeometry = freezeGeometry,
 )
 
+/** Frozen color + artwork preset applied to the Now Playing screen when Preserve Style / Saved Presets are active. */
+data class PlayerColorPreset(
+    val primaryHex: Long,
+    val secondaryHex: Long,
+    val backgroundHex: Long,
+    val surfaceHex: Long,
+    val artworkUrl: String? = null,
+)
+
+private val EMPTY_PLAYER_PRESET: StateFlow<PlayerColorPreset?> = MutableStateFlow(null)
+
 /** The settings the player reads, named and typed as the phone's AppSettings has them. */
 interface PlayerSettingsSource {
+    val activePlayerPreset: StateFlow<PlayerColorPreset?> get() = EMPTY_PLAYER_PRESET
     val coverAnimation: StateFlow<CoverAnimationMode> get() = defaultCoverAnimation
     val animatedCanvas: StateFlow<Boolean>
     val audioQualityCellular: StateFlow<AudioQuality>
@@ -519,17 +531,17 @@ private val DEFAULT_PLAYER_ANIMATION_SPEED = MutableStateFlow(1.0f)
 private val DEFAULT_LIQUID_GLASS = MutableStateFlow(false)
 private val DEFAULT_OPTICAL_GLASS_V3 = MutableStateFlow(false)
 private val DEFAULT_SOLID_SURFACE = MutableStateFlow(false)
-private val DEFAULT_PLAYER_OPTIONS_STYLE = MutableStateFlow(PlayerOptionsStyle.COMPACT)
+private val DEFAULT_PLAYER_OPTIONS_STYLE = MutableStateFlow(PlayerOptionsStyle.SCROLLING_PILLS)
 private val DEFAULT_LIQUID_GLASS_INTENSITY = MutableStateFlow(0.75f)
 private val ZERO_IDLE_FRAME_MS = MutableStateFlow(0L)
 private val DEFAULT_PLAYER_WAVE_STYLE = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
 private val DEFAULT_PROGRESS_BAR_STYLE = MutableStateFlow(ProgressBarStyle.AURORA_SILK)
 private val DEFAULT_SQUIGGLE_FREQUENCY = MutableStateFlow(1.0f)
 private val DEFAULT_SQUIGGLE_AMPLITUDE = MutableStateFlow(1.0f)
-private val DEFAULT_SQUIGGLE_STROKE_WIDTH_DP = MutableStateFlow(3.0f)
+private val DEFAULT_SQUIGGLE_STROKE_WIDTH_DP = MutableStateFlow(5.5f)
 private val DEFAULT_SQUIGGLE_SPEED = MutableStateFlow(1.0f)
-private val DEFAULT_SILK_STRANDS_STROKE_WIDTH_DP = MutableStateFlow(3.4f)
-private val DEFAULT_NEON_WAVE_STROKE_WIDTH_DP = MutableStateFlow(3.1f)
+private val DEFAULT_SILK_STRANDS_STROKE_WIDTH_DP = MutableStateFlow(5.5f)
+private val DEFAULT_NEON_WAVE_STROKE_WIDTH_DP = MutableStateFlow(5.5f)
 private val DEFAULT_PLAYER_ELASTIC_CONFIG = MutableStateFlow(com.music.bitchord.data.settings.PlayerElasticConfig())
 private val EMPTY_TRACK_WAVEFORM = MutableStateFlow<TrackAudioWaveform?>(null)
 private val ZERO_AUDIO_LEVEL = MutableStateFlow(0f)
@@ -539,8 +551,8 @@ internal val PlayerSettings: PlayerSettingsSource
     get() = PlayerPlatform.host.settings
 
 /** The lyric offset sheet's range, in milliseconds either way. */
-const val MIN_LYRICS_OFFSET_MS = -5_000
-const val MAX_LYRICS_OFFSET_MS = 5_000
+const val MIN_LYRICS_OFFSET_MS = -15_000
+const val MAX_LYRICS_OFFSET_MS = 15_000
 
 /** A system output level, 0..1, and the means to set it. */
 interface SystemVolume {

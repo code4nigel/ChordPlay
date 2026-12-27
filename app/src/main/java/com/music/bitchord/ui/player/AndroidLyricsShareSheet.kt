@@ -64,6 +64,8 @@ import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
+import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.replay.ShareAction
@@ -87,6 +89,7 @@ internal fun AndroidLyricsShareSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
 
     var image by remember(request) { mutableStateOf<Bitmap?>(null) }
@@ -212,6 +215,7 @@ internal fun AndroidLyricsShareSheet(
                     haptics.play(Haptic.Tap)
                     asVideo = it == 0
                 },
+                glass = effectiveStyle != SurfaceStyle.SOLID,
                 disabled = if (videoPossible) emptySet() else setOf(0),
             )
 
@@ -223,6 +227,7 @@ internal fun AndroidLyricsShareSheet(
                     options = choices.map { stringResource(it.label) },
                     selectedIndex = choices.indexOf(background).coerceAtLeast(0),
                     onSelect = { background = choices[it] },
+                    glass = effectiveStyle != SurfaceStyle.SOLID,
                     disabled = choices.withIndex()
                         .filter { (_, choice) -> choice.source != null && choice.source !in clips }
                         .mapTo(HashSet()) { it.index },

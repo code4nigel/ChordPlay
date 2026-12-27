@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
@@ -118,6 +119,7 @@ fun AudioSection(
     val loudnessOffOnSpeaker by AppSettings.loudnessOffOnSpeaker.collectAsStateWithLifecycle()
     val extraLowVolume by AppSettings.extraLowVolume.collectAsStateWithLifecycle()
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
+    val betterYtAlgo by AppSettings.betterYtAlgoEnabled.collectAsStateWithLifecycle()
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
     val playingFormat by NerdStats.current.collectAsStateWithLifecycle()
     val playingDolbyAtmos = playingFormat?.isDolbyAtmos == true
@@ -148,6 +150,12 @@ fun AudioSection(
             stringResource(R.string.sources_subtitle),
             "source", "where audio comes from", "youtube", "jiosaavn", "local", "webdav", "smb",
         )
+        val showDirectSource = matchesSearch(
+            searchQuery,
+            stringResource(R.string.direct_source_stream),
+            stringResource(R.string.direct_source_stream_subtitle),
+            "direct", "source", "stream", "addon", "prefetch", "read-ahead", "lossless",
+        )
         val showWifi = matchesSearch(
             searchQuery,
             stringResource(R.string.on_wifi),
@@ -177,6 +185,12 @@ fun AudioSection(
             stringResource(R.string.prefer_music_only),
             stringResource(R.string.prefer_music_only_subtitle),
             "video", "music video", "catalogue",
+        )
+        val showBetterYtAlgo = matchesSearch(
+            searchQuery,
+            stringResource(R.string.better_yt_algo),
+            stringResource(R.string.better_yt_algo_subtitle),
+            "algorithm", "youtube", "ytm", "up next", "radio", "autoplay", "home",
         )
         val showHideAiMusic = matchesSearch(
             searchQuery,
@@ -247,8 +261,8 @@ fun AudioSection(
             "extra low volume", "low volume", "more low", "85%", "-16.5", "quiet", "trim", "volume",
         )
 
-        val anyAudioMatch = showSources || showWifi || showCellular || showPremiumAudio || showDolby ||
-            showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf ||
+        val anyAudioMatch = showSources || showDirectSource || showWifi || showCellular || showPremiumAudio || showDolby ||
+            showPreferMusicOnly || showBetterYtAlgo || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf ||
             showSkipSilence || showSmoothPause || showSpatialAudio || showEqualizer ||
             showOutputPrecision || showLoudness || showExtraLowVolume
 
@@ -267,8 +281,29 @@ fun AudioSection(
                     )
                 }
 
-                if (showWifi) {
+                if (showDirectSource) {
                     if (showSources) RowDivider()
+                    val directSourceStream by AppSettings.directSourceStream.collectAsStateWithLifecycle()
+                    val party by com.music.bitchord.data.listentogether.ListenTogether.state.collectAsStateWithLifecycle()
+                    SettingsRow(
+                        icon = Icons.Rounded.Bolt,
+                        title = stringResource(R.string.direct_source_stream),
+                        subtitle = stringResource(
+                            if (party.inParty) R.string.direct_source_stream_in_party else R.string.direct_source_stream_subtitle,
+                        ),
+                        trailing = {
+                            IosSwitch(
+                                checked = directSourceStream && !party.inParty,
+                                onCheckedChange = AppSettings::setDirectSourceStream,
+                                enabled = !party.inParty,
+                            )
+                        },
+                        onClick = if (party.inParty) null else ({ AppSettings.setDirectSourceStream(!directSourceStream) }),
+                    )
+                }
+
+                if (showWifi) {
+                    if (showSources || showDirectSource) RowDivider()
 
                     val onWifiTitle = stringResource(R.string.on_wifi)
                     SettingsRow(
@@ -334,7 +369,7 @@ fun AudioSection(
                 }
 
                 // Playback Processing & Blending (Seamlessly integrated in the same block)
-                if (showPreferMusicOnly || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence || showSmoothPause || showSpatialAudio || showEqualizer) {
+                if (showPreferMusicOnly || showBetterYtAlgo || showHideAiMusic || showCrossfade || showAutomix || showAutomixPerf || showSkipSilence || showSmoothPause || showSpatialAudio || showEqualizer) {
                     if (showSources || showWifi || showCellular || showPremiumAudio || showDolby) {
                         SettingsSectionDivider(title = stringResource(R.string.playback))
                     }
@@ -355,13 +390,29 @@ fun AudioSection(
                         )
                     }
 
-                    if (showHideAiMusic) {
+                    if (showBetterYtAlgo) {
                         if (showPreferMusicOnly) RowDivider()
+                        SettingsRow(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = stringResource(R.string.better_yt_algo),
+                            subtitle = stringResource(R.string.better_yt_algo_subtitle),
+                            trailing = {
+                                IosSwitch(
+                                    checked = betterYtAlgo,
+                                    onCheckedChange = AppSettings::setBetterYtAlgoEnabled,
+                                )
+                            },
+                            onClick = { AppSettings.setBetterYtAlgoEnabled(!betterYtAlgo) },
+                        )
+                    }
+
+                    if (showHideAiMusic) {
+                        if (showPreferMusicOnly || showBetterYtAlgo) RowDivider()
                         HideAiMusicRow(title = stringResource(R.string.hide_ai_music))
                     }
 
                     if (showCrossfade) {
-                        if (showPreferMusicOnly || showHideAiMusic) RowDivider()
+                        if (showPreferMusicOnly || showBetterYtAlgo || showHideAiMusic) RowDivider()
 
                         val crossfadeTitle = stringResource(R.string.crossfade)
                         SliderRow(

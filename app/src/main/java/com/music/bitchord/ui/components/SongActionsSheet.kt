@@ -53,7 +53,7 @@ import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.outlined.HeartBroken
 import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.PlaylistRemove
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import com.music.bitchord.data.settings.AppSettings
@@ -483,7 +483,7 @@ fun SongActionsSheet(
                 )
             }
             onShare?.let {
-                ActionRow(Icons.Rounded.Share, stringResource(R.string.share), accent = palette.accent, onClick = it)
+                ActionRow(Icons.Rounded.IosShare, stringResource(R.string.share), accent = palette.accent, onClick = it)
             }
         }
         // Last, and only from the player: it is about the track playing right

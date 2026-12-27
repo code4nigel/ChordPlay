@@ -25,6 +25,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -73,6 +75,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,8 +89,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppFontChoice
+import com.music.bitchord.data.settings.AppIconVariant
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.ChordPlayPalette
 import com.music.bitchord.data.settings.CustomPalette
@@ -137,7 +143,6 @@ fun AppearanceSection(
 
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val amoledDarkMode by AppSettings.amoledDarkMode.collectAsStateWithLifecycle()
-    val seasonalThemeEnabled by AppSettings.seasonalThemeEnabled.collectAsStateWithLifecycle()
     val appFontChoice by AppSettings.appFontChoice.collectAsStateWithLifecycle()
     val colorPalette by AppSettings.colorPalette.collectAsStateWithLifecycle()
     val customPalettes by AppSettings.customPalettes.collectAsStateWithLifecycle()
@@ -164,6 +169,7 @@ fun AppearanceSection(
     val opticalGlassV3Depth by AppSettings.opticalGlassV3Depth.collectAsStateWithLifecycle()
     val adaptiveDockBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
     val speedDialWidgetStyle by AppSettings.speedDialWidgetStyle.collectAsStateWithLifecycle()
+    val appIcon by AppSettings.appIcon.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
     val navTabs by AppSettings.navTabs.collectAsStateWithLifecycle()
     val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
@@ -272,7 +278,7 @@ fun AppearanceSection(
             stringResource(R.string.glass_depth),
             stringResource(R.string.frost_blur_intensity),
             stringResource(R.string.frost_blur_intensity_subtitle),
-            "surface", "surface style", "liquid", "glass", "glass v3", "optical",
+            "surface", "surface style", "liquid", "glass", "wave glass", "wave", "optical",
             "frost", "frosted", "acrylic", "solid", "matte", "og", "chordplay",
             "sync", "now playing", "depth", "bevel", "blur", "blur strength",
             "intensity", "refraction",
@@ -281,6 +287,12 @@ fun AppearanceSection(
         val showWidgetsSection = matchesSearch(
             searchQuery,
             "widgets", "widget", "speed dial", "frosted glass", "wallpaper", "artwork", "style", "home screen",
+        )
+        val showAppIcon = matchesSearch(
+            searchQuery,
+            "app icon", "icon", "launcher", "classic glass", "liquid metal", "doomsday",
+            "vinyl", "gold", "verdant", "leaf", "green", "thunder", "yellow", "anime",
+            "neon", "wave", "midnight", "oled", "custom icon",
         )
 
         val coverTitle = stringResource(R.string.settings_cover)
@@ -314,7 +326,7 @@ fun AppearanceSection(
             showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection || showWidgetsSection
         val anyBelowPlayerStyle = showColorPalette ||
             showTheme || showTypography || showDisplayScale || showArtistSignatures || showDockSection || showWidgetsSection
-        val anyAppearanceMatch = showCover || anyBelowCover
+        val anyAppearanceMatch = showCover || anyBelowCover || showAppIcon
 
         // Pinned Live Preview (hidden during active search)
         if (searchQuery.isBlank()) {
@@ -324,6 +336,8 @@ fun AppearanceSection(
         if (searchQuery.isNotBlank() && !anyAppearanceMatch) {
             SettingsSearchEmpty(query = searchQuery)
         } else {
+            val hasMainAppearanceGroup = showCover || anyBelowCover
+            if (hasMainAppearanceGroup) {
             // Single Unified Big Block for all Appearance Settings (duplicate small header removed)
             SettingsGroup(header = null, topSpacing = 14.dp) {
                 if (showCover) {
@@ -392,6 +406,38 @@ fun AppearanceSection(
                 // Custom Saves Subsection
                 SettingsSectionDivider(title = stringResource(R.string.custom_saves))
 
+                val syncPresetWithNowPlaying by AppSettings.syncPlayerPresetWithHome.collectAsStateWithLifecycle()
+                val activeNowPlayingPaletteId by AppSettings.activeNowPlayingPaletteId.collectAsStateWithLifecycle()
+                var editingNowPlayingPreset by remember { mutableStateOf(false) }
+                LaunchedEffect(syncPresetWithNowPlaying) {
+                    if (syncPresetWithNowPlaying) editingNowPlayingPreset = false
+                }
+
+                SettingsRow(
+                    icon = Icons.Rounded.Sync,
+                    title = stringResource(R.string.sync_preset_now_playing_title),
+                    subtitle = stringResource(R.string.sync_preset_now_playing_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = syncPresetWithNowPlaying,
+                            onCheckedChange = AppSettings::setSyncPlayerPresetWithHome,
+                        )
+                    },
+                    onClick = { AppSettings.setSyncPlayerPresetWithHome(!syncPresetWithNowPlaying) },
+                )
+
+                AnimatedVisibility(visible = !syncPresetWithNowPlaying) {
+                    SegmentedControl(
+                        options = listOf(
+                            stringResource(R.string.preset_target_home),
+                            stringResource(R.string.preset_target_now_playing),
+                        ),
+                        selectedIndex = if (editingNowPlayingPreset) 1 else 0,
+                        onSelect = { editingNowPlayingPreset = it == 1 },
+                        modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 6.dp),
+                    )
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -439,6 +485,11 @@ fun AppearanceSection(
                         )
                     }
                 } else {
+                    val effectiveSelectedId = if (!syncPresetWithNowPlaying && editingNowPlayingPreset) {
+                        activeNowPlayingPaletteId
+                    } else {
+                        activeCustomPaletteId
+                    }
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -446,8 +497,59 @@ fun AppearanceSection(
                         contentPadding = PaddingValues(horizontal = ROW_INSET),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (!syncPresetWithNowPlaying && editingNowPlayingPreset) {
+                            item(key = "now_playing_dynamic") {
+                                val isDynamic = activeNowPlayingPaletteId == null
+                                Column(
+                                    modifier = Modifier
+                                        .width(88.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            AppSettings.selectNowPlayingPalette(null)
+                                        }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(50.dp)
+                                            .then(
+                                                if (isDynamic) {
+                                                    Modifier
+                                                        .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                                        .padding(3.dp)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isDynamic) Icons.Rounded.Check else Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.preset_dynamic_art),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (isDynamic) FontWeight.Bold else FontWeight.Medium,
+                                        ),
+                                        color = if (isDynamic) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
                         items(customPalettes, key = { it.id }) { palette ->
-                            val isSelected = activeCustomPaletteId == palette.id
+                            val isSelected = effectiveSelectedId == palette.id
                             val primary = Color(palette.primaryHex)
                             val secondary = Color(palette.secondaryHex)
                             val bg = Color(palette.backgroundHex)
@@ -470,7 +572,11 @@ fun AppearanceSection(
                                         .combinedClickable(
                                             onClick = {
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                AppSettings.selectCustomPalette(palette.id)
+                                                if (!syncPresetWithNowPlaying && editingNowPlayingPreset) {
+                                                    AppSettings.selectNowPlayingPalette(palette.id)
+                                                } else {
+                                                    AppSettings.selectCustomPalette(palette.id)
+                                                }
                                             },
                                             onLongClick = {
                                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -609,18 +715,6 @@ fun AppearanceSection(
                         )
                     },
                     onClick = { AppSettings.setAmoledDarkMode(!amoledDarkMode) },
-                )
-                SettingsRow(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = stringResource(R.string.seasonal_theme),
-                    subtitle = stringResource(R.string.seasonal_theme_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = seasonalThemeEnabled,
-                            onCheckedChange = AppSettings::setSeasonalThemeEnabled,
-                        )
-                    },
-                    onClick = { AppSettings.setSeasonalThemeEnabled(!seasonalThemeEnabled) },
                 )
             }
 
@@ -992,8 +1086,20 @@ fun AppearanceSection(
                     )
                 }
             }
+            }
+            }
+
+            if (showAppIcon) {
+                Spacer(Modifier.height(10.dp))
+                AppIconPickerCard(
+                    selectedIcon = appIcon,
+                    onSelectIcon = { variant ->
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        AppSettings.setAppIcon(variant)
+                    },
+                )
+            }
         }
-    }
     }
 
     if (showNavTabsDialog) {
@@ -1214,6 +1320,210 @@ private fun PaletteCarousel(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                 )
+            }
+        }
+    }
+}
+
+private fun AppIconVariant.previewRes(): Int = when (this) {
+    AppIconVariant.DEFAULT -> R.drawable.ic_app_icon_preview_default
+    AppIconVariant.LIQUID_METAL -> R.drawable.ic_app_icon_preview_liquid_metal
+    AppIconVariant.DOOMSDAY -> R.drawable.ic_app_icon_preview_doomsday
+    AppIconVariant.VINYL_GOLD -> R.drawable.ic_app_icon_preview_vinyl_gold
+    AppIconVariant.VERDANT_LEAF -> R.drawable.ic_app_icon_preview_verdant_leaf
+    AppIconVariant.THUNDER_GOLD -> R.drawable.ic_app_icon_preview_thunder_gold
+    AppIconVariant.NEON_WAVE -> R.drawable.ic_app_icon_preview_neon_wave
+    AppIconVariant.MIDNIGHT_OLED -> R.drawable.ic_app_icon_preview_midnight_oled
+    AppIconVariant.WINTER -> R.drawable.ic_app_icon_preview_default
+}
+
+/**
+ * Standalone App Icon customization card styled to mirror the ChordPlay branding
+ * display card in Settings -> Miscellaneous.
+ */
+@Composable
+private fun AppIconPickerCard(
+    selectedIcon: AppIconVariant,
+    onSelectIcon: (AppIconVariant) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pickerIcons = remember {
+        listOf(
+            AppIconVariant.DEFAULT,
+            AppIconVariant.LIQUID_METAL,
+            AppIconVariant.DOOMSDAY,
+            AppIconVariant.VINYL_GOLD,
+            AppIconVariant.VERDANT_LEAF,
+            AppIconVariant.THUNDER_GOLD,
+            AppIconVariant.NEON_WAVE,
+            AppIconVariant.MIDNIGHT_OLED,
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = GROUP_INSET, vertical = 8.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+            .padding(vertical = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(
+                        width = 1.5.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(18.dp),
+                    ),
+            ) {
+                Image(
+                    painter = painterResource(id = selectedIcon.previewRes()),
+                    contentDescription = selectedIcon.label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = "App Icon",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+
+            Spacer(Modifier.height(2.dp))
+
+            Text(
+                text = "${selectedIcon.label} • ${selectedIcon.subtitle}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = "Choose how ChordPlay appears on your home screen",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(pickerIcons, key = { it.name }) { variant ->
+                    val isSelected = variant == selectedIcon
+                    val scale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.06f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "appIconScale",
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .width(74.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelectIcon(variant) }
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(58.dp)
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier
+                                                .border(
+                                                    width = 2.dp,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    shape = RoundedCornerShape(16.dp),
+                                                )
+                                                .padding(3.dp)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .clip(RoundedCornerShape(if (isSelected) 13.dp else 15.dp))
+                                    .border(
+                                        width = 0.75.dp,
+                                        color = Color.White.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(if (isSelected) 13.dp else 15.dp),
+                                    ),
+                            ) {
+                                Image(
+                                    painter = painterResource(id = variant.previewRes()),
+                                    contentDescription = variant.label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                        .border(1.5.dp, MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(7.dp))
+
+                        Text(
+                            text = variant.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
         }
     }

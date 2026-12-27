@@ -15,9 +15,9 @@ import org.junit.Test
 
 class NavTabsOrderTest {
     @Test
-    fun defaultOrderPlacesPodcastsRightOfRadio() {
+    fun defaultOrderPlacesLibraryRightOfRadio() {
         assertEquals(
-            listOf(NavPage.HOME, NavPage.RADIO, NavPage.PODCASTS, NavPage.LIBRARY),
+            listOf(NavPage.HOME, NavPage.RADIO, NavPage.LIBRARY, NavPage.PODCASTS),
             NavPage.defaultOrder,
         )
     }

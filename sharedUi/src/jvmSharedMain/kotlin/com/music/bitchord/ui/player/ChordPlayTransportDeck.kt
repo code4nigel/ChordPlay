@@ -2915,21 +2915,6 @@ fun ChordPlayPipelineBottomPill(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(width = 40.dp, height = 36.dp)
-                .then(
-                    if (liquidGlassSurface != null) {
-                        Modifier
-                            .clip(CircleShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color(0xFF0A171F).copy(alpha = 0.44f),
-                                    0.55f to Color(0xFF10222B).copy(alpha = 0.28f),
-                                    1.0f to Color(0xFF1A2F3A).copy(alpha = 0.16f),
-                                ),
-                            )
-                    } else {
-                        Modifier
-                    },
-                )
                 .clickable(
                     interactionSource = rightInteractionSource,
                     indication = null,

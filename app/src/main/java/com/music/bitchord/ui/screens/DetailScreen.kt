@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -302,6 +303,7 @@ fun DetailScreen(
     currentSong: Song?,
     isPlaying: Boolean,
     onSongClick: (List<Song>, Int) -> Unit,
+    onTogglePlayPause: (() -> Unit)? = null,
     onSongLongPress: (Song) -> Unit,
     onSongSwipe: (Song) -> Unit,
     onSongSwipeRight: ((Song) -> Unit)? = null,
@@ -376,6 +378,10 @@ fun DetailScreen(
         keyedRawSongs.sortedForDetailKeyed(songSort, activityStats)
     }
     val songs = remember(keyedSongs) { keyedSongs.map { it.song } }
+    val isPageCurrent = remember(currentSong, songs) {
+        currentSong != null && songs.any { it.isSameTrackAs(currentSong) }
+    }
+    val isPagePlaying = isPageCurrent && isPlaying
     // What a numbered row shows regardless of [songSort] — an album's track
     // numbers are the sleeve's own and must not relabel themselves to match
     // wherever a sort put the row.
@@ -590,7 +596,14 @@ fun DetailScreen(
                         artHeight = artHeight,
                         trackCount = songs.size,
                         songs = songs,
-                        onPlay = { onSongClick(songs, 0) },
+                        isPlaying = isPagePlaying,
+                        onPlay = {
+                            if (isPageCurrent && onTogglePlayPause != null) {
+                                onTogglePlayPause()
+                            } else {
+                                onSongClick(songs, 0)
+                            }
+                        },
                         onShuffle = { onShuffle(songs) },
                         searching = searching,
                         onSearch = {
@@ -643,7 +656,14 @@ fun DetailScreen(
                 item(key = "actions") {
                     ActionRow(
                         palette = palette,
-                        onPlay = { onSongClick(songs, 0) },
+                        isPlaying = isPagePlaying,
+                        onPlay = {
+                            if (isPageCurrent && onTogglePlayPause != null) {
+                                onTogglePlayPause()
+                            } else {
+                                onSongClick(songs, 0)
+                            }
+                        },
                         onShuffle = { onShuffle(songs) },
                         subscription = page.subscription?.takeIf { onToggleSubscription != null },
                         onToggleSubscription = onToggleSubscription,
@@ -1039,6 +1059,7 @@ private fun ReleaseHeader(
     artHeight: Dp,
     trackCount: Int,
     songs: List<Song>,
+    isPlaying: Boolean = false,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     searching: Boolean,
@@ -1229,6 +1250,7 @@ private fun ReleaseHeader(
                             )
                             ReleasePlayOrb(
                                 palette = palette,
+                                isPlaying = isPlaying,
                                 onClick = { if (!searching) onPlay() },
                                 size = playOrbSize,
                                 reduceDynamicBlur = reduceDynamicBlur,
@@ -1341,6 +1363,7 @@ private fun ReleaseHeader(
 @Composable
 private fun ReleasePlayOrb(
     palette: ArtworkPalette,
+    isPlaying: Boolean = false,
     onClick: () -> Unit,
     size: Dp,
     reduceDynamicBlur: Boolean,
@@ -1389,14 +1412,14 @@ private fun ReleasePlayOrb(
             .background(sheenBrush, CircleShape)
             .border(1.dp, rimBrush, CircleShape)
             .clickable {
-                haptics.play(Haptic.Resume)
+                haptics.play(if (isPlaying) Haptic.ToggleOff else Haptic.Resume)
                 onClick()
             },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = BitChordIcons.Play,
-            contentDescription = stringResource(R.string.play),
+            imageVector = if (isPlaying) Icons.Rounded.Pause else BitChordIcons.Play,
+            contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
             tint = iconTint,
             modifier = Modifier.size(size * 0.48f),
         )
@@ -1778,6 +1801,7 @@ private val SOFT_FOOT_BLUR = 48.dp
 @Composable
 private fun ActionRow(
     palette: ArtworkPalette,
+    isPlaying: Boolean = false,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     bottomSpace: Dp = 22.dp,
@@ -1805,6 +1829,7 @@ private fun ActionRow(
         )
 
         PlayPill(
+            isPlaying = isPlaying,
             onClick = onPlay,
             iconOnly = true,
             size = ARTIST_PLAY_BUTTON,
@@ -1840,6 +1865,7 @@ private fun ActionRow(
  */
 @Composable
 private fun PlayPill(
+    isPlaying: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 32.dp,
@@ -1855,13 +1881,15 @@ private fun PlayPill(
     // Resume rather than a flat tap: this button starts a queue, and the rising
     // pair says so.
     val haptics = rememberHaptics()
+    val pauseLabel = stringResource(R.string.pause)
+    val playLabel = stringResource(R.string.play)
     if (iconOnly && cutout) {
         Box(
             modifier = modifier
                 .size(size)
                 .clip(CircleShape)
                 .clickable {
-                    haptics.play(Haptic.Resume)
+                    haptics.play(if (isPlaying) Haptic.ToggleOff else Haptic.Resume)
                     onClick()
                 }
                 // Offscreen so the clear below cuts the circle drawn under it,
@@ -1872,26 +1900,47 @@ private fun PlayPill(
                     val box = this.size.minDimension * iconScale
                     val unit = box / 24f
                     val origin = Offset((this.size.width - box) / 2f, (this.size.height - box) / 2f)
-                    val triangle = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(origin.x + 6.8f * unit, origin.y + 4.8f * unit)
-                        lineTo(origin.x + 19.2f * unit, origin.y + 12f * unit)
-                        lineTo(origin.x + 6.8f * unit, origin.y + 19.2f * unit)
-                        close()
+                    if (isPlaying) {
+                        val barWidth = 3.6f * unit
+                        val barHeight = 14.4f * unit
+                        val barRadius = androidx.compose.ui.geometry.CornerRadius(1.2f * unit, 1.2f * unit)
+                        val top = origin.y + 4.8f * unit
+                        drawRoundRect(
+                            color = Color.Black,
+                            topLeft = Offset(origin.x + 6.4f * unit, top),
+                            size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
+                            cornerRadius = barRadius,
+                            blendMode = BlendMode.Clear,
+                        )
+                        drawRoundRect(
+                            color = Color.Black,
+                            topLeft = Offset(origin.x + 14.0f * unit, top),
+                            size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
+                            cornerRadius = barRadius,
+                            blendMode = BlendMode.Clear,
+                        )
+                    } else {
+                        val triangle = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(origin.x + 6.8f * unit, origin.y + 4.8f * unit)
+                            lineTo(origin.x + 19.2f * unit, origin.y + 12f * unit)
+                            lineTo(origin.x + 6.8f * unit, origin.y + 19.2f * unit)
+                            close()
+                        }
+                        drawPath(triangle, Color.Black, blendMode = BlendMode.Clear)
+                        // The same round-joined pen the icon is drawn with.
+                        drawPath(
+                            triangle,
+                            Color.Black,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 2f * unit,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                            ),
+                            blendMode = BlendMode.Clear,
+                        )
                     }
-                    drawPath(triangle, Color.Black, blendMode = BlendMode.Clear)
-                    // The same round-joined pen the icon is drawn with.
-                    drawPath(
-                        triangle,
-                        Color.Black,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = 2f * unit,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                            join = androidx.compose.ui.graphics.StrokeJoin.Round,
-                        ),
-                        blendMode = BlendMode.Clear,
-                    )
                 }
-                .semantics { contentDescription = "Play" },
+                .semantics { contentDescription = if (isPlaying) pauseLabel else playLabel },
         )
         return
     }
@@ -1901,7 +1950,7 @@ private fun PlayPill(
             .clip(CircleShape)
             .background(containerColor)
             .clickable {
-                haptics.play(Haptic.Resume)
+                haptics.play(if (isPlaying) Haptic.ToggleOff else Haptic.Resume)
                 onClick()
             }
             .then(if (iconOnly) Modifier else Modifier.padding(horizontal = horizontalPadding)),
@@ -1909,15 +1958,15 @@ private fun PlayPill(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = BitChordIcons.Play,
-            contentDescription = if (iconOnly) stringResource(R.string.play) else null,
+            imageVector = if (isPlaying) Icons.Rounded.Pause else BitChordIcons.Play,
+            contentDescription = if (iconOnly) (if (isPlaying) pauseLabel else playLabel) else null,
             tint = contentColor,
             modifier = Modifier.size(if (iconOnly) size * iconScale else 18.dp),
         )
         if (!iconOnly) {
             Spacer(Modifier.width(8.dp))
             Text(
-                text = stringResource(R.string.play),
+                text = if (isPlaying) pauseLabel else playLabel,
                 style = MaterialTheme.typography.titleMedium,
                 color = contentColor,
             )

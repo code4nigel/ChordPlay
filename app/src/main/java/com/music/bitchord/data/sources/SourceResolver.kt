@@ -234,6 +234,61 @@ object SourceResolver {
     }
 
     /**
+     * Addons/modules currently enabled, allowed under the connection's ceiling,
+     * and ranked above YouTube — in rank order.
+     */
+    fun directAddons(): List<MusicSource> {
+        val active = SourceRegistry.activeForPlayback()
+        val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return emptyList()
+        return rankedAbove(youtube.configId, active).filter {
+            it.kind == SourceKind.ADDON || it.kind == SourceKind.CUSTOM_MODULE || it.kind == SourceKind.MODULE
+        }
+    }
+
+    /**
+     * The addon copy of a YouTube-queued track for Direct Source Stream, or
+     * null when no addon has it.
+     */
+    suspend fun directStream(
+        target: TrackMatcher.Target,
+        lengthOf: (suspend () -> Int?)? = null,
+    ): SourceStream? = coroutineScope {
+        if (target.title.isBlank() || target.isVideo || target.isLive) return@coroutineScope null
+        val addons = directAddons()
+        if (addons.isEmpty()) return@coroutineScope null
+        val length = lengthOf?.takeIf { target.durationSec == null }?.let { fetch ->
+            async {
+                try {
+                    fetch()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+            }
+        }
+        val found = try {
+            bestAcross(
+                addons,
+                target,
+                requestForNow(),
+                strictLength = true,
+                requireSharedArtist = target.artist.isNotBlank(),
+                lengthLater = length?.let { pending -> { pending.await() } },
+            )
+        } finally {
+            length?.cancel()
+        }
+        val (source, stream) = found ?: return@coroutineScope null
+        TrackLog.d(
+            TAG,
+            "direct: '${target.title}' from ${source.displayName} at ${stream.format.summary}" +
+                if (stream.belowRequest) " (below request)" else "",
+        )
+        stream
+    }
+
+    /**
      * The reliable last rung for a source-backed queue item whose chosen stream
      * failed in the player.
      *
@@ -770,6 +825,7 @@ object SourceResolver {
         waitForAll: Boolean = false,
         strictLength: Boolean = false,
         requireSharedArtist: Boolean = false,
+        lengthLater: (suspend () -> Int?)? = null,
         accept: (MusicSource, SourceStream) -> Boolean = { _, _ -> true },
     ): Pair<MusicSource, SourceStream>? = coroutineScope {
         val running: MutableList<Deferred<Pair<MusicSource, SourceStream?>>> = sources
@@ -782,6 +838,7 @@ object SourceResolver {
                         waitForAll,
                         strictLength,
                         requireSharedArtist,
+                        lengthLater,
                     )
                 }
             }
@@ -845,7 +902,10 @@ object SourceResolver {
         waitForAll: Boolean = false,
         strictLength: Boolean = false,
         requireSharedArtist: Boolean = false,
+        lengthLater: (suspend () -> Int?)? = null,
     ): SourceStream? {
+        var effectiveTarget = target
+        var resolvedLength = target.durationSec != null
         for (query in TrackMatcher.queries(target)) {
             val candidates = attempt(source) {
                 source.search(
@@ -858,9 +918,13 @@ object SourceResolver {
                     request = request,
                 )
             } ?: return null
-            var matches = TrackMatcher.ranked(candidates, target)
+            if (!resolvedLength && lengthLater != null) {
+                resolvedLength = true
+                lengthLater()?.let { sec -> effectiveTarget = effectiveTarget.copy(durationSec = sec) }
+            }
+            var matches = TrackMatcher.ranked(candidates, effectiveTarget)
             if (requireSharedArtist) {
-                matches = matches.filter { TrackMatcher.sharesArtist(target.artist, it.artist) }
+                matches = matches.filter { TrackMatcher.sharesArtist(effectiveTarget.artist, it.artist) }
             }
             // JioSaavn can return different audio under the same title and
             // artist on different releases. With no album on the requested
@@ -869,19 +933,19 @@ object SourceResolver {
             // second away. Treat it as this source missing and retain the
             // known-correct fallback.
             if (source.kind == SourceKind.JIOSAAVN &&
-                TrackMatcher.hasConflictingAlbums(matches, target)
+                TrackMatcher.hasConflictingAlbums(matches, effectiveTarget)
             ) {
-                val canonical = TrackMatcher.uniquelyMostCreditedCloseMatch(matches, target)
+                val canonical = TrackMatcher.uniquelyMostCreditedCloseMatch(matches, effectiveTarget)
                 if (canonical == null) {
                     TrackLog.w(
                         TAG,
-                        "${source.displayName} returned conflicting albums for '${target.title}'; refusing to guess",
+                        "${source.displayName} returned conflicting albums for '${effectiveTarget.title}'; refusing to guess",
                     )
                     continue
                 }
                 TrackLog.d(
                     TAG,
-                    "${source.displayName} resolved conflicting albums for '${target.title}' " +
+                    "${source.displayName} resolved conflicting albums for '${effectiveTarget.title}' " +
                         "using the uniquely fullest credit: '${canonical.artist}'",
                 )
                 matches = listOf(canonical)
@@ -892,11 +956,11 @@ object SourceResolver {
             // song; a runtime that agrees this closely is one recording, and
             // nothing else is worth cutting a listener's audio for — or filing
             // on their device under the name of the track they asked for.
-            if (strictLength) {
-                matches = matches.filter { TrackMatcher.withinSeconds(it, target, UPGRADE_DRIFT_SEC) }
+            if (strictLength && effectiveTarget.durationSec != null) {
+                matches = matches.filter { TrackMatcher.withinSeconds(it, effectiveTarget, UPGRADE_DRIFT_SEC) }
             }
             if (matches.isEmpty()) continue
-            return streamBest(source, matches, target, request)
+            return streamBest(source, matches, effectiveTarget, request)
         }
         return null
     }

@@ -376,14 +376,15 @@ class SpeedDialWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(android.R.id.background, openApp)
 
             // Samsung One UI 7+ native wallpaper blur activates on @android:id/background
-            // when tinted with a semi-transparent color (alpha strictly in 1..254).
+            // when its background is a ColorDrawable with alpha strictly in 1..254
+            // (paired with integer-flag app:widgetStyle="colorful" and app:widgetSize).
             val widgetStyle = AppSettings.speedDialWidgetStyle.value
             val (tintColor, showGlow) = when (widgetStyle) {
                 SpeedDialWidgetStyle.FROSTED_GLASS ->
-                    0x3D181C24.toInt() to false
+                    0x4D181C24.toInt() to false
                 SpeedDialWidgetStyle.DYNAMIC_WALLPAPER -> {
                     val dynamicTint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        (context.getColor(android.R.color.system_accent1_700) and 0x00FFFFFF) or 0x72000000
+                        (context.getColor(android.R.color.system_accent1_700) and 0x00FFFFFF) or 0x66000000
                     } else {
                         0x521E2430.toInt()
                     }
@@ -395,10 +396,10 @@ class SpeedDialWidget : AppWidgetProvider() {
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                views.setColorStateList(
+                views.setInt(
                     android.R.id.background,
-                    "setBackgroundTintList",
-                    ColorStateList.valueOf(tintColor),
+                    "setBackgroundColor",
+                    WidgetWipeTransition.clampBlurTintColor(tintColor),
                 )
             }
 

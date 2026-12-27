@@ -86,7 +86,15 @@ object ListeningRecorder {
         if (counts) {
             ActivityStatsStore.recordSongPlay(
                 videoId = song.videoId,
-                collectionBrowseId = song.albumId ?: ActivityStatsStore.activeCollectionBrowseId,
+                collectionBrowseIds = listOfNotNull(
+                    song.playbackSourceId,
+                    ActivityStatsStore.activeCollectionBrowseId,
+                    song.albumId,
+                ),
+                artistNames = listOfNotNull(
+                    ListeningStats.primaryArtist(song.artist),
+                    song.artist.takeIf { it.isNotBlank() },
+                ),
             )
         }
 

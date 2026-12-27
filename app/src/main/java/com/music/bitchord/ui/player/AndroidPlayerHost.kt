@@ -140,7 +140,26 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         .map { it == SurfaceStyle.SOLID }
         .stateIn(scope, SharingStarted.Eagerly, nowPlayingEffectiveSurfaceFlow.value == SurfaceStyle.SOLID)
 
+    private val activePlayerPresetFlow = kotlinx.coroutines.flow.combine(
+        AppSettings.syncPlayerPresetWithHome,
+        AppSettings.activeCustomPaletteId,
+        AppSettings.activeNowPlayingPaletteId,
+        AppSettings.customPalettes,
+    ) { syncWithHome, homeId, nowPlayingId, palettes ->
+        val targetId = if (syncWithHome) homeId else nowPlayingId
+        palettes.firstOrNull { it.id == targetId }?.let { p ->
+            PlayerColorPreset(
+                primaryHex = p.primaryHex,
+                secondaryHex = p.secondaryHex,
+                backgroundHex = p.backgroundHex,
+                surfaceHex = p.surfaceHex,
+                artworkUrl = p.artworkUrl,
+            )
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
+        override val activePlayerPreset get() = activePlayerPresetFlow
         override val coverAnimation get() = AppSettings.coverAnimation
         override val animatedCanvas get() = AppSettings.animatedCanvas
         override val audioQualityCellular get() = AppSettings.audioQualityCellular

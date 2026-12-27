@@ -341,10 +341,14 @@ fun AccountProfileSelector(
                 artworkUrl = activeArtworkUrl,
             )
             AppSettings.saveCustomPalette(newPalette)
+            AppSettings.selectCustomPalette(newPalette.id)
+            if (!AppSettings.syncPlayerPresetWithHome.value) {
+                AppSettings.selectNowPlayingPalette(newPalette.id)
+            }
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             Toast.makeText(
                 context,
-                "Style \"${finalName}\" saved! Apply it in Settings → Appearance → Color palette",
+                "Style \"${finalName}\" saved and applied to Home & Now Playing",
                 Toast.LENGTH_LONG,
             ).show()
             showSavePresetDialog = false

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.music.bitchord.data.settings.AppDesignStyle
 import com.music.bitchord.data.settings.SongSwipeAction
+import com.music.bitchord.data.settings.ArtistSort
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.settings.LibrarySourceFilter
 import com.music.bitchord.data.settings.LibraryViewMode
@@ -73,6 +74,12 @@ interface AppUiHost {
     val librarySort: StateFlow<LibrarySort>
 
     fun setLibrarySort(value: LibrarySort) {}
+
+    /** Dedicated ordering for Library -> Artists. */
+    val artistSort: StateFlow<ArtistSort>
+        get() = MutableStateFlow(ArtistSort.DEFAULT)
+
+    fun setArtistSort(value: ArtistSort) {}
 
     /** Local song/collection play counts, lastPlayedAt, and modifiedAt timestamps. */
     val activityStats: StateFlow<ActivityStatsSnapshot>

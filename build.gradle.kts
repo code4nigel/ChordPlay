@@ -54,6 +54,24 @@ plugins {
  * `*-classes.txt` and `*-module.json` metrics).
  */
 subprojects {
+    // InnerTubeX v0.14.0 is compiled with Kotlin 2.5.0 metadata; keep the project on
+    // Kotlin 2.3.20 (matching Compose 1.10.3 + R8 8.13.23) while allowing Kotlin 2.3.20
+    // to consume InnerTubeX's binaries without pulling kotlin-stdlib 2.5.0 onto the classpath.
+    configurations.configureEach {
+        resolutionStrategy {
+            force(
+                "org.jetbrains.kotlin:kotlin-stdlib:2.3.20",
+                "org.jetbrains.kotlin:kotlin-stdlib-common:2.3.20",
+                "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.3.20",
+                "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.3.20",
+            )
+        }
+    }
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
+        compilerOptions {
+            freeCompilerArgs.add("-Xskip-metadata-version-check")
+        }
+    }
     plugins.withId("org.jetbrains.kotlin.plugin.compose") {
         extensions.configure<org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension> {
             // See the file for which types it declares stable and why.

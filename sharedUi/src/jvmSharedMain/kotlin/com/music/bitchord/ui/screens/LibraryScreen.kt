@@ -138,6 +138,7 @@ import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.settings.ArtistSort
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.settings.LibrarySourceFilter
 import com.music.bitchord.data.settings.LibraryViewMode
@@ -284,6 +285,7 @@ fun LibraryScreen(
     } else 2
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
+    val artistSort by AppUi.host.artistSort.collectAsStateWithLifecycle()
     val activityStats by AppUi.host.activityStats.collectAsStateWithLifecycle()
     val libraryViewMode by AppUi.host.libraryViewMode.collectAsStateWithLifecycle()
     val persistedSourceFilter by AppUi.host.librarySourceFilter.collectAsStateWithLifecycle()
@@ -520,6 +522,8 @@ fun LibraryScreen(
                                 onQueryChange = updateSearchQuery,
                                 sortOrder = librarySort,
                                 onSortOrderChange = { AppUi.host.setLibrarySort(it) },
+                                artistSortOrder = artistSort,
+                                onArtistSortOrderChange = { AppUi.host.setArtistSort(it) },
                                 viewMode = libraryViewMode,
                                 onViewModeToggle = {
                                     AppUi.host.setLibraryViewMode(
@@ -733,14 +737,13 @@ fun LibraryScreen(
                                     }
                                 }
                                 LibraryFilter.ARTISTS -> {
-                                    val localArtists = projectLibraryItems(
+                                    val localArtists = projectLibraryArtists(
                                         items = orderedDeviceItems.filter { isArtistItem(it) },
                                         isOffline = isOffline,
                                         downloadedCollectionIds = downloadedCollectionIds,
                                         localPlaylistIds = localPlaylistIds,
                                         searchQuery = searchQuery,
-                                        librarySort = librarySort,
-                                        pinnedPlaylists = pinnedPlaylists.toSet(),
+                                        artistSort = artistSort,
                                         deviceItemsForInference = orderedDeviceItems,
                                         activityStats = activityStats,
                                     )
@@ -1275,37 +1278,95 @@ fun LibraryScreen(
                                                 val id = it.browseId
                                                 !id.isNullOrBlank() && !isDevicePlaylistItem(it, localPlaylistIds)
                                             }
-                                        val likedHero = allProjection.quickItems.firstOrNull {
+                                        val artistShelfItems = shelves.filter {
+                                            it.title.equals("Artists", ignoreCase = true) ||
+                                                it.title.equals("Subscriptions", ignoreCase = true)
+                                        }.flatMap { it.items }
+                                            .distinctBy { it.browseId ?: it.title }
+                                            .map { item ->
+                                                val typed = if (item.browseType == null || item.browseType == BrowseType.OTHER) {
+                                                    item.copy(browseType = BrowseType.ARTIST)
+                                                } else item
+                                                ProjectedLibraryItem(
+                                                    item = typed,
+                                                    metadata = classifyLibraryItem(
+                                                        item = typed,
+                                                        isOffline = isOffline,
+                                                        downloadedCollectionIds = downloadedCollectionIds,
+                                                        localPlaylistIds = localPlaylistIds,
+                                                        deviceItems = scopedDeviceItems,
+                                                    ),
+                                                )
+                                            }
+                                        val isLikedCandidate: (ProjectedLibraryItem) -> Boolean = {
                                             it.item.browseId == likedMusicItem.browseId ||
                                                 it.item.browseId == "VLLM" ||
                                                 it.item.browseId == "LM" ||
                                                 it.item.title.equals("Liked Music", ignoreCase = true) ||
                                                 it.item.title.equals("Liked Songs", ignoreCase = true)
-                                        } ?: ProjectedLibraryItem(
-                                            item = likedMusicItem,
-                                            metadata = classifyLibraryItem(
-                                                item = likedMusicItem,
-                                                isOffline = isOffline,
-                                                downloadedCollectionIds = downloadedCollectionIds,
-                                                localPlaylistIds = localPlaylistIds,
-                                                deviceItems = scopedDeviceItems,
-                                            ),
-                                        )
-                                        val otherHeroes = (allProjection.recentItems + allProjection.quickItems)
-                                            .filterNot {
-                                                it.item.browseId == likedHero.item.browseId ||
-                                                    it.item.browseId == "VLLM" ||
-                                                    it.item.browseId == "LM" ||
-                                                    it.item.title.equals("Liked Music", ignoreCase = true) ||
-                                                    it.item.title.equals("Liked Songs", ignoreCase = true)
-                                            }
+                                        }
+                                        val primaryHeroes = (allProjection.recentItems + allProjection.quickItems)
+                                            .filterNot(isLikedCandidate)
                                             .distinctBy { normalizeCollectionBrowseId(it.item.browseId, localPlaylistIds) ?: it.item.title }
-                                            .take(5)
-                                        val heroCandidates = listOf(likedHero) + otherHeroes
+                                        val topArtists = artistShelfItems
+                                            .filter { !it.item.thumbnailUrl.isNullOrBlank() }
+                                            .take(2)
+                                        val mixedHeroes = buildList {
+                                            // Interleave up to 2 circular artist avatars with recent albums/playlists for visual rhythm.
+                                            val nonArtists = primaryHeroes.filterNot { isArtistItem(it.item) }
+                                            topArtists.getOrNull(0)?.let(::add)
+                                            addAll(nonArtists.take(2))
+                                            topArtists.getOrNull(1)?.let(::add)
+                                            addAll(nonArtists.drop(2))
+                                            addAll(primaryHeroes)
+                                        }
+                                            .distinctBy { normalizeCollectionBrowseId(it.item.browseId, localPlaylistIds) ?: it.item.title }
+                                            .take(6)
+                                        val heroCandidates = if (mixedHeroes.size >= 6) {
+                                            mixedHeroes
+                                        } else {
+                                            val likedHero = allProjection.quickItems.firstOrNull(isLikedCandidate)
+                                                ?: ProjectedLibraryItem(
+                                                    item = likedMusicItem,
+                                                    metadata = classifyLibraryItem(
+                                                        item = likedMusicItem,
+                                                        isOffline = isOffline,
+                                                        downloadedCollectionIds = downloadedCollectionIds,
+                                                        localPlaylistIds = localPlaylistIds,
+                                                        deviceItems = scopedDeviceItems,
+                                                    ),
+                                                )
+                                            (mixedHeroes + likedHero)
+                                                .distinctBy { normalizeCollectionBrowseId(it.item.browseId, localPlaylistIds) ?: it.item.title }
+                                                .take(6)
+                                        }
+
+                                        val allCatalogPool = (allProjection.recentItems + allProjection.quickItems + artistShelfItems)
+                                            .distinctBy { normalizeCollectionBrowseId(it.item.browseId, localPlaylistIds) ?: it.item.title }
+                                        val recentlyPlayedItems = allCatalogPool
+                                            .mapNotNull { projected ->
+                                                val key = projected.item.browseId ?: return@mapNotNull null
+                                                val lastPlayed = activityStats.collections[key]?.lastPlayedAt ?: 0L
+                                                if (lastPlayed > 0L) projected to lastPlayed else null
+                                            }
+                                            .sortedByDescending { it.second }
+                                            .map { it.first }
+                                            .take(16)
+                                        val mostPlayedItems = allCatalogPool
+                                            .mapNotNull { projected ->
+                                                val key = projected.item.browseId ?: return@mapNotNull null
+                                                val plays = activityStats.collections[key]?.playCount ?: 0
+                                                if (plays > 0) projected to plays else null
+                                            }
+                                            .sortedByDescending { it.second }
+                                            .map { it.first }
+                                            .take(16)
 
                                         renderCalmAllView(
                                             heroItems = heroCandidates,
+                                            recentlyPlayedItems = recentlyPlayedItems,
                                             recentItems = allProjection.recentItems,
+                                            mostPlayedItems = mostPlayedItems,
                                             pinnedPlaylists = pinnedPlaylists.toSet(),
                                             playlistsCount = playlistShelfCount,
                                             artistsCount = artistShelfCount,
@@ -1419,16 +1480,15 @@ fun LibraryScreen(
                                             it.title.equals("Artists", ignoreCase = true) ||
                                                 it.title.equals("Subscriptions", ignoreCase = true)
                                         }
-                                        val rawArtists = artistShelves.flatMap { it.items.withCloudDateOrder(librarySort) }
+                                        val rawArtists = artistShelves.flatMap { it.items }
                                             .distinctBy { it.browseId ?: it.title }
-                                        val artists = projectLibraryItems(
+                                        val artists = projectLibraryArtists(
                                             items = rawArtists,
                                             isOffline = isOffline,
                                             downloadedCollectionIds = downloadedCollectionIds,
                                             localPlaylistIds = localPlaylistIds,
                                             searchQuery = searchQuery,
-                                            librarySort = librarySort,
-                                            pinnedPlaylists = pinnedPlaylists.toSet(),
+                                            artistSort = artistSort,
                                             deviceItemsForInference = orderedDeviceItems,
                                             activityStats = activityStats,
                                         )
@@ -1511,6 +1571,8 @@ private fun LibrarySearchField(
     onQueryChange: (String) -> Unit,
     sortOrder: LibrarySort,
     onSortOrderChange: (LibrarySort) -> Unit,
+    artistSortOrder: ArtistSort = ArtistSort.DEFAULT,
+    onArtistSortOrderChange: (ArtistSort) -> Unit = {},
     viewMode: LibraryViewMode,
     onViewModeToggle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1687,6 +1749,8 @@ private fun LibraryCalmControlStrip(
     onQueryChange: (String) -> Unit,
     sortOrder: LibrarySort,
     onSortOrderChange: (LibrarySort) -> Unit,
+    artistSortOrder: ArtistSort = ArtistSort.DEFAULT,
+    onArtistSortOrderChange: (ArtistSort) -> Unit = {},
     viewMode: LibraryViewMode,
     onViewModeToggle: () -> Unit,
     onNewPlaylist: () -> Unit,
@@ -1938,14 +2002,25 @@ private fun LibraryCalmControlStrip(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                LibrarySortMenu(
-                    expanded = sortMenuOpen,
-                    selected = sortOrder,
-                    onSelect = onSortOrderChange,
-                    viewMode = viewMode,
-                    onViewModeToggle = onViewModeToggle,
-                    onDismiss = { sortMenuOpen = false },
-                )
+                if (selectedFilter == LibraryFilter.ARTISTS) {
+                    ArtistSortMenu(
+                        expanded = sortMenuOpen,
+                        selected = artistSortOrder,
+                        onSelect = onArtistSortOrderChange,
+                        viewMode = viewMode,
+                        onViewModeToggle = onViewModeToggle,
+                        onDismiss = { sortMenuOpen = false },
+                    )
+                } else {
+                    LibrarySortMenu(
+                        expanded = sortMenuOpen,
+                        selected = sortOrder,
+                        onSelect = onSortOrderChange,
+                        viewMode = viewMode,
+                        onViewModeToggle = onViewModeToggle,
+                        onDismiss = { sortMenuOpen = false },
+                    )
+                }
             }
         }
 
@@ -2021,7 +2096,9 @@ private fun LibraryCalmControlStrip(
  */
 private fun LazyListScope.renderCalmAllView(
     heroItems: List<ProjectedLibraryItem>,
+    recentlyPlayedItems: List<ProjectedLibraryItem> = emptyList(),
     recentItems: List<ProjectedLibraryItem>,
+    mostPlayedItems: List<ProjectedLibraryItem> = emptyList(),
     pinnedPlaylists: Set<String>,
     playlistsCount: Int,
     artistsCount: Int,
@@ -2047,7 +2124,7 @@ private fun LazyListScope.renderCalmAllView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = PAGE_GUTTER)
-                    .padding(top = 4.dp, bottom = 18.dp),
+                    .padding(top = 4.dp, bottom = 14.dp),
             )
         }
     }
@@ -2068,15 +2145,46 @@ private fun LazyListScope.renderCalmAllView(
             reduceAnimation = reduceAnimation,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = PAGE_GUTTER)
-                .padding(bottom = 22.dp),
+                .padding(bottom = 18.dp),
         )
+    }
+
+    if (recentlyPlayedItems.isNotEmpty()) {
+        item(key = "calm_recently_played_shelf", contentType = LazyContent.RECENT_SHELF) {
+            LibraryHorizontalShelf(
+                title = "Recently Played",
+                keyPrefix = "recently_played_shelf",
+                items = recentlyPlayedItems.take(16),
+                onClick = onShelfItemClick,
+                onLongPress = onShelfItemLongPress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp),
+            )
+        }
     }
 
     if (recentItems.isNotEmpty()) {
         item(key = "calm_recent_shelf", contentType = LazyContent.RECENT_SHELF) {
-            LibraryRecentlyAddedShelf(
+            LibraryHorizontalShelf(
+                title = "Recently Added",
+                keyPrefix = "recent_shelf",
                 items = recentItems.take(16),
+                onClick = onShelfItemClick,
+                onLongPress = onShelfItemLongPress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp),
+            )
+        }
+    }
+
+    if (mostPlayedItems.isNotEmpty()) {
+        item(key = "calm_most_played_shelf", contentType = LazyContent.RECENT_SHELF) {
+            LibraryHorizontalShelf(
+                title = "Most Played",
+                keyPrefix = "most_played_shelf",
+                items = mostPlayedItems.take(16),
                 onClick = onShelfItemClick,
                 onLongPress = onShelfItemLongPress,
                 modifier = Modifier
@@ -2204,10 +2312,10 @@ private fun LibraryGroupedCategoryCard(
     val hasSpotifySource = spotifyConnected && onOpenSpotify != null
     val totalSources = sourceLinks.size + (if (hasSpotifySource) 1 else 0)
 
+    // Clean, borderless Melo/Dial-style flat menu rows directly on the page background
+    // so the middle section flows seamlessly between the 3x2 grid above and shelves below.
     Column(
-        modifier = modifier
-            .calmFrostedSurface(shape = RoundedCornerShape(22.dp))
-            .padding(vertical = 4.dp),
+        modifier = modifier.padding(vertical = 2.dp),
     ) {
         LibraryCategoryRow(
             icon = BitChordIcons.Playlist,
@@ -2215,21 +2323,11 @@ private fun LibraryGroupedCategoryCard(
             count = playlistsCount.takeIf { it > 0 },
             onClick = { onSelectFilter(LibraryFilter.PLAYLISTS) },
         )
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = dividerColor,
-            modifier = Modifier.padding(start = 56.dp),
-        )
         LibraryCategoryRow(
             icon = Icons.Rounded.Person,
             label = stringResource(Res.string.artists),
             count = artistsCount.takeIf { it > 0 },
             onClick = { onSelectFilter(LibraryFilter.ARTISTS) },
-        )
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = dividerColor,
-            modifier = Modifier.padding(start = 56.dp),
         )
         LibraryCategoryRow(
             icon = Icons.Rounded.Album,
@@ -2238,11 +2336,6 @@ private fun LibraryGroupedCategoryCard(
             onClick = { onSelectFilter(LibraryFilter.ALBUMS) },
         )
         if (likedMusicItem != null) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = dividerColor,
-                modifier = Modifier.padding(start = 56.dp),
-            )
             LibraryCategoryRow(
                 icon = Icons.Rounded.Favorite,
                 label = "Liked Music",
@@ -2251,11 +2344,6 @@ private fun LibraryGroupedCategoryCard(
             )
         }
         if (totalSources > 0) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = dividerColor,
-                modifier = Modifier.padding(start = 56.dp),
-            )
             LibraryCategoryRow(
                 icon = Icons.Rounded.Storage,
                 label = "On-Device & Sources",
@@ -2275,13 +2363,8 @@ private fun LibraryGroupedCategoryCard(
                     enter = if (reduceAnimation) EnterTransition.None else fadeIn(tween(180)) + expandVertically(tween(200)),
                     exit = if (reduceAnimation) ExitTransition.None else fadeOut(tween(140)) + shrinkVertically(tween(180)),
                 ) {
-                    Column(modifier = Modifier.padding(start = 20.dp)) {
+                    Column(modifier = Modifier.padding(start = 24.dp)) {
                         sourceLinks.forEach { link ->
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = dividerColor,
-                                modifier = Modifier.padding(start = 48.dp),
-                            )
                             LibraryCategoryRow(
                                 icon = link.icon,
                                 label = link.item.title,
@@ -2291,11 +2374,6 @@ private fun LibraryGroupedCategoryCard(
                             )
                         }
                         if (hasSpotifySource) {
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = dividerColor,
-                                modifier = Modifier.padding(start = 48.dp),
-                            )
                             LibraryCategoryRow(
                                 icon = Icons.Rounded.LibraryMusic,
                                 label = "Spotify",
@@ -2309,11 +2387,6 @@ private fun LibraryGroupedCategoryCard(
             }
         }
         if (showReplayRow && onOpenReplay != null) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = dividerColor,
-                modifier = Modifier.padding(start = 56.dp),
-            )
             LibraryCategoryRow(
                 icon = Icons.Rounded.Cached,
                 label = "Replay",
@@ -2337,26 +2410,18 @@ private fun LibraryCategoryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = if (compact) 46.dp else 54.dp)
+            .heightIn(min = if (compact) 46.dp else 52.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(if (compact) 28.dp else 30.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(scheme.primary.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(if (compact) 16.dp else 18.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = scheme.primary,
+            modifier = Modifier.size(if (compact) 21.dp else 25.dp),
+        )
+        Spacer(Modifier.width(16.dp))
         Text(
             text = label,
             style = if (compact) {
@@ -2373,7 +2438,7 @@ private fun LibraryCategoryRow(
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant.copy(alpha = 0.80f),
                 modifier = Modifier.padding(end = 6.dp),
             )
         }
@@ -2384,14 +2449,16 @@ private fun LibraryCategoryRow(
                 null -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
             },
             contentDescription = null,
-            tint = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+            tint = scheme.onSurfaceVariant.copy(alpha = 0.60f),
             modifier = Modifier.size(20.dp),
         )
     }
 }
 
 @Composable
-private fun LibraryRecentlyAddedShelf(
+private fun LibraryHorizontalShelf(
+    title: String,
+    keyPrefix: String,
     items: List<ProjectedLibraryItem>,
     onClick: (ShelfItem) -> Unit,
     onLongPress: (ShelfItem) -> Unit,
@@ -2403,8 +2470,8 @@ private fun LibraryRecentlyAddedShelf(
 
     Column(modifier = modifier) {
         Text(
-            text = "Recently Added",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            text = title,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             color = scheme.onBackground,
             modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
         )
@@ -2414,15 +2481,15 @@ private fun LibraryRecentlyAddedShelf(
         ) {
             items(
                 items = items,
-                key = { projected -> "recent_shelf:${projected.item.browseId ?: projected.item.title}" },
+                key = { projected -> "$keyPrefix:${projected.item.browseId ?: projected.item.title}" },
             ) { projected ->
                 val item = projected.item
                 val isArtist = isArtistItem(item)
-                val shape = if (isArtist) CircleShape else RoundedCornerShape(14.dp)
+                val shape = if (isArtist) CircleShape else RoundedCornerShape(12.dp)
                 Column(
                     modifier = Modifier
-                        .width(124.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .width(134.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .longPressMenuClickable(
                             onClick = { onClick(item) },
                             onLongClick = { onLongPress(item) },
@@ -2431,7 +2498,7 @@ private fun LibraryRecentlyAddedShelf(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(124.dp)
+                            .size(134.dp)
                             .clip(shape)
                             .background(scheme.surfaceVariant, shape)
                             .border(width = 1.dp, color = hairlineColor, shape = shape),
@@ -2490,11 +2557,84 @@ fun LibrarySortMenu(
                 LibrarySort.DEFAULT -> stringResource(Res.string.sort_default)
                 LibrarySort.RECENTLY_PLAYED -> "Recently Played"
                 LibrarySort.MOST_PLAYED -> "Most Played"
-                LibrarySort.DATE_NEWEST -> "Recently Added"
+                LibrarySort.DATE_NEWEST -> stringResource(Res.string.sort_date_added)
                 LibrarySort.DATE_OLDEST -> stringResource(Res.string.sort_date_added_oldest)
                 LibrarySort.RECENTLY_MODIFIED -> "Recently Modified"
                 LibrarySort.TITLE_ASC -> stringResource(Res.string.sort_title_ascending)
                 LibrarySort.TITLE_DESC -> stringResource(Res.string.sort_title_descending)
+            }
+            DropdownMenuItem(
+                text = { Text(label, style = MaterialTheme.typography.bodyLarge) },
+                trailingIcon = if (option == selected) {
+                    { Icon(Icons.Rounded.Check, contentDescription = null, tint = scheme.primary) }
+                } else null,
+                onClick = {
+                    onSelect(option)
+                    onDismiss()
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+        if (viewMode != null && onViewModeToggle != null) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = scheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (viewMode == LibraryViewMode.GRID) Res.string.switch_to_list_view
+                            else Res.string.switch_to_grid_view,
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (viewMode == LibraryViewMode.GRID) BitChordIcons.ListView else BitChordIcons.GridView,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
+                    )
+                },
+                onClick = {
+                    onViewModeToggle()
+                    onDismiss()
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun ArtistSortMenu(
+    expanded: Boolean,
+    selected: ArtistSort,
+    onSelect: (ArtistSort) -> Unit,
+    onDismiss: () -> Unit,
+    viewMode: LibraryViewMode? = null,
+    onViewModeToggle: (() -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = lerp(scheme.surface, scheme.surfaceVariant, 0.72f),
+        tonalElevation = 0.dp,
+        modifier = Modifier.widthIn(min = 216.dp, max = 300.dp),
+    ) {
+        ArtistSort.entries.forEach { option ->
+            val label = when (option) {
+                ArtistSort.DEFAULT -> stringResource(Res.string.sort_default)
+                ArtistSort.MOST_PLAYED -> "Most Played"
+                ArtistSort.MOST_SONGS -> "Most Songs Listened"
+                ArtistSort.RECENTLY_PLAYED -> "Recently Played"
+                ArtistSort.TITLE_ASC -> stringResource(Res.string.sort_title_ascending)
+                ArtistSort.TITLE_DESC -> stringResource(Res.string.sort_title_descending)
             }
             DropdownMenuItem(
                 text = { Text(label, style = MaterialTheme.typography.bodyLarge) },
@@ -2738,21 +2878,6 @@ private fun LazyListScope.renderPlaylistTabContent(
     emptyContent: LazyListScope.() -> Unit,
 ) {
     if (viewMode == LibraryViewMode.LIST) {
-        if (showActions) {
-            item(key = "new_playlist") {
-                NewPlaylistActionRow(onClick = onNewPlaylist)
-            }
-            if (onImportSpotifyPlaylist != null) {
-                item(key = "import_spotify") {
-                    ImportSpotifyActionRow(onClick = onImportSpotifyPlaylist)
-                }
-            }
-            if (onImportCsvPlaylist != null) {
-                item(key = "import_csv") {
-                    ImportCsvActionRow(onClick = onImportCsvPlaylist)
-                }
-            }
-        }
         if (items.isEmpty()) {
             emptyContent()
         } else {
@@ -2772,40 +2897,9 @@ private fun LazyListScope.renderPlaylistTabContent(
         return
     }
 
-    val actionSlots = if (!showActions) emptyList() else buildList {
-        add(PlaylistGridSlot.Action("action:new_playlist") { mod ->
-            NewShelfCard(
-                icon = BitChordIcons.Plus,
-                label = stringResource(Res.string.new_playlist),
-                subtitle = stringResource(Res.string.saved_to_youtube_music),
-                onClick = onNewPlaylist,
-                modifier = mod,
-            )
-        })
-        if (onImportSpotifyPlaylist != null) {
-            add(PlaylistGridSlot.Action("action:import_spotify") { mod ->
-                NewShelfCard(
-                    icon = BitChordIcons.Plus,
-                    logo = Res.drawable.spotify_logo,
-                    label = stringResource(Res.string.import_spotify),
-                    subtitle = stringResource(Res.string.import_spotify_subtitle),
-                    onClick = onImportSpotifyPlaylist,
-                    modifier = mod,
-                )
-            })
-        }
-        if (onImportCsvPlaylist != null) {
-            add(PlaylistGridSlot.Action("action:import_csv") { mod ->
-                NewShelfCard(
-                    icon = BitChordIcons.PlaylistAdd,
-                    label = stringResource(Res.string.import_csv),
-                    subtitle = stringResource(Res.string.import_csv_subtitle),
-                    onClick = onImportCsvPlaylist,
-                    modifier = mod,
-                )
-            })
-        }
-    }
+    // Top bar already provides "+ New" and "Import" (Spotify / CSV) pills;
+    // omit duplicate square action cards from the Playlists grid.
+    val actionSlots = emptyList<PlaylistGridSlot>()
 
     val itemKeys = uniqueKeys(items) { it.item.lazyKey() }
     val itemSlots = items.mapIndexed { index, projected ->
@@ -3551,7 +3645,9 @@ private fun libraryArtworkType(item: ShelfItem): BrowseType? {
     item.browseType?.takeUnless { it == BrowseType.OTHER }?.let { return it }
     val id = item.browseId ?: return null
     return when {
-        id.startsWith("UC") || id.startsWith("MPLA") -> BrowseType.ARTIST
+        id.startsWith("UC") || id.startsWith("MPLA") ||
+            id.startsWith("FEmusic_library_privately_owned_artist_detail") ||
+            id.startsWith("local:artist:") -> BrowseType.ARTIST
         id.startsWith("MPRE") || id.removePrefix("VL").startsWith("OLAK") ||
             id.startsWith("local:album:") -> BrowseType.ALBUM
         id.startsWith("VL") || id.startsWith("PL") ||
@@ -3736,19 +3832,20 @@ private fun StyledCollectionPlaceholder(
     item: ShelfItem,
     isPlaylist: Boolean,
 ) {
-    val colors = remember(item.browseId, item.title) {
-        placeholderGradientColors(item.browseId ?: item.title)
-    }
+    val scheme = MaterialTheme.colorScheme
+    val isLight = scheme.surface.luminance() > 0.5f
+    val top = if (isLight) scheme.surfaceVariant else lerp(scheme.surfaceVariant, scheme.primary, 0.08f)
+    val bottom = if (isLight) lerp(scheme.surfaceVariant, Color.Black, 0.05f) else Color(0xFF1A1B20)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(colors)),
+            .background(Brush.linearGradient(listOf(top, bottom))),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = if (isPlaylist) BitChordIcons.Playlist else Icons.Rounded.LibraryMusic,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.92f),
+            tint = scheme.onSurfaceVariant.copy(alpha = 0.72f),
             modifier = Modifier.size(28.dp),
         )
     }
@@ -4087,6 +4184,7 @@ fun LibraryGridPage(
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
+    val artistSort by AppUi.host.artistSort.collectAsStateWithLifecycle()
     val activityStats by AppUi.host.activityStats.collectAsStateWithLifecycle()
     val libraryViewMode by AppUi.host.libraryViewMode.collectAsStateWithLifecycle()
     val reduceAnimation by AppUi.host.reduceAnimation.collectAsStateWithLifecycle()

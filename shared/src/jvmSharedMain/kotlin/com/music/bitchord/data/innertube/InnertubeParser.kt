@@ -768,6 +768,37 @@ object InnertubeParser {
         return collectRenderers(root, "nextContinuationData").firstOrNull().s("continuation")
     }
 
+    /** Endpoint payload extracted from a YouTube Music automix preview card. */
+    data class WatchEndpoint(
+        val playlistId: String,
+        val params: String? = null,
+    )
+
+    /** Continuation token for a `next` watch/radio queue response. */
+    fun parseWatchContinuation(root: JsonElement): String? {
+        collectRenderers(root, "nextRadioContinuationData").firstOrNull().s("continuation")
+            ?.let { return it }
+        return collectRenderers(root, "nextContinuationData").firstOrNull().s("continuation")
+    }
+
+    /**
+     * Extracts YouTube Music's Up Next automix endpoint (`playlistId` + opaque `params`)
+     * from a single-track `next` response (`automixPreviewVideoRenderer`).
+     */
+    fun parseWatchAutomixEndpoint(root: JsonElement): WatchEndpoint? {
+        val playlistRenderer = collectRenderers(root, "automixPreviewVideoRenderer")
+            .firstOrNull()
+            .o("content")
+            .o("automixPlaylistVideoRenderer")
+            ?: collectRenderers(root, "automixPlaylistVideoRenderer").firstOrNull()
+            ?: return null
+        val nav = playlistRenderer.o("navigationEndpoint")
+        val endpoint = nav.o("watchPlaylistEndpoint") ?: nav.o("watchEndpoint") ?: return null
+        val playlistId = endpoint.s("playlistId")?.takeIf { it.isNotBlank() } ?: return null
+        val params = endpoint.s("params")?.takeIf { it.isNotBlank() }
+        return WatchEndpoint(playlistId = playlistId, params = params)
+    }
+
     // ---- Renderers ----------------------------------------------------------
 
     /**

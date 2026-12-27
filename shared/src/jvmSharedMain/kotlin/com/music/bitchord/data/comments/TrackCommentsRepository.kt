@@ -53,6 +53,12 @@ data class TrackComment(
     val repliesToken: String? = null,
 )
 
+/** Compact engagement counts extracted from a YouTube watch `next` response. */
+data class TrackEngagementSummary(
+    val commentsCount: String? = null,
+    val likesCount: String? = null,
+)
+
 /** A parsed page of top-level comments or replies for a specific YouTube video ID. */
 data class TrackCommentsPage(
     val comments: List<TrackComment>,
@@ -277,6 +283,62 @@ internal object TrackCommentsParser {
                 text.contains("comments disabled", ignoreCase = true)
         }
 
+    /**
+     * Extracts the track's compact comment count directly from a YouTube `next` watch payload,
+     * avoiding a second continuation request just to display the badge count.
+     */
+    fun watchCommentCount(watch: JsonObject): String? {
+        watch.findObjects("commentsEntryPointHeaderRenderer").firstNotNullOfOrNull { header ->
+            header["commentCount"]?.extractDisplayText()?.let(::formatCompactCommentCount)
+        }?.let { return it }
+
+        watch.findObjects("engagementPanelSectionListRenderer").firstNotNullOfOrNull { panel ->
+            if (panel.str("panelIdentifier") == "engagement-panel-comments-section") {
+                panel.findObjects("engagementPanelTitleHeaderRenderer").firstNotNullOfOrNull { title ->
+                    title["contextualInfo"]?.extractDisplayText()?.let(::formatCompactCommentCount)
+                }
+            } else {
+                null
+            }
+        }?.let { return it }
+
+        return watch.findObjects("commentsHeaderRenderer").firstNotNullOfOrNull { header ->
+            header["countText"]?.extractDisplayText()?.let(::formatCompactCommentCount)
+        }
+    }
+
+    /**
+     * Extracts the track's compact like count from a YouTube `next` watch payload.
+     * Supports both the current `segmentedLikeDislikeButtonViewModel` schema and legacy renderers.
+     */
+    fun watchLikeCount(watch: JsonObject): String? {
+        watch.findObjects("segmentedLikeDislikeButtonViewModel").firstNotNullOfOrNull { segmented ->
+            val likeVm = segmented.obj("likeButtonViewModel")?.obj("likeButtonViewModel")
+                ?: segmented.obj("likeButtonViewModel")
+            val toggleVm = likeVm?.obj("toggleButtonViewModel")?.obj("toggleButtonViewModel")
+                ?: likeVm?.obj("toggleButtonViewModel")
+            val raw = toggleVm?.obj("defaultButtonViewModel")?.obj("buttonViewModel")?.str("title")
+                ?: toggleVm?.obj("toggledButtonViewModel")?.obj("buttonViewModel")?.str("title")
+            formatCompactCommentCount(raw)
+        }?.let { return it }
+
+        watch.findObjects("likeCountEntity").firstNotNullOfOrNull { entity ->
+            val raw = entity.obj("likeCountIfDisliked")?.str("content")
+                ?: entity.obj("likeCountIfIndifferent")?.str("content")
+                ?: entity.obj("likeCountIfLiked")?.str("content")
+            formatCompactCommentCount(raw)
+        }?.let { return it }
+
+        watch.findObjects("segmentedLikeDislikeButtonRenderer").firstNotNullOfOrNull { segmented ->
+            val toggle = segmented.obj("likeButton")?.obj("toggleButtonRenderer")
+            val raw = toggle?.get("defaultText")?.extractDisplayText()
+                ?: toggle?.get("toggledText")?.extractDisplayText()
+            formatCompactCommentCount(raw)
+        }?.let { return it }
+
+        return null
+    }
+
     private fun parseComment(payload: JsonObject): TrackComment? {
         val properties = payload.obj("properties") ?: return null
         val text = properties.obj("content")?.str("content")?.trim()?.takeIf { it.isNotEmpty() }
@@ -421,6 +483,7 @@ internal class TrackCommentsLoader(
 object TrackCommentsRepository {
     private const val MAX_CACHE_ENTRIES = 40
     private val cache = ConcurrentHashMap<String, TrackCommentsPage>()
+    private val engagementCache = ConcurrentHashMap<String, TrackEngagementSummary>()
 
     private val defaultLoader = TrackCommentsLoader(
         client = InnertubeTrackCommentsClient,
@@ -431,8 +494,73 @@ object TrackCommentsRepository {
     /** Returns an already-loaded first page for [videoId] without triggering any network call. */
     fun cachedPage(videoId: String): TrackCommentsPage? = cache[videoId]
 
-    /** Returns a compact formatted count only if comments were already loaded for [videoId]. */
-    fun cachedCount(videoId: String): String? = formatCompactCommentCount(cache[videoId]?.total)
+    /** Returns a compact formatted count only if comments or engagement were already loaded for [videoId]. */
+    fun cachedCount(videoId: String): String? =
+        formatCompactCommentCount(cache[videoId]?.total) ?: engagementCache[videoId]?.commentsCount
+
+    /** Returns cached engagement counts (comments & likes) without triggering any network call. */
+    fun cachedEngagement(videoId: String): TrackEngagementSummary? {
+        val pageCount = formatCompactCommentCount(cache[videoId]?.total)
+        val cached = engagementCache[videoId]
+        return when {
+            cached != null && pageCount != null -> cached.copy(commentsCount = pageCount)
+            cached != null -> cached
+            pageCount != null -> TrackEngagementSummary(commentsCount = pageCount)
+            else -> null
+        }
+    }
+
+    /**
+     * Fetches lightweight watch-level engagement counts (like count + comment count) for [song]
+     * in a single `next` request, falling back to the song's music video for comment counts when
+     * official audio comments are disabled.
+     */
+    suspend fun prefetchEngagement(song: Song): TrackEngagementSummary? = withContext(Dispatchers.IO) {
+        if (song.localUri != null || !isValidYouTubeVideoId(song.videoId)) return@withContext null
+        engagementCache[song.videoId]?.let { existing ->
+            val pageCount = formatCompactCommentCount(cache[song.videoId]?.total)
+            return@withContext if (pageCount != null) existing.copy(commentsCount = pageCount) else existing
+        }
+        val watch = try {
+            InnertubeTrackCommentsClient.fetchWatch(song.videoId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return@withContext null
+        }
+        var likesCount = TrackCommentsParser.watchLikeCount(watch)
+        var commentsCount = TrackCommentsParser.watchCommentCount(watch)
+            ?: formatCompactCommentCount(cache[song.videoId]?.total)
+
+        if (commentsCount == null && TrackCommentsParser.startToken(watch) == null && !song.isVideo) {
+            val fallbackId = YtMusicRepository.cachedVideoVersion(song.videoId)?.videoId
+                ?: runCatching { YtMusicRepository.resolveVideo(song)?.videoId }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrNull()
+            if (fallbackId != null && isValidYouTubeVideoId(fallbackId) && fallbackId != song.videoId) {
+                val fallbackWatch = try {
+                    InnertubeTrackCommentsClient.fetchWatch(fallbackId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (fallbackWatch != null) {
+                    commentsCount = TrackCommentsParser.watchCommentCount(fallbackWatch)
+                    if (likesCount == null) {
+                        likesCount = TrackCommentsParser.watchLikeCount(fallbackWatch)
+                    }
+                }
+            }
+        }
+
+        val summary = TrackEngagementSummary(
+            commentsCount = commentsCount,
+            likesCount = likesCount,
+        )
+        putEngagementCache(song.videoId, summary)
+        summary
+    }
 
     /**
      * Loads the first page of Top Comments for [song], falling back to its cached or resolved
@@ -518,5 +646,21 @@ object TrackCommentsRepository {
             cache.keys.firstOrNull()?.let { cache.remove(it) }
         }
         cache[key] = page
+        val formattedTotal = formatCompactCommentCount(page.total)
+        if (formattedTotal != null) {
+            val existing = engagementCache[key]
+            putEngagementCache(
+                key,
+                existing?.copy(commentsCount = formattedTotal)
+                    ?: TrackEngagementSummary(commentsCount = formattedTotal),
+            )
+        }
+    }
+
+    private fun putEngagementCache(key: String, summary: TrackEngagementSummary) {
+        if (engagementCache.size >= MAX_CACHE_ENTRIES && !engagementCache.containsKey(key)) {
+            engagementCache.keys.firstOrNull()?.let { engagementCache.remove(it) }
+        }
+        engagementCache[key] = summary
     }
 }

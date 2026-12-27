@@ -19,4 +19,5 @@
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen"
     app:widgetSize="small|wideSmall|medium|large|extraLarge|extraLargeLong"
-    app:widgetStyle="colorful" />
+    app:widgetStyle="colorful"
+    app:featuredWidget="small|wideSmall|medium|large|extraLarge|extraLargeLong" />

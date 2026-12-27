@@ -78,7 +78,11 @@ import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SurfaceStyle
+import com.music.bitchord.ui.components.liquidGlass
+import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
 import com.music.bitchord.ui.components.rememberRemoteArtworkUrl
+import com.music.bitchord.ui.components.solidSurface
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.replay.ShareAction
@@ -105,6 +109,7 @@ internal fun AndroidSongShareSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
     val artworkUrl = rememberRemoteArtworkUrl(song)
 
     var image by remember(song.videoId) { mutableStateOf<Bitmap?>(null) }
@@ -216,6 +221,7 @@ internal fun AndroidSongShareSheet(
                     options = choices.map { stringResource(it.label) },
                     selectedIndex = choices.indexOf(background).coerceAtLeast(0),
                     onSelect = { background = choices[it] },
+                    glass = effectiveStyle != SurfaceStyle.SOLID,
                     disabled = choices.withIndex()
                         .filter { (_, choice) -> choice.source != null && choice.source !in clips }
                         .mapTo(HashSet()) { it.index },
@@ -333,13 +339,26 @@ internal fun AndroidSongShareSheet(
                     val copyDesc = stringResource(
                         if (copied) R.string.share_link_copied else R.string.share_copy_link,
                     )
+                    val copyShape = RoundedCornerShape(14.dp)
+                    val copySurfaceMod = when {
+                        effectiveStyle == SurfaceStyle.SOLID -> Modifier.solidSurface(
+                            shape = copyShape,
+                            color = Color(0xFF262628),
+                        )
+                        effectiveStyle.isLiquidLike -> Modifier
+                            .liquidGlass(shape = copyShape)
+                            .background(Color.White.copy(alpha = 0.06f), copyShape)
+                        else -> Modifier
+                            .clip(copyShape)
+                            .background(PlainFill)
+                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), copyShape)
+                    }
                     Box(
                         modifier = Modifier
                             .width(52.dp)
                             .fillMaxHeight()
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(PlainFill)
+                            .then(copySurfaceMod)
                             .semantics { contentDescription = copyDesc }
                             .clickable {
                                 haptics.play(Haptic.Tap)
@@ -379,9 +398,27 @@ internal fun ShareCardOptionsRow(
     onToggleFormat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val effectiveStyle = rememberEffectiveSurfaceStyle()
     val formatLabel = stringResource(if (story) R.string.share_format_story else R.string.share_format_card)
     val formatDesc = stringResource(if (story) R.string.lyrics_share_story_revert else R.string.lyrics_share_story)
     val tickShape = RoundedCornerShape(5.dp)
+    val formatPillSurface = when {
+        effectiveStyle == SurfaceStyle.SOLID -> Modifier.solidSurface(
+            shape = CircleShape,
+            color = Color(0xFF262628).copy(alpha = if (formatToggleEnabled) 1f else 0.45f),
+        )
+        effectiveStyle.isLiquidLike -> Modifier
+            .liquidGlass(shape = CircleShape)
+            .background(Color.White.copy(alpha = if (formatToggleEnabled) 0.06f else 0.02f), CircleShape)
+        else -> Modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (formatToggleEnabled) 0.10f else 0.05f))
+            .border(
+                width = 0.75.dp,
+                color = Color.White.copy(alpha = 0.14f),
+                shape = CircleShape,
+            )
+    }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -442,13 +479,7 @@ internal fun ShareCardOptionsRow(
             Row(
                 modifier = Modifier
                     .height(34.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (formatToggleEnabled) 0.10f else 0.05f))
-                    .border(
-                        width = 0.75.dp,
-                        color = Color.White.copy(alpha = 0.14f),
-                        shape = CircleShape,
-                    )
+                    .then(formatPillSurface)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

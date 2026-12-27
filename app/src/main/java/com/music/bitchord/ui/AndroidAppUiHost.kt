@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.ChordPlayPalette
+import com.music.bitchord.data.settings.ArtistSort
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.settings.LibrarySourceFilter
 import com.music.bitchord.data.settings.LibraryViewMode
@@ -65,6 +66,8 @@ object AndroidAppUiHost : AppUiHost {
     override fun togglePinSpeedDial(item: com.music.bitchord.data.model.ShelfItem) = AppSettings.togglePinSpeedDial(item)
     override val librarySort = AppSettings.librarySort
     override fun setLibrarySort(value: LibrarySort) = AppSettings.setLibrarySort(value)
+    override val artistSort = AppSettings.artistSort
+    override fun setArtistSort(value: ArtistSort) = AppSettings.setArtistSort(value)
     override val activityStats = com.music.bitchord.data.stats.ActivityStatsStore.snapshot
     override val libraryViewMode = AppSettings.libraryViewMode
     override fun setLibraryViewMode(value: LibraryViewMode) = AppSettings.setLibraryViewMode(value)

@@ -111,6 +111,9 @@ object StreamChoice {
      */
     fun isSubstitute(videoId: String): Boolean = chosen[videoId]?.substituted == true
 
+    /** Whether [videoId] was pinned to YouTube's own stream rather than a substitute. */
+    fun isYouTube(videoId: String): Boolean = chosen[videoId]?.substituted == false
+
     /**
      * Releases [videoId] to be resolved afresh.
      *

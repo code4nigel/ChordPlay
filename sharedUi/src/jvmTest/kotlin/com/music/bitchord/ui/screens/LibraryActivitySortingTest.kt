@@ -12,10 +12,15 @@ package com.music.bitchord.ui.screens
 
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.settings.ArtistSort
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.stats.ActivityStatsSnapshot
+import com.music.bitchord.data.stats.ArtistActivityStats
 import com.music.bitchord.data.stats.CollectionActivityStats
+import com.music.bitchord.ui.theme.SeasonalThemeState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryActivitySortingTest {
@@ -140,5 +145,66 @@ class LibraryActivitySortingTest {
         ).map { it.item.title }
 
         assertEquals(listOf("Newer", "Older"), result)
+    }
+
+    @Test
+    fun `date added oldest first sorts by libraryAddedAt asc with nulls last`() {
+        val items = listOf(
+            playlist("PL_NULL", "No Date", addedAt = null),
+            playlist("PL_NEW", "New", addedAt = 500L),
+            playlist("PL_OLD", "Old", addedAt = 100L),
+        )
+        val result = projectLibraryItems(
+            items = items,
+            librarySort = LibrarySort.DATE_OLDEST,
+        ).map { it.item.title }
+
+        assertEquals(listOf("Old", "New", "No Date"), result)
+    }
+
+    @Test
+    fun `artist sorting supports most played, most songs listened, and recently played`() {
+        val artists = listOf(
+            ShelfItem(title = "Taylor Swift", subtitle = "Artist", thumbnailUrl = null, videoId = null, browseId = "UC_TS", browseType = BrowseType.ARTIST),
+            ShelfItem(title = "NEFFEX", subtitle = "Artist", thumbnailUrl = null, videoId = null, browseId = "UC_NF", browseType = BrowseType.ARTIST),
+            ShelfItem(title = "Akon", subtitle = "Artist", thumbnailUrl = null, videoId = null, browseId = "UC_AK", browseType = BrowseType.ARTIST),
+        )
+        val stats = ActivityStatsSnapshot(
+            artists = mapOf(
+                "taylor swift" to ArtistActivityStats(playCount = 40, lastPlayedAt = 200L, distinctSongCount = 5),
+                "neffex" to ArtistActivityStats(playCount = 25, lastPlayedAt = 900L, distinctSongCount = 18),
+                "akon" to ArtistActivityStats(playCount = 10, lastPlayedAt = 500L, distinctSongCount = 8),
+            ),
+        )
+
+        val byMostPlayed = projectLibraryArtists(
+            items = artists,
+            artistSort = ArtistSort.MOST_PLAYED,
+            activityStats = stats,
+        ).map { it.item.title }
+        assertEquals(listOf("Taylor Swift", "NEFFEX", "Akon"), byMostPlayed)
+
+        val byMostSongs = projectLibraryArtists(
+            items = artists,
+            artistSort = ArtistSort.MOST_SONGS,
+            activityStats = stats,
+        ).map { it.item.title }
+        assertEquals(listOf("NEFFEX", "Akon", "Taylor Swift"), byMostSongs)
+
+        val byRecentlyPlayed = projectLibraryArtists(
+            items = artists,
+            artistSort = ArtistSort.RECENTLY_PLAYED,
+            activityStats = stats,
+        ).map { it.item.title }
+        assertEquals(listOf("NEFFEX", "Akon", "Taylor Swift"), byRecentlyPlayed)
+    }
+
+    @Test
+    fun `winter seasonal theme window is active only Dec 10 through Dec 25`() {
+        assertFalse(SeasonalThemeState.isWinterSeason(12, 9))
+        assertTrue(SeasonalThemeState.isWinterSeason(12, 10))
+        assertTrue(SeasonalThemeState.isWinterSeason(12, 25))
+        assertFalse(SeasonalThemeState.isWinterSeason(12, 26))
+        assertFalse(SeasonalThemeState.isWinterSeason(1, 1))
     }
 }

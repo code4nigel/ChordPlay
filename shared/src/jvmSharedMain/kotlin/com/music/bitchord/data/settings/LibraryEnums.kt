@@ -17,11 +17,21 @@ enum class LibrarySort(val label: String) {
     DEFAULT("Default order"),
     RECENTLY_PLAYED("Recently Played"),
     MOST_PLAYED("Most Played"),
-    DATE_NEWEST("Recently Added"),
+    DATE_NEWEST("Date added (newest first)"),
     DATE_OLDEST("Date added (oldest first)"),
     RECENTLY_MODIFIED("Recently Modified"),
     TITLE_ASC("Title A-Z"),
     TITLE_DESC("Title Z-A"),
+}
+
+/** Dedicated persisted ordering for Library -> Artists. */
+enum class ArtistSort(val label: String) {
+    DEFAULT("Default order"),
+    MOST_PLAYED("Most Played"),
+    MOST_SONGS("Most Songs Listened"),
+    RECENTLY_PLAYED("Recently Played"),
+    TITLE_ASC("Alphabetical (A to Z)"),
+    TITLE_DESC("Alphabetical (Z to A)"),
 }
 
 /** Display mode for music lists: compact rows or grid cards. */

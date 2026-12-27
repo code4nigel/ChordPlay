@@ -397,10 +397,22 @@ fun SettingsScreen(
             )
             SettingsSection.SHELVES -> ShelvesSection(
                 onBack = { updateSection(null) },
+                onOpenSponsorBlock = { updateSection(SettingsSection.SPONSOR_BLOCK) },
                 contentPadding = contentPadding,
                 homeShelfTitles = homeShelfTitles,
                 podcastShelfTitles = podcastShelfTitles,
                 initialSearchQuery = query,
+            )
+            SettingsSection.SPONSOR_BLOCK -> com.music.bitchord.ui.screens.settings.sections.SponsorBlockSection(
+                onBack = {
+                    pendingSectionSearchQuery = null
+                    updateSection(SettingsSection.SHELVES)
+                },
+                contentPadding = contentPadding,
+            )
+            SettingsSection.LOCK_SCREEN -> com.music.bitchord.ui.screens.settings.sections.LockScreenSection(
+                onBack = { updateSection(null) },
+                contentPadding = contentPadding,
             )
             SettingsSection.PLAYER -> PlayerSection(
                 onBack = { updateSection(null) },
@@ -529,6 +541,7 @@ private fun SettingsHub(
         if (searchQuery.isBlank()) {
             listOf(
                 SettingsSection.APPEARANCE,
+                SettingsSection.LOCK_SCREEN,
                 SettingsSection.SHELVES,
                 SettingsSection.PLAYER,
                 SettingsSection.LYRICS,
@@ -550,10 +563,12 @@ private fun SettingsHub(
                     SettingsSection.COVER -> "cover artwork animation fade 3d canvas spotify fullscreen"
                     SettingsSection.MINIPLAYER -> "miniplayer timeline animation og circle aurora wave silk pill progress"
                     SettingsSection.PLAYER_STYLE -> "player style wave progress scrubber og wave aurora silk audio graph"
-                    SettingsSection.SHELVES -> "preferences your preferences content shelves home your space speed dial quick picks top picks remixes videos arrangement customize melody replay hide show library square prefer music swipe"
+                    SettingsSection.SHELVES -> "preferences your preferences content shelves home your space speed dial quick picks top picks remixes videos arrangement customize melody replay hide show library square prefer music swipe sponsorblock"
+                    SettingsSection.SPONSOR_BLOCK -> "sponsorblock sponsor skip segment intro outro non-music selfpromo interaction preview filler"
+                    SettingsSection.LOCK_SCREEN -> "lock screen lockscreen overlay clock large compact seekbar animated artwork tall flashlight quick actions keep awake"
                     SettingsSection.PLAYER -> "playback player queue lyrics miniplayer animation speed expand minimize fast smooth artwork sleeve full bleed canvas spotify mesh gradient volume bar song status seek nerd stats play along chord neural onnx model"
                     SettingsSection.LYRICS -> "lyrics typography font style scale size alignment center left sync syllable source translation"
-                    SettingsSection.AUDIO -> "audio quality streaming wifi cellular premium opus 256 774 crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence smooth pause play resume fade extra low volume quiet 85% hide ai music artificial slop filter"
+                    SettingsSection.AUDIO -> "audio quality streaming wifi cellular premium opus 256 774 crossfade smart fade automix dolby atmos spatial equalizer usb dac loudness normalization silence smooth pause play resume fade extra low volume quiet 85% hide ai music artificial slop filter betterytalgo algorithm youtube up next"
                     SettingsSection.DOWNLOADS -> "downloads save custom location offline lyrics folder quality wifi"
                     SettingsSection.LOCAL_MUSIC -> "local music folder device audio filter recording wav"
                     SettingsSection.STORAGE -> "storage cache clear limit download offline backup restore export import"

@@ -89,6 +89,80 @@ class TrackCommentsParserTest {
     }
 
     @Test
+    fun watchEngagement_parsesLikeAndCommentCounts() {
+        val watch = json(
+            """
+            {
+              "contents": {
+                "twoColumnWatchNextResults": {
+                  "results": {
+                    "results": {
+                      "contents": [
+                        {
+                          "videoPrimaryInfoRenderer": {
+                            "videoActions": {
+                              "menuRenderer": {
+                                "topLevelButtons": [
+                                  {
+                                    "segmentedLikeDislikeButtonViewModel": {
+                                      "likeButtonViewModel": {
+                                        "likeButtonViewModel": {
+                                          "toggleButtonViewModel": {
+                                            "toggleButtonViewModel": {
+                                              "defaultButtonViewModel": {
+                                                "buttonViewModel": {
+                                                  "title": "1.4M"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "commentsEntryPointHeaderRenderer": {
+                            "commentCount": { "simpleText": "24,510" }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """,
+        )
+
+        assertEquals("1.4M", TrackCommentsParser.watchLikeCount(watch))
+        assertEquals("24K", TrackCommentsParser.watchCommentCount(watch))
+    }
+
+    @Test
+    fun watchLikeCount_supportsLegacyRendererAndHandlesMissing() {
+        val legacy = json(
+            """
+            {
+              "segmentedLikeDislikeButtonRenderer": {
+                "likeButton": {
+                  "toggleButtonRenderer": {
+                    "defaultText": { "simpleText": "842K" }
+                  }
+                }
+              }
+            }
+            """,
+        )
+        assertEquals("842K", TrackCommentsParser.watchLikeCount(legacy))
+        assertNull(TrackCommentsParser.watchLikeCount(json("""{ "contents": {} }""")))
+    }
+
+    @Test
     fun firstPage_preservesOrderCountsCreatorAndReplyTokens() {
         val response = json(
             """

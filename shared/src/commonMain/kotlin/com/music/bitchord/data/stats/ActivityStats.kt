@@ -23,8 +23,16 @@ data class CollectionActivityStats(
     val modifiedAt: Long = 0L,
 )
 
-/** Immutable snapshot of local song and collection activity metrics. */
+/** Lightweight per-artist local listening counters used for Artists sorting. */
+data class ArtistActivityStats(
+    val playCount: Int = 0,
+    val lastPlayedAt: Long = 0L,
+    val distinctSongCount: Int = 0,
+)
+
+/** Immutable snapshot of local song, collection, and artist activity metrics. */
 data class ActivityStatsSnapshot(
     val songs: Map<String, SongActivityStats> = emptyMap(),
     val collections: Map<String, CollectionActivityStats> = emptyMap(),
+    val artists: Map<String, ArtistActivityStats> = emptyMap(),
 )

@@ -2175,6 +2175,7 @@ private fun BitChordApp(
         playRequestGeneration++
         activeRadioSeed = null
         com.music.bitchord.data.stats.ActivityStatsStore.setActiveCollection(source.id)
+        com.music.bitchord.data.stats.ActivityStatsStore.recordCollectionPlayed(source.id)
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
@@ -2304,6 +2305,7 @@ private fun BitChordApp(
         playRequestGeneration++
         activeRadioSeed = null
         com.music.bitchord.data.stats.ActivityStatsStore.setActiveCollection(source.id)
+        com.music.bitchord.data.stats.ActivityStatsStore.recordCollectionPlayed(source.id)
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
@@ -3684,6 +3686,19 @@ private fun BitChordApp(
                     )
                 }
             },
+            onToggleDislike = {
+                val previousStatus = viewModel.toggleDislike(song.videoId)
+                if (
+                    previousStatus != null &&
+                    shouldSkipAfterDislike(
+                        previousStatus = previousStatus,
+                        targetVideoId = song.videoId,
+                        currentVideoId = player.song?.videoId,
+                    )
+                ) {
+                    controller?.seekToNextMediaItem()
+                }
+            },
             // The service owns both the queue and the Shuffle state. Keeping
             // the toggle on that side prevents the UI from changing the icon
             // before its asynchronous reorder command has actually landed.
@@ -4831,6 +4846,7 @@ private fun BitChordApp(
                                         QueueSource(page.title, PlaybackSourceType.BROWSE, page.browseId),
                                     )
                                 },
+                                onTogglePlayPause = { togglePlayPause() },
                                 onSongLongPress = ::openRowMenu,
                                 onSongSwipe = { swipe(AppSettings.songSwipeRightAction.value, it) },
                                 onSongSwipeRight = { swipe(AppSettings.songSwipeRightAction.value, it) },
@@ -6757,15 +6773,15 @@ private fun BitChordApp(
                 // The sheet stays up for a rating: it shows the new state
                 // in place, and people often thumb a song and then queue it.
                 onToggleLike = {
-                val wasLiked = (likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT) == LikeStatus.LIKE
-                viewModel.toggleLike(song.videoId)
-                if (signedIn) {
-                    DialToasts.show(
-                        context.getString(if (wasLiked) R.string.toast_unliked else R.string.toast_liked),
-                        if (wasLiked) ToastGlyph.REMOVED else ToastGlyph.DONE,
-                    )
-                }
-            },
+                    val wasLiked = (likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT) == LikeStatus.LIKE
+                    viewModel.toggleLike(song.videoId)
+                    if (signedIn) {
+                        DialToasts.show(
+                            context.getString(if (wasLiked) R.string.toast_unliked else R.string.toast_liked),
+                            if (wasLiked) ToastGlyph.REMOVED else ToastGlyph.DONE,
+                        )
+                    }
+                },
                 onToggleDislike = {
                     val previousStatus = viewModel.toggleDislike(song.videoId)
                     if (

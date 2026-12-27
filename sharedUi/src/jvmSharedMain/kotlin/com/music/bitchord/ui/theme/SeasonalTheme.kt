@@ -29,8 +29,15 @@ enum class SeasonalTheme {
  * Shared reactive holder for the user-controlled seasonal theme state.
  */
 object SeasonalThemeState {
-    private val _current = MutableStateFlow(SeasonalTheme.WINTER)
+    private val _current = MutableStateFlow(SeasonalTheme.OFF)
     val current: StateFlow<SeasonalTheme> = _current.asStateFlow()
+
+    /**
+     * Winter/Christmas seasonal theme is automatically active only from
+     * December 10 through December 25 (inclusive) each year.
+     */
+    fun isWinterSeason(month: Int, dayOfMonth: Int): Boolean =
+        month == 12 && dayOfMonth in 10..25
 
     fun setEnabled(enabled: Boolean) {
         _current.value = if (enabled) SeasonalTheme.WINTER else SeasonalTheme.OFF
