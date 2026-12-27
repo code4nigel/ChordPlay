@@ -1461,7 +1461,20 @@ private fun rememberLockScreenLyrics(song: Song, durationMs: Long): LockLyrics {
         if (durationMs <= 0L) return@LaunchedEffect
         val found = withContext(Dispatchers.IO) {
             runCatching {
-                LyricsRepository.lyrics(
+                val preferred = AppSettings.preferredLyricsProvider(song.videoId)
+                val preferredHit = preferred?.let { source ->
+                    LyricsRepository.lyrics(
+                        videoId = song.videoId,
+                        title = song.title,
+                        artist = song.artist,
+                        durationMs = durationMs,
+                        album = song.albumName,
+                        sources = setOf(source),
+                        order = listOf(source),
+                        prioritizeSyllableSync = false,
+                    )
+                }
+                preferredHit ?: LyricsRepository.lyrics(
                     videoId = song.videoId,
                     title = song.title,
                     artist = song.artist,

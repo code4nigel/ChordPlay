@@ -58,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -650,6 +651,9 @@ internal fun LibrarySourceGlyph(
     when (source) {
         LibrarySourceFilter.ALL -> {
             val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
+            val appIconVariant by com.music.bitchord.data.settings.AppSettings.appIcon.collectAsStateWithLifecycle()
+            val isCustomIcon = appIconVariant != com.music.bitchord.data.settings.AppIconVariant.DEFAULT &&
+                appIconVariant != com.music.bitchord.data.settings.AppIconVariant.WINTER
             Box(
                 modifier = Modifier
                     .size(size)
@@ -657,14 +661,14 @@ internal fun LibrarySourceGlyph(
             ) {
                 Image(
                     painter = androidx.compose.ui.res.painterResource(
-                        if (isWinterTheme) R.drawable.ic_logo_winter else R.drawable.ic_logo_default,
+                        appIconVariant.inAppDrawableRes(isWinterTheme),
                     ),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(size)
                         .then(
-                            if (isWinterTheme) {
+                            if (isWinterTheme && !isCustomIcon) {
                                 Modifier
                             } else {
                                 Modifier.graphicsLayer {

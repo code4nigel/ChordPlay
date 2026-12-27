@@ -8003,7 +8003,20 @@ class PlaybackService : MediaLibraryService() {
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
             var lines = EmbeddedLyrics.forSong(this@PlaybackService, currentSong)
             if (lines == null) {
-                val found = LyricsRepository.lyrics(
+                val preferred = AppSettings.preferredLyricsProvider(currentSong.videoId)
+                val preferredHit = preferred?.let { source ->
+                    LyricsRepository.lyrics(
+                        videoId = currentSong.videoId,
+                        title = currentSong.title,
+                        artist = currentSong.artist,
+                        durationMs = trackDurationMs,
+                        album = currentSong.albumName,
+                        sources = setOf(source),
+                        order = listOf(source),
+                        prioritizeSyllableSync = false,
+                    )
+                }
+                val found = preferredHit ?: LyricsRepository.lyrics(
                     videoId = currentSong.videoId,
                     title = currentSong.title,
                     artist = currentSong.artist,

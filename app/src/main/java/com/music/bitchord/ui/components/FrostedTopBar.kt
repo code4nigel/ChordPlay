@@ -1153,6 +1153,9 @@ private fun ChordPlayPullRefreshIcon(
 
         // Resting / pulling ChordPlay emblem
         val isWinterTheme = LocalSeasonalTheme.current == SeasonalTheme.WINTER
+        val appIconVariant by AppSettings.appIcon.collectAsStateWithLifecycle()
+        val isCustomIcon = appIconVariant != com.music.bitchord.data.settings.AppIconVariant.DEFAULT &&
+            appIconVariant != com.music.bitchord.data.settings.AppIconVariant.WINTER
         if (logoAlpha > 0.01f) {
             Box(
                 modifier = Modifier
@@ -1167,14 +1170,14 @@ private fun ChordPlayPullRefreshIcon(
             ) {
                 Image(
                     painter = painterResource(
-                        if (isWinterTheme) R.drawable.ic_logo_winter else R.drawable.ic_logo_default,
+                        appIconVariant.inAppDrawableRes(isWinterTheme),
                     ),
                     contentDescription = "ChordPlay",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
-                            if (isWinterTheme) {
+                            if (isWinterTheme && !isCustomIcon) {
                                 Modifier
                             } else {
                                 // Zoom slightly past the icon asset's outer corner margin so CircleShape stays edge-to-edge

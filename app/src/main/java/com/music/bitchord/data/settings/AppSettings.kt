@@ -311,6 +311,20 @@ enum class AppIconVariant(
     NEON_WAVE("Neon Wave", "Luminous Synth Pulse", "com.music.bitchord.MainActivityNeonWave"),
     MIDNIGHT_OLED("Midnight OLED", "Minimal Dark Pearl", "com.music.bitchord.MainActivityMidnightOled"),
     WINTER("Winter", "Seasonal Edition", "com.music.bitchord.MainActivityWinter"),
+    ;
+
+    /** Drawable resource for rendering this icon in-app (top bars, launch animation, previews). */
+    fun inAppDrawableRes(isWinterTheme: Boolean = false): Int = when (this) {
+        DEFAULT -> if (isWinterTheme) com.music.bitchord.R.drawable.ic_logo_winter else com.music.bitchord.R.drawable.ic_logo_default
+        LIQUID_METAL -> com.music.bitchord.R.drawable.ic_app_icon_preview_liquid_metal
+        DOOMSDAY -> com.music.bitchord.R.drawable.ic_app_icon_preview_doomsday
+        VINYL_GOLD -> com.music.bitchord.R.drawable.ic_app_icon_preview_vinyl_gold
+        VERDANT_LEAF -> com.music.bitchord.R.drawable.ic_app_icon_preview_verdant_leaf
+        THUNDER_GOLD -> com.music.bitchord.R.drawable.ic_app_icon_preview_thunder_gold
+        NEON_WAVE -> com.music.bitchord.R.drawable.ic_app_icon_preview_neon_wave
+        MIDNIGHT_OLED -> com.music.bitchord.R.drawable.ic_app_icon_preview_midnight_oled
+        WINTER -> com.music.bitchord.R.drawable.ic_logo_winter
+    }
 }
 
 /**
@@ -1012,8 +1026,8 @@ object AppSettings {
      */
     val prioritizeSyllableSync = MutableStateFlow(false)
 
-    /** User-issued credential required by api.paxsenix.org. */
-    val paxSenixApiKey = MutableStateFlow("")
+    private val songLyricsProvidersLock = Any()
+    private val songLyricsProviders = LinkedHashMap<String, LyricsSource>()
 
     /**
      * Disk budget for cached audio. [AudioCache][com.music.bitchord.playback.AudioCache] evicts past it.
@@ -1739,8 +1753,7 @@ object AppSettings {
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
         prioritizeSyllableSync.value = prefs.getBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, false)
-        paxSenixApiKey.value = readSecret(KEY_PAXSENIX_API_KEY)
-        com.music.bitchord.data.lyrics.PaxSenix.setApiKey(paxSenixApiKey.value)
+        readSongLyricsProviders()
         audioCacheLimitBytes.value = clampCacheLimit(prefs.getLong(KEY_CACHE_LIMIT, DEFAULT_CACHE_LIMIT_BYTES))
         showCacheFolder.value = prefs.getBoolean(KEY_SHOW_CACHE_FOLDER, true)
         lastfmEnabled.value = prefs.getBoolean(KEY_LASTFM_ENABLED, false)
@@ -3216,12 +3229,10 @@ object AppSettings {
      */
     private val LEGACY_SOURCES = setOf(
         LyricsSource.LYRICS_PLUS,
-        LyricsSource.PAXSENIX,
         LyricsSource.BETTER_LYRICS,
         LyricsSource.SIMP_MUSIC,
         LyricsSource.KUGOU,
         LyricsSource.LRCLIB,
-        LyricsSource.MUSIXMATCH,
         LyricsSource.GENIUS,
     )
 
@@ -3250,11 +3261,45 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, value).apply()
     }
 
-    fun setPaxSenixApiKey(value: String) {
-        val normalized = com.music.bitchord.data.lyrics.normalizePaxSenixApiKey(value)
-        paxSenixApiKey.value = normalized
-        writeSecret(KEY_PAXSENIX_API_KEY, normalized)
-        com.music.bitchord.data.lyrics.PaxSenix.setApiKey(normalized)
+    /** Returns the remembered custom lyrics provider for [videoId], if still offered. */
+    fun preferredLyricsProvider(videoId: String): LyricsSource? {
+        if (videoId.isBlank()) return null
+        return synchronized(songLyricsProvidersLock) {
+            songLyricsProviders[videoId]?.takeUnless { it.hidden }
+        }
+    }
+
+    /** Remembers (or clears) a per-song custom lyrics provider across queue/playlist replays. */
+    fun setPreferredLyricsProvider(videoId: String, source: LyricsSource?) {
+        if (videoId.isBlank()) return
+        val serialized = synchronized(songLyricsProvidersLock) {
+            songLyricsProviders.remove(videoId)
+            if (source != null && !source.hidden) {
+                songLyricsProviders[videoId] = source
+                while (songLyricsProviders.size > MAX_SONG_LYRICS_PROVIDERS) {
+                    val eldest = songLyricsProviders.entries.iterator().next().key
+                    songLyricsProviders.remove(eldest)
+                }
+            }
+            songLyricsProviders.entries.joinToString("\n") { "${it.key}=${it.value.name}" }
+        }
+        prefs.edit().putString(KEY_SONG_LYRICS_PROVIDERS, serialized).apply()
+    }
+
+    private fun readSongLyricsProviders() {
+        val raw = prefs.getString(KEY_SONG_LYRICS_PROVIDERS, null).orEmpty()
+        synchronized(songLyricsProvidersLock) {
+            songLyricsProviders.clear()
+            raw.lineSequence().forEach { line ->
+                val sep = line.indexOf('=')
+                if (sep <= 0 || sep >= line.lastIndex) return@forEach
+                val id = line.substring(0, sep)
+                val name = line.substring(sep + 1)
+                val source = LyricsSource.entries.firstOrNull { it.name == name && !it.hidden }
+                    ?: return@forEach
+                songLyricsProviders[id] = source
+            }
+        }
     }
 
     /**
@@ -4625,7 +4670,6 @@ object AppSettings {
         KEY_LASTFM_SECRET,
         KEY_LISTENBRAINZ_TOKEN,
         KEY_SPOTIFY_SPDC_TOKEN,
-        KEY_PAXSENIX_API_KEY,
     )
 
     /**
@@ -4858,7 +4902,8 @@ object AppSettings {
     private const val KEY_LYRICS_SOURCES_SEEN = "lyrics_sources_seen"
     private const val KEY_LYRICS_SOURCE_ORDER = "lyrics_source_order"
     private const val KEY_PRIORITIZE_SYLLABLE_SYNC = "prioritize_syllable_sync"
-    private const val KEY_PAXSENIX_API_KEY = "paxsenix_api_key"
+    private const val KEY_SONG_LYRICS_PROVIDERS = "song_lyrics_providers"
+    private const val MAX_SONG_LYRICS_PROVIDERS = 500
     private const val KEY_REPLAY_GENRES = "replay_genres"
     private const val KEY_FILTER_NON_MUSIC_AUDIO = "filter_non_music_audio"
     private const val KEY_SHOW_CACHE_FOLDER = "show_cache_folder"

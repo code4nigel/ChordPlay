@@ -534,8 +534,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lyricsFor = key
         lyricsGeneration += 1
         val generation = lyricsGeneration
+        val preferredProvider = AppSettings.preferredLyricsProvider(videoId)
         currentLyricsRequest = LyricsRequest(videoId, title, artist, durationMs, album)
-        selectedLyricsSource = null
+        selectedLyricsSource = preferredProvider
         manualLyricsJobs.values.forEach(Job::cancel)
         manualLyricsJobs.clear()
         lyricsProviderResults.clear()
@@ -571,8 +572,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 lyricsFor = null
                 return@launch
             }
-            val found = LyricsRepository.lyrics(
-                videoId, title, artist, durationMs, album, sources,
+            val preferredHit = preferredProvider?.let { preferred ->
+                LyricsRepository.lyrics(
+                    videoId = videoId,
+                    title = title,
+                    artist = artist,
+                    durationMs = durationMs,
+                    album = album,
+                    sources = setOf(preferred),
+                    order = listOf(preferred),
+                    prioritizeSyllableSync = false,
+                    onSourceStarted = { source -> providerStarted(generation, source) },
+                    onSourceResult = { source, result ->
+                        providerFinished(generation, source, result)
+                    },
+                    onSourceCancelled = { source -> providerCancelled(generation, source) },
+                )
+            }
+            val found = preferredHit ?: LyricsRepository.lyrics(
+                videoId, title, artist, durationMs, album,
+                if (preferredProvider != null) sources - preferredProvider else sources,
                 AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
                 onSourceStarted = { source -> providerStarted(generation, source) },
                 onSourceResult = { source, result ->
@@ -596,14 +615,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         when (_lyricsProviderStates.value[source]) {
             LyricsProviderState.FOUND -> {
                 selectedLyricsSource = source
+                AppSettings.setPreferredLyricsProvider(request.videoId, source)
                 lyricsProviderResults[source]?.let(::showLyricsResult)
             }
             LyricsProviderState.FETCHING -> {
                 // Apply it as soon as the already-running automatic attempt completes.
                 selectedLyricsSource = source
+                AppSettings.setPreferredLyricsProvider(request.videoId, source)
             }
             LyricsProviderState.NOT_FETCHED, null -> {
                 selectedLyricsSource = source
+                AppSettings.setPreferredLyricsProvider(request.videoId, source)
                 fetchLyricsProvider(request, lyricsGeneration, source)
             }
             LyricsProviderState.NOT_FOUND -> Unit

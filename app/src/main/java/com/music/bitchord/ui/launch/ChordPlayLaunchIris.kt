@@ -201,7 +201,9 @@ class ChordPlayLaunchIris(
 
     private val isWinterTheme = SeasonalThemeState.current.value == SeasonalTheme.WINTER
     private val activeIconDrawable: Drawable? = runCatching {
-        context.getDrawable(if (isWinterTheme) R.drawable.ic_logo_winter else R.drawable.ic_logo_default)
+        context.getDrawable(
+            com.music.bitchord.data.settings.AppSettings.appIcon.value.inAppDrawableRes(isWinterTheme),
+        )
     }.getOrNull() ?: runCatching {
         context.getDrawable(R.drawable.ic_launcher_foreground)
     }.getOrNull()

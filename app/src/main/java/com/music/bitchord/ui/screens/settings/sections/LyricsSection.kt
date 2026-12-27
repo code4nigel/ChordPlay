@@ -41,21 +41,26 @@ import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material.icons.rounded.FormatAlignLeft
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.widthIn
+import com.music.bitchord.data.settings.SurfaceStyle
+import com.music.bitchord.ui.components.LocalAppHazeState
+import com.music.bitchord.ui.components.liquidGlass
+import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
+import com.music.bitchord.ui.components.solidSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -570,55 +575,129 @@ fun LyricsSection(
         }
 
         if (showFullscreenLyricsDialog) {
-            AlertDialog(
+            val effectiveStyle = rememberEffectiveSurfaceStyle()
+            val hazeState = LocalAppHazeState.current
+            val menuShape = RoundedCornerShape(26.dp)
+            val dividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+            Dialog(
                 onDismissRequest = { showFullscreenLyricsDialog = false },
-                title = {
-                    Text(
-                        text = stringResource(R.string.fullscreen_artwork_lyrics),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                text = {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        FullscreenArtworkLyricsStyle.entries.forEach { style ->
-                            val isSelected = style == fullscreenArtworkLyricsStyle
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        AppSettings.setFullscreenArtworkLyricsStyle(style)
-                                        showFullscreenLyricsDialog = false
-                                    }
-                                    .padding(vertical = 12.dp, horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = style.label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f),
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Surface(
+                    color = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = menuShape,
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .widthIn(max = 380.dp)
+                        .fillMaxWidth()
+                        .clip(menuShape)
+                        .then(
+                            when (effectiveStyle) {
+                                SurfaceStyle.SOLID -> Modifier.solidSurface(
+                                    shape = menuShape,
+                                    color = MaterialTheme.colorScheme.surface,
                                 )
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp),
+                                SurfaceStyle.FROST,
+                                SurfaceStyle.OG_CHORDPLAY,
+                                -> Modifier.liquidGlass(
+                                    shape = menuShape,
+                                    hazeStateOverride = hazeState,
+                                )
+                                SurfaceStyle.LIQUID_GLASS,
+                                SurfaceStyle.OPTICAL_GLASS_V3,
+                                -> Modifier.liquidGlass(shape = menuShape)
+                            },
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.fullscreen_artwork_lyrics),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                    .clickable { showFullscreenLyricsDialog = false },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.cancel),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                                .border(0.75.dp, dividerColor, RoundedCornerShape(16.dp)),
+                        ) {
+                            FullscreenArtworkLyricsStyle.entries.forEachIndexed { idx, style ->
+                                val isSelected = style == fullscreenArtworkLyricsStyle
+                                if (idx > 0) {
+                                    HorizontalDivider(
+                                        thickness = 0.6.dp,
+                                        color = dividerColor,
+                                        modifier = Modifier.padding(horizontal = 14.dp),
                                     )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            AppSettings.setFullscreenArtworkLyricsStyle(style)
+                                            showFullscreenLyricsDialog = false
+                                        }
+                                        .padding(vertical = 13.dp, horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = style.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showFullscreenLyricsDialog = false }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                },
-            )
+                }
+            }
         }
     }
 }

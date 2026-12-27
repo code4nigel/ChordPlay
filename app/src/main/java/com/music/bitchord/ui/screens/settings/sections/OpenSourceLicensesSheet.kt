@@ -328,7 +328,7 @@ private val OpenSourceLicenseGroups: List<LicenseCreditGroup> = listOf(
             LicenseCreditEntry(
                 name = "Lyrics Sources",
                 license = "Providers",
-                description = "LRCLIB, Musixmatch, Genius, BetterLyrics, BiniLyrics, SimpMusic, LyricsPlus, PaxSenix, Unison, lrc.red, Megalobiz, and KuGou.",
+                description = "LRCLIB, Genius, BetterLyrics, BiniLyrics, SimpMusic, LyricsPlus, Unison, lrc.red, Megalobiz, and KuGou.",
             ),
             LicenseCreditEntry(
                 name = "Animated Cover & Canvas Sources",
