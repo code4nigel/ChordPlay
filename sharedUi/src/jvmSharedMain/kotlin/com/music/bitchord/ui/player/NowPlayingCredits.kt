@@ -215,7 +215,9 @@ internal fun PortraitCredits(
                     alpha = (1f - mini * 1.25f).coerceIn(0f, 1f)
                     scaleX = s
                     scaleY = s
+                    clip = false
                 }
+                .videoDockGlassPill(hazeState = playerHaze, accentColor = pillAccent, active = false)
                 .animateContentSize(
                     animationSpec = if (reduceAnimation) {
                         snap()
@@ -223,7 +225,6 @@ internal fun PortraitCredits(
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
                     },
                 )
-                .videoDockGlassPill(hazeState = playerHaze, accentColor = pillAccent, active = false)
                 .padding(
                     horizontal = if (standaloneCircle) 0.dp else 4.dp,
                     vertical = if (standaloneCircle) 0.dp else 2.dp,

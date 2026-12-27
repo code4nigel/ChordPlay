@@ -1095,11 +1095,21 @@ private fun OfflineModeQuickRow() {
 @Composable
 private fun LiquidGlassQuickSection() {
     val surfaceStyle by AppSettings.surfaceStyle.collectAsStateWithLifecycle()
+    val syncToNowPlaying by AppSettings.syncSurfaceStyleToNowPlaying.collectAsStateWithLifecycle()
+    val nowPlayingSurfaceStyle by AppSettings.nowPlayingSurfaceStyle.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
     val opticalGlassV3Blur by AppSettings.opticalGlassV3Blur.collectAsStateWithLifecycle()
+    val opticalGlassV3Depth by AppSettings.opticalGlassV3Depth.collectAsStateWithLifecycle()
     val adaptiveDockBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
     val glassSupported = isGlassSupported()
+    val activeNowPlayingStyle = if (syncToNowPlaying) surfaceStyle else nowPlayingSurfaceStyle
+    val anyLiquidLike = surfaceStyle.isLiquidLike || activeNowPlayingStyle.isLiquidLike
+    val anyGlassV3 = surfaceStyle == com.music.bitchord.data.settings.SurfaceStyle.OPTICAL_GLASS_V3 ||
+        activeNowPlayingStyle == com.music.bitchord.data.settings.SurfaceStyle.OPTICAL_GLASS_V3
+    val anyFrost = surfaceStyle == com.music.bitchord.data.settings.SurfaceStyle.FROST ||
+        activeNowPlayingStyle == com.music.bitchord.data.settings.SurfaceStyle.FROST ||
+        (anyLiquidLike && !glassSupported)
     val subtitle = when {
         reduceDynamicBlur -> stringResource(R.string.surface_style_blur_reduced)
         surfaceStyle.isLiquidLike && !glassSupported -> stringResource(R.string.surface_style_unavailable)
@@ -1146,7 +1156,7 @@ private fun LiquidGlassQuickSection() {
             }
         }
 
-        SegmentedControl(
+        SurfaceStyleChipRow(
             options = com.music.bitchord.data.settings.SurfaceStyle.entries.map { it.localizedLabel() },
             selectedIndex = com.music.bitchord.data.settings.SurfaceStyle.entries.indexOf(surfaceStyle),
             onSelect = { index ->
@@ -1155,8 +1165,62 @@ private fun LiquidGlassQuickSection() {
             modifier = Modifier.padding(top = 10.dp),
         )
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .clickable { AppSettings.setSyncSurfaceStyleToNowPlaying(!syncToNowPlaying) },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = stringResource(R.string.surface_style_sync_now_playing),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.surface_style_sync_now_playing_desc),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IosSwitch(
+                checked = syncToNowPlaying,
+                onCheckedChange = AppSettings::setSyncSurfaceStyleToNowPlaying,
+            )
+        }
+
         AnimatedVisibility(
-            visible = surfaceStyle.isLiquidLike && glassSupported && !reduceDynamicBlur,
+            visible = !syncToNowPlaying,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.now_playing_surface_style),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SurfaceStyleChipRow(
+                    options = com.music.bitchord.data.settings.SurfaceStyle.entries.map { it.localizedLabel() },
+                    selectedIndex = com.music.bitchord.data.settings.SurfaceStyle.entries.indexOf(nowPlayingSurfaceStyle),
+                    onSelect = { index ->
+                        AppSettings.setNowPlayingSurfaceStyle(com.music.bitchord.data.settings.SurfaceStyle.entries[index])
+                    },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = anyLiquidLike && glassSupported && !reduceDynamicBlur,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) {
@@ -1191,8 +1255,7 @@ private fun LiquidGlassQuickSection() {
         }
 
         AnimatedVisibility(
-            visible = surfaceStyle == com.music.bitchord.data.settings.SurfaceStyle.OPTICAL_GLASS_V3 &&
-                glassSupported && !reduceDynamicBlur,
+            visible = anyGlassV3 && glassSupported && !reduceDynamicBlur,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) {
@@ -1201,6 +1264,29 @@ private fun LiquidGlassQuickSection() {
                     .fillMaxWidth()
                     .padding(top = 8.dp),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.glass_depth),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "${(opticalGlassV3Depth * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                ChordPlaySlider(
+                    value = opticalGlassV3Depth,
+                    onValueChange = AppSettings::setOpticalGlassV3Depth,
+                    valueRange = 0f..1f,
+                )
+                Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1227,8 +1313,7 @@ private fun LiquidGlassQuickSection() {
         }
 
         AnimatedVisibility(
-            visible = (surfaceStyle == com.music.bitchord.data.settings.SurfaceStyle.FROST ||
-                (surfaceStyle.isLiquidLike && !glassSupported)) && !reduceDynamicBlur,
+            visible = anyFrost && !reduceDynamicBlur,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) {

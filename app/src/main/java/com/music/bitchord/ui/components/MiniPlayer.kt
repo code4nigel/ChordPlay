@@ -709,7 +709,9 @@ fun MiniPlayer(
                         shape = shape,
                         color = MaterialTheme.colorScheme.surface,
                     )
-                    SurfaceStyle.FROST -> Modifier.liquidGlass(
+                    SurfaceStyle.FROST,
+                    SurfaceStyle.OG_CHORDPLAY,
+                    -> Modifier.liquidGlass(
                         shape = shape,
                         hazeStateOverride = hazeState,
                     )

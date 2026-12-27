@@ -173,76 +173,91 @@ data class OpticalGlassV3Spec(
             isLightSurface: Boolean,
             intensity: Float = 1f,
             blurStrength: Float = 0f,
+            depthStrength: Float = 0.55f,
         ): OpticalGlassV3Spec {
             val scale = intensity.coerceIn(0.35f, 1.15f)
             val blur = blurStrength.coerceIn(0f, 1f)
+            val d = depthStrength.coerceIn(0f, 1f)
+            val bevelScale = 0.45f + 0.70f * d
+            val fresnelScale = 0.14f + 0.96f * d
+            val specScale = 0.36f + 0.76f * d
+            val meniscusScale = 0.30f + 0.82f * d
+            val shadowScale = 0.12f + 0.98f * d
             val blurDp = (1.5f + (18f - 1.5f) * blur).dp
-            val frostBevel = 0.05f + (0.42f - 0.05f) * blur
+            val frostBevel = (0.05f + (0.42f - 0.05f) * blur) * (0.45f + 0.55f * d)
             val baseSpec = 0.86f + (0.64f - 0.86f) * blur
-            val baseFresnel = (if (isLightSurface) 0.62f else 0.96f) +
-                (0.50f - (if (isLightSurface) 0.62f else 0.96f)) * blur
+            val baseFresnel = (if (isLightSurface) 0.54f else 0.84f) +
+                (0.44f - (if (isLightSurface) 0.54f else 0.84f)) * blur
             return ClearLens.copy(
                 blurRadius = blurDp,
+                bevelWidth = ClearLens.bevelWidth * bevelScale,
                 frostBevelStrength = frostBevel,
-                refractionAmount = ClearLens.refractionAmount * scale,
-                dispersion = ClearLens.dispersion * scale,
-                specularStrength = (baseSpec * (0.76f + 0.22f * scale)).coerceIn(0.50f, 1.05f),
-                meniscusStrength = 0.78f + (0.56f - 0.78f) * blur,
-                fresnelStrength = baseFresnel,
-                bodyTintAlpha = if (isLightSurface) 0.10f else ClearLens.bodyTintAlpha,
-                contactShadowAlpha = if (isLightSurface) 0.22f else ClearLens.contactShadowAlpha,
-                ambientShadowAlpha = if (isLightSurface) 0.16f else ClearLens.ambientShadowAlpha,
-                causticSpillAlpha = if (isLightSurface) 0.10f else ClearLens.causticSpillAlpha,
+                refractionAmount = ClearLens.refractionAmount * scale * (0.55f + 0.55f * d),
+                dispersion = ClearLens.dispersion * scale * (0.45f + 0.65f * d),
+                specularStrength = (baseSpec * (0.76f + 0.22f * scale) * specScale).coerceIn(0.18f, 1.10f),
+                meniscusStrength = (0.78f + (0.56f - 0.78f) * blur) * meniscusScale,
+                fresnelStrength = baseFresnel * fresnelScale,
+                bodyTintAlpha = if (isLightSurface) 0.08f else 0.10f,
+                contactShadowAlpha = (if (isLightSurface) 0.22f else ClearLens.contactShadowAlpha) * shadowScale,
+                ambientShadowAlpha = (if (isLightSurface) 0.16f else ClearLens.ambientShadowAlpha) * shadowScale,
+                causticSpillAlpha = (if (isLightSurface) 0.10f else ClearLens.causticSpillAlpha) * shadowScale,
             )
         }
 
         /**
-         * Adaptive Frosted Bullnose Capsule scaled by the user's liquid-glass intensity
-         * and Glass v3 blur strength sliders, tuned for stacked Settings groups and panels.
+         * Adaptive Frosted Bullnose Capsule scaled by the user's liquid-glass intensity,
+         * Glass v3 blur strength, and depth sliders, tuned for stacked Settings groups and panels.
          */
         fun adaptiveFrostedCapsule(
             isLightSurface: Boolean,
             intensity: Float = 1f,
             blurStrength: Float = 0.5f,
+            depthStrength: Float = 0.55f,
         ): OpticalGlassV3Spec {
             val scale = intensity.coerceIn(0.35f, 1.15f)
             val blur = blurStrength.coerceIn(0f, 1f)
+            val d = depthStrength.coerceIn(0f, 1f)
+            val bevelScale = 0.45f + 0.70f * d
+            val fresnelScale = 0.14f + 0.96f * d
+            val specScale = 0.36f + 0.76f * d
+            val shadowScale = 0.12f + 0.98f * d
             val blurDp = (10f + 10f * blur).dp
-            val frostBevel = 0.34f + 0.18f * blur
+            val frostBevel = (0.34f + 0.18f * blur) * (0.40f + 0.65f * d)
             return FrostedCapsule.copy(
                 blurRadius = blurDp,
+                bevelWidth = FrostedCapsule.bevelWidth * bevelScale,
                 frostBevelStrength = frostBevel,
-                refractionAmount = FrostedCapsule.refractionAmount * (0.78f + 0.28f * scale),
-                dispersion = FrostedCapsule.dispersion * scale,
-                specularStrength = (FrostedCapsule.specularStrength * (0.78f + 0.22f * scale)).coerceIn(0.45f, 0.85f),
-                fresnelStrength = if (isLightSurface) 0.30f else FrostedCapsule.fresnelStrength,
-                bodyTintAlpha = if (isLightSurface) 0.16f else 0.11f,
+                refractionAmount = FrostedCapsule.refractionAmount * (0.78f + 0.28f * scale) * (0.55f + 0.55f * d),
+                dispersion = FrostedCapsule.dispersion * scale * (0.45f + 0.65f * d),
+                specularStrength = (FrostedCapsule.specularStrength * (0.78f + 0.22f * scale) * specScale).coerceIn(0.18f, 0.90f),
+                fresnelStrength = (if (isLightSurface) 0.28f else FrostedCapsule.fresnelStrength) * fresnelScale,
+                bodyTintAlpha = if (isLightSurface) 0.14f else 0.09f,
                 backdropScale = 0.66f,
-                contactShadowAlpha = if (isLightSurface) 0.16f else 0.24f,
-                ambientShadowAlpha = if (isLightSurface) 0.12f else 0.20f,
-                causticSpillAlpha = if (isLightSurface) 0.05f else 0.09f,
+                contactShadowAlpha = (if (isLightSurface) 0.16f else 0.24f) * shadowScale,
+                ambientShadowAlpha = (if (isLightSurface) 0.12f else 0.20f) * shadowScale,
+                causticSpillAlpha = (if (isLightSurface) 0.05f else 0.09f) * shadowScale,
             )
         }
 
         /**
          * Adaptive Optical Glass v3 spec tuned specifically for player controls over
-         * dark or vibrant artwork:
-         * - Compact controls (`!isHero`, `38–44.dp`): tighter `7.5.dp` bevel so the curved
-         *   lens interior does not collapse, stronger meniscus scatter and dual-peak
-         *   speculars so edges read clearly even over near-black backgrounds.
-         * - Hero Play/Pause orb (`isHero`, `68.dp`): thick `13.dp` convex lens bevel,
-         *   richer refraction, deeper SDF tint feathering, and dual-layer contact+ambient shadow.
+         * dark or vibrant artwork.
          */
         fun adaptivePlayerControl(
             isHero: Boolean,
             intensity: Float = 1f,
             blurStrength: Float = 0f,
             isTopBar: Boolean = false,
+            depthStrength: Float = 0.55f,
         ): OpticalGlassV3Spec {
-            // Keep a strong optical floor so even low slider settings (e.g. 20%)
-            // retain crisp 3D bevel refraction, dual-peak speculars, and Fresnel flanks.
-            val scale = 0.70f + 0.45f * intensity.coerceIn(0f, 1f)
+            val scale = 0.60f + 0.55f * intensity.coerceIn(0f, 1f)
             val blur = blurStrength.coerceIn(0f, 1f)
+            val d = depthStrength.coerceIn(0f, 1f)
+            val bevelScale = 0.45f + 0.70f * d
+            val fresnelScale = 0.14f + 0.96f * d
+            val specScale = 0.36f + 0.76f * d
+            val meniscusScale = 0.30f + 0.82f * d
+            val shadowScale = 0.12f + 0.98f * d
             val blurDp = if (isTopBar) {
                 (0.8f + 6.5f * blur).dp
             } else {
@@ -251,63 +266,63 @@ data class OpticalGlassV3Spec(
             return when {
                 isHero -> ClearLens.copy(
                     blurRadius = blurDp,
-                    bevelWidth = 13.dp,
-                    refractionAmount = 20.dp * scale,
-                    dispersion = ClearLens.dispersion * scale,
-                    frostBevelStrength = 0.06f + 0.34f * blur,
-                    specularStrength = (1.16f * (0.90f + 0.10f * scale)).coerceIn(0.95f, 1.24f),
-                    meniscusStrength = 1.06f + (0.74f - 1.06f) * blur,
-                    fresnelStrength = 1.08f + (0.68f - 1.08f) * blur,
-                    bodyTintAlpha = 0.14f,
+                    bevelWidth = 13.dp * bevelScale,
+                    refractionAmount = 20.dp * scale * (0.55f + 0.55f * d),
+                    dispersion = ClearLens.dispersion * scale * (0.45f + 0.65f * d),
+                    frostBevelStrength = (0.06f + 0.34f * blur) * (0.45f + 0.55f * d),
+                    specularStrength = (1.10f * (0.90f + 0.10f * scale) * specScale).coerceIn(0.24f, 1.24f),
+                    meniscusStrength = (1.02f + (0.70f - 1.02f) * blur) * meniscusScale,
+                    fresnelStrength = (0.94f + (0.60f - 0.94f) * blur) * fresnelScale,
+                    bodyTintAlpha = 0.10f,
                     tintFeather = 14.dp,
                     backdropScale = 1.0f,
-                    contactShadowOffsetY = 3.5.dp,
-                    contactShadowBlur = 6.dp,
-                    contactShadowAlpha = 0.52f,
-                    ambientShadowOffsetY = 12.dp,
-                    ambientShadowBlur = 24.dp,
-                    ambientShadowAlpha = 0.36f,
-                    causticSpillAlpha = 0.22f,
+                    contactShadowOffsetY = 3.dp,
+                    contactShadowBlur = 5.5.dp,
+                    contactShadowAlpha = 0.44f * shadowScale,
+                    ambientShadowOffsetY = 10.dp,
+                    ambientShadowBlur = 20.dp,
+                    ambientShadowAlpha = 0.30f * shadowScale,
+                    causticSpillAlpha = 0.20f * shadowScale,
                 )
                 isTopBar -> ClearLens.copy(
                     blurRadius = blurDp,
-                    bevelWidth = 7.dp,
-                    refractionAmount = 16.dp * scale,
-                    dispersion = ClearLens.dispersion * scale,
-                    frostBevelStrength = 0.05f + 0.28f * blur,
-                    specularStrength = (1.18f * (0.90f + 0.10f * scale)).coerceIn(0.96f, 1.25f),
-                    meniscusStrength = 1.06f + (0.78f - 1.06f) * blur,
-                    fresnelStrength = 1.06f + (0.72f - 1.06f) * blur,
-                    bodyTintAlpha = 0.12f,
+                    bevelWidth = 7.dp * bevelScale,
+                    refractionAmount = 16.dp * scale * (0.55f + 0.55f * d),
+                    dispersion = ClearLens.dispersion * scale * (0.45f + 0.65f * d),
+                    frostBevelStrength = (0.05f + 0.28f * blur) * (0.45f + 0.55f * d),
+                    specularStrength = (1.12f * (0.90f + 0.10f * scale) * specScale).coerceIn(0.24f, 1.25f),
+                    meniscusStrength = (1.00f + (0.74f - 1.00f) * blur) * meniscusScale,
+                    fresnelStrength = (0.92f + (0.62f - 0.92f) * blur) * fresnelScale,
+                    bodyTintAlpha = 0.09f,
                     tintFeather = 6.dp,
                     backdropScale = 1.0f,
-                    contactShadowOffsetY = 3.dp,
-                    contactShadowBlur = 5.dp,
-                    contactShadowAlpha = 0.50f,
-                    ambientShadowOffsetY = 9.dp,
-                    ambientShadowBlur = 18.dp,
-                    ambientShadowAlpha = 0.34f,
-                    causticSpillAlpha = 0.20f,
+                    contactShadowOffsetY = 2.5.dp,
+                    contactShadowBlur = 4.5.dp,
+                    contactShadowAlpha = 0.42f * shadowScale,
+                    ambientShadowOffsetY = 8.dp,
+                    ambientShadowBlur = 16.dp,
+                    ambientShadowAlpha = 0.28f * shadowScale,
+                    causticSpillAlpha = 0.18f * shadowScale,
                 )
                 else -> ClearLens.copy(
                     blurRadius = blurDp,
-                    bevelWidth = 8.5.dp,
-                    refractionAmount = 15.dp * scale,
-                    dispersion = ClearLens.dispersion * scale,
-                    frostBevelStrength = 0.08f + 0.34f * blur,
-                    specularStrength = (1.14f * (0.88f + 0.12f * scale)).coerceIn(0.92f, 1.22f),
-                    meniscusStrength = 1.08f + (0.76f - 1.08f) * blur,
-                    fresnelStrength = 1.04f + (0.70f - 1.04f) * blur,
-                    bodyTintAlpha = 0.12f,
+                    bevelWidth = 8.5.dp * bevelScale,
+                    refractionAmount = 15.dp * scale * (0.55f + 0.55f * d),
+                    dispersion = ClearLens.dispersion * scale * (0.45f + 0.65f * d),
+                    frostBevelStrength = (0.08f + 0.34f * blur) * (0.45f + 0.55f * d),
+                    specularStrength = (1.08f * (0.88f + 0.12f * scale) * specScale).coerceIn(0.24f, 1.22f),
+                    meniscusStrength = (1.02f + (0.72f - 1.02f) * blur) * meniscusScale,
+                    fresnelStrength = (0.90f + (0.60f - 0.90f) * blur) * fresnelScale,
+                    bodyTintAlpha = 0.09f,
                     tintFeather = 7.dp,
                     backdropScale = 0.85f,
-                    contactShadowOffsetY = 3.dp,
-                    contactShadowBlur = 5.dp,
-                    contactShadowAlpha = 0.48f,
-                    ambientShadowOffsetY = 9.dp,
-                    ambientShadowBlur = 18.dp,
-                    ambientShadowAlpha = 0.32f,
-                    causticSpillAlpha = 0.20f,
+                    contactShadowOffsetY = 2.5.dp,
+                    contactShadowBlur = 4.5.dp,
+                    contactShadowAlpha = 0.40f * shadowScale,
+                    ambientShadowOffsetY = 8.dp,
+                    ambientShadowBlur = 15.dp,
+                    ambientShadowAlpha = 0.26f * shadowScale,
+                    causticSpillAlpha = 0.18f * shadowScale,
                 )
             }
         }
@@ -320,61 +335,78 @@ data class OpticalGlassV3Spec(
         fun adaptivePlayerCard(
             intensity: Float = 1f,
             blurStrength: Float = 0.5f,
+            depthStrength: Float = 0.55f,
         ): OpticalGlassV3Spec {
             val scale = 0.72f + 0.38f * intensity.coerceIn(0f, 1f)
             val blur = blurStrength.coerceIn(0f, 1f)
+            val d = depthStrength.coerceIn(0f, 1f)
+            val bevelScale = 0.45f + 0.70f * d
+            val fresnelScale = 0.14f + 0.96f * d
+            val specScale = 0.36f + 0.76f * d
+            val shadowScale = 0.12f + 0.98f * d
             return FrostedCapsule.copy(
                 blurRadius = (12f + 10f * blur).dp,
-                bevelWidth = 11.dp,
-                refractionAmount = 16.dp * (0.80f + 0.28f * scale),
-                dispersion = FrostedCapsule.dispersion * scale,
-                frostBevelStrength = 0.42f + 0.14f * blur,
-                specularStrength = (0.74f * (0.84f + 0.16f * scale)).coerceIn(0.58f, 0.90f),
-                meniscusStrength = 0.64f,
-                fresnelStrength = 0.52f,
-                bodyTintAlpha = 0.12f,
+                bevelWidth = 11.dp * bevelScale,
+                refractionAmount = 16.dp * (0.80f + 0.28f * scale) * (0.55f + 0.55f * d),
+                dispersion = FrostedCapsule.dispersion * scale * (0.45f + 0.65f * d),
+                frostBevelStrength = (0.42f + 0.14f * blur) * (0.40f + 0.65f * d),
+                specularStrength = (0.74f * (0.84f + 0.16f * scale) * specScale).coerceIn(0.20f, 0.90f),
+                meniscusStrength = 0.64f * (0.35f + 0.75f * d),
+                fresnelStrength = 0.48f * fresnelScale,
+                bodyTintAlpha = 0.10f,
                 tintFeather = 13.dp,
                 backdropScale = 0.66f,
                 contactShadowOffsetY = 3.dp,
                 contactShadowBlur = 6.dp,
-                contactShadowAlpha = 0.28f,
+                contactShadowAlpha = 0.28f * shadowScale,
                 ambientShadowOffsetY = 12.dp,
                 ambientShadowBlur = 24.dp,
-                ambientShadowAlpha = 0.22f,
-                causticSpillAlpha = 0.10f,
+                ambientShadowAlpha = 0.22f * shadowScale,
+                causticSpillAlpha = 0.10f * shadowScale,
             )
         }
 
         /**
          * Non-recursive Optical Glass v3 spec for inline Home, Library, Explore, and Search
          * chrome (`MoodFilterChips`, `Your Space` capsule, `PillSegmentedControl`, filter pills).
+         *
+         * Uses a lighter Fresnel and body-tint baseline so mood pills over dark or vibrant
+         * backgrounds stay airy and glassy rather than heavy/dark.
          */
         fun adaptiveInlineChrome(
             isLightSurface: Boolean,
             isContainer: Boolean = false,
             intensity: Float = 1f,
             blurStrength: Float = 0f,
+            depthStrength: Float = 0.55f,
         ): OpticalGlassV3Spec {
-            val scale = 0.75f + 0.35f * intensity.coerceIn(0f, 1f)
+            val scale = 0.65f + 0.45f * intensity.coerceIn(0f, 1f)
             val blur = blurStrength.coerceIn(0f, 1f)
+            val d = depthStrength.coerceIn(0f, 1f)
+            val bevelScale = 0.45f + 0.70f * d
+            val fresnelScale = 0.14f + 0.96f * d
+            val specScale = 0.36f + 0.76f * d
+            val meniscusScale = 0.30f + 0.82f * d
+            val shadowScale = 0.12f + 0.98f * d
             return ClearLens.copy(
                 blurRadius = (1.5f + 12f * blur).dp,
-                bevelWidth = if (isContainer) 10.dp else 8.dp,
-                refractionAmount = 14.dp * scale,
-                dispersion = 0.35.dp * scale,
-                frostBevelStrength = 0.06f + 0.34f * blur,
-                specularStrength = (if (isLightSurface) 1.02f else 1.16f) * (0.90f + 0.10f * scale),
-                meniscusStrength = if (isLightSurface) 0.72f else 1.06f,
-                fresnelStrength = if (isLightSurface) 0.56f else 1.02f,
-                bodyTintAlpha = if (isLightSurface) 0.10f else 0.16f,
+                bevelWidth = (if (isContainer) 9.5.dp else 7.5.dp) * bevelScale,
+                refractionAmount = 14.dp * scale * (0.55f + 0.55f * d),
+                dispersion = 0.35.dp * scale * (0.45f + 0.65f * d),
+                frostBevelStrength = (0.06f + 0.34f * blur) * (0.45f + 0.55f * d),
+                specularStrength = ((if (isLightSurface) 0.96f else 1.04f) * (0.90f + 0.10f * scale) * specScale)
+                    .coerceIn(0.22f, 1.18f),
+                meniscusStrength = (if (isLightSurface) 0.68f else 0.90f) * meniscusScale,
+                fresnelStrength = (if (isLightSurface) 0.40f else 0.56f) * fresnelScale,
+                bodyTintAlpha = if (isLightSurface) 0.08f else 0.06f,
                 tintFeather = 8.dp,
-                contactShadowOffsetY = if (isContainer) 3.dp else 2.5.dp,
-                contactShadowBlur = if (isContainer) 5.5.dp else 4.5.dp,
-                contactShadowAlpha = if (isLightSurface) 0.22f else 0.46f,
-                ambientShadowOffsetY = if (isContainer) 9.dp else 7.dp,
-                ambientShadowBlur = if (isContainer) 18.dp else 14.dp,
-                ambientShadowAlpha = if (isLightSurface) 0.14f else 0.32f,
-                causticSpillAlpha = if (isLightSurface) 0.08f else 0.18f,
+                contactShadowOffsetY = if (isContainer) 2.5.dp else 2.dp,
+                contactShadowBlur = if (isContainer) 5.dp else 4.dp,
+                contactShadowAlpha = (if (isLightSurface) 0.18f else 0.34f) * shadowScale,
+                ambientShadowOffsetY = if (isContainer) 8.dp else 6.dp,
+                ambientShadowBlur = if (isContainer) 15.dp else 12.dp,
+                ambientShadowAlpha = (if (isLightSurface) 0.12f else 0.22f) * shadowScale,
+                causticSpillAlpha = (if (isLightSurface) 0.07f else 0.14f) * shadowScale,
             )
         }
 
@@ -385,28 +417,35 @@ data class OpticalGlassV3Spec(
         fun adaptivePlayerContainer(
             intensity: Float = 1f,
             blurStrength: Float = 0f,
+            depthStrength: Float = 0.55f,
         ): OpticalGlassV3Spec {
             val scale = intensity.coerceIn(0.35f, 1.15f)
             val blur = blurStrength.coerceIn(0f, 1f)
+            val d = depthStrength.coerceIn(0f, 1f)
+            val bevelScale = 0.45f + 0.70f * d
+            val fresnelScale = 0.14f + 0.96f * d
+            val specScale = 0.36f + 0.76f * d
+            val meniscusScale = 0.30f + 0.82f * d
+            val shadowScale = 0.12f + 0.98f * d
             val blurDp = (2f + 16f * blur).dp
             return ClearLens.copy(
                 blurRadius = blurDp,
-                bevelWidth = 12.dp,
-                refractionAmount = 18.dp * scale,
-                dispersion = ClearLens.dispersion * scale,
-                frostBevelStrength = 0.06f + 0.32f * blur,
-                specularStrength = (0.95f * (0.80f + 0.20f * scale)).coerceIn(0.65f, 1.08f),
-                meniscusStrength = 0.90f + (0.62f - 0.90f) * blur,
-                fresnelStrength = 0.42f + (0.34f - 0.42f) * blur,
-                bodyTintAlpha = 0.12f,
+                bevelWidth = 12.dp * bevelScale,
+                refractionAmount = 18.dp * scale * (0.55f + 0.55f * d),
+                dispersion = ClearLens.dispersion * scale * (0.45f + 0.65f * d),
+                frostBevelStrength = (0.06f + 0.32f * blur) * (0.45f + 0.55f * d),
+                specularStrength = (0.95f * (0.80f + 0.20f * scale) * specScale).coerceIn(0.22f, 1.08f),
+                meniscusStrength = (0.90f + (0.62f - 0.90f) * blur) * meniscusScale,
+                fresnelStrength = (0.42f + (0.34f - 0.42f) * blur) * fresnelScale,
+                bodyTintAlpha = 0.09f,
                 tintFeather = 13.dp,
                 contactShadowOffsetY = 3.dp,
-                contactShadowBlur = 6.dp,
-                contactShadowAlpha = 0.38f,
-                ambientShadowOffsetY = 10.dp,
-                ambientShadowBlur = 22.dp,
-                ambientShadowAlpha = 0.26f,
-                causticSpillAlpha = 0.14f,
+                contactShadowBlur = 5.5.dp,
+                contactShadowAlpha = 0.34f * shadowScale,
+                ambientShadowOffsetY = 9.dp,
+                ambientShadowBlur = 18.dp,
+                ambientShadowAlpha = 0.22f * shadowScale,
+                causticSpillAlpha = 0.12f * shadowScale,
             )
         }
     }

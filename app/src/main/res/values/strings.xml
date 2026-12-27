@@ -1457,9 +1457,16 @@
     <string name="surface_style_liquid_glass">Liquid Glass</string>
     <string name="surface_style_frost">Frost</string>
     <string name="surface_style_solid">Solid</string>
+    <string name="surface_style_og_chordplay">OG ChordPlay</string>
     <string name="surface_style_liquid_glass_desc">Optical lens refraction, blur, and specular highlights across glass surfaces</string>
-    <string name="surface_style_frost_desc">Smooth diffused frosted acrylic blur with subtle specular rims</string>
-    <string name="surface_style_solid_desc">Crisp matte high-contrast surfaces with minimal GPU overhead</string>
+    <string name="surface_style_frost_desc">Smooth diffused frosted acrylic blur without heavy borders</string>
+    <string name="surface_style_solid_desc">Rich matte artwork-tinted surfaces with crisp readability</string>
+    <string name="surface_style_og_chordplay_desc">Classic artwork-tinted ChordPlay surfaces and signature two-tone player</string>
+    <string name="surface_style_sync_now_playing">Sync to Now Playing</string>
+    <string name="surface_style_sync_now_playing_desc">Use the same surface style on the Now Playing screen</string>
+    <string name="now_playing_surface_style">Now Playing Surface</string>
+    <string name="glass_depth">Glass Depth</string>
+    <string name="glass_depth_subtitle" formatted="false">0% subtle flat glass to 100% bold 3D bevel and shadow</string>
     <string name="surface_style_unavailable">Optical glass requires Android 12+; falling back to Frost</string>
     <string name="surface_style_blur_reduced">Reduce dynamic blur is enabled — showing matte solid surfaces</string>
     <string name="frost_blur_intensity">Frost blur intensity</string>

@@ -12,6 +12,8 @@ package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.components.ChordPlaySlider
 import com.music.bitchord.ui.components.WinterSantaHatOverlay
+import com.music.bitchord.ui.haptics.Haptic
+import com.music.bitchord.ui.haptics.rememberHaptics
 
 import android.content.Context
 import android.content.Intent
@@ -31,6 +33,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -727,12 +731,14 @@ internal fun SettingsGroup(
         val cardModifier = if (useGlassV3) {
             val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
             val v3Blur by AppSettings.opticalGlassV3Blur.collectAsStateWithLifecycle()
+            val v3Depth by AppSettings.opticalGlassV3Depth.collectAsStateWithLifecycle()
             val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-            val spec = remember(isLightSurface, intensity, v3Blur) {
+            val spec = remember(isLightSurface, intensity, v3Blur, v3Depth) {
                 OpticalGlassV3Spec.adaptiveFrostedCapsule(
                     isLightSurface = isLightSurface,
                     intensity = intensity,
                     blurStrength = v3Blur,
+                    depthStrength = v3Depth,
                 )
             }
             val scrim = if (isLightSurface) {
@@ -1015,5 +1021,62 @@ internal fun DestructiveRow(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.primary,
         )
+    }
+}
+
+/**
+ * Horizontally scrollable pill selector for 5-option [com.music.bitchord.data.settings.SurfaceStyle]
+ * lists so labels like "Liquid Glass", "Glass v3", and "OG ChordPlay" never truncate on narrow screens.
+ */
+@Composable
+internal fun SurfaceStyleChipRow(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberHaptics()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        itemsIndexed(options) { index, label ->
+            val selected = index == selectedIndex
+            val containerColor = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else if (isDark) {
+                Color.White.copy(alpha = 0.08f)
+            } else {
+                Color.Black.copy(alpha = 0.06f)
+            }
+            val contentColor = if (selected) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(containerColor, CircleShape)
+                    .clickable {
+                        if (!selected) {
+                            haptics.play(Haptic.Select)
+                            onSelect(index)
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = contentColor,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }

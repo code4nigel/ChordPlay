@@ -130,6 +130,7 @@ internal fun resolveCollapsedDockSurfaceTint(
         SurfaceStyle.OPTICAL_GLASS_V3,
         -> if (isLightSurface) Color(0xFFFAFAFA) else Color(0xFF121212)
         SurfaceStyle.FROST,
+        SurfaceStyle.OG_CHORDPLAY,
         SurfaceStyle.SOLID,
         -> if (isLightSurface) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
     }
@@ -137,7 +138,9 @@ internal fun resolveCollapsedDockSurfaceTint(
         SurfaceStyle.LIQUID_GLASS,
         SurfaceStyle.OPTICAL_GLASS_V3,
         -> if (isLightSurface) 0.12f else 0.20f
-        SurfaceStyle.FROST -> if (isLightSurface) 0.10f else 0.16f
+        SurfaceStyle.FROST,
+        SurfaceStyle.OG_CHORDPLAY,
+        -> if (isLightSurface) 0.10f else 0.16f
         SurfaceStyle.SOLID -> if (isLightSurface) 0.08f else 0.12f
     }
     return lerpColor(base, accent, fraction)

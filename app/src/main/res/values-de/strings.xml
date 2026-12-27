@@ -2107,4 +2107,11 @@ Durch das Aktivieren stimmst du diesen Bedingungen zu.</string>
         <item quantity="one">%d Titel</item>
         <item quantity="other">%d Titel</item>
     </plurals>
+    <string name="surface_style_og_chordplay">OG ChordPlay</string>
+    <string name="surface_style_og_chordplay_desc">Classic artwork-tinted ChordPlay surfaces and signature two-tone player</string>
+    <string name="surface_style_sync_now_playing">Sync to Now Playing</string>
+    <string name="surface_style_sync_now_playing_desc">Use the same surface style on the Now Playing screen</string>
+    <string name="now_playing_surface_style">Now Playing Surface</string>
+    <string name="glass_depth">Glass Depth</string>
+    <string name="glass_depth_subtitle" formatted="false">0% subtle flat glass to 100% bold 3D bevel and shadow</string>
 </resources>

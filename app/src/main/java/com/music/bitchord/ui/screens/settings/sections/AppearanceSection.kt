@@ -156,9 +156,12 @@ fun AppearanceSection(
     val playerWaveStyle by AppSettings.playerWaveStyle.collectAsStateWithLifecycle()
     val dockStyle by AppSettings.dockStyle.collectAsStateWithLifecycle()
     val surfaceStyle by AppSettings.surfaceStyle.collectAsStateWithLifecycle()
+    val syncSurfaceStyleToNowPlaying by AppSettings.syncSurfaceStyleToNowPlaying.collectAsStateWithLifecycle()
+    val nowPlayingSurfaceStyle by AppSettings.nowPlayingSurfaceStyle.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val liquidGlassIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
     val opticalGlassV3Blur by AppSettings.opticalGlassV3Blur.collectAsStateWithLifecycle()
+    val opticalGlassV3Depth by AppSettings.opticalGlassV3Depth.collectAsStateWithLifecycle()
     val adaptiveDockBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
     val speedDialWidgetStyle by AppSettings.speedDialWidgetStyle.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
@@ -262,11 +265,16 @@ fun AppearanceSection(
             stringResource(R.string.surface_style_liquid_glass),
             stringResource(R.string.surface_style_frost),
             stringResource(R.string.surface_style_solid),
+            stringResource(R.string.surface_style_og_chordplay),
+            stringResource(R.string.surface_style_sync_now_playing),
+            stringResource(R.string.now_playing_surface_style),
             stringResource(R.string.glass_intensity),
+            stringResource(R.string.glass_depth),
             stringResource(R.string.frost_blur_intensity),
             stringResource(R.string.frost_blur_intensity_subtitle),
             "surface", "surface style", "liquid", "glass", "glass v3", "optical",
-            "frost", "frosted", "acrylic", "solid", "matte", "blur", "blur strength",
+            "frost", "frosted", "acrylic", "solid", "matte", "og", "chordplay",
+            "sync", "now playing", "depth", "bevel", "blur", "blur strength",
             "intensity", "refraction",
         )
         val showDockSection = showSurfaceStyle || showDockStyle || showNavTabs || showKeepScreenOn
@@ -684,6 +692,14 @@ fun AppearanceSection(
                 }
 
                 if (showSurfaceStyle) {
+                    val activeNowPlayingStyle = if (syncSurfaceStyleToNowPlaying) surfaceStyle else nowPlayingSurfaceStyle
+                    val anyLiquidLike = surfaceStyle.isLiquidLike || activeNowPlayingStyle.isLiquidLike
+                    val anyGlassV3 = surfaceStyle == SurfaceStyle.OPTICAL_GLASS_V3 ||
+                        activeNowPlayingStyle == SurfaceStyle.OPTICAL_GLASS_V3
+                    val anyFrost = surfaceStyle == SurfaceStyle.FROST ||
+                        activeNowPlayingStyle == SurfaceStyle.FROST ||
+                        (anyLiquidLike && !liquidGlassSupported)
+
                     val surfaceStyleSubtitle = when {
                         reduceDynamicBlur -> stringResource(R.string.surface_style_blur_reduced)
                         surfaceStyle.isLiquidLike && !liquidGlassSupported ->
@@ -695,7 +711,7 @@ fun AppearanceSection(
                         title = stringResource(R.string.surface_style),
                         subtitle = surfaceStyleSubtitle,
                     )
-                    SegmentedControl(
+                    SurfaceStyleChipRow(
                         options = SurfaceStyle.entries.map { it.localizedLabel() },
                         selectedIndex = SurfaceStyle.entries.indexOf(surfaceStyle),
                         onSelect = { index ->
@@ -704,8 +720,43 @@ fun AppearanceSection(
                         modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
                     )
 
+                    SettingsRow(
+                        icon = Icons.Rounded.Link,
+                        title = stringResource(R.string.surface_style_sync_now_playing),
+                        subtitle = stringResource(R.string.surface_style_sync_now_playing_desc),
+                        trailing = {
+                            IosSwitch(
+                                checked = syncSurfaceStyleToNowPlaying,
+                                onCheckedChange = AppSettings::setSyncSurfaceStyleToNowPlaying,
+                            )
+                        },
+                        onClick = { AppSettings.setSyncSurfaceStyleToNowPlaying(!syncSurfaceStyleToNowPlaying) },
+                    )
+
                     AnimatedVisibility(
-                        visible = surfaceStyle.isLiquidLike && liquidGlassSupported && !reduceDynamicBlur,
+                        visible = !syncSurfaceStyleToNowPlaying,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SettingsRow(
+                                icon = Icons.Rounded.Palette,
+                                title = stringResource(R.string.now_playing_surface_style),
+                                subtitle = nowPlayingSurfaceStyle.localizedDescription(),
+                            )
+                            SurfaceStyleChipRow(
+                                options = SurfaceStyle.entries.map { it.localizedLabel() },
+                                selectedIndex = SurfaceStyle.entries.indexOf(nowPlayingSurfaceStyle),
+                                onSelect = { index ->
+                                    AppSettings.setNowPlayingSurfaceStyle(SurfaceStyle.entries[index])
+                                },
+                                modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = anyLiquidLike && liquidGlassSupported && !reduceDynamicBlur,
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically(),
                     ) {
@@ -740,7 +791,7 @@ fun AppearanceSection(
                     }
 
                     AnimatedVisibility(
-                        visible = surfaceStyle == SurfaceStyle.OPTICAL_GLASS_V3 && liquidGlassSupported && !reduceDynamicBlur,
+                        visible = anyGlassV3 && liquidGlassSupported && !reduceDynamicBlur,
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically(),
                     ) {
@@ -749,6 +800,37 @@ fun AppearanceSection(
                                 .fillMaxWidth()
                                 .padding(start = TEXT_INSET, end = ROW_INSET, top = 2.dp, bottom = 12.dp),
                         ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.glass_depth),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.glass_depth_subtitle),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    text = "${(opticalGlassV3Depth * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            ChordPlaySlider(
+                                value = opticalGlassV3Depth,
+                                onValueChange = AppSettings::setOpticalGlassV3Depth,
+                                valueRange = 0f..1f,
+                            )
+                            Spacer(Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -783,7 +865,7 @@ fun AppearanceSection(
                     }
 
                     AnimatedVisibility(
-                        visible = (surfaceStyle == SurfaceStyle.FROST || (surfaceStyle.isLiquidLike && !liquidGlassSupported)) && !reduceDynamicBlur,
+                        visible = anyFrost && !reduceDynamicBlur,
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically(),
                     ) {

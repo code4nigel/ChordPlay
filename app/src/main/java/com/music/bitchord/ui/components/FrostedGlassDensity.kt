@@ -30,7 +30,9 @@ internal fun rememberFrostedGlassDensity(): Float {
         SurfaceStyle.LIQUID_GLASS,
         SurfaceStyle.OPTICAL_GLASS_V3,
         -> (0.65f + 0.55f * liquidIntensity).coerceIn(0.55f, 1.25f)
-        SurfaceStyle.FROST -> (0.78f + 0.40f * frostIntensity).coerceIn(0.65f, 1.18f)
+        SurfaceStyle.FROST,
+        SurfaceStyle.OG_CHORDPLAY,
+        -> (0.78f + 0.40f * frostIntensity).coerceIn(0.65f, 1.18f)
         SurfaceStyle.SOLID -> 1f
     }
 }

@@ -240,7 +240,9 @@ fun FloatingBottomBar(
                 when (effectiveStyle) {
                     SurfaceStyle.SOLID -> Modifier
                         .solidSurface(shape = pillShape, color = container)
-                    SurfaceStyle.FROST -> Modifier
+                    SurfaceStyle.FROST,
+                    SurfaceStyle.OG_CHORDPLAY,
+                    -> Modifier
                         .liquidGlass(shape = pillShape, hazeStateOverride = hazeState)
                     SurfaceStyle.LIQUID_GLASS -> Modifier
                         .liquidGlass(shape = pillShape)

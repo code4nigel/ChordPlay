@@ -16,13 +16,14 @@ class OpticalGlassV3SpecTest {
             intensity = 0.2f,
             blurStrength = 0.26f,
             isTopBar = true,
+            depthStrength = 0.55f,
         )
 
         assertEquals(OpticalGlassV3Mode.ClearLens, spec.mode)
-        assertEquals(7.dp, spec.bevelWidth)
-        assertTrue("Expected specularStrength >= 0.82f, got ${spec.specularStrength}", spec.specularStrength >= 0.82f)
-        assertTrue("Expected fresnelStrength >= 0.80f, got ${spec.fresnelStrength}", spec.fresnelStrength >= 0.80f)
-        assertTrue("Expected refractionAmount > 10.dp, got ${spec.refractionAmount}", spec.refractionAmount > 10.dp)
+        assertTrue("Expected bevelWidth in 5..8.dp, got ${spec.bevelWidth}", spec.bevelWidth in 5.dp..8.dp)
+        assertTrue("Expected specularStrength >= 0.70f, got ${spec.specularStrength}", spec.specularStrength >= 0.70f)
+        assertTrue("Expected fresnelStrength in 0.45f..0.75f, got ${spec.fresnelStrength}", spec.fresnelStrength in 0.45f..0.75f)
+        assertTrue("Expected refractionAmount > 8.dp, got ${spec.refractionAmount}", spec.refractionAmount > 8.dp)
         assertEquals(1.0f, spec.backdropScale, 0.001f)
     }
 
@@ -33,38 +34,39 @@ class OpticalGlassV3SpecTest {
             intensity = 0.2f,
             blurStrength = 0.26f,
             isTopBar = false,
+            depthStrength = 0.55f,
         )
 
         assertEquals(OpticalGlassV3Mode.ClearLens, spec.mode)
-        assertEquals(8.5.dp, spec.bevelWidth)
-        assertTrue(spec.specularStrength >= 0.82f)
-        assertTrue(spec.fresnelStrength >= 0.80f)
-        assertTrue(spec.refractionAmount > 10.dp)
+        assertTrue("Expected bevelWidth in 6..9.dp, got ${spec.bevelWidth}", spec.bevelWidth in 6.dp..9.dp)
+        assertTrue(spec.specularStrength >= 0.70f)
+        assertTrue(spec.fresnelStrength in 0.45f..0.75f)
+        assertTrue(spec.refractionAmount > 8.dp)
     }
 
     @Test
     fun adaptivePlayerCard_usesFrostedCapsuleWithReadableBlur() {
-        val spec = OpticalGlassV3Spec.adaptivePlayerCard(intensity = 0.2f, blurStrength = 0.5f)
+        val spec = OpticalGlassV3Spec.adaptivePlayerCard(intensity = 0.2f, blurStrength = 0.5f, depthStrength = 0.55f)
 
         assertEquals(OpticalGlassV3Mode.FrostedCapsule, spec.mode)
         assertTrue("Expected card blur >= 12.dp, got ${spec.blurRadius}", spec.blurRadius >= 12.dp)
-        assertEquals(11.dp, spec.bevelWidth)
+        assertTrue("Expected card bevelWidth in 8..12.dp, got ${spec.bevelWidth}", spec.bevelWidth in 8.dp..12.dp)
         assertEquals(0.66f, spec.backdropScale, 0.001f)
-        assertTrue(spec.frostBevelStrength >= 0.42f)
+        assertTrue(spec.frostBevelStrength >= 0.30f)
         assertTrue(spec.contactShadowAlpha > 0f && spec.ambientShadowAlpha > 0f)
     }
 
     @Test
     fun adaptiveInlineChrome_darkAndLightModes_haveDistinctValidOptics() {
-        val darkPill = OpticalGlassV3Spec.adaptiveInlineChrome(isLightSurface = false, isContainer = false, intensity = 0.2f)
-        val lightPill = OpticalGlassV3Spec.adaptiveInlineChrome(isLightSurface = true, isContainer = false, intensity = 0.2f)
-        val darkContainer = OpticalGlassV3Spec.adaptiveInlineChrome(isLightSurface = false, isContainer = true, intensity = 0.5f)
+        val darkPill = OpticalGlassV3Spec.adaptiveInlineChrome(isLightSurface = false, isContainer = false, intensity = 0.2f, depthStrength = 0.55f)
+        val lightPill = OpticalGlassV3Spec.adaptiveInlineChrome(isLightSurface = true, isContainer = false, intensity = 0.2f, depthStrength = 0.55f)
+        val darkContainer = OpticalGlassV3Spec.adaptiveInlineChrome(isLightSurface = false, isContainer = true, intensity = 0.5f, depthStrength = 0.55f)
 
-        assertEquals(8.dp, darkPill.bevelWidth)
-        assertEquals(10.dp, darkContainer.bevelWidth)
-        assertTrue(darkPill.specularStrength >= 0.85f)
-        assertTrue(lightPill.specularStrength >= 0.80f)
+        assertTrue(darkContainer.bevelWidth > darkPill.bevelWidth)
+        assertTrue(darkPill.specularStrength >= 0.70f)
+        assertTrue(lightPill.specularStrength >= 0.65f)
         assertTrue(darkPill.fresnelStrength > lightPill.fresnelStrength)
+        assertTrue(darkPill.fresnelStrength < 0.45f)
         assertTrue(darkPill.contactShadowAlpha > lightPill.contactShadowAlpha)
     }
 }

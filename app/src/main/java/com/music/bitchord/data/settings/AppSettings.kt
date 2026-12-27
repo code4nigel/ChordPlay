@@ -305,6 +305,7 @@ enum class SurfaceStyle(val label: String) {
     OPTICAL_GLASS_V3("Optical Glass v3"),
     FROST("Frost"),
     SOLID("Solid"),
+    OG_CHORDPLAY("OG ChordPlay"),
     ;
 
     /** True for optical refraction styles that require backdrop capture. */
@@ -764,10 +765,16 @@ object AppSettings {
     val speedDialWidgetStyle = MutableStateFlow(SpeedDialWidgetStyle.FROSTED_GLASS)
     /** Global glass/material style for dock, mini-player, top bar, sheets, alerts, and menus. */
     val surfaceStyle = MutableStateFlow(SurfaceStyle.FROST)
+    /** When true, Now Playing uses [surfaceStyle]; when false, it uses [nowPlayingSurfaceStyle]. */
+    val syncSurfaceStyleToNowPlaying = MutableStateFlow(true)
+    /** Independent surface style for Now Playing when [syncSurfaceStyleToNowPlaying] is false. */
+    val nowPlayingSurfaceStyle = MutableStateFlow(SurfaceStyle.FROST)
     val adaptiveDockBlurIntensity = MutableStateFlow(DEFAULT_ADAPTIVE_DOCK_BLUR_INTENSITY)
     val liquidGlass = MutableStateFlow(false)
     val liquidGlassIntensity = MutableStateFlow(0.75f)
     val opticalGlassV3Blur = MutableStateFlow(0f)
+    /** Controls Optical Glass v3 bevel/emboss thickness, Fresnel edge darkening, specular boldness, and shadow weight. */
+    val opticalGlassV3Depth = MutableStateFlow(DEFAULT_OPTICAL_GLASS_V3_DEPTH)
 
     /** Blurs unfocused lyric lines, keeping the active line sharp. */
     val lyricsBlur = MutableStateFlow(true)
@@ -1466,6 +1473,10 @@ object AppSettings {
             prefs.edit().putString(KEY_SURFACE_STYLE, migrated.name).apply()
         }
         surfaceStyle.value = migratedSurfaceStyle
+        syncSurfaceStyleToNowPlaying.value = prefs.getBoolean(KEY_SYNC_SURFACE_STYLE_TO_NOW_PLAYING, true)
+        nowPlayingSurfaceStyle.value = prefs.getString(KEY_NOW_PLAYING_SURFACE_STYLE, null)?.let {
+            runCatching { SurfaceStyle.valueOf(it) }.getOrNull()
+        } ?: migratedSurfaceStyle
         liquidGlass.value = migratedSurfaceStyle.isLiquidLike
         adaptiveDockBlurIntensity.value = prefs.getFloat(
             KEY_ADAPTIVE_DOCK_BLUR_INTENSITY,
@@ -1473,6 +1484,10 @@ object AppSettings {
         ).coerceIn(0f, 1f)
         liquidGlassIntensity.value = prefs.getFloat(KEY_LIQUID_GLASS_INTENSITY, 0.75f).coerceIn(0.1f, 1f)
         opticalGlassV3Blur.value = prefs.getFloat(KEY_OPTICAL_GLASS_V3_BLUR, 0f).coerceIn(0f, 1f)
+        opticalGlassV3Depth.value = prefs.getFloat(
+            KEY_OPTICAL_GLASS_V3_DEPTH,
+            DEFAULT_OPTICAL_GLASS_V3_DEPTH,
+        ).coerceIn(0f, 1f)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = 0
         if (prefs.contains(KEY_LYRICS_OFFSET_MS)) {
@@ -2864,6 +2879,27 @@ object AppSettings {
         val clamped = value.coerceIn(0f, 1f)
         opticalGlassV3Blur.value = clamped
         prefs.edit().putFloat(KEY_OPTICAL_GLASS_V3_BLUR, clamped).apply()
+    }
+
+    fun setOpticalGlassV3Depth(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        opticalGlassV3Depth.value = clamped
+        prefs.edit().putFloat(KEY_OPTICAL_GLASS_V3_DEPTH, clamped).apply()
+    }
+
+    fun setSyncSurfaceStyleToNowPlaying(value: Boolean) {
+        syncSurfaceStyleToNowPlaying.value = value
+        val editor = prefs.edit().putBoolean(KEY_SYNC_SURFACE_STYLE_TO_NOW_PLAYING, value)
+        if (!value && !prefs.contains(KEY_NOW_PLAYING_SURFACE_STYLE)) {
+            nowPlayingSurfaceStyle.value = surfaceStyle.value
+            editor.putString(KEY_NOW_PLAYING_SURFACE_STYLE, surfaceStyle.value.name)
+        }
+        editor.apply()
+    }
+
+    fun setNowPlayingSurfaceStyle(value: SurfaceStyle) {
+        nowPlayingSurfaceStyle.value = value
+        prefs.edit().putString(KEY_NOW_PLAYING_SURFACE_STYLE, value.name).apply()
     }
 
     fun setHighPerformanceMode(value: Boolean) {
@@ -4516,12 +4552,16 @@ object AppSettings {
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_SURFACE_STYLE = "surface_style"
+    private const val KEY_SYNC_SURFACE_STYLE_TO_NOW_PLAYING = "sync_surface_style_to_now_playing"
+    private const val KEY_NOW_PLAYING_SURFACE_STYLE = "now_playing_surface_style"
     private const val KEY_DOCK_STYLE = "dock_style"
     private const val KEY_PREVIOUS_DOCK_STYLE = "previous_non_liquid_dock_style"
     private const val KEY_ADAPTIVE_DOCK_BLUR_INTENSITY = "adaptive_dock_blur_intensity"
     const val DEFAULT_ADAPTIVE_DOCK_BLUR_INTENSITY = 0.60f
     private const val KEY_LIQUID_GLASS_INTENSITY = "liquid_glass_intensity"
     private const val KEY_OPTICAL_GLASS_V3_BLUR = "optical_glass_v3_blur"
+    private const val KEY_OPTICAL_GLASS_V3_DEPTH = "optical_glass_v3_depth"
+    const val DEFAULT_OPTICAL_GLASS_V3_DEPTH = 0.55f
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -93,6 +94,7 @@ import com.music.bitchord.data.settings.CoverAnimationMode
 import com.music.bitchord.data.settings.OrderedToggle
 import com.music.bitchord.data.settings.PlayerLayoutMode
 import com.music.bitchord.data.settings.PlayerOptionsStyle
+import com.music.bitchord.ui.screens.SurfaceStyleChipRow
 import com.music.bitchord.data.settings.ProgressBarStyle
 import com.music.bitchord.data.settings.SurfaceStyle
 import com.music.bitchord.ui.components.ChordPlaySlider
@@ -142,7 +144,10 @@ fun PlayerCustomizeSheet(
     val initialNeonWaveStrokeWidthDp = remember { AppSettings.neonWaveStrokeWidthDp.value }
     val initialPlayerLayoutMode = remember { AppSettings.playerLayoutMode.value }
     val initialSurfaceStyle = remember { AppSettings.surfaceStyle.value }
+    val initialSyncSurfaceToNowPlaying = remember { AppSettings.syncSurfaceStyleToNowPlaying.value }
+    val initialNowPlayingSurfaceStyle = remember { AppSettings.nowPlayingSurfaceStyle.value }
     val initialOpticalGlassV3Blur = remember { AppSettings.opticalGlassV3Blur.value }
+    val initialOpticalGlassV3Depth = remember { AppSettings.opticalGlassV3Depth.value }
     val initialPlayerOptionsStyle = remember { AppSettings.playerOptionsStyle.value }
     val initialCoverAnimation = remember { AppSettings.coverAnimation.value }
     val initialHideLyricsPreview = remember { AppSettings.hideLyricsPreview.value }
@@ -163,7 +168,10 @@ fun PlayerCustomizeSheet(
     var draftNeonWaveStrokeWidthDp by remember { mutableStateOf(initialNeonWaveStrokeWidthDp) }
     var draftPlayerLayoutMode by remember { mutableStateOf(initialPlayerLayoutMode) }
     var draftSurfaceStyle by remember { mutableStateOf(initialSurfaceStyle) }
+    var draftSyncSurfaceToNowPlaying by remember { mutableStateOf(initialSyncSurfaceToNowPlaying) }
+    var draftNowPlayingSurfaceStyle by remember { mutableStateOf(initialNowPlayingSurfaceStyle) }
     var draftOpticalGlassV3Blur by remember { mutableStateOf(initialOpticalGlassV3Blur) }
+    var draftOpticalGlassV3Depth by remember { mutableStateOf(initialOpticalGlassV3Depth) }
     var draftPlayerOptionsStyle by remember { mutableStateOf(initialPlayerOptionsStyle) }
     var draftCoverAnimation by remember { mutableStateOf(initialCoverAnimation) }
     var draftHideLyricsPreview by remember { mutableStateOf(initialHideLyricsPreview) }
@@ -208,8 +216,17 @@ fun PlayerCustomizeSheet(
         if (draftSurfaceStyle != initialSurfaceStyle) {
             AppSettings.setSurfaceStyle(draftSurfaceStyle)
         }
+        if (draftSyncSurfaceToNowPlaying != initialSyncSurfaceToNowPlaying) {
+            AppSettings.setSyncSurfaceStyleToNowPlaying(draftSyncSurfaceToNowPlaying)
+        }
+        if (draftNowPlayingSurfaceStyle != initialNowPlayingSurfaceStyle) {
+            AppSettings.setNowPlayingSurfaceStyle(draftNowPlayingSurfaceStyle)
+        }
         if (draftOpticalGlassV3Blur != initialOpticalGlassV3Blur) {
             AppSettings.setOpticalGlassV3Blur(draftOpticalGlassV3Blur)
+        }
+        if (draftOpticalGlassV3Depth != initialOpticalGlassV3Depth) {
+            AppSettings.setOpticalGlassV3Depth(draftOpticalGlassV3Depth)
         }
         if (draftPlayerOptionsStyle != initialPlayerOptionsStyle) {
             AppSettings.setPlayerOptionsStyle(draftPlayerOptionsStyle)
@@ -537,6 +554,13 @@ fun PlayerCustomizeSheet(
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
                 RowDivider()
+                val activeDraftNowPlayingStyle = if (draftSyncSurfaceToNowPlaying) {
+                    draftSurfaceStyle
+                } else {
+                    draftNowPlayingSurfaceStyle
+                }
+                val anyDraftGlassV3 = draftSurfaceStyle == SurfaceStyle.OPTICAL_GLASS_V3 ||
+                    activeDraftNowPlayingStyle == SurfaceStyle.OPTICAL_GLASS_V3
                 val surfaceStyleSubtitle = when {
                     reduceDynamicBlur -> stringResource(R.string.surface_style_blur_reduced)
                     draftSurfaceStyle.isLiquidLike && !liquidGlassSupported ->
@@ -548,14 +572,45 @@ fun PlayerCustomizeSheet(
                     title = stringResource(R.string.surface_style),
                     subtitle = surfaceStyleSubtitle,
                 )
-                SegmentedControl(
+                SurfaceStyleChipRow(
                     options = SurfaceStyle.entries.map { it.localizedLabel() },
                     selectedIndex = SurfaceStyle.entries.indexOf(draftSurfaceStyle),
                     onSelect = { draftSurfaceStyle = SurfaceStyle.entries[it] },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
                 )
+                SettingsRow(
+                    icon = Icons.Rounded.Tune,
+                    title = stringResource(R.string.surface_style_sync_now_playing),
+                    subtitle = stringResource(R.string.surface_style_sync_now_playing_desc),
+                    trailing = {
+                        IosSwitch(
+                            checked = draftSyncSurfaceToNowPlaying,
+                            onCheckedChange = { draftSyncSurfaceToNowPlaying = it },
+                        )
+                    },
+                    onClick = { draftSyncSurfaceToNowPlaying = !draftSyncSurfaceToNowPlaying },
+                )
                 AnimatedVisibility(
-                    visible = draftSurfaceStyle == SurfaceStyle.OPTICAL_GLASS_V3 &&
+                    visible = !draftSyncSurfaceToNowPlaying,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsRow(
+                            icon = Icons.Rounded.WaterDrop,
+                            title = stringResource(R.string.now_playing_surface_style),
+                            subtitle = draftNowPlayingSurfaceStyle.localizedDescription(),
+                        )
+                        SurfaceStyleChipRow(
+                            options = SurfaceStyle.entries.map { it.localizedLabel() },
+                            selectedIndex = SurfaceStyle.entries.indexOf(draftNowPlayingSurfaceStyle),
+                            onSelect = { draftNowPlayingSurfaceStyle = SurfaceStyle.entries[it] },
+                            modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = anyDraftGlassV3 &&
                         liquidGlassSupported && !reduceDynamicBlur,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
@@ -565,6 +620,37 @@ fun PlayerCustomizeSheet(
                             .fillMaxWidth()
                             .padding(start = ROW_INSET, end = ROW_INSET, top = 2.dp, bottom = 12.dp),
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.glass_depth),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(R.string.glass_depth_subtitle),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = "${(draftOpticalGlassV3Depth * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        ChordPlaySlider(
+                            value = draftOpticalGlassV3Depth,
+                            onValueChange = { draftOpticalGlassV3Depth = it },
+                            valueRange = 0f..1f,
+                        )
+                        Spacer(Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

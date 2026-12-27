@@ -213,17 +213,21 @@ fun LibrarySourceSwitcher(
         SurfaceStyle.LIQUID_GLASS,
         SurfaceStyle.OPTICAL_GLASS_V3,
         -> glassContentColor()
-        SurfaceStyle.FROST, SurfaceStyle.SOLID -> MaterialTheme.colorScheme.onSurface
+        SurfaceStyle.FROST,
+        SurfaceStyle.OG_CHORDPLAY,
+        SurfaceStyle.SOLID,
+        -> MaterialTheme.colorScheme.onSurface
     }
     val resolvedHaze = hazeState ?: LocalAppHazeState.current
 
     val pillSurfaceModifier = when (effectiveStyle) {
         SurfaceStyle.LIQUID_GLASS -> Modifier
             .liquidGlass(shape = pillShape, castsShadow = true)
-            .border(1.dp, rimBrush, pillShape)
         SurfaceStyle.OPTICAL_GLASS_V3 -> Modifier
             .liquidGlass(shape = pillShape, castsShadow = true)
-        SurfaceStyle.FROST -> Modifier
+        SurfaceStyle.FROST,
+        SurfaceStyle.OG_CHORDPLAY,
+        -> Modifier
             .liquidGlass(shape = pillShape, hazeStateOverride = resolvedHaze, castsShadow = true)
         SurfaceStyle.SOLID -> Modifier
             .solidSurface(shape = pillShape, color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp))
@@ -402,7 +406,10 @@ internal fun LibrarySourceDropdownPopup(
         SurfaceStyle.LIQUID_GLASS,
         SurfaceStyle.OPTICAL_GLASS_V3,
         -> glassContentColor()
-        SurfaceStyle.FROST, SurfaceStyle.SOLID -> MaterialTheme.colorScheme.onSurface
+        SurfaceStyle.FROST,
+        SurfaceStyle.OG_CHORDPLAY,
+        SurfaceStyle.SOLID,
+        -> MaterialTheme.colorScheme.onSurface
     }
     val secondaryInk = primaryInk.copy(alpha = 0.62f)
 
@@ -410,10 +417,11 @@ internal fun LibrarySourceDropdownPopup(
         SurfaceStyle.LIQUID_GLASS -> Modifier
             .shadow(elevation = 16.dp, shape = panelShape, clip = false)
             .liquidGlass(shape = panelShape, surfaceTintOverride = menuColor, castsShadow = true)
-            .border(width = 1.dp, brush = rimBrush, shape = panelShape)
         SurfaceStyle.OPTICAL_GLASS_V3 -> Modifier
             .liquidGlass(shape = panelShape, surfaceTintOverride = menuColor, castsShadow = true)
-        SurfaceStyle.FROST -> Modifier
+        SurfaceStyle.FROST,
+        SurfaceStyle.OG_CHORDPLAY,
+        -> Modifier
             .shadow(elevation = 14.dp, shape = panelShape, clip = false)
             .liquidGlass(
                 shape = panelShape,

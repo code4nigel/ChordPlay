@@ -165,6 +165,59 @@ class DockAndAudioLiquidGlassPolicyTest {
                 reduceDynamicBlur = false,
             ),
         )
+        assertEquals(
+            SurfaceStyle.OG_CHORDPLAY,
+            resolveEffectiveSurfaceStyle(
+                selected = SurfaceStyle.OG_CHORDPLAY,
+                glassSupported = false,
+                reduceDynamicBlur = true,
+            ),
+        )
+    }
+
+    @Test
+    fun solidArtworkFillPreservesHueAndClampsLuminanceForWhiteInk() {
+        val brightYellow = Color(0xFFFFE066)
+        val inactiveFill = resolveArtworkSolidFill(accentColor = brightYellow, active = false)
+        val activeFill = resolveArtworkSolidFill(accentColor = brightYellow, active = true)
+
+        assertTrue(
+            "Inactive yellow fill should stay warm (R > B), got $inactiveFill",
+            inactiveFill.red > inactiveFill.blue * 1.6f,
+        )
+        assertTrue(
+            "Inactive yellow fill luminance should stay readable for white ink, got ${inactiveFill.luminance()}",
+            inactiveFill.luminance() in 0.12f..0.28f,
+        )
+        assertTrue(
+            "Active yellow fill should be brighter than inactive fill",
+            activeFill.luminance() > inactiveFill.luminance(),
+        )
+    }
+
+    @Test
+    fun glassV3DepthSliderScalesBevelFresnelSpecularAndShadows() {
+        val flat = com.music.bitchord.ui.components.glassv3.OpticalGlassV3Spec.adaptiveInlineChrome(
+            isLightSurface = false,
+            depthStrength = 0f,
+        )
+        val balanced = com.music.bitchord.ui.components.glassv3.OpticalGlassV3Spec.adaptiveInlineChrome(
+            isLightSurface = false,
+            depthStrength = 0.55f,
+        )
+        val bold = com.music.bitchord.ui.components.glassv3.OpticalGlassV3Spec.adaptiveInlineChrome(
+            isLightSurface = false,
+            depthStrength = 1f,
+        )
+
+        assertTrue(flat.bevelWidth < balanced.bevelWidth && balanced.bevelWidth < bold.bevelWidth)
+        assertTrue(flat.fresnelStrength < balanced.fresnelStrength && balanced.fresnelStrength < bold.fresnelStrength)
+        assertTrue(flat.specularStrength < balanced.specularStrength && balanced.specularStrength < bold.specularStrength)
+        assertTrue(flat.ambientShadowAlpha < balanced.ambientShadowAlpha && balanced.ambientShadowAlpha < bold.ambientShadowAlpha)
+        assertTrue(
+            "Default Home mode pill Fresnel should stay airy (< 0.45), got ${balanced.fresnelStrength}",
+            balanced.fresnelStrength < 0.45f,
+        )
     }
 
     @Test

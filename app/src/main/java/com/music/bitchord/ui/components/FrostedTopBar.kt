@@ -1368,7 +1368,9 @@ internal fun artworkPageSurface(
                     .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
                 SurfaceStyle.OPTICAL_GLASS_V3 -> Modifier
                     .liquidGlass(shape)
-                SurfaceStyle.FROST -> Modifier
+                SurfaceStyle.FROST,
+                SurfaceStyle.OG_CHORDPLAY,
+                -> Modifier
                     .liquidGlass(shape, hazeStateOverride = hazeState)
                 SurfaceStyle.SOLID -> Modifier
                     .solidSurface(shape = shape, color = container)

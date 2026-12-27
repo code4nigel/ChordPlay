@@ -80,6 +80,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -93,6 +94,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1970,6 +1972,7 @@ fun ChordPlayTransportDeck(
     val orbAlpha = (1f - mini).coerceIn(0f, 1f)
     val effectiveHorizontalPad = lerpDp(4.dp, 36.dp, mini)
     val isSolidSurface by PlayerSettings.solidSurface.collectAsStateWithLifecycle()
+    val isLiquidGlass by PlayerSettings.liquidGlass.collectAsStateWithLifecycle()
     val playGlassMod = PlayerPlatform.host.playerControlGlassModifier(
         shape = CircleShape,
         accentColor = accentColor,
@@ -1978,11 +1981,7 @@ fun ChordPlayTransportDeck(
         isHeroControl = true,
     )
     val useGlassPlayOrb = playGlassMod != null
-    val playIconTint = if (isSolidSurface && useGlassPlayOrb) {
-        lerp(Color(0xFF0A141E), accentColor, 0.24f)
-    } else {
-        Color.White
-    }
+    val playIconTint = Color.White
 
     Row(
         modifier = modifier
@@ -2040,7 +2039,7 @@ fun ChordPlayTransportDeck(
                 val dropletIdleAlpha = 0.065f * (1f - shuffleActiveGlow)
                 val shuffleGlassMod = PlayerPlatform.host.playerControlGlassModifier(
                     shape = CircleShape,
-                    accentColor = if (shuffleActiveGlow > 0.05f) accentColor else null,
+                    accentColor = if (shuffleActiveGlow > 0.05f || isSolidSurface) accentColor else null,
                     showBorder = true,
                     active = shuffleEnabled,
                 )
@@ -2328,56 +2327,144 @@ fun ChordPlayTransportDeck(
                     }
                 }
 
-                // Core Orb: render through the active SurfaceStyle modifier (Solid / Frost /
-                // Liquid Glass / Glass v3); otherwise fall back to the classic opaque orb.
+                // Core Orb:
+                // - OG ChordPlay (!useGlassPlayOrb && !isSolidSurface): classic two-tone radial orb + luminous rim.
+                // - Solid (!useGlassPlayOrb && isSolidSurface): crisp matte two-tone artwork radial orb.
+                // - Frost / Liquid Glass / Glass v3 (useGlassPlayOrb): rendered via Box below with two-tone inner gradient.
                 if (!useGlassPlayOrb) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = 0.94f),
-                                palette.colors.getOrElse(0) { accentColor },
-                                secondaryAccent,
+                    val primaryOrb = palette.colors.getOrElse(0) { accentColor }
+                    if (isSolidSurface) {
+                        // Deepen very bright artwork tones slightly so the white play/pause icon stays high-contrast.
+                        fun clampSolidOrbTone(c: Color): Color {
+                            val lum = c.luminance()
+                            return if (lum > 0.36f) {
+                                val f = kotlin.math.sqrt((0.28f / lum).toDouble()).toFloat().coerceIn(0.42f, 0.90f)
+                                Color(c.red * f, c.green * f, c.blue * f, 1f)
+                            } else {
+                                c
+                            }
+                        }
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    clampSolidOrbTone(accentColor),
+                                    clampSolidOrbTone(primaryOrb),
+                                    clampSolidOrbTone(secondaryAccent),
+                                ),
+                                center = Offset(cx + biasX * 0.7f, cy - coreR * 0.16f),
+                                radius = coreR * 1.08f,
                             ),
-                            center = Offset(cx + biasX * 0.7f, cy - coreR * 0.16f),
-                            radius = coreR * 1.06f,
-                        ),
-                        center = Offset(cx, cy),
-                        radius = coreR,
-                    )
-                    drawCircle(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.25f), Color.Transparent),
-                            startY = cy - coreR,
-                            endY = cy + coreR * 0.2f,
-                        ),
-                        center = Offset(cx, cy),
-                        radius = coreR * 0.96f,
-                    )
+                            center = Offset(cx, cy),
+                            radius = coreR,
+                        )
+                        drawCircle(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
+                                startY = cy - coreR,
+                                endY = cy + coreR * 0.2f,
+                            ),
+                            center = Offset(cx, cy),
+                            radius = coreR * 0.96f,
+                        )
+                    } else {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = 0.94f),
+                                    primaryOrb,
+                                    secondaryAccent,
+                                ),
+                                center = Offset(cx + biasX * 0.7f, cy - coreR * 0.16f),
+                                radius = coreR * 1.06f,
+                            ),
+                            center = Offset(cx, cy),
+                            radius = coreR,
+                        )
+                        drawCircle(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(Color.White.copy(alpha = 0.25f), Color.Transparent),
+                                startY = cy - coreR,
+                                endY = cy + coreR * 0.2f,
+                            ),
+                            center = Offset(cx, cy),
+                            radius = coreR * 0.96f,
+                        )
 
-                    // Soft luminous rim
-                    drawCircle(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.86f),
-                                highlightAccent.copy(alpha = 0.70f),
-                                secondaryAccent.copy(alpha = 0.90f),
+                        // Soft luminous rim (OG ChordPlay signature)
+                        drawCircle(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.86f),
+                                    highlightAccent.copy(alpha = 0.70f),
+                                    secondaryAccent.copy(alpha = 0.90f),
+                                ),
+                                start = Offset(cx - coreR, cy - coreR),
+                                end = Offset(cx + coreR, cy + coreR),
                             ),
-                            start = Offset(cx - coreR, cy - coreR),
-                            end = Offset(cx + coreR, cy + coreR),
-                        ),
-                        center = Offset(cx, cy),
-                        radius = coreR,
-                        style = Stroke(width = 1.6.dp.toPx()),
-                    )
+                            center = Offset(cx, cy),
+                            radius = coreR,
+                            style = Stroke(width = 1.6.dp.toPx()),
+                        )
+                    }
                 }
             }
 
             if (useGlassPlayOrb) {
+                val primaryOrb = palette.colors.getOrElse(0) { accentColor }
                 Box(
                     modifier = Modifier
                         .size(68.dp)
                         .graphicsLayer { alpha = orbAlpha }
-                        .then(playGlassMod!!),
+                        .then(playGlassMod!!)
+                        .drawWithContent {
+                            drawContent()
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val coreR = size.minDimension / 2f
+                            val biasX = orbFocalBias * coreR * 0.42f
+                            if (!isLiquidGlass) {
+                                // Frost mode: rich translucent two-tone artwork orb over frosted backdrop
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            accentColor.copy(alpha = 0.78f),
+                                            primaryOrb.copy(alpha = 0.72f),
+                                            secondaryAccent.copy(alpha = 0.80f),
+                                        ),
+                                        center = Offset(cx + biasX * 0.7f, cy - coreR * 0.16f),
+                                        radius = coreR * 1.06f,
+                                    ),
+                                    center = Offset(cx, cy),
+                                    radius = coreR,
+                                )
+                                drawCircle(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
+                                        startY = cy - coreR,
+                                        endY = cy + coreR * 0.2f,
+                                    ),
+                                    center = Offset(cx, cy),
+                                    radius = coreR * 0.96f,
+                                )
+                            } else {
+                                // Liquid Glass & Glass v3: mostly clear refractive glass with a
+                                // stronger two-tone inner artwork gradient inside the lens core.
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            accentColor.copy(alpha = 0.46f),
+                                            primaryOrb.copy(alpha = 0.30f),
+                                            secondaryAccent.copy(alpha = 0.44f),
+                                            Color.Transparent,
+                                        ),
+                                        center = Offset(cx + biasX * 0.6f, cy - coreR * 0.14f),
+                                        radius = coreR * 0.92f,
+                                    ),
+                                    center = Offset(cx, cy),
+                                    radius = coreR * 0.88f,
+                                )
+                            }
+                        },
                 )
             }
 
@@ -2532,7 +2619,7 @@ fun ChordPlayTransportDeck(
                 val dropletIdleAlpha = 0.065f * (1f - repeatActiveGlow)
                 val repeatGlassMod = PlayerPlatform.host.playerControlGlassModifier(
                     shape = CircleShape,
-                    accentColor = if (repeatActiveGlow > 0.05f) accentColor else null,
+                    accentColor = if (repeatActiveGlow > 0.05f || isSolidSurface) accentColor else null,
                     showBorder = true,
                     active = repeatActive,
                 )

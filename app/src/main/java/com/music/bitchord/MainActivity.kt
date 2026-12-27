@@ -705,7 +705,9 @@ class MainActivity : AppCompatActivity() {
                     SurfaceStyle.LIQUID_GLASS,
                     SurfaceStyle.OPTICAL_GLASS_V3,
                     -> (0.65f + 0.55f * liquidGlassIntensity).coerceIn(0.55f, 1.25f)
-                    SurfaceStyle.FROST -> (0.78f + 0.40f * adaptiveBlurIntensity).coerceIn(0.65f, 1.18f)
+                    SurfaceStyle.FROST,
+                    SurfaceStyle.OG_CHORDPLAY,
+                    -> (0.78f + 0.40f * adaptiveBlurIntensity).coerceIn(0.65f, 1.18f)
                     SurfaceStyle.SOLID -> 1f
                 }
                 CompositionLocalProvider(

@@ -71,6 +71,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -180,13 +182,45 @@ fun MoodFilterChips(
     val rowState = rememberLazyListState()
     val haptics = rememberHaptics()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val glassV3Active = AppUi.hostOrNull?.isGlassV3Active?.collectAsStateWithLifecycle()?.value == true
     val fadeLeft by remember { derivedStateOf { rowState.canScrollBackward } }
     val fadeRight by remember { derivedStateOf { rowState.canScrollForward } }
+    val layoutDirection = LocalLayoutDirection.current
+    val extraShadowBottom = if (glassV3Active) 18.dp else 0.dp
+    val effectiveContentPadding = remember(contentPadding, extraShadowBottom, layoutDirection) {
+        if (extraShadowBottom == 0.dp) {
+            contentPadding
+        } else {
+            PaddingValues(
+                start = contentPadding.calculateLeftPadding(layoutDirection),
+                end = contentPadding.calculateRightPadding(layoutDirection),
+                top = contentPadding.calculateTopPadding(),
+                bottom = contentPadding.calculateBottomPadding() + extraShadowBottom,
+            )
+        }
+    }
 
     LazyRow(
         state = rowState,
         modifier = modifier
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .then(
+                if (extraShadowBottom > 0.dp) {
+                    Modifier.layout { measurable, constraints ->
+                        val extraPx = extraShadowBottom.roundToPx()
+                        val placeable = measurable.measure(constraints)
+                        val reportedHeight = (placeable.height - extraPx).coerceAtLeast(0)
+                        layout(placeable.width, reportedHeight) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .graphicsLayer {
+                clip = false
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
             .drawWithContent {
                 drawContent()
                 val fadePx = 22.dp.toPx().coerceAtMost(size.width * 0.12f)
@@ -215,7 +249,7 @@ fun MoodFilterChips(
                     }
                 }
             },
-        contentPadding = contentPadding,
+        contentPadding = effectiveContentPadding,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

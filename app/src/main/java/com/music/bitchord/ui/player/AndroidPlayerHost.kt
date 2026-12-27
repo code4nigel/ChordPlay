@@ -69,7 +69,7 @@ import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberPacedPlayerBackdropBinding
 import com.music.bitchord.ui.components.isGlassSupported
-import com.music.bitchord.ui.components.rememberEffectiveSurfaceStyle
+import com.music.bitchord.ui.components.rememberEffectiveNowPlayingSurfaceStyle
 import com.music.bitchord.ui.components.rememberPlayerCardSurfaceModifier
 import com.music.bitchord.ui.components.rememberPlayerControlLiquidGlassModifier
 import com.music.bitchord.ui.components.rememberPlayerLiquidGlassSurfaceModifier
@@ -103,62 +103,42 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val main = Handler(Looper.getMainLooper())
 
-    private val liquidGlassFlow: StateFlow<Boolean> = combine(
+    private val nowPlayingEffectiveSurfaceFlow: StateFlow<SurfaceStyle> = combine(
+        AppSettings.syncSurfaceStyleToNowPlaying,
         AppSettings.surfaceStyle,
+        AppSettings.nowPlayingSurfaceStyle,
         AppSettings.reduceDynamicBlur,
-    ) { style, reduceBlur ->
+    ) { sync, globalStyle, npStyle, reduceBlur ->
         resolveEffectiveSurfaceStyle(
-            selected = style,
+            selected = if (sync) globalStyle else npStyle,
             glassSupported = isGlassSupported(),
             reduceDynamicBlur = reduceBlur,
-        ).isLiquidLike
+        )
     }.stateIn(
         scope,
         SharingStarted.Eagerly,
         resolveEffectiveSurfaceStyle(
-            selected = AppSettings.surfaceStyle.value,
+            selected = if (AppSettings.syncSurfaceStyleToNowPlaying.value) {
+                AppSettings.surfaceStyle.value
+            } else {
+                AppSettings.nowPlayingSurfaceStyle.value
+            },
             glassSupported = isGlassSupported(),
             reduceDynamicBlur = AppSettings.reduceDynamicBlur.value,
-        ).isLiquidLike,
+        ),
     )
 
-    private val opticalGlassV3Flow: StateFlow<Boolean> = combine(
-        AppSettings.surfaceStyle,
-        AppSettings.reduceDynamicBlur,
-    ) { style, reduceBlur ->
-        resolveEffectiveSurfaceStyle(
-            selected = style,
-            glassSupported = isGlassSupported(),
-            reduceDynamicBlur = reduceBlur,
-        ) == SurfaceStyle.OPTICAL_GLASS_V3
-    }.stateIn(
-        scope,
-        SharingStarted.Eagerly,
-        resolveEffectiveSurfaceStyle(
-            selected = AppSettings.surfaceStyle.value,
-            glassSupported = isGlassSupported(),
-            reduceDynamicBlur = AppSettings.reduceDynamicBlur.value,
-        ) == SurfaceStyle.OPTICAL_GLASS_V3,
-    )
+    private val liquidGlassFlow: StateFlow<Boolean> = nowPlayingEffectiveSurfaceFlow
+        .map { it.isLiquidLike }
+        .stateIn(scope, SharingStarted.Eagerly, nowPlayingEffectiveSurfaceFlow.value.isLiquidLike)
 
-    private val solidSurfaceFlow: StateFlow<Boolean> = combine(
-        AppSettings.surfaceStyle,
-        AppSettings.reduceDynamicBlur,
-    ) { style, reduceBlur ->
-        resolveEffectiveSurfaceStyle(
-            selected = style,
-            glassSupported = isGlassSupported(),
-            reduceDynamicBlur = reduceBlur,
-        ) == SurfaceStyle.SOLID
-    }.stateIn(
-        scope,
-        SharingStarted.Eagerly,
-        resolveEffectiveSurfaceStyle(
-            selected = AppSettings.surfaceStyle.value,
-            glassSupported = isGlassSupported(),
-            reduceDynamicBlur = AppSettings.reduceDynamicBlur.value,
-        ) == SurfaceStyle.SOLID,
-    )
+    private val opticalGlassV3Flow: StateFlow<Boolean> = nowPlayingEffectiveSurfaceFlow
+        .map { it == SurfaceStyle.OPTICAL_GLASS_V3 }
+        .stateIn(scope, SharingStarted.Eagerly, nowPlayingEffectiveSurfaceFlow.value == SurfaceStyle.OPTICAL_GLASS_V3)
+
+    private val solidSurfaceFlow: StateFlow<Boolean> = nowPlayingEffectiveSurfaceFlow
+        .map { it == SurfaceStyle.SOLID }
+        .stateIn(scope, SharingStarted.Eagerly, nowPlayingEffectiveSurfaceFlow.value == SurfaceStyle.SOLID)
 
     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
         override val coverAnimation get() = AppSettings.coverAnimation
@@ -544,8 +524,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         content: @Composable (controlBackdropSourceModifier: Modifier) -> Unit,
     ) {
         val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-        val effectiveStyle = rememberEffectiveSurfaceStyle()
+        val effectiveStyle = rememberEffectiveNowPlayingSurfaceStyle()
         val captureEnabled = effectiveStyle != SurfaceStyle.SOLID &&
+            effectiveStyle != SurfaceStyle.OG_CHORDPLAY &&
             !reduceDynamicBlur &&
             isGlassSupported()
         val controlBackdrop = rememberLayerBackdrop()

@@ -174,6 +174,7 @@ fun SurfaceStyle.localizedLabel(): String = when (this) {
     SurfaceStyle.OPTICAL_GLASS_V3 -> "Glass v3"
     SurfaceStyle.FROST -> stringResource(R.string.surface_style_frost)
     SurfaceStyle.SOLID -> stringResource(R.string.surface_style_solid)
+    SurfaceStyle.OG_CHORDPLAY -> stringResource(R.string.surface_style_og_chordplay)
 }
 
 @Composable
@@ -182,6 +183,7 @@ fun SurfaceStyle.localizedDescription(): String = when (this) {
     SurfaceStyle.OPTICAL_GLASS_V3 -> "Physical 3D optical lens glass with curved bevel refraction, Fresnel flanks, and recessed cavities."
     SurfaceStyle.FROST -> stringResource(R.string.surface_style_frost_desc)
     SurfaceStyle.SOLID -> stringResource(R.string.surface_style_solid_desc)
+    SurfaceStyle.OG_CHORDPLAY -> stringResource(R.string.surface_style_og_chordplay_desc)
 }
 
 @Composable

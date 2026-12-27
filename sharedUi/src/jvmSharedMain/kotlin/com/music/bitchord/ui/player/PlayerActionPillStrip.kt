@@ -220,14 +220,24 @@ internal fun PlayerActionPillStrip(
     val outputLabel = stringResource(Res.string.player_pill_output)
     val outputCd = stringResource(Res.string.audio_output)
 
+    val opticalGlassV3 by PlayerSettings.opticalGlassV3.collectAsStateWithLifecycle()
+    // Reserve extra bottom shadow bleed inside the LazyRow's offscreen fade layer so Glass v3
+    // dual-layer drop shadows never clip against the viewport bottom edge.
+    val stripBottomPadding = if (opticalGlassV3) 24.dp else 4.dp
     LazyRow(
         state = listState,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = horizontalEdgePadding, vertical = 4.dp),
+        contentPadding = PaddingValues(
+            start = horizontalEdgePadding,
+            end = horizontalEdgePadding,
+            top = 4.dp,
+            bottom = stripBottomPadding,
+        ),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = if (opticalGlassV3) 76.dp else 56.dp)
             .graphicsLayer {
+                clip = false
                 compositingStrategy = if (canScrollStart || canScrollEnd) {
                     CompositingStrategy.Offscreen
                 } else {
