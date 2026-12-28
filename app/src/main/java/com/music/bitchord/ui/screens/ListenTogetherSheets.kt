@@ -6,8 +6,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +61,7 @@ import com.music.bitchord.data.listentogether.PartyPreview
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.PillTextField
 import com.music.bitchord.ui.components.QrCode
+import com.music.bitchord.ui.components.liquidGlass
 
 /**
  * Which of the party sheets is up, if any.
@@ -97,17 +103,37 @@ internal sealed interface PartySheet {
  * not turn over together, which is what a single looping scale reads as: a
  * pulse rather than something lit.
  */
+private val GOOGLE_AVATAR_SIZE_REGEX = Regex("=s\\d+(-[a-z0-9-]+)?$", RegexOption.IGNORE_CASE)
+private val GOOGLE_AVATAR_WH_REGEX = Regex("=w\\d+-h\\d+(-[a-z0-9-]+)?$", RegexOption.IGNORE_CASE)
+
+/**
+ * Upgrades small Google/YouTube account avatar URLs (e.g. `=s64-c`, `=s96-c`) to a crisp
+ * 512px variant so hero avatars never look blurry when displayed at 96-112dp.
+ */
+internal fun upgradeAvatarUrl(url: String?): String? {
+    val trimmed = url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when {
+        GOOGLE_AVATAR_SIZE_REGEX.containsMatchIn(trimmed) ->
+            trimmed.replace(GOOGLE_AVATAR_SIZE_REGEX, "=s512-c")
+        GOOGLE_AVATAR_WH_REGEX.containsMatchIn(trimmed) ->
+            trimmed.replace(GOOGLE_AVATAR_WH_REGEX, "=s512-c")
+        else -> trimmed
+    }
+}
+
 @Composable
 internal fun GlowingAvatar(
     url: String?,
+    fallbackInitial: String? = null,
     modifier: Modifier = Modifier,
-    size: Dp = 104.dp,
+    size: Dp = 96.dp,
     glow: Color = MaterialTheme.colorScheme.primary,
 ) {
+    val highResUrl = upgradeAvatarUrl(url)
     val breathe = rememberInfiniteTransition(label = "partyGlow")
     val spread by breathe.animateFloat(
         initialValue = 0.92f,
-        targetValue = 1.14f,
+        targetValue = 1.12f,
         animationSpec = infiniteRepeatable(
             animation = tween(2_600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
@@ -115,12 +141,9 @@ internal fun GlowingAvatar(
         label = "partyGlowSpread",
     )
     val intensity by breathe.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.6f,
+        initialValue = 0.30f,
+        targetValue = 0.52f,
         animationSpec = infiniteRepeatable(
-            // Deliberately not the spread's period: equal periods make the
-            // brightest frame always the widest one, which reads as one object
-            // throbbing instead of light moving.
             animation = tween(3_400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
@@ -128,22 +151,14 @@ internal fun GlowingAvatar(
     )
 
     Box(
-        modifier = modifier.size(size * 2.1f),
+        modifier = modifier.size(size * 1.72f),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(size * 1.75f)
+                .size(size * 1.48f)
                 .scale(spread)
-                // Blurred as well as faded to transparent: a radial gradient
-                // alone bands visibly on the dark background at this size.
-                //
-                // Unbounded, which is the whole point: the default edge
-                // treatment clips the blur to the layout rectangle, so a glow
-                // that grows past its own box gets a straight edge sliced
-                // across it — a round light inside a visible square, breathing
-                // in and out of its own corners.
-                .blur(28.dp, BlurredEdgeTreatment.Unbounded)
+                .blur(26.dp, BlurredEdgeTreatment.Unbounded)
                 .background(
                     brush = Brush.radialGradient(
                         colors = listOf(
@@ -155,46 +170,69 @@ internal fun GlowingAvatar(
                     shape = CircleShape,
                 ),
         )
-        if (url != null) {
-            AsyncImage(
-                model = url,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(size)
-                    .clip(CircleShape)
-                    .border(2.dp, Color.White.copy(alpha = 0.12f), CircleShape),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(size)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(2.dp, Color.White.copy(alpha = 0.12f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Person,
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f),
+                        ),
+                    ),
+                )
+                .border(
+                    width = 2.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.48f),
+                            Color.White.copy(alpha = 0.14f),
+                        ),
+                    ),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (highResUrl != null) {
+                AsyncImage(
+                    model = highResUrl,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(size * 0.45f),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(size)
+                        .clip(CircleShape),
+                )
+            } else if (!fallbackInitial.isNullOrBlank()) {
+                Text(
+                    text = fallbackInitial.take(1).uppercase(),
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 38.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            } else {
+                Icon(
+                    Icons.Rounded.Groups,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(size * 0.46f),
                 )
             }
         }
     }
 }
 
+private val PARTY_HERO_CARD_SHAPE = RoundedCornerShape(28.dp)
+
 /**
- * What the screen is when there is no party yet.
- *
- * Two doors rather than one, and they are not equals: creating is the common
- * case and gets the filled button; joining is what somebody does who already
- * has a code, and a text button is enough for a person who arrived looking for
- * it.
+ * Surface-aware ChordPlay hero card when no party is active yet.
  */
 @Composable
 internal fun PartyLanding(
     avatarUrl: String?,
+    nickname: String = "",
     enabled: Boolean,
     onCreate: () -> Unit,
     onJoin: () -> Unit,
@@ -203,33 +241,70 @@ internal fun PartyLanding(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp),
+            .padding(horizontal = GROUP_INSET, vertical = 8.dp)
+            .liquidGlass(
+                shape = PARTY_HERO_CARD_SHAPE,
+                castsShadow = false,
+            )
+            .padding(horizontal = 22.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(28.dp))
-        GlowingAvatar(url = avatarUrl)
-        Spacer(Modifier.height(20.dp))
+        GlowingAvatar(
+            url = avatarUrl,
+            fallbackInitial = nickname.takeIf { it.isNotBlank() },
+            size = 92.dp,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                .border(
+                    width = 0.75.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                    shape = CircleShape,
+                )
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Groups,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = stringResource(R.string.listen_together).uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
         Text(
             text = stringResource(R.string.listen_together_landing_title),
             style = MaterialTheme.typography.headlineMedium.copy(
                 fontWeight = FontWeight.Bold,
-                fontSize = 30.sp,
+                fontSize = 28.sp,
             ),
-            color = MaterialTheme.colorScheme.onBackground,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.listen_together_landing_subtitle),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
         Button(
             onClick = onCreate,
             enabled = enabled,
-            shape = RoundedCornerShape(percent = 50),
+            shape = CircleShape,
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
             Text(
@@ -238,16 +313,25 @@ internal fun PartyLanding(
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        TextButton(
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
             onClick = onJoin,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = CircleShape,
+            border = BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+            ),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
         ) {
             Text(
                 text = stringResource(R.string.listen_together_join_existing),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium,
             )
         }
     }
@@ -398,24 +482,30 @@ private fun StepperButton(label: String, enabled: Boolean, onClick: () -> Unit) 
 /** The avatar as the sheets draw it — larger than a settings row's glyph. */
 @Composable
 private fun PartySheetAvatar(url: String?, size: Dp = 40.dp) {
-    if (url != null) {
+    val highResUrl = upgradeAvatarUrl(url)
+    if (highResUrl != null) {
         AsyncImage(
-            model = url,
+            model = highResUrl,
             contentDescription = null,
-            modifier = Modifier.size(size).clip(CircleShape),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
         )
     } else {
         Box(
             modifier = Modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.Rounded.Person,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(size * 0.5f),
             )
         }
@@ -503,10 +593,12 @@ internal fun MemberAvatarStack(
                     .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                if (avatar != null) {
+                val highRes = upgradeAvatarUrl(avatar)
+                if (highRes != null) {
                     AsyncImage(
-                        model = avatar,
+                        model = highRes,
                         contentDescription = null,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.size(faceSize).clip(CircleShape),
                     )
                 } else {

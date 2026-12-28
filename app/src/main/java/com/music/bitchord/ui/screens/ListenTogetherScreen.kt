@@ -65,8 +65,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Modifier
 import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.components.liquidGlass
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -345,6 +347,7 @@ fun ListenTogetherScreen(
     }
 
     sheet?.let { open ->
+        val sheetCardShape = RoundedCornerShape(30.dp)
         ModalBottomSheet(
             onDismissRequest = {
                 sheet = null
@@ -354,9 +357,29 @@ fun ListenTogetherScreen(
                 failure = null
             },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = Color.Transparent,
+            dragHandle = null,
         ) {
-            when (open) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .liquidGlass(
+                        shape = sheetCardShape,
+                        castsShadow = true,
+                    )
+                    .padding(top = 12.dp, bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .padding(bottom = 12.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)),
+                )
+                when (open) {
                 PartySheet.Create -> CreatePartySheet(
                     avatarUrl = ListenTogether.myAvatarUrl(),
                     nickname = nickname,
@@ -468,6 +491,7 @@ fun ListenTogetherScreen(
                         ).show()
                     },
                 )
+                }
             }
         }
     }
@@ -499,6 +523,7 @@ fun ListenTogetherScreen(
         if (!state.inParty) {
             PartyLanding(
                 avatarUrl = ListenTogether.myAvatarUrl(),
+                nickname = nickname,
                 enabled = signedIn && ListenTogether.hasServer && !busy,
                 // The last attempt's message does not belong on the next one.
                 onCreate = {
@@ -1040,10 +1065,12 @@ private fun MemberRow(member: PartyMember, isYou: Boolean, canKick: Boolean = fa
                 .background(MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.Center,
         ) {
-            if (member.avatarUrl != null) {
+            val highResAvatar = upgradeAvatarUrl(member.avatarUrl)
+            if (highResAvatar != null) {
                 AsyncImage(
-                    model = member.avatarUrl,
+                    model = highResAvatar,
                     contentDescription = null,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier.size(32.dp).clip(CircleShape),
                 )
             } else {
@@ -1101,7 +1128,6 @@ private fun PartyActivityList(entries: List<PartyActivity>) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(156.dp)
-                .background(MaterialTheme.colorScheme.surface)
                 .verticalScroll(logScroll)
                 .padding(horizontal = ROW_INSET, vertical = 8.dp),
         ) {

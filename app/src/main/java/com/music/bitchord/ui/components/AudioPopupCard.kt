@@ -153,7 +153,12 @@ internal fun AudioPopupCard(
             ),
         )
     }
-    val frostStyle = remember(tintedDarkBase) { menuFrost(tintedDarkBase, alpha = 0.18f) }
+    val frostIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
+    val frostBlurRadius = lerp(2f, 36f, frostIntensity.coerceIn(0f, 1f)).dp
+    val frostAlpha = lerp(0.76f, 0.28f, frostIntensity.coerceIn(0f, 1f))
+    val frostStyle = remember(tintedDarkBase, frostBlurRadius, frostAlpha) {
+        menuFrost(tintedDarkBase, alpha = frostAlpha, blurRadius = frostBlurRadius)
+    }
     val liquidGlassModifier = rememberPlayerLiquidGlassSurfaceModifier(
         shape = POPUP_CARD_SHAPE,
         accentColor = accentColor,

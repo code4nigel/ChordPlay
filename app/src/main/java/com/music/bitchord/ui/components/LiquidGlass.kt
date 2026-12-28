@@ -482,14 +482,17 @@ fun Modifier.liquidGlass(
             }
         }
 
-        // Prefer explicit recorded backdrop blur (no lens()) when a backdrop is supplied (e.g. player overlays).
-        if (backdrop != null && isSupported) {
+        // Prefer explicit recorded backdrop blur (no lens()) when a dedicated recorded backdrop is supplied
+        // (e.g. player overlays/controls). Never sample LocalAppBackdrop in FROST mode because MainActivity
+        // only records LocalAppBackdrop for Liquid Glass; fall through to live Haze instead.
+        val isDedicatedRecordedBackdrop = backdrop != null && backdrop !== LocalAppBackdrop.current
+        if (isDedicatedRecordedBackdrop && isSupported) {
             val density = LocalDensity.current
-            val blurPx = with(density) { lerp(10f, 28f, clamped).dp.toPx() } * GLASS_RESOLUTION_SCALE
+            val blurPx = with(density) { lerp(0f, 36f, clamped).dp.toPx() } * GLASS_RESOLUTION_SCALE
             val frostTintAlpha = surfaceOpacityOverride ?: if (isLightSurface) {
-                lerp(0.72f, 0.46f, clamped)
+                lerp(0.80f, 0.44f, clamped)
             } else {
-                lerp(0.68f, 0.42f, clamped)
+                lerp(0.76f, 0.40f, clamped)
             }
             val frostTintColor = remember(surfaceColor, frostTintAlpha) {
                 surfaceColor.copy(alpha = frostTintAlpha)
@@ -498,7 +501,7 @@ fun Modifier.liquidGlass(
             val frostEffects = remember(blurPx) {
                 val block: BackdropEffectScope.() -> Unit = {
                     colorControls(saturation = 1.15f)
-                    blur(blurPx)
+                    if (blurPx > 0.5f) blur(blurPx)
                 }
                 block
             }
@@ -531,11 +534,11 @@ fun Modifier.liquidGlass(
 
         // Live Haze frosted acrylic blur (works on API 31+ with RenderEffect and degrades cleanly on older Android).
         if (hazeState != null && clamped > 0.01f) {
-            val blurRadius = lerp(8f, 34f, clamped).dp
+            val blurRadius = lerp(2f, 36f, clamped).dp
             val tintAlpha = surfaceOpacityOverride ?: if (isLightSurface) {
-                lerp(0.84f, 0.58f, clamped)
+                lerp(0.84f, 0.52f, clamped)
             } else {
-                lerp(0.80f, 0.48f, clamped)
+                lerp(0.80f, 0.44f, clamped)
             }
             val frostStyle = remember(surfaceColor, blurRadius, tintAlpha) {
                 HazeStyle(
@@ -720,7 +723,56 @@ internal fun rememberPlayerLiquidGlassSurfaceModifier(
             ),
         )
     }
-    val activeBackdrop = LocalPlayerOverlayBackdrop.current ?: LocalAppBackdrop.current
+    val overlayBackdrop = LocalPlayerOverlayBackdrop.current
+    val activeBackdrop = overlayBackdrop ?: LocalAppBackdrop.current
+
+    if (effectiveStyle == SurfaceStyle.FROST) {
+        val frostIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
+        val clamped = frostIntensity.coerceIn(0f, 1f)
+        // Only draw via LayerBackdrop when ProvidePlayerOverlayBackdrop actually recorded the player;
+        // otherwise return null so the caller falls back cleanly to live Haze with the same blur slider.
+        if (overlayBackdrop == null || !isGlassSupported()) return null
+        val density = LocalDensity.current
+        val blurPx = with(density) { lerp(0f, 36f, clamped).dp.toPx() } * GLASS_RESOLUTION_SCALE
+        val frostTintAlpha = lerp(0.76f, 0.42f, clamped)
+        val frostTintColor = remember(tintedDarkBase, frostTintAlpha) {
+            tintedDarkBase.copy(alpha = frostTintAlpha)
+        }
+        val shapeProvider = remember(shape) { { shape } }
+        val frostEffects = remember(blurPx) {
+            val block: BackdropEffectScope.() -> Unit = {
+                colorControls(saturation = 1.12f)
+                if (blurPx > 0.5f) blur(blurPx)
+            }
+            block
+        }
+        val onDrawSurface = remember(frostTintColor) {
+            val block: DrawScope.() -> Unit = {
+                drawRect(color = frostTintColor, size = size)
+            }
+            block
+        }
+        val shadowProvider = remember(castsShadow) { { if (castsShadow) Shadow.Default else null } }
+        return Modifier
+            .clip(shape)
+            .drawBackdrop(
+                backdrop = overlayBackdrop,
+                shape = shapeProvider,
+                effects = frostEffects,
+                highlight = null,
+                shadow = shadowProvider,
+                onDrawSurface = onDrawSurface,
+                backdropScale = GLASS_RESOLUTION_SCALE,
+                frozen = {
+                    GlassMotion.sheet.frozen() ||
+                        GlassMotion.nav.frozen() ||
+                        GlassMotion.scroll.frozen()
+                },
+                freezeGeometry = freezeGeometry,
+            )
+            .background(washGradient, shape)
+            .border(1.0.dp, rimBrush, shape)
+    }
 
     if (effectiveStyle == SurfaceStyle.OPTICAL_GLASS_V3) {
         val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
@@ -1122,7 +1174,7 @@ internal fun rememberPlayerCardSurfaceModifier(
         }
         if (controlBackdrop != null && isGlassSupported() && !reduceDynamicBlur) {
             val density = LocalDensity.current
-            val blurPx = with(density) { lerp(18f, 30f, clamped).dp.toPx() } * GLASS_RESOLUTION_SCALE
+            val blurPx = with(density) { lerp(2f, 36f, clamped).dp.toPx() } * GLASS_RESOLUTION_SCALE
             val shapeProvider = remember(shape) { { shape } }
             val frostEffects = remember(blurPx) {
                 val block: BackdropEffectScope.() -> Unit = {

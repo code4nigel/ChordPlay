@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -7,6 +8,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +21,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -43,7 +48,9 @@ import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tv
@@ -104,7 +111,7 @@ import kotlin.math.roundToInt
  * the active surface material cleanly while respecting Reduce Dynamic Blur.
  */
 @Composable
-internal fun playerModalSurfaceModifier(
+fun playerModalSurfaceModifier(
     shape: Shape,
     hazeState: HazeState?,
     accentColor: Color?,
@@ -144,8 +151,10 @@ internal fun playerModalSurfaceModifier(
             ),
         )
     }
-    val rimBrush = remember(reduceDynamicBlur, hazeState, effectiveAccent) {
-        val useOpaque = reduceDynamicBlur || hazeState == null
+    val solidSurface by PlayerSettings.solidSurface.collectAsStateWithLifecycle()
+    val frostBlurIntensity by PlayerSettings.frostBlurIntensity.collectAsStateWithLifecycle()
+    val useOpaque = reduceDynamicBlur || solidSurface || hazeState == null
+    val rimBrush = remember(useOpaque, effectiveAccent) {
         Brush.verticalGradient(
             listOf(
                 if (useOpaque) effectiveAccent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.46f),
@@ -155,14 +164,19 @@ internal fun playerModalSurfaceModifier(
         )
     }
 
-    return if (reduceDynamicBlur || hazeState == null) {
+    return if (useOpaque) {
         Modifier
             .clip(shape)
             .background(tintedDarkBase.copy(alpha = 0.95f), shape)
             .background(opaqueTintedGradient, shape)
             .border(0.8.dp, rimBrush, shape)
     } else {
-        val frostStyle = remember(tintedDarkBase) { menuFrost(tintedDarkBase, alpha = 0.16f) }
+        val clamped = frostBlurIntensity.coerceIn(0f, 1f)
+        val frostBlurRadius = lerp(2f, 36f, clamped).dp
+        val frostAlpha = lerp(0.76f, 0.24f, clamped)
+        val frostStyle = remember(tintedDarkBase, frostBlurRadius, frostAlpha) {
+            menuFrost(tintedDarkBase, alpha = frostAlpha, blurRadius = frostBlurRadius)
+        }
         Modifier
             .clip(shape)
             .optimizedHazeEffect(state = hazeState, style = frostStyle)
@@ -180,17 +194,25 @@ internal fun AudioOutputSheet(
     accountName: String?,
     onDismiss: () -> Unit,
     onOpenCast: () -> Unit,
+    onOpenListenTogether: () -> Unit = {},
     accentColor: Color? = null,
     modifier: Modifier = Modifier,
 ) {
     val outputs = rememberAudioOutputs()
     val cast by PlayerPlatform.host.castState.collectAsStateWithLifecycle()
+    val party by PlayerPlatform.host.party.collectAsStateWithLifecycle()
     val smartFadeEnabled by PlayerSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+    val extraLowVolume by PlayerSettings.extraLowVolume.collectAsStateWithLifecycle()
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val liquidGlass by PlayerSettings.liquidGlass.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val animationSpeed by PlayerSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
     val useLiquidGlassSurface = liquidGlass && !reduceDynamicBlur
+
+    var automixExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(smartFadeEnabled) {
+        if (!smartFadeEnabled) automixExpanded = false
+    }
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -382,18 +404,55 @@ internal fun AudioOutputSheet(
                 }
                 AutomixRow(
                     enabled = smartFadeEnabled,
+                    expanded = automixExpanded,
                     opaque = reduceDynamicBlur,
                     liquidGlass = useLiquidGlassSurface,
                     accentColor = accentColor,
-                    onToggle = { PlayerSettings.setSmartFadeEnabled(it) },
+                    onRowClick = {
+                        if (smartFadeEnabled) {
+                            automixExpanded = !automixExpanded
+                        } else {
+                            PlayerSettings.setSmartFadeEnabled(true)
+                            automixExpanded = true
+                        }
+                    },
+                    onToggle = { enabled ->
+                        PlayerSettings.setSmartFadeEnabled(enabled)
+                        if (!enabled) automixExpanded = false
+                    },
                 )
-                if (smartFadeEnabled) {
+                AnimatedVisibility(
+                    visible = smartFadeEnabled && automixExpanded,
+                    enter = expandVertically(
+                        animationSpec = spring(
+                            dampingRatio = 0.88f,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    ) + fadeIn(tween(180)),
+                    exit = shrinkVertically(
+                        animationSpec = tween(180),
+                    ) + fadeOut(tween(140)),
+                ) {
                     AutomixPreferences(
                         liquidGlass = useLiquidGlassSurface,
                         opaque = reduceDynamicBlur,
                         accentColor = accentColor,
                     )
                 }
+                ExtraLowVolumeRow(
+                    enabled = extraLowVolume,
+                    opaque = reduceDynamicBlur,
+                    liquidGlass = useLiquidGlassSurface,
+                    accentColor = accentColor,
+                    onToggle = { PlayerSettings.setExtraLowVolume(it) },
+                )
+                ListenTogetherRow(
+                    party = party,
+                    opaque = reduceDynamicBlur,
+                    liquidGlass = useLiquidGlassSurface,
+                    accentColor = accentColor,
+                    onClick = onOpenListenTogether,
+                )
             }
         }
     }
@@ -503,9 +562,9 @@ private fun AutomixPreferences(
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))
-        FlowRow(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AutomixPerformanceMode.entries.forEach { mode ->
                 val label = when (mode) {
@@ -519,6 +578,7 @@ private fun AutomixPreferences(
                     liquidGlass = liquidGlass,
                     opaque = opaque,
                     accentColor = accentColor,
+                    modifier = Modifier.weight(1f),
                     onClick = { settings.setAutomixPerformance(mode) },
                 )
             }
@@ -530,9 +590,9 @@ private fun AutomixPreferences(
             style = MaterialTheme.typography.titleSmall,
         )
         Spacer(Modifier.height(8.dp))
-        FlowRow(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AutomixChoicePill(
                 label = stringResource(Res.string.automix_original_speed),
@@ -540,6 +600,7 @@ private fun AutomixPreferences(
                 liquidGlass = liquidGlass,
                 opaque = opaque,
                 accentColor = accentColor,
+                modifier = Modifier.weight(1f),
                 onClick = { settings.setAutomixTempoMatching(false) },
             )
             AutomixChoicePill(
@@ -548,6 +609,7 @@ private fun AutomixPreferences(
                 liquidGlass = liquidGlass,
                 opaque = opaque,
                 accentColor = accentColor,
+                modifier = Modifier.weight(1f),
                 onClick = { settings.setAutomixTempoMatching(true) },
             )
         }
@@ -561,6 +623,7 @@ private fun AutomixChoicePill(
     liquidGlass: Boolean,
     opaque: Boolean,
     accentColor: Color?,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -572,8 +635,8 @@ private fun AutomixChoicePill(
         label = "automixChoiceScale",
     )
     Box(
-        modifier = Modifier
-            .heightIn(min = 48.dp)
+        modifier = modifier
+            .heightIn(min = 44.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -592,15 +655,19 @@ private fun AutomixChoicePill(
                 haptics.play(Haptic.Select)
                 onClick()
             }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
             color = Color.White.copy(alpha = if (selected) 1f else 0.78f),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -698,10 +765,118 @@ private fun CastRow(
 }
 
 /**
- * Toggles automatic transitions directly from the player's audio output sheet.
+ * Toggles automatic transitions directly from the player's audio output sheet,
+ * and expands/collapses its analysis & tempo options when tapped.
  */
 @Composable
 private fun AutomixRow(
+    enabled: Boolean,
+    expanded: Boolean,
+    opaque: Boolean,
+    liquidGlass: Boolean,
+    accentColor: Color?,
+    onRowClick: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "automixRowScale",
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (enabled && expanded) 180f else 0f,
+        animationSpec = tween(200),
+        label = "automixChevron",
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .audioSheetCardSurface(
+                shape = AUDIO_PILL_SHAPE,
+                highlighted = enabled,
+                liquidGlass = liquidGlass,
+                opaque = opaque,
+                accentColor = accentColor,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+            ) {
+                haptics.play(Haptic.Select)
+                onRowClick()
+            }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = audioSheetIconModifier(highlighted = enabled, liquidGlass = liquidGlass),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = if (enabled) 1f else 0.78f),
+                modifier = Modifier.size(21.dp),
+            )
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(Res.string.automix_output_label),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = Color.White.copy(alpha = if (enabled) 1f else 0.90f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (enabled) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .graphicsLayer { rotationZ = chevronRotation },
+                    )
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(if (enabled) Res.string.automix_output_on else Res.string.automix_output_off),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.60f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IosSwitch(
+            checked = enabled,
+            onCheckedChange = {
+                haptics.play(Haptic.Select)
+                onToggle(it)
+            },
+            darkSurface = true,
+            accentOverride = accentColor,
+        )
+    }
+}
+
+/**
+ * Toggles Extra Low Volume (quiet listening trim) directly from Audio options.
+ */
+@Composable
+private fun ExtraLowVolumeRow(
     enabled: Boolean,
     opaque: Boolean,
     liquidGlass: Boolean,
@@ -714,7 +889,7 @@ private fun AutomixRow(
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.98f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "automixRowScale",
+        label = "extraLowVolScale",
     )
 
     Row(
@@ -746,7 +921,7 @@ private fun AutomixRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
+                imageVector = Icons.AutoMirrored.Rounded.VolumeDown,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = if (enabled) 1f else 0.78f),
                 modifier = Modifier.size(21.dp),
@@ -755,7 +930,7 @@ private fun AutomixRow(
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = stringResource(Res.string.automix_output_label),
+                text = "Extra low volume",
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Medium,
                 ),
@@ -765,7 +940,7 @@ private fun AutomixRow(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = stringResource(if (enabled) Res.string.automix_output_on else Res.string.automix_output_off),
+                text = if (enabled) "Quiet trim active" else "Quieter low-end volume steps",
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White.copy(alpha = 0.60f),
                 maxLines = 1,
@@ -780,6 +955,96 @@ private fun AutomixRow(
             },
             darkSurface = true,
             accentOverride = accentColor,
+        )
+    }
+}
+
+/**
+ * Opens Listen Together directly from Audio options, showing live party count when active.
+ */
+@Composable
+private fun ListenTogetherRow(
+    party: PartyUi,
+    opaque: Boolean,
+    liquidGlass: Boolean,
+    accentColor: Color?,
+    onClick: () -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val inParty = party.inParty
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "listenTogetherRowScale",
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .audioSheetCardSurface(
+                shape = AUDIO_PILL_SHAPE,
+                highlighted = inParty,
+                liquidGlass = liquidGlass,
+                opaque = opaque,
+                accentColor = accentColor,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+            ) {
+                haptics.play(Haptic.Select)
+                onClick()
+            }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = audioSheetIconModifier(highlighted = inParty, liquidGlass = liquidGlass),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Groups,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = if (inParty) 1f else 0.78f),
+                modifier = Modifier.size(21.dp),
+            )
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "Listen together",
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (inParty) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = Color.White.copy(alpha = if (inParty) 1f else 0.90f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = if (inParty) {
+                    val count = party.members.size.coerceAtLeast(1)
+                    "In party · $count listening"
+                } else {
+                    "Listen in sync with friends"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.60f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.45f),
+            modifier = Modifier.size(20.dp),
         )
     }
 }

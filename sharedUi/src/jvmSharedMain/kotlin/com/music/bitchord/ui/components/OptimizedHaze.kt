@@ -76,18 +76,26 @@ fun Modifier.optimizedHazeEffect(
  *
  * [fill] alone stands in where the blur can't be drawn.
  */
-fun menuFrost(fill: Color, alpha: Float = MENU_FROST_ALPHA): HazeStyle = HazeStyle(
+fun menuFrost(
+    fill: Color,
+    alpha: Float = MENU_FROST_ALPHA,
+    blurRadius: androidx.compose.ui.unit.Dp = 24.dp,
+): HazeStyle = HazeStyle(
     backgroundColor = fill,
     tints = listOf(HazeTint(fill.copy(alpha = alpha))),
-    blurRadius = 24.dp,
+    blurRadius = blurRadius,
     noiseFactor = 0f,
     fallbackTint = HazeTint(fill),
 )
 
-/** Remembers [menuFrost] keyed on [fill] and [alpha] to avoid invalidating Haze caches on recomposition. */
+/** Remembers [menuFrost] keyed on [fill], [alpha], and [blurRadius] to avoid invalidating Haze caches on recomposition. */
 @Composable
-fun rememberMenuFrost(fill: Color, alpha: Float = MENU_FROST_ALPHA): HazeStyle =
-    remember(fill, alpha) { menuFrost(fill = fill, alpha = alpha) }
+fun rememberMenuFrost(
+    fill: Color,
+    alpha: Float = MENU_FROST_ALPHA,
+    blurRadius: androidx.compose.ui.unit.Dp = 24.dp,
+): HazeStyle =
+    remember(fill, alpha, blurRadius) { menuFrost(fill = fill, alpha = alpha, blurRadius = blurRadius) }
 
 /**
  * [menuFrost] blurred live off [state] rather than off a still — for a panel

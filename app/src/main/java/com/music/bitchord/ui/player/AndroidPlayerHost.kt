@@ -22,20 +22,50 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.ui.components.elasticMenuTouch
+import com.music.bitchord.ui.utils.containSheetGestures
+import kotlin.math.roundToInt
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.listentogether.ListenTogether
@@ -191,6 +221,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val opticalGlassV3 get() = opticalGlassV3Flow
         override val solidSurface get() = solidSurfaceFlow
         override val liquidGlassIntensity get() = AppSettings.liquidGlassIntensity
+        override val frostBlurIntensity get() = AppSettings.adaptiveDockBlurIntensity
+        override val extraLowVolume get() = AppSettings.extraLowVolume
+        override fun setExtraLowVolume(value: Boolean) = AppSettings.setExtraLowVolume(value)
         override val showNerdStats get() = AppSettings.showNerdStats
         override val smartAnalysis get() = AppSettings.smartAnalysis
         override val smartFadeEnabled get() = AppSettings.activeSmartFadeEnabled
@@ -465,33 +498,130 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         return SleepTimerUi(active = status != null, label = status)
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun SleepTimerSheet(hazeState: HazeState, accentColor: Color?, onDismiss: () -> Unit) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val scheme = MaterialTheme.colorScheme
-        val effectiveAccent = accentColor ?: scheme.primary
-        val palette = remember(effectiveAccent, scheme) {
+        val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+        val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+        val animationSpeed by AppSettings.playerAnimationSpeed.collectAsStateWithLifecycle()
+        val effectiveAccent = accentColor ?: MaterialTheme.colorScheme.primary
+        val palette = remember(effectiveAccent) {
             ArtworkPalette(
-                background = Color(0xFF17181E),
-                wash = Color(0xFF1E2028),
-                elevated = Color(0xFF252730),
+                background = Color.Transparent,
+                wash = Color.White.copy(alpha = 0.08f),
+                elevated = Color.White.copy(alpha = 0.14f),
                 accent = effectiveAccent,
                 onBackground = Color.White,
-                onBackgroundVariant = Color.White.copy(alpha = 0.68f),
-                divider = Color.White.copy(alpha = 0.10f),
+                onBackgroundVariant = Color.White.copy(alpha = 0.70f),
+                divider = Color.White.copy(alpha = 0.12f),
             )
         }
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = palette.background,
-            contentColor = palette.onBackground,
-            dragHandle = null,
+
+        val scope = rememberCoroutineScope()
+        val density = LocalDensity.current
+        val slideOffsetPx = with(density) { 40.dp.toPx() }
+        val enterProgress = remember { Animatable(0f) }
+        var dismissing by remember { mutableStateOf(false) }
+        val speed = animationSpeed.coerceIn(0.5f, 2.0f)
+
+        LaunchedEffect(Unit) {
+            if (reduceAnimation) {
+                enterProgress.snapTo(1f)
+            } else {
+                enterProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.86f,
+                        stiffness = 460f * speed * speed,
+                    ),
+                )
+            }
+        }
+
+        val requestDismiss: () -> Unit = {
+            if (!dismissing) {
+                dismissing = true
+                if (reduceAnimation) {
+                    onDismiss()
+                } else {
+                    scope.launch {
+                        val outDuration = (200f / speed).roundToInt().coerceIn(80, 340)
+                        enterProgress.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = outDuration, easing = DreamyEaseOutEasing),
+                        )
+                        onDismiss()
+                    }
+                }
+            }
+        }
+
+        BackHandler(enabled = true, onBack = requestDismiss)
+
+        val p = enterProgress.value.coerceIn(0f, 1f)
+        val sheetShape = RoundedCornerShape(30.dp)
+        val surfaceModifier = playerModalSurfaceModifier(
+            shape = sheetShape,
+            hazeState = hazeState,
+            accentColor = effectiveAccent,
+            reduceDynamicBlur = reduceDynamicBlur,
+            freezeGeometry = { dismissing || enterProgress.isRunning },
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .containSheetGestures()
+                .background(Color.Black.copy(alpha = 0.44f * p))
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = requestDismiss,
+                ),
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            CompositionLocalProvider(LocalActionRowStyle provides ActionRowStyle.Sheet) {
-                SleepTimerPicker(palette = palette, onBack = onDismiss)
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 400.dp)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .heightIn(max = 560.dp)
+                    .graphicsLayer {
+                        alpha = p
+                        if (!reduceAnimation) {
+                            translationY = (1f - p) * slideOffsetPx
+                            val s = lerp(0.95f, 1f, p)
+                            scaleX = s
+                            scaleY = s
+                        }
+                    }
+                    .elasticMenuTouch(enabled = !reduceAnimation)
+                    .shadow(
+                        elevation = 24.dp,
+                        shape = sheetShape,
+                        ambientColor = Color.Black.copy(alpha = 0.35f),
+                        spotColor = Color.Black.copy(alpha = 0.35f),
+                    )
+                    .then(surfaceModifier)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {},
+                    )
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .padding(bottom = 8.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.28f)),
+                )
+                CompositionLocalProvider(LocalActionRowStyle provides ActionRowStyle.Sheet) {
+                    SleepTimerPicker(palette = palette, onBack = requestDismiss)
+                }
             }
         }
     }
@@ -517,8 +647,11 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         content: @Composable (backdropSourceModifier: Modifier) -> Unit,
     ) {
         val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-        val glassEnabled by liquidGlassFlow.collectAsStateWithLifecycle()
-        val captureEnabled = glassEnabled && !reduceDynamicBlur
+        val effectiveStyle = rememberEffectiveNowPlayingSurfaceStyle()
+        val captureEnabled = effectiveStyle != SurfaceStyle.SOLID &&
+            effectiveStyle != SurfaceStyle.OG_CHORDPLAY &&
+            !reduceDynamicBlur &&
+            isGlassSupported()
         val binding = rememberPacedPlayerBackdropBinding(
             overlayOpen = overlayActive,
             reduceDynamicBlur = reduceDynamicBlur,

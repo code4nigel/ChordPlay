@@ -55,7 +55,7 @@ val sentryDsn: String = (
 val listenTogetherServer: String = (
     localProps.getProperty("LISTEN_TOGETHER_SERVER")
         ?: System.getenv("LISTEN_TOGETHER_SERVER")
-        ?: "https://bitchord-listen-together.onrender.com"
+        ?: "https://chordplay-listen-together.onrender.com"
     ).trim().trimEnd('/')
 
 /*
@@ -86,8 +86,8 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = 187
-        versionName = "2.3.8"
+        versionCode = 188
+        versionName = "2.3.8.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

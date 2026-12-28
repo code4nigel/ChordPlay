@@ -88,6 +88,10 @@ internal fun PlayerOverlays(
                 overlays.audioOutput = false
                 overlays.cast = true
             },
+            onOpenListenTogether = {
+                overlays.audioOutput = false
+                onListenTogether()
+            },
             accentColor = accentColor,
         )
     }

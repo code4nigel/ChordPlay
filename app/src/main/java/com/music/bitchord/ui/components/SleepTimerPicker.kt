@@ -101,6 +101,7 @@ internal fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
                 afterTrack -> stringResource(R.string.pause_after_song)
                 else -> stringResource(R.string.pause_after_a_while)
             },
+            palette = palette,
             onBack = onBack,
         )
         HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
@@ -111,6 +112,7 @@ internal fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
             label = stringResource(R.string.after_this_song),
             selected = afterTrack,
             accent = palette.accent,
+            foreground = palette.onBackground,
         ) {
             SleepTimer.startAfterTrack()
             onBack()
@@ -124,6 +126,7 @@ internal fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
                 },
                 selected = minutes == chosen,
                 accent = palette.accent,
+                foreground = palette.onBackground,
             ) {
                 SleepTimer.start(minutes)
                 onBack()
@@ -136,28 +139,35 @@ internal fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
             value = countdown.takeIf { custom != null },
             selected = custom != null,
             accent = palette.accent,
+            foreground = palette.onBackground,
         ) { pickingCustom = true }
         if (chosen != null || afterTrack) {
             SleepActionRow(
                 icon = Icons.Rounded.Close,
                 label = stringResource(R.string.turn_off_timer),
                 accent = palette.accent,
+                foreground = palette.onBackground,
             ) {
                 SleepTimer.cancel()
                 onBack()
             }
         }
-        if (!isMenu) Spacer(Modifier.height(24.dp))
+        if (!isMenu) Spacer(Modifier.height(12.dp))
     }
 }
 
 /** Back arrow, title and a line under it — the top of both sleep timer pages. */
 @Composable
-private fun SleepTimerHeader(title: String, subtitle: String, onBack: () -> Unit) {
+private fun SleepTimerHeader(
+    title: String,
+    subtitle: String,
+    palette: ArtworkPalette,
+    onBack: () -> Unit,
+) {
     val isMenu = LocalActionRowStyle.current == ActionRowStyle.Menu
     val colors = iosMenuColors()
-    val titleColor = if (isMenu) colors.label else MaterialTheme.colorScheme.onBackground
-    val subtitleColor = if (isMenu) colors.secondaryLabel else MaterialTheme.colorScheme.onSurfaceVariant
+    val titleColor = if (isMenu) colors.label else palette.onBackground
+    val subtitleColor = if (isMenu) colors.secondaryLabel else palette.onBackgroundVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -226,7 +236,7 @@ private fun CustomSleepTimerPage(
     val colors = iosMenuColors()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     var minutes by remember { mutableIntStateOf(initialMinutes.coerceIn(SleepTimer.STEP_MINUTES, SleepTimer.MAX_MINUTES)) }
-    val foreground = if (isMenu) colors.label else MaterialTheme.colorScheme.onBackground
+    val foreground = if (isMenu) colors.label else palette.onBackground
     val sliderLabel = stringResource(R.string.sleep_timer_custom)
     val durationText = sleepDuration(minutes)
     val sliderSteps = ((SleepTimer.MAX_MINUTES - SleepTimer.STEP_MINUTES) / SleepTimer.STEP_MINUTES) - 1
@@ -235,6 +245,7 @@ private fun CustomSleepTimerPage(
         SleepTimerHeader(
             title = sliderLabel,
             subtitle = stringResource(R.string.pause_after_a_while),
+            palette = palette,
             onBack = onBack,
         )
         HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
@@ -302,10 +313,11 @@ private fun CustomSleepTimerPage(
             icon = Icons.Rounded.Bedtime,
             label = stringResource(R.string.start_sleep_timer),
             accent = palette.accent,
+            foreground = foreground,
         ) {
             onStart(minutes)
         }
-        if (!isMenu) Spacer(Modifier.height(24.dp))
+        if (!isMenu) Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -338,6 +350,7 @@ private fun SleepActionRow(
     icon: ImageVector,
     label: String,
     accent: Color,
+    foreground: Color = MaterialTheme.colorScheme.onBackground,
     onClick: () -> Unit,
 ) {
     if (LocalActionRowStyle.current == ActionRowStyle.Menu) {
@@ -361,14 +374,14 @@ private fun SleepActionRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onBackground,
+            tint = foreground,
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.width(18.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = foreground,
             modifier = Modifier.weight(1f),
         )
     }
@@ -387,6 +400,7 @@ private fun SleepOption(
     label: String,
     selected: Boolean,
     accent: Color,
+    foreground: Color = MaterialTheme.colorScheme.onBackground,
     value: String? = null,
     onClick: () -> Unit,
 ) {
@@ -421,7 +435,7 @@ private fun SleepOption(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = foreground,
             modifier = Modifier.weight(1f),
         )
         if (value != null) {

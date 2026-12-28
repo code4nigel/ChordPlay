@@ -451,6 +451,8 @@ interface PlayerSettingsSource {
     val opticalGlassV3: StateFlow<Boolean> get() = DEFAULT_OPTICAL_GLASS_V3
     val solidSurface: StateFlow<Boolean> get() = DEFAULT_SOLID_SURFACE
     val liquidGlassIntensity: StateFlow<Float> get() = DEFAULT_LIQUID_GLASS_INTENSITY
+    val frostBlurIntensity: StateFlow<Float> get() = DEFAULT_FROST_BLUR_INTENSITY
+    val extraLowVolume: StateFlow<Boolean> get() = DEFAULT_EXTRA_LOW_VOLUME
     val showNerdStats: StateFlow<Boolean>
     val smartAnalysis: StateFlow<SmartAnalysis>
     val smartFadeEnabled: StateFlow<Boolean>
@@ -506,6 +508,7 @@ interface PlayerSettingsSource {
     fun setSmartFadeEnabled(value: Boolean) {}
     fun setAutomixPerformance(value: AutomixPerformanceMode) {}
     fun setAutomixTempoMatching(value: Boolean) {}
+    fun setExtraLowVolume(value: Boolean) {}
 
     val playAlongTuning: StateFlow<GuitarTuning> get() = DEFAULT_PLAY_ALONG_TUNING
     val playAlongShowFingerNumbers: StateFlow<Boolean> get() = DEFAULT_PLAY_ALONG_FINGER_NUMBERS
@@ -533,6 +536,8 @@ private val DEFAULT_OPTICAL_GLASS_V3 = MutableStateFlow(false)
 private val DEFAULT_SOLID_SURFACE = MutableStateFlow(false)
 private val DEFAULT_PLAYER_OPTIONS_STYLE = MutableStateFlow(PlayerOptionsStyle.SCROLLING_PILLS)
 private val DEFAULT_LIQUID_GLASS_INTENSITY = MutableStateFlow(0.75f)
+private val DEFAULT_FROST_BLUR_INTENSITY = MutableStateFlow(0.65f)
+private val DEFAULT_EXTRA_LOW_VOLUME = MutableStateFlow(false)
 private val ZERO_IDLE_FRAME_MS = MutableStateFlow(0L)
 private val DEFAULT_PLAYER_WAVE_STYLE = MutableStateFlow(PlayerWaveStyle.AURORA_SILK)
 private val DEFAULT_PROGRESS_BAR_STYLE = MutableStateFlow(ProgressBarStyle.AURORA_SILK)
