@@ -1966,41 +1966,55 @@ private fun LibraryCalmControlStrip(
             val searchActive = searchExpanded || query.isNotBlank()
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .calmFrostedSurface(shape = CircleShape, active = searchActive)
+                    .size(48.dp)
+                    .clip(CircleShape)
                     .clickable(onClick = onToggleSearch),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = if (searchActive) Icons.Rounded.Close else Icons.Rounded.Search,
-                    contentDescription = if (searchActive) {
-                        stringResource(Res.string.clear_search)
-                    } else {
-                        stringResource(Res.string.library_search_hint)
-                    },
-                    tint = if (searchActive) {
-                        if (scheme.primary.luminance() > 0.45f) Color(0xFF141414) else Color.White
-                    } else {
-                        scheme.onBackground
-                    },
-                    modifier = Modifier.size(18.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .calmFrostedSurface(shape = CircleShape, active = searchActive),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (searchActive) Icons.Rounded.Close else Icons.Rounded.Search,
+                        contentDescription = if (searchActive) {
+                            stringResource(Res.string.clear_search)
+                        } else {
+                            stringResource(Res.string.library_search_hint)
+                        },
+                        tint = if (searchActive) {
+                            if (scheme.primary.luminance() > 0.45f) Color(0xFF141414) else Color.White
+                        } else {
+                            scheme.onBackground
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
 
             Box {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .calmFrostedSurface(shape = CircleShape)
-                        .clickable { sortMenuOpen = true },
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable { sortMenuOpen = !sortMenuOpen },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Sort,
-                        contentDescription = stringResource(Res.string.sort_library),
-                        tint = scheme.onBackground,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .calmFrostedSurface(shape = CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sort,
+                            contentDescription = stringResource(Res.string.sort_library),
+                            tint = scheme.onBackground,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
                 if (selectedFilter == LibraryFilter.ARTISTS) {
                     ArtistSortMenu(

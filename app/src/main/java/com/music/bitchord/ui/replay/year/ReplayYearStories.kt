@@ -11,6 +11,8 @@
 package com.music.bitchord.ui.replay.year
 
 import android.content.Context
+import android.os.SystemClock
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
@@ -189,8 +191,21 @@ fun ReplayYearStories(
 
     LaunchedEffect(index, held, paused, hidden, ready) {
         if (!ready || held || paused || hidden) return@LaunchedEffect
-        val remaining = ((1f - progress) * PAGE_MS).toInt().coerceAtLeast(0)
-        animate(progress, 1f, animationSpec = tween(remaining, easing = LinearEasing)) { value, _ -> progress = value }
+        // Drive slide progress from real wall-clock time so disabling system
+        // animations (Animator duration scale = 0x) never skips slides instantly.
+        val startProgress = progress.coerceIn(0f, 1f)
+        val startMs = SystemClock.elapsedRealtime()
+        val remainingMs = ((1f - startProgress) * PAGE_MS).toLong().coerceAtLeast(0L)
+        if (remainingMs > 0L) {
+            while (true) {
+                withFrameMillis { }
+                val elapsed = SystemClock.elapsedRealtime() - startMs
+                progress = (startProgress + elapsed.toFloat() / PAGE_MS).coerceIn(0f, 1f)
+                if (elapsed >= remainingMs) break
+            }
+        } else {
+            progress = 1f
+        }
         if (index == slides.lastIndex) onClose() else goTo(index + 1)
     }
 
