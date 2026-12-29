@@ -207,6 +207,7 @@ const val ACTION_TOGGLE_AUTOPLAY = "com.music.bitchord.action.TOGGLE_AUTOPLAY"
 /** Session command used to smoothly swap the current track's version (film vs release). */
 const val ACTION_SWAP_VERSION = "com.music.bitchord.action.SWAP_VERSION"
 const val EXTRA_SWAP_MEDIA_ITEM = "bitchord.swap.media_item"
+const val EXTRA_SWAP_RESUME_PLAYBACK = "bitchord.swap.resume_playback"
 
 /** Session command used by the media notification's and the 4×1 widget's Favorite button. */
 const val ACTION_TOGGLE_FAVORITE = "com.music.bitchord.action.TOGGLE_FAVORITE"
@@ -658,8 +659,13 @@ class PlaybackService : MediaLibraryService() {
     private var lastLiveLevelAtMs = 0L
     private var smoothedAudioLevel = 0f
 
+    private fun isAudioGraphEnabled(): Boolean =
+        AppSettings.playerWaveStyle.value == com.music.bitchord.data.settings.PlayerWaveStyle.AUDIO_GRAPH ||
+            AppSettings.progressBarStyle.value == com.music.bitchord.data.settings.ProgressBarStyle.AUDIO_GRAPH ||
+            AppSettings.lockScreenSeekbarStyle.value == com.music.bitchord.data.settings.ProgressBarStyle.AUDIO_GRAPH
+
     private fun publishAudiblePcmLevel(samples: FloatArray, frameCount: Int, channelCount: Int) {
-        if (AppSettings.playerWaveStyle.value != com.music.bitchord.data.settings.PlayerWaveStyle.AUDIO_GRAPH) return
+        if (!isAudioGraphEnabled()) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastLiveLevelAtMs < 36L) return
         lastLiveLevelAtMs = now
@@ -2387,6 +2393,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun smoothSwapCurrentTrackVersion(
         targetMediaItem: MediaItem,
+        forceResume: Boolean = false,
         onSwapCommitted: (() -> Unit)? = null,
     ) {
         val activePlayer = player ?: return
@@ -2449,10 +2456,10 @@ class PlaybackService : MediaLibraryService() {
 
                 if (!canCrossfade || standbyPlayer == null) {
                     val pos = (activePlayer.currentPosition + alignmentOffsetMs).coerceAtLeast(0L)
-                    val wasPlaying = activePlayer.playWhenReady
+                    val shouldPlay = activePlayer.playWhenReady || forceResume
                     activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
                     activePlayer.seekTo(currentIndex, pos)
-                    if (wasPlaying) activePlayer.play()
+                    if (shouldPlay) activePlayer.play()
                     onSwapCommitted?.invoke()
                     refreshCustomLayouts()
                     swappingMediaId = null
@@ -2464,6 +2471,7 @@ class PlaybackService : MediaLibraryService() {
                     if (i == currentIndex) targetMediaItem else activePlayer.getMediaItemAt(i)
                 }
                 val wasPlaying = activePlayer.playWhenReady
+                val shouldPlay = wasPlaying || forceResume
                 val alignedStartPos = (activePlayer.currentPosition + alignmentOffsetMs).coerceAtLeast(0L)
 
             // Reset and configure standby player
@@ -2516,7 +2524,7 @@ class PlaybackService : MediaLibraryService() {
                 val pos = (activePlayer.currentPosition + alignmentOffsetMs).coerceAtLeast(0L)
                 activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
                 activePlayer.seekTo(currentIndex, pos)
-                if (wasPlaying) activePlayer.play()
+                if (shouldPlay) activePlayer.play()
                 onSwapCommitted?.invoke()
                 onTrackBecameCurrent(
                     targetMediaItem,
@@ -2533,7 +2541,7 @@ class PlaybackService : MediaLibraryService() {
             val targetLivePos = (livePos + alignmentOffsetMs).coerceAtLeast(0L)
             standbyPlayer.seekTo(currentIndex, targetLivePos)
 
-            val willPlay = wasPlaying && activePlayer.playWhenReady
+            val willPlay = (wasPlaying && activePlayer.playWhenReady) || forceResume
             if (willPlay) {
                 // Start it right away rather than waiting the seek out first:
                 // the outgoing player keeps running through every one of these
@@ -2592,7 +2600,7 @@ class PlaybackService : MediaLibraryService() {
                         return@launch
                     }
 
-                    if (standbyPlayer.playWhenReady != activePlayer.playWhenReady) {
+                    if (wasPlaying && standbyPlayer.playWhenReady != activePlayer.playWhenReady) {
                         standbyPlayer.playWhenReady = activePlayer.playWhenReady
                     }
 
@@ -3485,7 +3493,7 @@ class PlaybackService : MediaLibraryService() {
             mediaItem?.localConfiguration?.uri,
             exoPlayer.duration,
         )
-        if (AppSettings.playerWaveStyle.value == com.music.bitchord.data.settings.PlayerWaveStyle.AUDIO_GRAPH &&
+        if (isAudioGraphEnabled() &&
             exoPlayer.hasNextMediaItem()
         ) {
             val nextIndex = exoPlayer.nextMediaItemIndex
@@ -6586,7 +6594,7 @@ class PlaybackService : MediaLibraryService() {
                     val curId = curItem?.mediaId
                     val curWave = AppSettings.activeTrackWaveform.value
                     if (curId != null &&
-                        AppSettings.playerWaveStyle.value == com.music.bitchord.data.settings.PlayerWaveStyle.AUDIO_GRAPH &&
+                        isAudioGraphEnabled() &&
                         (curWave == null || curWave.trackId != curId || curWave.measuredFraction < 0.96f)
                     ) {
                         trackWaveformExtractor.request(curId, curItem.localConfiguration?.uri, player.duration)
@@ -6822,7 +6830,7 @@ class PlaybackService : MediaLibraryService() {
                 isAudible = { transition === activeFilter },
                 onAudibleBlock = ::publishAudiblePcmLevel,
                 needAudibleBlock = {
-                    AppSettings.playerWaveStyle.value == com.music.bitchord.data.settings.PlayerWaveStyle.AUDIO_GRAPH &&
+                    isAudioGraphEnabled() &&
                         !AppSettings.disableInfiniteLoops.value
                 },
             )
@@ -7163,8 +7171,16 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.skipSilence.collect { on -> eachPlayer { it.skipSilenceEnabled = on } }
         }
         scope.launch {
-            AppSettings.playerWaveStyle.collect { style ->
-                if (style == com.music.bitchord.data.settings.PlayerWaveStyle.AUDIO_GRAPH) {
+            combine(
+                AppSettings.playerWaveStyle,
+                AppSettings.progressBarStyle,
+                AppSettings.lockScreenSeekbarStyle,
+            ) { waveStyle, progressStyle, lockStyle ->
+                waveStyle == com.music.bitchord.data.settings.PlayerWaveStyle.AUDIO_GRAPH ||
+                    progressStyle == com.music.bitchord.data.settings.ProgressBarStyle.AUDIO_GRAPH ||
+                    lockStyle == com.music.bitchord.data.settings.ProgressBarStyle.AUDIO_GRAPH
+            }.collect { enabled ->
+                if (enabled) {
                     val active = player
                     val item = active?.currentMediaItem
                     val id = item?.mediaId
@@ -8822,7 +8838,11 @@ class PlaybackService : MediaLibraryService() {
                             val bundle = args.getBundle(EXTRA_SWAP_MEDIA_ITEM)
                             if (bundle != null) {
                                 val targetSong = songFromBundle(bundle)
-                                smoothSwapCurrentTrackVersion(targetSong.toMediaItem())
+                                val resumePlayback = args.getBoolean(EXTRA_SWAP_RESUME_PLAYBACK, false)
+                                smoothSwapCurrentTrackVersion(
+                                    targetSong.toMediaItem(),
+                                    forceResume = resumePlayback,
+                                )
                             }
                         }
                         ACTION_REORDER_QUEUE -> player?.let { QueueShuffle.reorderFromCommand(it, args) }

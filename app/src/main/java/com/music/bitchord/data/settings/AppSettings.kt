@@ -301,6 +301,7 @@ enum class AppIconVariant(
     val label: String,
     val subtitle: String,
     val aliasName: String,
+    val isEnaSecret: Boolean = false,
 ) {
     DEFAULT("Classic Glass", "Default Signature", "com.music.bitchord.MainActivityDefault"),
     LIQUID_METAL("Liquid Metal", "Brushed Chrome & Ripples", "com.music.bitchord.MainActivityLiquidMetal"),
@@ -311,6 +312,12 @@ enum class AppIconVariant(
     NEON_WAVE("Neon Wave", "Luminous Synth Pulse", "com.music.bitchord.MainActivityNeonWave"),
     MIDNIGHT_OLED("Midnight OLED", "Minimal Dark Pearl", "com.music.bitchord.MainActivityMidnightOled"),
     WINTER("Winter", "Seasonal Edition", "com.music.bitchord.MainActivityWinter"),
+    ROSE_CRIMSON("Crimson Rose", "Scarlet Red Velvet", "com.music.bitchord.MainActivityRoseCrimson", isEnaSecret = true),
+    ROSE_SUNSET("Sunset Rose", "Golden Core & Magenta Rim", "com.music.bitchord.MainActivityRoseSunset", isEnaSecret = true),
+    ROSE_IVORY("Ivory Rose", "Alabaster White & Blush", "com.music.bitchord.MainActivityRoseIvory", isEnaSecret = true),
+    ROSE_MARIGOLD("Marigold Rose", "Sunburst Canary Gold", "com.music.bitchord.MainActivityRoseMarigold", isEnaSecret = true),
+    ROSE_CORAL("Coral Rose", "Warm Salmon-Pink Velvet", "com.music.bitchord.MainActivityRoseCoral", isEnaSecret = true),
+    ROSE_BLUSH("Blush Rose", "Pastel Sakura & Rose Rim", "com.music.bitchord.MainActivityRoseBlush", isEnaSecret = true),
     ;
 
     /** Drawable resource for rendering this icon in-app (top bars, launch animation, previews). */
@@ -324,6 +331,12 @@ enum class AppIconVariant(
         NEON_WAVE -> com.music.bitchord.R.drawable.ic_app_icon_preview_neon_wave
         MIDNIGHT_OLED -> com.music.bitchord.R.drawable.ic_app_icon_preview_midnight_oled
         WINTER -> com.music.bitchord.R.drawable.ic_logo_winter
+        ROSE_CRIMSON -> com.music.bitchord.R.drawable.ic_app_icon_preview_rose_crimson
+        ROSE_SUNSET -> com.music.bitchord.R.drawable.ic_app_icon_preview_rose_sunset
+        ROSE_IVORY -> com.music.bitchord.R.drawable.ic_app_icon_preview_rose_ivory
+        ROSE_MARIGOLD -> com.music.bitchord.R.drawable.ic_app_icon_preview_rose_marigold
+        ROSE_CORAL -> com.music.bitchord.R.drawable.ic_app_icon_preview_rose_coral
+        ROSE_BLUSH -> com.music.bitchord.R.drawable.ic_app_icon_preview_rose_blush
     }
 }
 
@@ -350,6 +363,18 @@ enum class SurfaceStyle(val label: String) {
     /** True for optical refraction styles that require backdrop capture. */
     val isLiquidLike: Boolean
         get() = this == LIQUID_GLASS || this == OPTICAL_GLASS_V3
+}
+
+enum class LockScreenGlassStyle(val key: String) {
+    FOLLOW_APP("follow"),
+    LIQUID_GLASS("liquid_glass"),
+    WAVE_GLASS("wave_glass"),
+    ;
+
+    companion object {
+        fun fromStorage(raw: String?): LockScreenGlassStyle =
+            entries.firstOrNull { it.key == raw } ?: FOLLOW_APP
+    }
 }
 
 enum class ThemeMode(val label: String) {
@@ -654,6 +679,7 @@ object AppSettings {
     val amoledDarkMode = MutableStateFlow(false)
     val seasonalThemeEnabled = MutableStateFlow(false)
     val appIcon = MutableStateFlow(AppIconVariant.DEFAULT)
+    val enaIconsUnlocked = MutableStateFlow(false)
     val appFontChoice = MutableStateFlow(AppFontChoice.APPLE_SF_PRO)
     val videoQuality = MutableStateFlow(VideoQuality.AUTO)
 
@@ -798,6 +824,10 @@ object AppSettings {
     val lockScreenKeepAwake = MutableStateFlow(false)
     /** Lock screen seekbar style override; `null` follows the active player seekbar style. */
     val lockScreenSeekbarStyle = MutableStateFlow<ProgressBarStyle?>(null)
+    /** Lock screen glass engine override; FOLLOW_APP tracks the active Now Playing surface style. */
+    val lockScreenGlassStyle = MutableStateFlow(LockScreenGlassStyle.FOLLOW_APP)
+    /** Vertical stretch multiplier for the large lock screen clock (1.0x..1.7x). */
+    val lockScreenClockScale = MutableStateFlow(1.0f)
 
     /** Requests YouTube Premium's ~256 kbps Opus rung (itag 774) when signed in. */
     val youtubePremiumAudio = MutableStateFlow(false)
@@ -1544,6 +1574,10 @@ object AppSettings {
         } else {
             ProgressBarStyle.fromStorage(rawLockSeekbar)
         }
+        lockScreenGlassStyle.value = LockScreenGlassStyle.fromStorage(
+            prefs.getString(KEY_LOCK_SCREEN_GLASS_STYLE, null),
+        )
+        lockScreenClockScale.value = prefs.getFloat(KEY_LOCK_SCREEN_CLOCK_SCALE, 1.0f).coerceIn(1.0f, 1.7f)
         youtubePremiumAudio.value = prefs.getBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, false)
         signatureApiEnabled.value = prefs.getBoolean(KEY_SIGNATURE_API_ENABLED, false)
         signatureApiUrl.value = normalizeSignatureApiUrl(prefs.getString(KEY_SIGNATURE_API_URL, "").orEmpty())
@@ -1845,6 +1879,7 @@ object AppSettings {
             ?.let { saved -> AppIconVariant.entries.firstOrNull { it.name == saved } }
         val resolvedIcon = savedIcon ?: if (seasonalEnabled) AppIconVariant.WINTER else AppIconVariant.DEFAULT
         appIcon.value = resolvedIcon
+        enaIconsUnlocked.value = prefs.getBoolean("ena_icons_unlocked", false) || resolvedIcon.isEnaSecret
         if (::appContext.isInitialized) {
             com.music.bitchord.ui.theme.SeasonalIconManager.applyVariant(appContext, resolvedIcon)
         }
@@ -2624,6 +2659,11 @@ object AppSettings {
         }
     }
 
+    fun setEnaIconsUnlocked(unlocked: Boolean) {
+        enaIconsUnlocked.value = unlocked
+        prefs.edit().putBoolean("ena_icons_unlocked", unlocked).apply()
+    }
+
     fun setAppFontChoice(choice: AppFontChoice) {
         appFontChoice.value = choice
         prefs.edit().putString("app_font_choice", choice.name).apply()
@@ -2962,6 +3002,21 @@ object AppSettings {
         lockScreenSeekbarStyle.value = value
         if (this::prefs.isInitialized) {
             prefs.edit().putString(KEY_LOCK_SCREEN_SEEKBAR_STYLE, value?.storageKey ?: "follow").apply()
+        }
+    }
+
+    fun setLockScreenGlassStyle(value: LockScreenGlassStyle) {
+        lockScreenGlassStyle.value = value
+        if (this::prefs.isInitialized) {
+            prefs.edit().putString(KEY_LOCK_SCREEN_GLASS_STYLE, value.key).apply()
+        }
+    }
+
+    fun setLockScreenClockScale(value: Float) {
+        val clamped = value.coerceIn(1.0f, 1.7f)
+        lockScreenClockScale.value = clamped
+        if (this::prefs.isInitialized) {
+            prefs.edit().putFloat(KEY_LOCK_SCREEN_CLOCK_SCALE, clamped).apply()
         }
     }
 
@@ -4817,6 +4872,8 @@ object AppSettings {
     private const val KEY_LOCK_SCREEN_QUICK_ACTIONS = "lock_screen_quick_actions"
     private const val KEY_LOCK_SCREEN_KEEP_AWAKE = "lock_screen_keep_awake"
     private const val KEY_LOCK_SCREEN_SEEKBAR_STYLE = "lock_screen_seekbar_style"
+    private const val KEY_LOCK_SCREEN_GLASS_STYLE = "lock_screen_glass_style"
+    private const val KEY_LOCK_SCREEN_CLOCK_SCALE = "lock_screen_clock_scale"
     private const val KEY_YOUTUBE_PREMIUM_AUDIO = "youtube_premium_audio"
     private const val KEY_SIGNATURE_API_ENABLED = "signature_api_enabled"
     private const val KEY_SIGNATURE_API_URL = "signature_api_url"

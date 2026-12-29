@@ -87,6 +87,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -291,6 +292,8 @@ fun SynesthesiaWaveformScrubber(
     liveWaveMotion: Boolean = false,
     scrubEnabled: Boolean = true,
     styleOverride: PlayerWaveStyle? = null,
+    progressBarStyleOverride: ProgressBarStyle? = null,
+    scrubberHeight: Dp = 42.dp,
     audioWaveformOverride: TrackAudioWaveform? = null,
     liveAudioLevelOverride: Float? = null,
 ) {
@@ -304,6 +307,7 @@ fun SynesthesiaWaveformScrubber(
     val stopInfinite = reduceAnimation || disableInfiniteLoops
     val persistedWaveStyle by PlayerSettings.playerWaveStyle.collectAsStateWithLifecycle()
     val progressBarStyle by PlayerSettings.progressBarStyle.collectAsStateWithLifecycle()
+    val activeProgressBarStyle = progressBarStyleOverride ?: progressBarStyle
     val squiggleFrequency by PlayerSettings.squiggleFrequency.collectAsStateWithLifecycle()
     val squiggleAmplitude by PlayerSettings.squiggleAmplitude.collectAsStateWithLifecycle()
     val squiggleStrokeWidthDp by PlayerSettings.squiggleStrokeWidthDp.collectAsStateWithLifecycle()
@@ -313,9 +317,9 @@ fun SynesthesiaWaveformScrubber(
     val effectiveStyle = when {
         liveWaveMotion -> PlayerWaveStyle.OG_WAVE
         styleOverride != null -> styleOverride
-        else -> progressBarStyle.toPlayerWaveStyle() ?: persistedWaveStyle
+        else -> activeProgressBarStyle.toPlayerWaveStyle() ?: persistedWaveStyle
     }
-    val useCustomProgressBar = styleOverride == null && !liveWaveMotion && progressBarStyle.toPlayerWaveStyle() == null
+    val useCustomProgressBar = styleOverride == null && !liveWaveMotion && activeProgressBarStyle.toPlayerWaveStyle() == null
 
     val liveTrackWaveform by PlayerSettings.activeTrackWaveform.collectAsStateWithLifecycle()
     val activeAudioWave = audioWaveformOverride
@@ -381,7 +385,7 @@ fun SynesthesiaWaveformScrubber(
     }
 
     val isStaticSquiggle = useCustomProgressBar &&
-        progressBarStyle == ProgressBarStyle.SQUIGGLE &&
+        activeProgressBarStyle == ProgressBarStyle.SQUIGGLE &&
         squiggleSpeed <= 0.01f
 
     // Aurora Silk zero-seam integrated phase physics
@@ -488,13 +492,13 @@ fun SynesthesiaWaveformScrubber(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .height(scrubberHeight)
                 .then(gestureModifier),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 when {
-                    useCustomProgressBar && progressBarStyle == ProgressBarStyle.NEON_WAVE -> drawNeonWaveProgressScrubber(
+                    useCustomProgressBar && activeProgressBarStyle == ProgressBarStyle.NEON_WAVE -> drawNeonWaveProgressScrubber(
                         progress = progress,
                         isDragging = isDragging,
                         dragScale = dragScale,
@@ -505,7 +509,7 @@ fun SynesthesiaWaveformScrubber(
                         paths = paths,
                     )
 
-                    useCustomProgressBar && progressBarStyle == ProgressBarStyle.SILK_STRANDS -> drawSilkStrandsProgressScrubber(
+                    useCustomProgressBar && activeProgressBarStyle == ProgressBarStyle.SILK_STRANDS -> drawSilkStrandsProgressScrubber(
                         progress = progress,
                         isDragging = isDragging,
                         dragScale = dragScale,
@@ -515,7 +519,7 @@ fun SynesthesiaWaveformScrubber(
                         paths = paths,
                     )
 
-                    useCustomProgressBar && progressBarStyle == ProgressBarStyle.GLOW -> drawGlowProgressScrubber(
+                    useCustomProgressBar && activeProgressBarStyle == ProgressBarStyle.GLOW -> drawGlowProgressScrubber(
                         progress = progress,
                         isDragging = isDragging,
                         dragScale = dragScale,
@@ -523,13 +527,13 @@ fun SynesthesiaWaveformScrubber(
                         highlightAccent = highlightAccent,
                     )
 
-                    useCustomProgressBar && progressBarStyle == ProgressBarStyle.PLAIN -> drawPlainProgressScrubber(
+                    useCustomProgressBar && activeProgressBarStyle == ProgressBarStyle.PLAIN -> drawPlainProgressScrubber(
                         progress = progress,
                         isDragging = isDragging,
                         dragScale = dragScale,
                     )
 
-                    useCustomProgressBar && progressBarStyle == ProgressBarStyle.SQUIGGLE -> drawSquiggleProgressScrubber(
+                    useCustomProgressBar && activeProgressBarStyle == ProgressBarStyle.SQUIGGLE -> drawSquiggleProgressScrubber(
                         progress = progress,
                         isDragging = isDragging,
                         dragScale = dragScale,
@@ -2198,6 +2202,7 @@ fun ChordPlayTransportDeck(
                     scaleY = playPulseScaleY * liveBreathScale
                     rotationZ = playRotZ
                     alpha = buttonDullAlpha + (0.95f - buttonDullAlpha) * mini
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
                     clip = false
                 }
                 .combinedClickable(
@@ -2226,7 +2231,7 @@ fun ChordPlayTransportDeck(
                     .fillMaxSize()
                     .graphicsLayer {
                         clip = false
-                        alpha = orbAlpha
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
                     },
             ) {
                 if (orbAlpha <= 0.005f) return@Canvas
@@ -2236,26 +2241,37 @@ fun ChordPlayTransportDeck(
                 val biasX = orbFocalBias * coreR * 0.42f
 
                 for (wave in ripples) {
-                    val p = wave.anim.value
+                    val p = wave.anim.value.coerceIn(0f, 1f)
                     val r = coreR * (1f + p * 2.15f)
-                    val a = (1f - p) * (1f - p) * 0.65f
+                    val distFade = (1f - p).coerceIn(0f, 1f).pow(2.6f) * orbAlpha
+                    if (distFade <= 0.003f) continue
+                    val haloRadius = r * 1.12f
                     drawCircle(
-                        color = accentColor.copy(alpha = a * 0.30f),
-                        radius = r * 0.9f,
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color.Transparent,
+                                0.68f to Color.Transparent,
+                                0.90f to accentColor.copy(alpha = (distFade * 0.24f).coerceIn(0f, 1f)),
+                                1.00f to Color.Transparent,
+                            ),
+                            center = Offset(cx, cy),
+                            radius = haloRadius,
+                        ),
+                        radius = haloRadius,
                         center = Offset(cx, cy),
                     )
                     drawCircle(
-                        color = highlightAccent.copy(alpha = a),
+                        color = highlightAccent.copy(alpha = (distFade * 0.72f).coerceIn(0f, 1f)),
                         radius = r,
                         center = Offset(cx, cy),
-                        style = Stroke(width = 2.3.dp.toPx() * (1f - p * 0.5f)),
+                        style = Stroke(width = 2.4.dp.toPx() * (1f - p * 0.65f)),
                     )
                 }
 
-                val ringsAlpha = ringsAlphaState.value
+                val ringsAlpha = ringsAlphaState.value * orbAlpha
                 // Responsive magnetic halo shifted gently toward energized side buttons
                 if (ringsAlpha > 0.01f || abs(orbFocalBias) > 0.02f) {
-                    val haloAlpha = maxOf(ringsAlpha, abs(orbFocalBias) * 0.55f)
+                    val haloAlpha = maxOf(ringsAlpha, abs(orbFocalBias) * 0.55f * orbAlpha)
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(

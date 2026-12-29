@@ -172,14 +172,20 @@ fun playerModalSurfaceModifier(
             .border(0.8.dp, rimBrush, shape)
     } else {
         val clamped = frostBlurIntensity.coerceIn(0f, 1f)
-        val frostBlurRadius = lerp(2f, 36f, clamped).dp
+        val frostBlurRadius = lerp(0f, 36f, clamped).dp
         val frostAlpha = lerp(0.76f, 0.24f, clamped)
         val frostStyle = remember(tintedDarkBase, frostBlurRadius, frostAlpha) {
             menuFrost(tintedDarkBase, alpha = frostAlpha, blurRadius = frostBlurRadius)
         }
         Modifier
             .clip(shape)
-            .optimizedHazeEffect(state = hazeState, style = frostStyle)
+            .then(
+                if (clamped > 0.01f) {
+                    Modifier.optimizedHazeEffect(state = hazeState, style = frostStyle)
+                } else {
+                    Modifier.background(tintedDarkBase.copy(alpha = frostAlpha), shape)
+                },
+            )
             .background(glassGradient, shape)
             .border(1.1.dp, rimBrush, shape)
     }

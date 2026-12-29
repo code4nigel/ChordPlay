@@ -445,11 +445,12 @@ fun Modifier.liquidGlass(
     surfaceTintOverride: Color? = null,
     surfaceOpacityOverride: Float? = null,
     castsShadow: Boolean = true,
+    surfaceStyleOverride: SurfaceStyle? = null,
 ): Modifier {
     val isSupported = isGlassSupported()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val adaptiveBlurIntensity by AppSettings.adaptiveDockBlurIntensity.collectAsStateWithLifecycle()
-    val effectiveStyle = rememberEffectiveSurfaceStyle()
+    val effectiveStyle = surfaceStyleOverride ?: rememberEffectiveSurfaceStyle()
     val hazeState = hazeStateOverride ?: LocalAppHazeState.current
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
 
@@ -618,7 +619,7 @@ fun Modifier.liquidGlass(
     val exportedBackdrop = LocalGlassExport.current
     val density = LocalDensity.current
     val intensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
-    val blurPx = with(density) { (BLUR_RADIUS_DP * (0.4f + 0.8f * intensity)).dp.toPx() } * GLASS_RESOLUTION_SCALE
+    val blurPx = with(density) { (BLUR_RADIUS_DP * (1.2f * intensity.coerceIn(0f, 1f))).dp.toPx() } * GLASS_RESOLUTION_SCALE
     val lensHeightPx = with(density) { (LENS_HEIGHT * LENS_MAX_DP * intensity).dp.toPx() } * GLASS_RESOLUTION_SCALE
     val lensAmountPx = with(density) { (LENS_AMOUNT * LENS_MAX_DP * intensity).dp.toPx() } * GLASS_RESOLUTION_SCALE
     val surfaceTintColor = surfaceTintOverride ?: if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
@@ -631,7 +632,7 @@ fun Modifier.liquidGlass(
     val effects = remember(blurPx, lensHeightPx, lensAmountPx) {
         val block: BackdropEffectScope.() -> Unit = {
             colorControls(saturation = 1f + 0.5f * VIBRANCY)
-            blur(blurPx)
+            if (blurPx > 0.5f) blur(blurPx)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 lens(
                     refractionHeight = lensHeightPx,
@@ -779,12 +780,13 @@ internal fun rememberPlayerLiquidGlassSurfaceModifier(
         val v3Blur by AppSettings.opticalGlassV3Blur.collectAsStateWithLifecycle()
         val v3Depth by AppSettings.opticalGlassV3Depth.collectAsStateWithLifecycle()
         val spec = remember(intensity, v3Blur, v3Depth) {
-            OpticalGlassV3Spec.adaptiveClearLens(
+            val baseSpec = OpticalGlassV3Spec.adaptiveClearLens(
                 isLightSurface = false,
                 intensity = intensity,
                 blurStrength = v3Blur,
                 depthStrength = v3Depth,
             )
+            baseSpec.copy(blurRadius = (22f * v3Blur.coerceIn(0f, 1f)).dp)
         }
         return Modifier.opticalGlassV3(
             backdrop = activeBackdrop,
@@ -806,6 +808,7 @@ internal fun rememberPlayerLiquidGlassSurfaceModifier(
             surfaceTintOverride = tintedDarkBase,
             surfaceOpacityOverride = if (effectiveStyle == SurfaceStyle.FROST) 0.52f else 0.36f,
             castsShadow = castsShadow,
+            surfaceStyleOverride = effectiveStyle,
         )
         .background(washGradient, shape)
         .border(1.0.dp, rimBrush, shape)

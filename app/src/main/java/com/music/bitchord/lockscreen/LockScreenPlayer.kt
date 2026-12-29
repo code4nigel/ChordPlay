@@ -136,7 +136,12 @@ import com.music.bitchord.data.model.PLAYER_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.LockScreenGlassStyle
 import com.music.bitchord.data.settings.ProgressBarStyle
+import com.music.bitchord.data.settings.SurfaceStyle
+import com.music.bitchord.ui.components.glassv3.OpticalGlassV3Spec
+import com.music.bitchord.ui.components.glassv3.opticalGlassV3
+import com.music.bitchord.ui.components.rememberEffectiveNowPlayingSurfaceStyle
 import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.playback.rememberMediaController
@@ -243,8 +248,16 @@ internal fun LockScreenPlayer(
     var castOpen by remember { mutableStateOf(false) }
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val lockScreenSeekbarStyle by AppSettings.lockScreenSeekbarStyle.collectAsStateWithLifecycle()
+    val lockScreenGlassStyle by AppSettings.lockScreenGlassStyle.collectAsStateWithLifecycle()
+    val lockScreenClockScale by AppSettings.lockScreenClockScale.collectAsStateWithLifecycle()
     val playerProgressBarStyle by AppSettings.progressBarStyle.collectAsStateWithLifecycle()
     val effectiveSeekbarStyle = lockScreenSeekbarStyle ?: playerProgressBarStyle
+    val effectiveNowPlayingStyle = rememberEffectiveNowPlayingSurfaceStyle()
+    val useWaveGlass = when (lockScreenGlassStyle) {
+        LockScreenGlassStyle.WAVE_GLASS -> true
+        LockScreenGlassStyle.LIQUID_GLASS -> false
+        LockScreenGlassStyle.FOLLOW_APP -> effectiveNowPlayingStyle == SurfaceStyle.OPTICAL_GLASS_V3
+    }
     val toggleLyrics = {
         lyricsOpen = !lyricsOpen
         LockScreenController.lyricsOpen = lyricsOpen
@@ -334,6 +347,7 @@ internal fun LockScreenPlayer(
                         width = width,
                         height = height,
                         largeClock = largeClock,
+                        clockScale = lockScreenClockScale,
                         lyricsOpen = lyricsOpen,
                         cardTop = cardTop,
                         reduceDynamicBlur = reduceDynamicBlur,
@@ -358,6 +372,8 @@ internal fun LockScreenPlayer(
                                 backdrop = backdrop,
                                 palette = palette,
                                 seekbarStyle = effectiveSeekbarStyle,
+                                useWaveGlass = useWaveGlass,
+                                clockScale = lockScreenClockScale,
                                 reduceDynamicBlur = reduceDynamicBlur,
                                 freezeGlassGeometry = { abs(lift.value) > 1f || audioOutputOpen || castOpen },
                                 largeClock = largeClock,
@@ -392,7 +408,15 @@ internal fun LockScreenPlayer(
                     }
                 }
             } else {
-                LockScreenClock(largeClock, haze = null, Modifier.align(Alignment.TopCenter).padding(top = clockTop()))
+                LockScreenClock(
+                    large = largeClock,
+                    clockScale = lockScreenClockScale,
+                    useWaveGlass = useWaveGlass,
+                    haze = null,
+                    backdrop = null,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = clockTop()),
+                )
             }
         }
 
@@ -416,6 +440,8 @@ internal fun LockScreenPlayer(
 @Composable
 fun LockScreenLivePreview(
     largeClock: Boolean,
+    clockScale: Float = 1.0f,
+    glassStyle: LockScreenGlassStyle = LockScreenGlassStyle.FOLLOW_APP,
     tallArtwork: Boolean,
     quickActions: Boolean,
     seekbarStyle: ProgressBarStyle,
@@ -424,6 +450,13 @@ fun LockScreenLivePreview(
     artist: String,
     modifier: Modifier = Modifier,
 ) {
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val effectiveNowPlayingStyle = rememberEffectiveNowPlayingSurfaceStyle()
+    val useWaveGlass = when (glassStyle) {
+        LockScreenGlassStyle.WAVE_GLASS -> true
+        LockScreenGlassStyle.LIQUID_GLASS -> false
+        LockScreenGlassStyle.FOLLOW_APP -> effectiveNowPlayingStyle == SurfaceStyle.OPTICAL_GLASS_V3
+    }
     val virtualWidth = 390.dp
     val virtualHeight = 844.dp
     val sampleSong = remember(title, artist, artworkUrl) {
@@ -454,6 +487,9 @@ fun LockScreenLivePreview(
                 width = virtualWidth,
                 height = virtualHeight,
                 largeClock = largeClock,
+                clockScale = clockScale,
+                useWaveGlass = useWaveGlass,
+                reduceDynamicBlur = reduceDynamicBlur,
                 tallArtwork = tallArtwork,
                 quickActions = quickActions,
                 seekbarStyle = seekbarStyle,
@@ -468,6 +504,9 @@ private fun LockScreenPreviewCanvas(
     width: Dp,
     height: Dp,
     largeClock: Boolean,
+    clockScale: Float,
+    useWaveGlass: Boolean,
+    reduceDynamicBlur: Boolean,
     tallArtwork: Boolean,
     quickActions: Boolean,
     seekbarStyle: ProgressBarStyle,
@@ -482,14 +521,16 @@ private fun LockScreenPreviewCanvas(
     var cardTop by remember { mutableStateOf(0.dp) }
     val stillHeight = if (tallArtwork) width * 4f / 3f else width
     val stillTop = artTop(cardTop, height, stillHeight)
-    val topBlurHeight = 24.dp + if (largeClock) 168.dp else 96.dp
+    val clampedClockScale = clockScale.coerceIn(1.0f, 1.7f)
+    val topBlurHeight = 24.dp + if (largeClock) (168f + (clampedClockScale - 1f) * 90f).dp else 96.dp
     val swipe = rememberLockScreenTrackSwipe(song)
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Box(
             Modifier
                 .fillMaxSize()
-                .hazeSource(haze),
+                .hazeSource(haze)
+                .then(if (isGlassSupported() && !reduceDynamicBlur) Modifier.layerBackdrop(backdrop) else Modifier),
         ) {
             if (blur != null) {
                 FullArtworkBlurBackdrop(blur, Modifier.fillMaxSize())
@@ -557,7 +598,11 @@ private fun LockScreenPreviewCanvas(
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LockScreenClock(
                     large = largeClock,
+                    clockScale = clampedClockScale,
+                    useWaveGlass = useWaveGlass,
                     haze = haze,
+                    backdrop = backdrop,
+                    reduceDynamicBlur = reduceDynamicBlur,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 56.dp),
@@ -590,7 +635,8 @@ private fun LockScreenPreviewCanvas(
                         palette = palette,
                         haze = haze,
                         backdrop = backdrop,
-                        reduceDynamicBlur = true,
+                        useWaveGlass = useWaveGlass,
+                        reduceDynamicBlur = reduceDynamicBlur,
                         blurRadiusDp = 16f,
                         isQuickAction = false,
                     )
@@ -602,6 +648,19 @@ private fun LockScreenPreviewCanvas(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                QuickAction(
+                    icon = rememberVectorPainter(BitChordIcons.LyricsQuoteMarks),
+                    iconSize = DpSize(24.dp, 24.dp),
+                    contentDescription = stringResource(R.string.lock_screen_lyrics),
+                    active = false,
+                    haze = haze,
+                    backdrop = backdrop,
+                    palette = palette,
+                    useWaveGlass = useWaveGlass,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    freezeGlassGeometry = { true },
+                    onClick = {},
+                )
                 if (quickActions) {
                     QuickAction(
                         icon = rememberVectorPainter(Icons.Rounded.FlashlightOff),
@@ -611,25 +670,14 @@ private fun LockScreenPreviewCanvas(
                         haze = haze,
                         backdrop = backdrop,
                         palette = palette,
-                        reduceDynamicBlur = true,
+                        useWaveGlass = useWaveGlass,
+                        reduceDynamicBlur = reduceDynamicBlur,
                         freezeGlassGeometry = { true },
                         onClick = {},
                     )
                 } else {
                     Spacer(Modifier.size(QUICK_ACTION_SIZE))
                 }
-                QuickAction(
-                    icon = rememberVectorPainter(BitChordIcons.LyricsQuoteMarks),
-                    iconSize = DpSize(24.dp, 24.dp),
-                    contentDescription = stringResource(R.string.lock_screen_lyrics),
-                    active = false,
-                    haze = haze,
-                    backdrop = backdrop,
-                    palette = palette,
-                    reduceDynamicBlur = true,
-                    freezeGlassGeometry = { true },
-                    onClick = {},
-                )
                 if (quickActions) {
                     QuickAction(
                         icon = painterResource(R.drawable.ic_logo),
@@ -639,7 +687,8 @@ private fun LockScreenPreviewCanvas(
                         haze = haze,
                         backdrop = backdrop,
                         palette = palette,
-                        reduceDynamicBlur = true,
+                        useWaveGlass = useWaveGlass,
+                        reduceDynamicBlur = reduceDynamicBlur,
                         freezeGlassGeometry = { true },
                         onClick = {},
                     )
@@ -668,6 +717,7 @@ private fun LockScreenSleeve(
     width: Dp,
     height: Dp,
     largeClock: Boolean,
+    clockScale: Float,
     lyricsOpen: Boolean,
     cardTop: Dp,
     reduceDynamicBlur: Boolean,
@@ -704,7 +754,8 @@ private fun LockScreenSleeve(
     val backdropFrame = liveFrame.takeIf { followClip && clipShowing }
     val palette = rememberArtworkColors(remoteArt, backdropFrame)
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val topBlurHeight = statusTop + if (largeClock) 168.dp else 96.dp
+    val clampedClockScale = clockScale.coerceIn(1.0f, 1.7f)
+    val topBlurHeight = statusTop + if (largeClock) (168f + (clampedClockScale - 1f) * 90f).dp else 96.dp
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -894,6 +945,7 @@ private fun Modifier.lockScreenArtworkGlass(
     palette: MeshPalette,
     haze: HazeState,
     backdrop: Backdrop,
+    useWaveGlass: Boolean,
     reduceDynamicBlur: Boolean,
     freezeGeometry: () -> Boolean = { false },
     blurRadiusDp: Float = 16f,
@@ -931,6 +983,37 @@ private fun Modifier.lockScreenArtworkGlass(
             0.42f to Color.White.copy(alpha = 0.12f),
             0.80f to edgeGlow.copy(alpha = 0.18f),
             1.00f to edgeGlow.copy(alpha = if (isQuickAction) 0.32f else 0.40f),
+        )
+    }
+    val liquidIntensity by AppSettings.liquidGlassIntensity.collectAsStateWithLifecycle()
+    val v3Blur by AppSettings.opticalGlassV3Blur.collectAsStateWithLifecycle()
+    val v3Depth by AppSettings.opticalGlassV3Depth.collectAsStateWithLifecycle()
+    if (useWaveGlass && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val spec = remember(isQuickAction, liquidIntensity, v3Blur, v3Depth) {
+            if (isQuickAction) {
+                OpticalGlassV3Spec.adaptivePlayerControl(
+                    isHero = false,
+                    intensity = liquidIntensity,
+                    blurStrength = v3Blur,
+                    isTopBar = false,
+                    depthStrength = v3Depth,
+                )
+            } else {
+                OpticalGlassV3Spec.adaptivePlayerCard(
+                    intensity = liquidIntensity,
+                    blurStrength = v3Blur,
+                    depthStrength = v3Depth,
+                )
+            }
+        }
+        return this.opticalGlassV3(
+            backdrop = backdrop,
+            shape = shape,
+            spec = spec,
+            activeTint = edgeGlow.copy(alpha = if (isQuickAction) 0.14f else 0.18f),
+            adaptiveScrimColor = darkCore.copy(alpha = if (isQuickAction) 0.34f else 0.42f),
+            castsShadow = true,
+            freezeGeometry = freezeGeometry,
         )
     }
     val density = LocalDensity.current
@@ -1012,6 +1095,8 @@ private fun LockScreenChrome(
     backdrop: Backdrop,
     palette: MeshPalette,
     seekbarStyle: ProgressBarStyle,
+    useWaveGlass: Boolean,
+    clockScale: Float,
     reduceDynamicBlur: Boolean,
     freezeGlassGeometry: () -> Boolean,
     largeClock: Boolean,
@@ -1040,7 +1125,15 @@ private fun LockScreenChrome(
                     exit = fadeOut(tween(200)),
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
-                    LockScreenClock(largeClock, haze, Modifier.padding(top = clockTop()))
+                    LockScreenClock(
+                        large = largeClock,
+                        clockScale = clockScale,
+                        useWaveGlass = useWaveGlass,
+                        haze = haze,
+                        backdrop = backdrop,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        modifier = Modifier.padding(top = clockTop()),
+                    )
                 }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = lyricsOpen,
@@ -1100,6 +1193,7 @@ private fun LockScreenChrome(
                 swipe = swipe,
                 haze = haze,
                 backdrop = backdrop,
+                useWaveGlass = useWaveGlass,
                 reduceDynamicBlur = reduceDynamicBlur,
                 freezeGlassGeometry = freezeGlassGeometry,
                 modifier = Modifier
@@ -1112,6 +1206,19 @@ private fun LockScreenChrome(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                QuickAction(
+                    icon = rememberVectorPainter(BitChordIcons.LyricsQuoteMarks),
+                    iconSize = DpSize(24.dp, 24.dp),
+                    contentDescription = stringResource(R.string.lock_screen_lyrics),
+                    active = lyricsOpen,
+                    haze = haze,
+                    backdrop = backdrop,
+                    palette = palette,
+                    useWaveGlass = useWaveGlass,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    freezeGlassGeometry = freezeGlassGeometry,
+                    onClick = onToggleLyrics,
+                )
                 if (quickActions && torchAvailable) {
                     QuickAction(
                         iconSize = DpSize(22.dp, 22.dp),
@@ -1121,6 +1228,7 @@ private fun LockScreenChrome(
                         haze = haze,
                         backdrop = backdrop,
                         palette = palette,
+                        useWaveGlass = useWaveGlass,
                         reduceDynamicBlur = reduceDynamicBlur,
                         freezeGlassGeometry = freezeGlassGeometry,
                         onClick = onToggleTorch,
@@ -1128,18 +1236,6 @@ private fun LockScreenChrome(
                 } else {
                     Spacer(Modifier.size(QUICK_ACTION_SIZE))
                 }
-                QuickAction(
-                    icon = rememberVectorPainter(BitChordIcons.LyricsQuoteMarks),
-                    iconSize = DpSize(24.dp, 24.dp),
-                    contentDescription = stringResource(R.string.lock_screen_lyrics),
-                    active = lyricsOpen,
-                    haze = haze,
-                    backdrop = backdrop,
-                    palette = palette,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    freezeGlassGeometry = freezeGlassGeometry,
-                    onClick = onToggleLyrics,
-                )
                 if (quickActions) {
                     QuickAction(
                         icon = painterResource(R.drawable.ic_logo),
@@ -1149,6 +1245,7 @@ private fun LockScreenChrome(
                         haze = haze,
                         backdrop = backdrop,
                         palette = palette,
+                        useWaveGlass = useWaveGlass,
                         reduceDynamicBlur = reduceDynamicBlur,
                         freezeGlassGeometry = freezeGlassGeometry,
                         onClick = onOpenApp,
@@ -1162,7 +1259,15 @@ private fun LockScreenChrome(
 }
 
 @Composable
-private fun LockScreenClock(large: Boolean, haze: HazeState?, modifier: Modifier = Modifier) {
+private fun LockScreenClock(
+    large: Boolean,
+    clockScale: Float,
+    useWaveGlass: Boolean,
+    haze: HazeState?,
+    backdrop: Backdrop?,
+    reduceDynamicBlur: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -1197,7 +1302,16 @@ private fun LockScreenClock(large: Boolean, haze: HazeState?, modifier: Modifier
                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
             )
             if (haze != null) {
-                GlassText(now.format(timeFormat), timeStyle, haze, Modifier.padding(top = LARGE_CLOCK_GAP))
+                GlassText(
+                    text = now.format(timeFormat),
+                    style = timeStyle,
+                    clockScale = clockScale,
+                    useWaveGlass = useWaveGlass,
+                    haze = haze,
+                    backdrop = backdrop,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    modifier = Modifier.padding(top = LARGE_CLOCK_GAP),
+                )
             } else {
                 Text(now.format(timeFormat), style = timeStyle, color = Color.White)
             }
@@ -1228,13 +1342,23 @@ private fun LockScreenClock(large: Boolean, haze: HazeState?, modifier: Modifier
 }
 
 @Composable
-private fun GlassText(text: String, style: TextStyle, haze: HazeState, modifier: Modifier = Modifier) {
+private fun GlassText(
+    text: String,
+    style: TextStyle,
+    clockScale: Float,
+    useWaveGlass: Boolean,
+    haze: HazeState,
+    backdrop: Backdrop?,
+    reduceDynamicBlur: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val density = LocalDensity.current
     val fonts = LocalFontFamilyResolver.current
+    val clampedScale = clockScale.coerceIn(1.0f, 1.7f)
     val typeface = remember(style.fontFamily, style.fontWeight, fonts) {
         fonts.resolve(style.fontFamily, style.fontWeight ?: FontWeight.Normal).value as? Typeface
     }
-    val glyphs = remember(text, style, typeface, density) {
+    val glyphs = remember(text, style, clampedScale, typeface, density) {
         val fontSizePx = with(density) { style.fontSize.toPx() }
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
@@ -1244,6 +1368,10 @@ private fun GlassText(text: String, style: TextStyle, haze: HazeState, modifier:
         }
         val outline = android.graphics.Path()
         paint.getTextPath(text, 0, text.length, 0f, 0f, outline)
+        if (clampedScale > 1.001f) {
+            val scaleMatrix = android.graphics.Matrix().apply { setScale(1f, clampedScale) }
+            outline.transform(scaleMatrix)
+        }
         val ink = RectF()
         outline.computeBounds(ink, true)
         outline.offset(-ink.left, -ink.top)
@@ -1254,6 +1382,40 @@ private fun GlassText(text: String, style: TextStyle, haze: HazeState, modifier:
     }
     val shape = remember(glyphs) { GenericShape { _, _ -> addPath(glyphs.path) } }
     val size = with(density) { DpSize(glyphs.size.width.toDp(), glyphs.size.height.toDp()) }
+    val useLiveGlass = backdrop != null && isGlassSupported() && !reduceDynamicBlur
+    val clockSurfaceWash = remember(useWaveGlass) {
+        if (useWaveGlass) {
+            Brush.verticalGradient(
+                0.00f to Color.White.copy(alpha = 0.28f),
+                0.28f to Color.White.copy(alpha = 0.08f),
+                0.68f to Color.White.copy(alpha = 0.12f),
+                1.00f to Color.White.copy(alpha = 0.34f),
+            )
+        } else {
+            Brush.verticalGradient(
+                0.00f to Color.White.copy(alpha = 0.38f),
+                0.50f to Color.White.copy(alpha = 0.22f),
+                1.00f to Color.White.copy(alpha = 0.36f),
+            )
+        }
+    }
+    val clockRimBrush = remember(useWaveGlass) {
+        if (useWaveGlass) {
+            Brush.verticalGradient(
+                0.00f to Color.White.copy(alpha = 0.72f),
+                0.22f to Color.White.copy(alpha = 0.24f),
+                0.50f to Color.White.copy(alpha = 0.08f),
+                0.78f to Color.White.copy(alpha = 0.24f),
+                1.00f to Color.White.copy(alpha = 0.62f),
+            )
+        } else {
+            Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.45f),
+                0.5f to Color.White.copy(alpha = 0.1f),
+                1f to Color.White.copy(alpha = 0.26f),
+            )
+        }
+    }
     Box(modifier.size(size)) {
         Canvas(
             Modifier
@@ -1265,13 +1427,42 @@ private fun GlassText(text: String, style: TextStyle, haze: HazeState, modifier:
                         renderEffect = BlurEffect(radius, radius, TileMode.Decal)
                     }
                 },
-        ) { drawPath(glyphs.path, Color.Black.copy(alpha = 0.18f)) }
-        Box(
+        ) { drawPath(glyphs.path, Color.Black.copy(alpha = if (useWaveGlass) 0.22f else 0.18f)) }
+        val glassModifier = if (useLiveGlass && backdrop != null) {
+            val blurPx = with(density) { (if (useWaveGlass) 4.dp else 10.dp).toPx() }
+            val lensHeightPx = with(density) { (if (useWaveGlass) 12.dp else 8.dp).toPx() }
+            val lensAmountPx = with(density) { (if (useWaveGlass) 22.dp else 14.dp).toPx() }
             Modifier
                 .matchParentSize()
                 .clip(shape)
-                .lockGlass(haze, clockGlassStyle),
-        )
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { shape },
+                    effects = {
+                        colorControls(saturation = if (useWaveGlass) 1.52f else 1.38f)
+                        blur(blurPx)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            lens(
+                                refractionHeight = lensHeightPx,
+                                refractionAmount = lensAmountPx,
+                                depthEffect = true,
+                                chromaticAberration = true,
+                            )
+                        }
+                    },
+                    highlight = null,
+                    onDrawSurface = {
+                        drawRect(brush = clockSurfaceWash, size = this.size)
+                    },
+                    backdropScale = 0.65f,
+                )
+        } else {
+            Modifier
+                .matchParentSize()
+                .clip(shape)
+                .lockGlass(haze, clockGlassStyle)
+        }
+        Box(glassModifier)
         Box(
             Modifier
                 .matchParentSize()
@@ -1283,19 +1474,15 @@ private fun GlassText(text: String, style: TextStyle, haze: HazeState, modifier:
                     .matchParentSize()
                     .graphicsLayer {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            val radius = 3.dp.toPx()
+                            val radius = (if (useWaveGlass) 2.2.dp else 3.dp).toPx()
                             renderEffect = BlurEffect(radius, radius, TileMode.Decal)
                         }
                     },
             ) {
                 drawPath(
                     glyphs.path,
-                    brush = Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.45f),
-                        0.5f to Color.White.copy(alpha = 0.1f),
-                        1f to Color.White.copy(alpha = 0.26f),
-                    ),
-                    style = Stroke(width = 3.dp.toPx()),
+                    brush = clockRimBrush,
+                    style = Stroke(width = (if (useWaveGlass) 3.4.dp else 3.dp).toPx()),
                 )
             }
         }
@@ -1327,6 +1514,7 @@ private fun MediaCard(
     swipe: LockScreenTrackSwipe,
     haze: HazeState,
     backdrop: Backdrop,
+    useWaveGlass: Boolean,
     reduceDynamicBlur: Boolean,
     freezeGlassGeometry: () -> Boolean,
     modifier: Modifier = Modifier,
@@ -1371,6 +1559,7 @@ private fun MediaCard(
                 palette = palette,
                 haze = haze,
                 backdrop = backdrop,
+                useWaveGlass = useWaveGlass,
                 reduceDynamicBlur = reduceDynamicBlur,
                 freezeGeometry = freezeGlassGeometry,
                 blurRadiusDp = 16f,
@@ -1389,6 +1578,7 @@ private fun QuickAction(
     haze: HazeState,
     backdrop: Backdrop,
     palette: MeshPalette,
+    useWaveGlass: Boolean,
     reduceDynamicBlur: Boolean,
     freezeGlassGeometry: () -> Boolean,
     onClick: () -> Unit,
@@ -1405,6 +1595,7 @@ private fun QuickAction(
                         palette = palette,
                         haze = haze,
                         backdrop = backdrop,
+                        useWaveGlass = useWaveGlass,
                         reduceDynamicBlur = reduceDynamicBlur,
                         freezeGeometry = freezeGlassGeometry,
                         blurRadiusDp = 14f,

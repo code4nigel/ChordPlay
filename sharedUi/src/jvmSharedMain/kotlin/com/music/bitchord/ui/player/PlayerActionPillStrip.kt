@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MusicNote
@@ -94,12 +95,16 @@ import com.music.bitchord.sharedui.resources.add_to_playlist
 import com.music.bitchord.sharedui.resources.audio_output
 import com.music.bitchord.sharedui.resources.downloaded
 import com.music.bitchord.sharedui.resources.like
+import com.music.bitchord.sharedui.resources.listen_together_open
+import com.music.bitchord.sharedui.resources.listen_together_open_count
 import com.music.bitchord.sharedui.resources.player_pill_audio
 import com.music.bitchord.sharedui.resources.player_pill_comments
 import com.music.bitchord.sharedui.resources.player_pill_dislike
 import com.music.bitchord.sharedui.resources.player_pill_download
 import com.music.bitchord.sharedui.resources.player_pill_liked
+import com.music.bitchord.sharedui.resources.player_pill_listen_together
 import com.music.bitchord.sharedui.resources.player_pill_output
+import com.music.bitchord.sharedui.resources.player_pill_party_count
 import com.music.bitchord.sharedui.resources.player_pill_queued
 import com.music.bitchord.sharedui.resources.player_pill_remove_dislike
 import com.music.bitchord.sharedui.resources.player_pill_save
@@ -180,6 +185,8 @@ internal fun PlayerActionPillStrip(
     onDownloadSong: (() -> Unit)?,
     onOpenSleepTimer: () -> Unit,
     onOpenAudioOutput: () -> Unit,
+    onListenTogether: (() -> Unit)? = null,
+    onOpenListenTogetherMembers: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     horizontalEdgePadding: Dp = 2.dp,
     downloadState: PlayerDownloadUiState = if (isDownloaded) PlayerDownloadUiState.Downloaded else PlayerDownloadUiState.Idle,
@@ -187,6 +194,7 @@ internal fun PlayerActionPillStrip(
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val solidSurface by PlayerSettings.solidSurface.collectAsStateWithLifecycle()
     val sleepTimer = PlayerPlatform.host.rememberSleepTimerUi()
+    val party by PlayerPlatform.host.party.collectAsStateWithLifecycle()
 
     val isOffline = song.localUri != null
     val liked = likeStatus == LikeStatus.LIKE
@@ -231,6 +239,17 @@ internal fun PlayerActionPillStrip(
     } ?: stringResource(Res.string.player_pill_sleep_timer_cd)
     val outputLabel = stringResource(Res.string.player_pill_output)
     val outputCd = stringResource(Res.string.audio_output)
+    val partyMemberCount = party.members.size.coerceAtLeast(1)
+    val listenTogetherLabel = if (party.inParty) {
+        stringResource(Res.string.player_pill_party_count, partyMemberCount)
+    } else {
+        stringResource(Res.string.player_pill_listen_together)
+    }
+    val listenTogetherCd = if (party.inParty) {
+        stringResource(Res.string.listen_together_open_count, partyMemberCount)
+    } else {
+        stringResource(Res.string.listen_together_open)
+    }
 
     val opticalGlassV3 by PlayerSettings.opticalGlassV3.collectAsStateWithLifecycle()
     // Reserve extra bottom shadow bleed inside the LazyRow's offscreen fade layer so Glass v3
@@ -524,6 +543,32 @@ internal fun PlayerActionPillStrip(
                     onOpenAudioOutput()
                 },
             )
+        }
+
+        if (onListenTogether != null) {
+            item(key = "listen_together") {
+                ActionGlassPill(
+                    icon = Icons.Rounded.Groups,
+                    label = listenTogetherLabel,
+                    contentDescription = listenTogetherCd,
+                    active = party.inParty,
+                    activeAccent = accent,
+                    paletteTint = paletteTint,
+                    hazeState = hazeState,
+                    solidSurface = solidSurface,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    reduceAnimation = reduceAnimation,
+                    isBrightBackdrop = isBrightBackdrop,
+                    onClick = {
+                        haptics.play(Haptic.Tap)
+                        if (party.inParty && onOpenListenTogetherMembers != null) {
+                            onOpenListenTogetherMembers()
+                        } else {
+                            onListenTogether()
+                        }
+                    },
+                )
+            }
         }
     }
 }

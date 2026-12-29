@@ -110,25 +110,11 @@ fun PlayerDrawer(
     /** Air between the title and whatever the drawer opens with. */
     titleGap: Dp = 14.dp,
     maxHeight: Dp = 560.dp,
+    accentColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val solidSurface by PlayerSettings.solidSurface.collectAsStateWithLifecycle()
-    val liquidGlass by PlayerSettings.liquidGlass.collectAsStateWithLifecycle()
-    val opticalGlassV3 by PlayerSettings.opticalGlassV3.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val useSolid = reduceDynamicBlur || solidSurface
-    val useLiquidGlass = !useSolid && (liquidGlass || opticalGlassV3)
-    val drawerGlassMod = if (useLiquidGlass) {
-        PlayerPlatform.host.playerControlGlassModifier(
-            shape = DRAWER_SHAPE,
-            accentColor = Color.White,
-            showBorder = true,
-            active = false,
-        )
-    } else {
-        null
-    }
 
     // How far the drawer has been dragged down, in pixels. Released, it either
     // springs back or goes — see [DISMISS_DRAG_FRACTION].
@@ -228,48 +214,14 @@ fun PlayerDrawer(
                 .onSizeChanged { height = it.height }
                 .offset { IntOffset(0, offset.roundToInt()) }
                 .elasticMenuTouch(enabled = !reduceAnimation)
-                .clip(DRAWER_SHAPE)
                 .then(
-                    when {
-                        useSolid -> Modifier
-                            .background(Color(0xFF141414))
-                            .border(
-                                width = 0.75.dp,
-                                color = Color.White.copy(alpha = 0.08f),
-                                shape = DRAWER_SHAPE,
-                            )
-                        drawerGlassMod != null -> Modifier
-                            .then(drawerGlassMod)
-                            .background(Color(0xFF0E0E12).copy(alpha = if (opticalGlassV3) 0.56f else 0.64f))
-                        useLiquidGlass -> Modifier
-                            .optimizedHazeEffect(
-                                state = hazeState,
-                                style = HazeMaterials.ultraThin(),
-                            )
-                            .background(Color(0xFF0E0E12).copy(alpha = 0.68f))
-                            .border(
-                                width = 0.9.dp,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.24f),
-                                        Color.White.copy(alpha = 0.06f),
-                                        Color.Transparent,
-                                    ),
-                                ),
-                                shape = DRAWER_SHAPE,
-                            )
-                        else -> Modifier
-                            .optimizedHazeEffect(
-                                state = hazeState,
-                                style = HazeMaterials.regular(Color(0xFF141414)),
-                            )
-                            .background(Color(0xFF121212).copy(alpha = 0.78f))
-                            .border(
-                                width = 0.75.dp,
-                                color = Color.White.copy(alpha = 0.14f),
-                                shape = DRAWER_SHAPE,
-                            )
-                    }
+                    playerModalSurfaceModifier(
+                        shape = DRAWER_SHAPE,
+                        hazeState = hazeState,
+                        accentColor = accentColor,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        freezeGeometry = { offset > 0.5f || !shown },
+                    ),
                 )
                 .clickable(
                     indication = null,

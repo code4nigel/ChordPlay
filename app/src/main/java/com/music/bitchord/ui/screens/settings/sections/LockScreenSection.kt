@@ -31,9 +31,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CropPortrait
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,7 +66,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.LockScreenGlassStyle
 import com.music.bitchord.data.settings.ProgressBarStyle
+import java.util.Locale
 import com.music.bitchord.lockscreen.LockScreenAccess
 import com.music.bitchord.lockscreen.LockScreenLivePreview
 import com.music.bitchord.ui.components.IosSwitch
@@ -93,6 +98,8 @@ fun LockScreenSection(
     val lockScreenQuickActions by AppSettings.lockScreenQuickActions.collectAsStateWithLifecycle()
     val lockScreenKeepAwake by AppSettings.lockScreenKeepAwake.collectAsStateWithLifecycle()
     val lockScreenSeekbarStyle by AppSettings.lockScreenSeekbarStyle.collectAsStateWithLifecycle()
+    val lockScreenGlassStyle by AppSettings.lockScreenGlassStyle.collectAsStateWithLifecycle()
+    val lockScreenClockScale by AppSettings.lockScreenClockScale.collectAsStateWithLifecycle()
     val playerProgressBarStyle by AppSettings.progressBarStyle.collectAsStateWithLifecycle()
     val activeArtworkUrl by AppSettings.activeTrackArtworkUrl.collectAsStateWithLifecycle()
     val effectiveSeekbarStyle = lockScreenSeekbarStyle ?: playerProgressBarStyle
@@ -158,6 +165,8 @@ fun LockScreenSection(
             ) {
                 LockScreenLivePreview(
                     largeClock = lockScreenLargeClock,
+                    clockScale = lockScreenClockScale,
+                    glassStyle = lockScreenGlassStyle,
                     tallArtwork = lockScreenTallArtwork,
                     quickActions = lockScreenQuickActions,
                     seekbarStyle = effectiveSeekbarStyle,
@@ -249,6 +258,49 @@ fun LockScreenSection(
                     ),
                     selectedIndex = if (lockScreenLargeClock) 0 else 1,
                     onSelect = { AppSettings.setLockScreenLargeClock(it == 0) },
+                    enabled = lockScreenPlayer,
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+                if (lockScreenLargeClock) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Height,
+                        title = stringResource(R.string.lock_screen_clock_height),
+                        subtitle = stringResource(R.string.lock_screen_clock_height_subtitle),
+                        trailing = {
+                            Text(
+                                text = String.format(Locale.ROOT, "%.2fx", lockScreenClockScale),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                    )
+                    Slider(
+                        value = lockScreenClockScale,
+                        onValueChange = AppSettings::setLockScreenClockScale,
+                        valueRange = 1.0f..1.7f,
+                        enabled = lockScreenPlayer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
+                    )
+                }
+                RowDivider()
+                SettingsRow(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = stringResource(R.string.lock_screen_glass_style),
+                    subtitle = stringResource(R.string.lock_screen_glass_style_subtitle),
+                )
+                SegmentedControl(
+                    options = listOf(
+                        stringResource(R.string.lock_screen_glass_follow),
+                        stringResource(R.string.lock_screen_glass_liquid),
+                        stringResource(R.string.lock_screen_glass_wave),
+                    ),
+                    selectedIndex = LockScreenGlassStyle.entries.indexOf(lockScreenGlassStyle).coerceAtLeast(0),
+                    onSelect = { index ->
+                        LockScreenGlassStyle.entries.getOrNull(index)?.let(AppSettings::setLockScreenGlassStyle)
+                    },
                     enabled = lockScreenPlayer,
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )

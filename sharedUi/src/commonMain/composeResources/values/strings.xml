@@ -512,6 +512,8 @@
     <string name="player_pill_saving">Saving…</string>
     <string name="player_pill_timer">Timer</string>
     <string name="player_pill_output">Options</string>
+    <string name="player_pill_listen_together">Listen Together</string>
+    <string name="player_pill_party_count">Party · %1$d</string>
     <string name="player_pill_sleep_timer_cd">Sleep timer</string>
     <string name="player_pill_sleep_timer_active_cd">Sleep timer active: %1$s</string>
     <string name="comments_title">Comments</string>

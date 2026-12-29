@@ -102,6 +102,7 @@ internal fun PlayerOverlays(
             states = lyricsProviderStates,
             onSelect = onSelectLyricsProvider,
             onDismiss = { overlays.lyricsProviders = false },
+            accentColor = accentColor,
         )
     }
     if (overlays.lyricsStyle) {

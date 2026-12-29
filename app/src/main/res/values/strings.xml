@@ -2158,6 +2158,13 @@
     <string name="lock_screen_clock_subtitle">A compact line beside the date, or the large glass clock above the artwork</string>
     <string name="lock_screen_clock_compact">Compact</string>
     <string name="lock_screen_clock_large">Large</string>
+    <string name="lock_screen_clock_height">Clock height</string>
+    <string name="lock_screen_clock_height_subtitle">Stretch the large glass clock vertically for a taller lock screen look</string>
+    <string name="lock_screen_glass_style">Surface style</string>
+    <string name="lock_screen_glass_style_subtitle">Follow the app surface style, or choose Liquid Glass or Wave Glass for the lock screen</string>
+    <string name="lock_screen_glass_follow">Follow app</string>
+    <string name="lock_screen_glass_liquid">Liquid Glass</string>
+    <string name="lock_screen_glass_wave">Wave Glass</string>
     <string name="lock_screen_animated_artwork">Animated artwork</string>
     <string name="lock_screen_animated_artwork_subtitle">Plays Canvas and motion covers on the lock screen. Spotify Canvas fills the screen</string>
     <string name="lock_screen_tall_artwork">Tall artwork</string>

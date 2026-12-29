@@ -187,16 +187,18 @@ fun LockScreenNowPlaying(
             ) { infoSong ->
                 LockCredits(infoSong)
             }
-            Spacer(Modifier.height(6.dp))
-            // Row 2: elapsed timestamp + ChordPlay ThinSlider + total duration.
+            Spacer(Modifier.height(4.dp))
+            // Row 2: elapsed timestamp + compact multi-style SynesthesiaWaveformScrubber + total duration.
             LockScrubber(
                 positionMs = positionMs,
                 durationMs = durationMs,
+                isPlaying = isPlaying,
+                trackKey = song.videoId,
+                palette = palette,
                 onSeek = onSeek,
-                accentColor = accents.primary,
                 seekbarStyle = seekbarStyle,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             // Row 3: Heart, Previous, circular glass Play/Pause, Next, Audio Options.
             LockTransport(
                 isPlaying = isPlaying,
@@ -255,13 +257,13 @@ private fun LockCredits(song: Song) {
 private fun LockScrubber(
     positionMs: () -> Long,
     durationMs: Long,
+    isPlaying: Boolean,
+    trackKey: String,
+    palette: MeshPalette,
     onSeek: (Long) -> Unit,
-    accentColor: Color,
     seekbarStyle: ProgressBarStyle,
 ) {
-    val haptics = rememberHaptics()
     var scrub by remember { mutableStateOf<Float?>(null) }
-    var lastScrubSecond by remember { mutableStateOf(-1L) }
     val duration = durationMs.coerceAtLeast(0L)
     val played = scrub?.let { (it * duration).toLong() } ?: positionMs().coerceIn(0L, duration)
     val fraction = scrub ?: if (duration > 0) played.toFloat() / duration else 0f
@@ -281,32 +283,25 @@ private fun LockScrubber(
             color = timeColor,
             modifier = Modifier.widthIn(min = 38.dp),
         )
-        ThinSlider(
-            value = fraction.coerceIn(0f, 1f),
-            onValueChange = { frac ->
-                if (duration > 0L) {
-                    val sec = (frac * duration / 1000L).toLong()
-                    if (sec != lastScrubSecond) {
-                        lastScrubSecond = sec
-                        haptics.play(Haptic.Tick)
-                    }
-                }
+        SynesthesiaWaveformScrubber(
+            shown = { fraction.coerceIn(0f, 1f) },
+            durationMs = duration,
+            isPlaying = isPlaying,
+            onScrub = { frac ->
                 scrub = frac
             },
-            onValueChangeFinished = {
-                lastScrubSecond = -1L
+            onScrubFinished = {
                 scrub?.takeIf { duration > 0L }?.let { onSeek((it * duration).toLong()) }
                 scrub = null
             },
-            idleHeight = 9.dp,
-            activeHeight = 13.dp,
-            active = scrub != null,
-            activeColor = lerp(Color.White, accentColor, 0.35f).copy(alpha = 0.94f),
-            inactiveColor = Color.White.copy(alpha = 0.24f),
-            styleOverride = seekbarStyle,
+            trackKey = trackKey,
+            palette = palette,
+            showTimestamps = false,
+            progressBarStyleOverride = seekbarStyle,
+            scrubberHeight = 28.dp,
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 6.dp),
         )
         Text(
             text = lockTime(duration),

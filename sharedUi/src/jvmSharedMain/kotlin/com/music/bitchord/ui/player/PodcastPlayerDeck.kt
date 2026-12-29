@@ -79,6 +79,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -949,6 +950,7 @@ internal fun PodcastTransportDeck(
                     scaleY = playScaleY * orbScalePress
                     rotationZ = playRot
                     alpha = orbAlpha
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
                     clip = false
                 }
                 .semantics { contentDescription = playLabel }
@@ -970,7 +972,10 @@ internal fun PodcastTransportDeck(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { clip = false },
+                    .graphicsLayer {
+                        clip = false
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    },
             ) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
@@ -979,19 +984,30 @@ internal fun PodcastTransportDeck(
 
                 // Tap expansion ripples (elastic wave only, never standing wobble waves)
                 for (wave in ripples) {
-                    val p = wave.anim.value
+                    val p = wave.anim.value.coerceIn(0f, 1f)
                     val r = coreR * (1f + p * 1.95f)
-                    val a = (1f - p) * (1f - p) * 0.56f
+                    val distFade = (1f - p).coerceIn(0f, 1f).pow(2.6f)
+                    if (distFade <= 0.003f) continue
+                    val haloRadius = r * 1.12f
                     drawCircle(
-                        color = accentColor.copy(alpha = a * 0.24f),
-                        radius = r * 0.9f,
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color.Transparent,
+                                0.68f to Color.Transparent,
+                                0.90f to accentColor.copy(alpha = (distFade * 0.22f).coerceIn(0f, 1f)),
+                                1.00f to Color.Transparent,
+                            ),
+                            center = Offset(cx, cy),
+                            radius = haloRadius,
+                        ),
+                        radius = haloRadius,
                         center = Offset(cx, cy),
                     )
                     drawCircle(
-                        color = highlightAccent.copy(alpha = a),
+                        color = highlightAccent.copy(alpha = (distFade * 0.62f).coerceIn(0f, 1f)),
                         radius = r,
                         center = Offset(cx, cy),
-                        style = Stroke(width = 2.0.dp.toPx() * (1f - p * 0.5f)),
+                        style = Stroke(width = 2.1.dp.toPx() * (1f - p * 0.65f)),
                     )
                 }
 

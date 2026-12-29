@@ -1014,6 +1014,11 @@ fun NowPlayingScreen(
         overlays.cast ||
         overlays.videoQuality ||
         overlays.lyricsStyle ||
+        overlays.lyricsProviders ||
+        overlays.listenTogetherMembers ||
+        overlays.sleepTimer ||
+        effectiveLyricsOffsetOpen ||
+        overlays.lyricsShare != null ||
         overlays.playAlongControls ||
         overlays.comments ||
         overlays.queueSearch ||
@@ -1855,6 +1860,8 @@ fun NowPlayingScreen(
                                 onDownloadSong = onDownloadSong,
                                 onOpenSleepTimer = { overlays.sleepTimer = true },
                                 onOpenAudioOutput = openAudioOutput,
+                                onListenTogether = onListenTogether,
+                                onOpenListenTogetherMembers = overlays.openListenTogetherMembers,
                                 horizontalEdgePadding = PLAYER_GUTTER,
                                 modifier = Modifier
                                     .fillMaxWidth()

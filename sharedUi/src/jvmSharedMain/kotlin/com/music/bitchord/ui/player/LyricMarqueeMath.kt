@@ -212,24 +212,6 @@ internal fun MarqueeLyricViewport(
     Box(
         contentAlignment = contentAlignment,
         modifier = modifier
-            .layout { measurable, constraints ->
-                val childConstraints = constraints.copy(
-                    minWidth = 0,
-                    maxWidth = Constraints.Infinity,
-                )
-                val placeable = measurable.measure(childConstraints)
-                val width = if (constraints.hasBoundedWidth) {
-                    minOf(placeable.width, constraints.maxWidth).coerceAtLeast(constraints.minWidth)
-                } else {
-                    placeable.width
-                }
-                val height = placeable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-                textWidthPx = placeable.width.toFloat()
-                viewportWidthPx = width.toFloat()
-                layout(width, height) {
-                    placeable.placeRelative(0, 0)
-                }
-            }
             .graphicsLayer {
                 compositingStrategy = if (textWidthPx - viewportWidthPx > 0.5f) {
                     CompositingStrategy.Offscreen
@@ -275,6 +257,24 @@ internal fun MarqueeLyricViewport(
                             blendMode = BlendMode.DstIn,
                         )
                     }
+                }
+            }
+            .layout { measurable, constraints ->
+                val childConstraints = constraints.copy(
+                    minWidth = 0,
+                    maxWidth = Constraints.Infinity,
+                )
+                val placeable = measurable.measure(childConstraints)
+                val width = if (constraints.hasBoundedWidth) {
+                    minOf(placeable.width, constraints.maxWidth).coerceAtLeast(constraints.minWidth)
+                } else {
+                    placeable.width
+                }
+                val height = placeable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+                textWidthPx = placeable.width.toFloat()
+                viewportWidthPx = width.toFloat()
+                layout(width, height) {
+                    placeable.placeRelative(0, 0)
                 }
             },
     ) {
