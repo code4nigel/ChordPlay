@@ -525,9 +525,9 @@ fun ThinSlider(
                                 floatArrayOf(2.3f, 3.9f),
                             )
                             val waveSpeeds = arrayOf(
-                                floatArrayOf(1.05f, -0.72f),
-                                floatArrayOf(1.35f, -0.95f, 0.55f),
-                                floatArrayOf(1.65f, -1.12f),
+                                floatArrayOf(1.05f, 1.45f),
+                                floatArrayOf(1.35f, 1.85f, 0.90f),
+                                floatArrayOf(1.65f, 2.15f),
                             )
                             val wavePhases = arrayOf(
                                 floatArrayOf(0.0f, 1.4f),
@@ -553,7 +553,7 @@ fun ThinSlider(
                                                 1 -> 0.32f
                                                 else -> 0.18f
                                             }
-                                            waveSum += weight * sin(u * Math.PI.toFloat() * freqs[k] * 2f + wavePhase * speeds[k] + phases[k])
+                                            waveSum += weight * sin(u * Math.PI.toFloat() * freqs[k] * 2f - wavePhase * speeds[k] + phases[k])
                                         }
                                         val swell = 0.48f + 0.52f * waveSum
                                         val height = (env * swell * layerAmp).coerceAtLeast(0f)

@@ -1437,7 +1437,7 @@ private fun GlassText(
                 .clip(shape)
                 .drawBackdrop(
                     backdrop = backdrop,
-                    shape = { shape },
+                    shape = { RoundedCornerShape(0.dp) },
                     effects = {
                         colorControls(saturation = if (useWaveGlass) 1.52f else 1.38f)
                         blur(blurPx)

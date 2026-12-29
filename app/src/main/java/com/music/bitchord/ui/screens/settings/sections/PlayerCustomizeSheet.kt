@@ -1584,9 +1584,9 @@ private fun DrawScope.drawProgressStylePreview(
                 floatArrayOf(2.3f, 3.9f),
             )
             val waveSpeeds = arrayOf(
-                floatArrayOf(1.0f, -0.72f),
-                floatArrayOf(1.32f, -0.94f, 0.55f),
-                floatArrayOf(1.62f, -1.12f),
+                floatArrayOf(1.0f, 1.5f),
+                floatArrayOf(1.3f, 1.8f, 0.9f),
+                floatArrayOf(1.6f, 2.1f),
             )
             val wavePhases = arrayOf(
                 floatArrayOf(0.0f, 1.4f),
@@ -1613,7 +1613,7 @@ private fun DrawScope.drawProgressStylePreview(
                                 1 -> 0.32f
                                 else -> 0.18f
                             }
-                            sum += weight * sin(u * Math.PI.toFloat() * freqs[k] * 2f + animPhase * speeds[k] + phases[k])
+                            sum += weight * sin(u * Math.PI.toFloat() * freqs[k] * 2f - animPhase * speeds[k] + phases[k])
                         }
                         val swell = 0.48f + 0.52f * sum
                         val breathing = 0.86f + 0.14f * sin(animPhase * 1.15f + layer * 1.8f)
