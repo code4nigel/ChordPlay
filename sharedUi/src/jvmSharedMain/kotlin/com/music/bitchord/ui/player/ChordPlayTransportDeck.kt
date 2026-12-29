@@ -85,6 +85,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -109,6 +110,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.settings.OneUiProgressVariant
 import com.music.bitchord.data.settings.PlayerElasticConfig
 import com.music.bitchord.data.settings.PlayerWaveStyle
 import com.music.bitchord.data.settings.ProgressBarStyle
@@ -314,6 +316,14 @@ fun SynesthesiaWaveformScrubber(
     val squiggleSpeed by PlayerSettings.squiggleSpeed.collectAsStateWithLifecycle()
     val silkStrandsStrokeWidthDp by PlayerSettings.silkStrandsStrokeWidthDp.collectAsStateWithLifecycle()
     val neonWaveStrokeWidthDp by PlayerSettings.neonWaveStrokeWidthDp.collectAsStateWithLifecycle()
+    val oneUiWaveHeight by PlayerSettings.oneUiWaveHeight.collectAsStateWithLifecycle()
+    val oneUiWaveSpeed by PlayerSettings.oneUiWaveSpeed.collectAsStateWithLifecycle()
+    val oneUiProgressVariant by PlayerSettings.oneUiProgressVariant.collectAsStateWithLifecycle()
+    val oneUiPlayEnergy by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+        label = "OneUiPlayEnergy",
+    )
     val effectiveStyle = when {
         liveWaveMotion -> PlayerWaveStyle.OG_WAVE
         styleOverride != null -> styleOverride
@@ -542,6 +552,19 @@ fun SynesthesiaWaveformScrubber(
                         amplitudeScale = squiggleAmplitude,
                         strokeWidthDp = squiggleStrokeWidthDp,
                         accentColor = accentColor,
+                        paths = paths,
+                    )
+
+                    useCustomProgressBar && activeProgressBarStyle == ProgressBarStyle.ONE_UI -> drawOneUiProgressScrubber(
+                        progress = progress,
+                        isDragging = isDragging,
+                        dragScale = dragScale,
+                        phase = if (stopInfinite) 0f else auroraClock.flowPhase * oneUiWaveSpeed.coerceIn(0.3f, 2.2f),
+                        playEnergy = if (stopInfinite) (if (isPlaying) 1f else 0f) else oneUiPlayEnergy,
+                        heightScale = oneUiWaveHeight.coerceIn(0.4f, 1.6f),
+                        variant = oneUiProgressVariant,
+                        accentColor = accentColor,
+                        highlightAccent = highlightAccent,
                         paths = paths,
                     )
 
@@ -820,6 +843,161 @@ private fun DrawScope.drawSquiggleProgressScrubber(
         radius = dotRadius,
         center = thumbCenter,
     )
+}
+
+private fun DrawScope.drawOneUiProgressScrubber(
+    progress: Float,
+    isDragging: Boolean,
+    dragScale: Float,
+    phase: Float,
+    playEnergy: Float,
+    heightScale: Float,
+    variant: OneUiProgressVariant,
+    accentColor: Color,
+    highlightAccent: Color,
+    paths: WaveformScrubberPaths,
+) {
+    val isThin = variant == OneUiProgressVariant.THIN
+    val w = size.width
+    val h = size.height
+    val pad = (if (isThin) 6.dp else 9.dp).toPx()
+    val trackSpan = (w - 2f * pad).coerceAtLeast(1f)
+    val trackY = h * 0.68f
+    val trackH = (if (isThin) 2.5.dp else 4.0.dp).toPx()
+    val clampedProgress = progress.coerceIn(0f, 1f)
+    val thumbX = (pad + trackSpan * clampedProgress).coerceIn(pad, w - pad)
+    val activeLen = (thumbX - pad).coerceAtLeast(0f)
+
+    // 1) Inactive track
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.28f),
+        topLeft = Offset(pad, trackY - trackH / 2f),
+        size = Size(trackSpan, trackH),
+        cornerRadius = CornerRadius(trackH / 2f),
+    )
+
+    // 2) 3-layer aurora ribbons rising above active segment
+    if (activeLen >= 6.dp.toPx() && playEnergy > 0.004f) {
+        val variantAmpFactor = if (isThin) 0.68f else 1.0f
+        val lengthDamp = (activeLen / 100.dp.toPx()).coerceIn(0.35f, 1f)
+        val baseMaxAmp = (18.dp.toPx() * heightScale * variantAmpFactor * lengthDamp * playEnergy)
+            .coerceAtMost((trackY - 1.dp.toPx()).coerceAtLeast(0f))
+        val baseY = trackY - trackH * 0.15f
+        val steps = (activeLen / 2.5.dp.toPx()).toInt().coerceIn(14, 160)
+
+        val waveColors = listOf(
+            accentColor.copy(alpha = 0.46f),
+            lerp(accentColor, highlightAccent, 0.55f).copy(alpha = 0.60f),
+            lerp(highlightAccent, Color.White, 0.65f).copy(alpha = 0.68f),
+        )
+        val waveAmps = floatArrayOf(0.74f, 0.94f, 0.82f)
+        val waveFreqs = arrayOf(
+            floatArrayOf(2.1f, 3.7f),
+            floatArrayOf(1.7f, 2.9f, 4.3f),
+            floatArrayOf(2.3f, 3.9f),
+        )
+        val waveSpeeds = arrayOf(
+            floatArrayOf(1.05f, -0.72f),
+            floatArrayOf(1.35f, -0.95f, 0.55f),
+            floatArrayOf(1.65f, -1.12f),
+        )
+        val wavePhases = arrayOf(
+            floatArrayOf(0.0f, 1.4f),
+            floatArrayOf(1.2f, 2.8f, 0.5f),
+            floatArrayOf(2.5f, 0.7f),
+        )
+
+        clipRect(left = pad, top = 0f, right = thumbX, bottom = trackY + trackH * 0.5f) {
+            for (layer in 0..2) {
+                paths.upperPath.rewind()
+                paths.upperPath.moveTo(pad, baseY)
+                val freqs = waveFreqs[layer]
+                val speeds = waveSpeeds[layer]
+                val phases = wavePhases[layer]
+                val layerAmp = baseMaxAmp * waveAmps[layer]
+                for (i in 0..steps) {
+                    val u = i.toFloat() / steps
+                    val x = pad + u * activeLen
+                    val env = sin(Math.PI.toFloat() * u).coerceAtLeast(0f).pow(1.35f)
+                    var waveSum = 0f
+                    for (k in freqs.indices) {
+                        val weight = when (k) {
+                            0 -> 0.55f
+                            1 -> 0.32f
+                            else -> 0.18f
+                        }
+                        waveSum += weight * sin(u * Math.PI.toFloat() * freqs[k] * 2f + phase * speeds[k] + phases[k])
+                    }
+                    val swell = 0.48f + 0.52f * waveSum
+                    val breathing = 0.86f + 0.14f * sin(phase * 1.15f + layer * 1.8f)
+                    val height = (env * swell * breathing * layerAmp).coerceAtLeast(0f)
+                    paths.upperPath.lineTo(x, baseY - height)
+                }
+                paths.upperPath.lineTo(thumbX, baseY)
+                paths.upperPath.close()
+                drawPath(
+                    path = paths.upperPath,
+                    color = waveColors[layer],
+                    blendMode = if (layer == 2) BlendMode.Plus else BlendMode.SrcOver,
+                )
+            }
+        }
+    }
+
+    // 3) Subtle caustic glow directly under active track when playing
+    if (playEnergy > 0.02f && activeLen > 4.dp.toPx()) {
+        drawRoundRect(
+            color = highlightAccent.copy(alpha = 0.24f * playEnergy),
+            topLeft = Offset(pad, trackY - trackH * 0.45f),
+            size = Size(activeLen, trackH + 3.dp.toPx()),
+            cornerRadius = CornerRadius(trackH),
+        )
+    }
+
+    // 4) Active track bar
+    if (activeLen > 0f) {
+        drawRoundRect(
+            color = accentColor,
+            topLeft = Offset(pad, trackY - trackH / 2f),
+            size = Size(activeLen, trackH),
+            cornerRadius = CornerRadius(trackH / 2f),
+        )
+    }
+
+    // 5) Thumb variant
+    val thumbCenter = Offset(thumbX, trackY)
+    val scaleBoost = 0.94f + (dragScale - 1f) * 0.35f
+    if (isThin) {
+        val radius = (if (isDragging) 6.2.dp else 4.8.dp).toPx() * scaleBoost
+        drawCircle(
+            color = accentColor.copy(alpha = if (isDragging) 0.36f else 0.22f),
+            radius = radius * 1.9f,
+            center = thumbCenter,
+        )
+        drawCircle(
+            color = Color.White,
+            radius = radius,
+            center = thumbCenter,
+        )
+    } else {
+        val radius = (if (isDragging) 8.8.dp else 7.4.dp).toPx() * scaleBoost
+        drawCircle(
+            color = Color.Black.copy(alpha = 0.28f),
+            radius = radius + 2.dp.toPx(),
+            center = thumbCenter.copy(y = thumbCenter.y + 1.dp.toPx()),
+        )
+        drawCircle(
+            color = accentColor,
+            radius = radius,
+            center = thumbCenter,
+        )
+        drawCircle(
+            color = Color.White,
+            radius = radius,
+            center = thumbCenter,
+            style = Stroke(width = 2.4.dp.toPx()),
+        )
+    }
 }
 
 private fun DrawScope.drawNeonWaveProgressScrubber(

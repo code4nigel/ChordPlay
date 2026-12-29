@@ -112,6 +112,18 @@ enum class LandscapeFontScale(val label: String, val detail: String, val scaleFa
     CAR_MODE("In-Car / Extra Large", "Maximum legibility optimized for car head units & driving distance", 1.5f),
 }
 
+/** Variant of the Samsung One UI aurora progress bar. */
+enum class OneUiProgressVariant(val storageKey: String, val label: String) {
+    ONE_UI("one_ui", "One UI"),
+    THIN("thin", "Thin"),
+    ;
+
+    companion object {
+        fun fromStorage(raw: String?): OneUiProgressVariant =
+            entries.firstOrNull { it.storageKey == raw } ?: ONE_UI
+    }
+}
+
 /** Unified visual style of the player progress bar configured from Customize Player UI & Player Style. */
 enum class ProgressBarStyle(val storageKey: String, val label: String) {
     OG_WAVE("og_wave", "OG Wave"),
@@ -122,13 +134,14 @@ enum class ProgressBarStyle(val storageKey: String, val label: String) {
     GLOW("glow", "Glow"),
     PLAIN("plain", "Plain"),
     SQUIGGLE("squiggle", "Squiggle"),
+    ONE_UI("one_ui", "One UI"),
     ;
 
     fun toPlayerWaveStyle(): PlayerWaveStyle? = when (this) {
         OG_WAVE -> PlayerWaveStyle.OG_WAVE
         AURORA_SILK -> PlayerWaveStyle.AURORA_SILK
         AUDIO_GRAPH -> PlayerWaveStyle.AUDIO_GRAPH
-        NEON_WAVE, SILK_STRANDS, GLOW, PLAIN, SQUIGGLE -> null
+        NEON_WAVE, SILK_STRANDS, GLOW, PLAIN, SQUIGGLE, ONE_UI -> null
     }
 
     companion object {

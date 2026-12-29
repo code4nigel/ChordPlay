@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -45,17 +46,21 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.MixBlend
+import com.music.bitchord.data.settings.OneUiProgressVariant
 import com.music.bitchord.data.settings.ProgressBarStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -151,12 +156,16 @@ fun ThinSlider(
     val squiggleSpeed by PlayerPlatform.host.settings.squiggleSpeed.collectAsStateWithLifecycle()
     val silkStrandsStrokeWidthDp by PlayerPlatform.host.settings.silkStrandsStrokeWidthDp.collectAsStateWithLifecycle()
     val neonWaveStrokeWidthDp by PlayerPlatform.host.settings.neonWaveStrokeWidthDp.collectAsStateWithLifecycle()
+    val oneUiWaveHeight by PlayerPlatform.host.settings.oneUiWaveHeight.collectAsStateWithLifecycle()
+    val oneUiWaveSpeed by PlayerPlatform.host.settings.oneUiWaveSpeed.collectAsStateWithLifecycle()
+    val oneUiProgressVariant by PlayerPlatform.host.settings.oneUiProgressVariant.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerPlatform.host.settings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val progressBarStyle = styleOverride ?: persistedProgressBarStyle
     val animateWave = (
         (progressBarStyle == ProgressBarStyle.SQUIGGLE && squiggleSpeed > 0.01f) ||
-            progressBarStyle == ProgressBarStyle.SILK_STRANDS
+            progressBarStyle == ProgressBarStyle.SILK_STRANDS ||
+            progressBarStyle == ProgressBarStyle.ONE_UI
         ) &&
         !reduceAnimation &&
         !disableInfiniteLoops
@@ -482,6 +491,115 @@ fun ThinSlider(
                                 color = barColor,
                                 radius = dotRadius,
                                 center = dotCenter,
+                            )
+                        }
+                    }
+
+                    progressBarStyle == ProgressBarStyle.ONE_UI -> {
+                        val isThin = oneUiProgressVariant == OneUiProgressVariant.THIN
+                        val trackY = size.height / 2f
+                        val trackH = if (isThin) size.height.coerceAtMost(2.5.dp.toPx()) else size.height.coerceAtMost(4.dp.toPx())
+                        val thumbX = barWidth.coerceIn(0f, size.width)
+                        val activeLen = thumbX
+                        val wavePhase = if (animateWave) {
+                            squigglePhase * oneUiWaveSpeed.coerceIn(0.3f, 2.2f) * 1.8f
+                        } else {
+                            0f
+                        }
+                        if (activeLen > 6.dp.toPx()) {
+                            val variantAmp = if (isThin) 0.68f else 1.0f
+                            val maxAmp = (12.dp.toPx() * oneUiWaveHeight.coerceIn(0.4f, 1.6f) * variantAmp)
+                                .coerceAtMost((trackY + 8.dp.toPx()).coerceAtLeast(4.dp.toPx()))
+                            val waveTop = trackY - maxAmp - 2.dp.toPx()
+                            val baseY = trackY - trackH * 0.1f
+                            val steps = (activeLen / 3f).toInt().coerceIn(14, 120)
+                            val waveColors = listOf(
+                                barColor.copy(alpha = alpha * 0.42f),
+                                lerp(barColor, Color.White, 0.45f).copy(alpha = alpha * 0.56f),
+                                Color.White.copy(alpha = alpha * 0.66f),
+                            )
+                            val waveAmps = floatArrayOf(0.74f, 0.94f, 0.80f)
+                            val waveFreqs = arrayOf(
+                                floatArrayOf(2.1f, 3.7f),
+                                floatArrayOf(1.7f, 2.9f, 4.3f),
+                                floatArrayOf(2.3f, 3.9f),
+                            )
+                            val waveSpeeds = arrayOf(
+                                floatArrayOf(1.05f, -0.72f),
+                                floatArrayOf(1.35f, -0.95f, 0.55f),
+                                floatArrayOf(1.65f, -1.12f),
+                            )
+                            val wavePhases = arrayOf(
+                                floatArrayOf(0.0f, 1.4f),
+                                floatArrayOf(1.2f, 2.8f, 0.5f),
+                                floatArrayOf(2.5f, 0.7f),
+                            )
+                            clipRect(left = 0f, top = waveTop, right = thumbX, bottom = trackY + trackH * 0.5f) {
+                                for (layer in 0..2) {
+                                    val path = Path()
+                                    path.moveTo(0f, baseY)
+                                    val freqs = waveFreqs[layer]
+                                    val speeds = waveSpeeds[layer]
+                                    val phases = wavePhases[layer]
+                                    val layerAmp = maxAmp * waveAmps[layer]
+                                    for (i in 0..steps) {
+                                        val u = i.toFloat() / steps
+                                        val x = u * activeLen
+                                        val env = sin(Math.PI.toFloat() * u).coerceAtLeast(0f).pow(1.35f)
+                                        var waveSum = 0f
+                                        for (k in freqs.indices) {
+                                            val weight = when (k) {
+                                                0 -> 0.55f
+                                                1 -> 0.32f
+                                                else -> 0.18f
+                                            }
+                                            waveSum += weight * sin(u * Math.PI.toFloat() * freqs[k] * 2f + wavePhase * speeds[k] + phases[k])
+                                        }
+                                        val swell = 0.48f + 0.52f * waveSum
+                                        val height = (env * swell * layerAmp).coerceAtLeast(0f)
+                                        path.lineTo(x, baseY - height)
+                                    }
+                                    path.lineTo(thumbX, baseY)
+                                    path.close()
+                                    drawPath(
+                                        path = path,
+                                        color = waveColors[layer],
+                                        blendMode = if (layer == 2) BlendMode.Plus else BlendMode.SrcOver,
+                                    )
+                                }
+                            }
+                        }
+                        drawRoundRect(
+                            color = barColor,
+                            topLeft = Offset(0f, trackY - trackH / 2f),
+                            size = Size(activeLen, trackH),
+                            cornerRadius = CornerRadius(trackH / 2f),
+                        )
+                        val dotCenter = Offset(thumbX, trackY)
+                        if (isThin) {
+                            val dotRadius = (if (dragging) 5.dp else 3.8.dp).toPx()
+                            drawCircle(
+                                color = barColor.copy(alpha = if (dragging) 0.35f else 0.2f),
+                                radius = dotRadius * 1.8f,
+                                center = dotCenter,
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = dotRadius,
+                                center = dotCenter,
+                            )
+                        } else {
+                            val dotRadius = (if (dragging) 7.dp else 5.8.dp).toPx()
+                            drawCircle(
+                                color = barColor,
+                                radius = dotRadius,
+                                center = dotCenter,
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = dotRadius,
+                                center = dotCenter,
+                                style = Stroke(width = 2.dp.toPx()),
                             )
                         }
                     }

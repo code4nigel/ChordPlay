@@ -216,7 +216,7 @@ fun SupportSection(
                         if (legendTapCount >= 3) {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             AppSettings.setEnaIconsUnlocked(true)
-                            Toast.makeText(context, "🌹 Ena Icons unlocked!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "🌹 Liliana Icons unlocked!", Toast.LENGTH_SHORT).show()
                         } else {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             Toast.makeText(context, "Shows dedication, but he needs luck really! 🚀", Toast.LENGTH_SHORT).show()
@@ -906,14 +906,14 @@ private fun AppIconPickerCard(
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "Ena Icons",
+                        text = "Liliana Icons",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "Secret Botanical Rose Collection",
+                        text = "Balcony Garden Rose Collection",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )

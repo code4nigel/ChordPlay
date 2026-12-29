@@ -32,6 +32,7 @@ import com.music.bitchord.data.settings.CoverAnimationMode
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.data.settings.FullscreenArtworkLyricsStyle
+import com.music.bitchord.data.settings.OneUiProgressVariant
 import com.music.bitchord.data.settings.PlayerLayoutMode
 import com.music.bitchord.data.settings.PlayerOptionsStyle
 import com.music.bitchord.data.settings.ProgressBarStyle
@@ -479,6 +480,9 @@ interface PlayerSettingsSource {
     val squiggleSpeed: StateFlow<Float> get() = DEFAULT_SQUIGGLE_SPEED
     val silkStrandsStrokeWidthDp: StateFlow<Float> get() = DEFAULT_SILK_STRANDS_STROKE_WIDTH_DP
     val neonWaveStrokeWidthDp: StateFlow<Float> get() = DEFAULT_NEON_WAVE_STROKE_WIDTH_DP
+    val oneUiWaveHeight: StateFlow<Float> get() = DEFAULT_ONE_UI_WAVE_HEIGHT
+    val oneUiWaveSpeed: StateFlow<Float> get() = DEFAULT_ONE_UI_WAVE_SPEED
+    val oneUiProgressVariant: StateFlow<OneUiProgressVariant> get() = DEFAULT_ONE_UI_PROGRESS_VARIANT
     val playerElasticConfig: StateFlow<com.music.bitchord.data.settings.PlayerElasticConfig> get() = DEFAULT_PLAYER_ELASTIC_CONFIG
     val activeTrackWaveform: StateFlow<TrackAudioWaveform?> get() = EMPTY_TRACK_WAVEFORM
     val liveAudioLevel: StateFlow<Float> get() = ZERO_AUDIO_LEVEL
@@ -547,6 +551,9 @@ private val DEFAULT_SQUIGGLE_STROKE_WIDTH_DP = MutableStateFlow(5.5f)
 private val DEFAULT_SQUIGGLE_SPEED = MutableStateFlow(1.0f)
 private val DEFAULT_SILK_STRANDS_STROKE_WIDTH_DP = MutableStateFlow(5.5f)
 private val DEFAULT_NEON_WAVE_STROKE_WIDTH_DP = MutableStateFlow(5.5f)
+private val DEFAULT_ONE_UI_WAVE_HEIGHT = MutableStateFlow(1.0f)
+private val DEFAULT_ONE_UI_WAVE_SPEED = MutableStateFlow(1.0f)
+private val DEFAULT_ONE_UI_PROGRESS_VARIANT = MutableStateFlow(OneUiProgressVariant.ONE_UI)
 private val DEFAULT_PLAYER_ELASTIC_CONFIG = MutableStateFlow(com.music.bitchord.data.settings.PlayerElasticConfig())
 private val EMPTY_TRACK_WAVEFORM = MutableStateFlow<TrackAudioWaveform?>(null)
 private val ZERO_AUDIO_LEVEL = MutableStateFlow(0f)

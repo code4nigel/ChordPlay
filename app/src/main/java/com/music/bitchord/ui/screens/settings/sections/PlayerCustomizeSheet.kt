@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -92,6 +93,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.CanvasProvider
 import com.music.bitchord.data.settings.CoverAnimationMode
 import com.music.bitchord.data.settings.OrderedToggle
+import com.music.bitchord.data.settings.OneUiProgressVariant
 import com.music.bitchord.data.settings.PlayerLayoutMode
 import com.music.bitchord.data.settings.PlayerOptionsStyle
 import com.music.bitchord.ui.screens.SurfaceStyleChipRow
@@ -142,6 +144,9 @@ fun PlayerCustomizeSheet(
     val initialSquiggleSpeed = remember { AppSettings.squiggleSpeed.value }
     val initialSilkStrandsStrokeWidthDp = remember { AppSettings.silkStrandsStrokeWidthDp.value }
     val initialNeonWaveStrokeWidthDp = remember { AppSettings.neonWaveStrokeWidthDp.value }
+    val initialOneUiWaveHeight = remember { AppSettings.oneUiWaveHeight.value }
+    val initialOneUiWaveSpeed = remember { AppSettings.oneUiWaveSpeed.value }
+    val initialOneUiProgressVariant = remember { AppSettings.oneUiProgressVariant.value }
     val initialPlayerLayoutMode = remember { AppSettings.playerLayoutMode.value }
     val initialSurfaceStyle = remember { AppSettings.surfaceStyle.value }
     val initialSyncSurfaceToNowPlaying = remember { AppSettings.syncSurfaceStyleToNowPlaying.value }
@@ -166,6 +171,9 @@ fun PlayerCustomizeSheet(
     var draftSquiggleSpeed by remember { mutableStateOf(initialSquiggleSpeed) }
     var draftSilkStrandsStrokeWidthDp by remember { mutableStateOf(initialSilkStrandsStrokeWidthDp) }
     var draftNeonWaveStrokeWidthDp by remember { mutableStateOf(initialNeonWaveStrokeWidthDp) }
+    var draftOneUiWaveHeight by remember { mutableStateOf(initialOneUiWaveHeight) }
+    var draftOneUiWaveSpeed by remember { mutableStateOf(initialOneUiWaveSpeed) }
+    var draftOneUiProgressVariant by remember { mutableStateOf(initialOneUiProgressVariant) }
     var draftPlayerLayoutMode by remember { mutableStateOf(initialPlayerLayoutMode) }
     var draftSurfaceStyle by remember { mutableStateOf(initialSurfaceStyle) }
     var draftSyncSurfaceToNowPlaying by remember { mutableStateOf(initialSyncSurfaceToNowPlaying) }
@@ -209,6 +217,15 @@ fun PlayerCustomizeSheet(
         }
         if (draftNeonWaveStrokeWidthDp != initialNeonWaveStrokeWidthDp) {
             AppSettings.setNeonWaveStrokeWidthDp(draftNeonWaveStrokeWidthDp)
+        }
+        if (draftOneUiWaveHeight != initialOneUiWaveHeight) {
+            AppSettings.setOneUiWaveHeight(draftOneUiWaveHeight)
+        }
+        if (draftOneUiWaveSpeed != initialOneUiWaveSpeed) {
+            AppSettings.setOneUiWaveSpeed(draftOneUiWaveSpeed)
+        }
+        if (draftOneUiProgressVariant != initialOneUiProgressVariant) {
+            AppSettings.setOneUiProgressVariant(draftOneUiProgressVariant)
         }
         if (draftPlayerLayoutMode != initialPlayerLayoutMode) {
             AppSettings.setPlayerLayoutMode(draftPlayerLayoutMode)
@@ -357,6 +374,9 @@ fun PlayerCustomizeSheet(
                 squiggleSpeed = draftSquiggleSpeed,
                 silkStrandsStrokeWidthDp = draftSilkStrandsStrokeWidthDp,
                 neonWaveStrokeWidthDp = draftNeonWaveStrokeWidthDp,
+                oneUiWaveHeight = draftOneUiWaveHeight,
+                oneUiWaveSpeed = draftOneUiWaveSpeed,
+                oneUiProgressVariant = draftOneUiProgressVariant,
                 onSelect = { style ->
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     draftProgressBarStyle = style
@@ -409,6 +429,26 @@ fun PlayerCustomizeSheet(
                             raw < 0.2f -> 0.2f
                             else -> raw
                         }
+                    },
+                    isDark = isDark,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                )
+            }
+
+            AnimatedVisibility(
+                visible = draftProgressBarStyle == ProgressBarStyle.ONE_UI,
+                enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
+                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(140)),
+            ) {
+                OneUiCustomizationPanel(
+                    heightScale = draftOneUiWaveHeight,
+                    onHeightChange = { draftOneUiWaveHeight = it },
+                    speedScale = draftOneUiWaveSpeed,
+                    onSpeedChange = { draftOneUiWaveSpeed = it },
+                    variant = draftOneUiProgressVariant,
+                    onVariantChange = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        draftOneUiProgressVariant = it
                     },
                     isDark = isDark,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
@@ -750,15 +790,19 @@ private fun ProgressBarStyleGrid(
     squiggleSpeed: Float,
     silkStrandsStrokeWidthDp: Float,
     neonWaveStrokeWidthDp: Float,
+    oneUiWaveHeight: Float,
+    oneUiWaveSpeed: Float,
+    oneUiProgressVariant: OneUiProgressVariant,
     onSelect: (ProgressBarStyle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rows = remember {
+    val rows: List<Pair<ProgressBarStyle, ProgressBarStyle?>> = remember {
         listOf(
             ProgressBarStyle.OG_WAVE to ProgressBarStyle.AURORA_SILK,
             ProgressBarStyle.NEON_WAVE to ProgressBarStyle.SILK_STRANDS,
             ProgressBarStyle.AUDIO_GRAPH to ProgressBarStyle.GLOW,
             ProgressBarStyle.PLAIN to ProgressBarStyle.SQUIGGLE,
+            ProgressBarStyle.ONE_UI to null,
         )
     }
     val phase = if (!reduceAnimation) {
@@ -797,24 +841,34 @@ private fun ProgressBarStyleGrid(
                     squiggleSpeed = squiggleSpeed,
                     silkStrandsStrokeWidthDp = silkStrandsStrokeWidthDp,
                     neonWaveStrokeWidthDp = neonWaveStrokeWidthDp,
+                    oneUiWaveHeight = oneUiWaveHeight,
+                    oneUiWaveSpeed = oneUiWaveSpeed,
+                    oneUiProgressVariant = oneUiProgressVariant,
                     onClick = { onSelect(left) },
                     modifier = Modifier.weight(1f),
                 )
-                ProgressBarStyleCard(
-                    style = right,
-                    selected = selectedStyle == right,
-                    isDark = isDark,
-                    phase = phase,
-                    reduceAnimation = reduceAnimation,
-                    squiggleFrequency = squiggleFrequency,
-                    squiggleAmplitude = squiggleAmplitude,
-                    squiggleStrokeWidthDp = squiggleStrokeWidthDp,
-                    squiggleSpeed = squiggleSpeed,
-                    silkStrandsStrokeWidthDp = silkStrandsStrokeWidthDp,
-                    neonWaveStrokeWidthDp = neonWaveStrokeWidthDp,
-                    onClick = { onSelect(right) },
-                    modifier = Modifier.weight(1f),
-                )
+                if (right != null) {
+                    ProgressBarStyleCard(
+                        style = right,
+                        selected = selectedStyle == right,
+                        isDark = isDark,
+                        phase = phase,
+                        reduceAnimation = reduceAnimation,
+                        squiggleFrequency = squiggleFrequency,
+                        squiggleAmplitude = squiggleAmplitude,
+                        squiggleStrokeWidthDp = squiggleStrokeWidthDp,
+                        squiggleSpeed = squiggleSpeed,
+                        silkStrandsStrokeWidthDp = silkStrandsStrokeWidthDp,
+                        neonWaveStrokeWidthDp = neonWaveStrokeWidthDp,
+                        oneUiWaveHeight = oneUiWaveHeight,
+                        oneUiWaveSpeed = oneUiWaveSpeed,
+                        oneUiProgressVariant = oneUiProgressVariant,
+                        onClick = { onSelect(right) },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }
@@ -833,6 +887,9 @@ private fun ProgressBarStyleCard(
     squiggleSpeed: Float,
     silkStrandsStrokeWidthDp: Float,
     neonWaveStrokeWidthDp: Float,
+    oneUiWaveHeight: Float,
+    oneUiWaveSpeed: Float,
+    oneUiProgressVariant: OneUiProgressVariant,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -885,6 +942,9 @@ private fun ProgressBarStyleCard(
                         squiggleSpeed = squiggleSpeed,
                         silkStrandsStrokeWidthDp = silkStrandsStrokeWidthDp,
                         neonWaveStrokeWidthDp = neonWaveStrokeWidthDp,
+                        oneUiWaveHeight = oneUiWaveHeight,
+                        oneUiWaveSpeed = oneUiWaveSpeed,
+                        oneUiProgressVariant = oneUiProgressVariant,
                     )
                 }
             }
@@ -914,6 +974,9 @@ private fun DrawScope.drawProgressStylePreview(
     squiggleSpeed: Float = 1.0f,
     silkStrandsStrokeWidthDp: Float = AppSettings.DEFAULT_WAVE_STROKE_WIDTH_DP,
     neonWaveStrokeWidthDp: Float = AppSettings.DEFAULT_WAVE_STROKE_WIDTH_DP,
+    oneUiWaveHeight: Float = 1.0f,
+    oneUiWaveSpeed: Float = 1.0f,
+    oneUiProgressVariant: OneUiProgressVariant = OneUiProgressVariant.ONE_UI,
 ) {
     val w = size.width
     val h = size.height
@@ -1479,6 +1542,218 @@ private fun DrawScope.drawProgressStylePreview(
                 color = active,
                 radius = dotRadius,
                 center = dotCenter,
+            )
+        }
+
+        ProgressBarStyle.ONE_UI -> {
+            val isThin = oneUiProgressVariant == OneUiProgressVariant.THIN
+            val trackY = h * 0.72f
+            val trackH = (if (isThin) 2.2.dp else 3.4.dp).toPx()
+            val pad = (if (isThin) 4.dp else 6.dp).toPx()
+            val split = (pad + (w - pad * 2f) * 0.62f).coerceIn(pad, w - pad)
+            val activeLen = (split - pad).coerceAtLeast(1f)
+            val animPhase = if (reduceAnimation) 0f else phase * oneUiWaveSpeed.coerceIn(
+                AppSettings.MIN_ONE_UI_WAVE_SPEED,
+                AppSettings.MAX_ONE_UI_WAVE_SPEED,
+            ) * 1.4f
+            val variantAmp = if (isThin) 0.68f else 1.0f
+            val maxAmp = (h * 0.56f * oneUiWaveHeight.coerceIn(
+                AppSettings.MIN_ONE_UI_WAVE_HEIGHT,
+                AppSettings.MAX_ONE_UI_WAVE_HEIGHT,
+            ) * variantAmp).coerceAtMost(trackY - 1.dp.toPx())
+
+            // Inactive track
+            drawRoundRect(
+                color = track,
+                topLeft = Offset(pad, trackY - trackH / 2f),
+                size = Size((w - pad * 2f).coerceAtLeast(0f), trackH),
+                cornerRadius = CornerRadius(trackH / 2f),
+            )
+
+            // 3-layer aurora ribbons rising above active segment
+            val baseColor = if (isDark) accent else accent
+            val waveColors = listOf(
+                baseColor.copy(alpha = 0.42f),
+                androidx.compose.ui.graphics.lerp(baseColor, Color.White, 0.48f).copy(alpha = 0.58f),
+                Color.White.copy(alpha = if (isDark) 0.66f else 0.78f),
+            )
+            val waveAmps = floatArrayOf(0.72f, 0.94f, 0.80f)
+            val waveFreqs = arrayOf(
+                floatArrayOf(2.1f, 3.7f),
+                floatArrayOf(1.7f, 2.9f, 4.3f),
+                floatArrayOf(2.3f, 3.9f),
+            )
+            val waveSpeeds = arrayOf(
+                floatArrayOf(1.0f, -0.72f),
+                floatArrayOf(1.32f, -0.94f, 0.55f),
+                floatArrayOf(1.62f, -1.12f),
+            )
+            val wavePhases = arrayOf(
+                floatArrayOf(0.0f, 1.4f),
+                floatArrayOf(1.2f, 2.8f, 0.5f),
+                floatArrayOf(2.5f, 0.7f),
+            )
+            val baseY = trackY - trackH * 0.1f
+            val steps = 36
+            clipRect(left = pad, top = 0f, right = split, bottom = trackY + trackH * 0.5f) {
+                for (layer in 0..2) {
+                    val path = Path()
+                    path.moveTo(pad, baseY)
+                    for (i in 0..steps) {
+                        val u = i.toFloat() / steps
+                        val x = pad + u * activeLen
+                        val env = sin(Math.PI.toFloat() * u).coerceAtLeast(0f).pow(1.35f)
+                        var sum = 0f
+                        val freqs = waveFreqs[layer]
+                        val speeds = waveSpeeds[layer]
+                        val phases = wavePhases[layer]
+                        for (k in freqs.indices) {
+                            val weight = when (k) {
+                                0 -> 0.55f
+                                1 -> 0.32f
+                                else -> 0.18f
+                            }
+                            sum += weight * sin(u * Math.PI.toFloat() * freqs[k] * 2f + animPhase * speeds[k] + phases[k])
+                        }
+                        val swell = 0.48f + 0.52f * sum
+                        val breathing = 0.86f + 0.14f * sin(animPhase * 1.15f + layer * 1.8f)
+                        val height = (env * swell * breathing * maxAmp * waveAmps[layer]).coerceAtLeast(0f)
+                        path.lineTo(x, baseY - height)
+                    }
+                    path.lineTo(split, baseY)
+                    path.close()
+                    drawPath(
+                        path = path,
+                        color = waveColors[layer],
+                        blendMode = if (layer == 2) BlendMode.Plus else BlendMode.SrcOver,
+                    )
+                }
+            }
+
+            // Active track
+            drawRoundRect(
+                color = baseColor,
+                topLeft = Offset(pad, trackY - trackH / 2f),
+                size = Size(activeLen, trackH),
+                cornerRadius = CornerRadius(trackH / 2f),
+            )
+
+            // Thumb
+            val center = Offset(split, trackY)
+            if (isThin) {
+                drawCircle(
+                    color = active,
+                    radius = 3.6.dp.toPx(),
+                    center = center,
+                )
+            } else {
+                val r = 5.4.dp.toPx()
+                drawCircle(
+                    color = baseColor,
+                    radius = r,
+                    center = center,
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = r,
+                    center = center,
+                    style = Stroke(width = 1.9.dp.toPx()),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OneUiCustomizationPanel(
+    heightScale: Float,
+    onHeightChange: (Float) -> Unit,
+    speedScale: Float,
+    onSpeedChange: (Float) -> Unit,
+    variant: OneUiProgressVariant,
+    onVariantChange: (OneUiProgressVariant) -> Unit,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val cardBg = if (isDark) Color(0xFF252529) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
+    val accent = if (isDark) Color.White else MaterialTheme.colorScheme.primary
+    val inactive = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.14f)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Style",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OneUiProgressVariant.entries.forEach { option ->
+                        val selected = variant == option
+                        val pillBg = if (selected) {
+                            if (isDark) Color.White else MaterialTheme.colorScheme.primary
+                        } else {
+                            if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+                        }
+                        val pillText = if (selected) {
+                            if (isDark) Color(0xFF16161A) else MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = pillBg,
+                            modifier = Modifier.clickable(role = Role.RadioButton) {
+                                onVariantChange(option)
+                            },
+                        ) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = pillText,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            SquiggleSliderRow(
+                label = "Wave Height",
+                valueText = String.format(Locale.US, "%.1fx", heightScale),
+                value = heightScale,
+                valueRange = AppSettings.MIN_ONE_UI_WAVE_HEIGHT..AppSettings.MAX_ONE_UI_WAVE_HEIGHT,
+                onValueChange = onHeightChange,
+                activeColor = accent,
+                inactiveColor = inactive,
+            )
+            SquiggleSliderRow(
+                label = "Animation Speed",
+                valueText = String.format(Locale.US, "%.1fx", speedScale),
+                value = speedScale,
+                valueRange = AppSettings.MIN_ONE_UI_WAVE_SPEED..AppSettings.MAX_ONE_UI_WAVE_SPEED,
+                onValueChange = onSpeedChange,
+                activeColor = accent,
+                inactiveColor = inactive,
             )
         }
     }

@@ -253,6 +253,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val squiggleSpeed get() = AppSettings.squiggleSpeed
         override val silkStrandsStrokeWidthDp get() = AppSettings.silkStrandsStrokeWidthDp
         override val neonWaveStrokeWidthDp get() = AppSettings.neonWaveStrokeWidthDp
+        override val oneUiWaveHeight get() = AppSettings.oneUiWaveHeight
+        override val oneUiWaveSpeed get() = AppSettings.oneUiWaveSpeed
+        override val oneUiProgressVariant get() = AppSettings.oneUiProgressVariant
         override fun setPlayerWaveStyle(value: com.music.bitchord.data.settings.PlayerWaveStyle) = AppSettings.setPlayerWaveStyle(value)
         override val playerCardOrder get() = AppSettings.playerCardOrder
         override val hiddenPlayerCards get() = AppSettings.hiddenPlayerCards

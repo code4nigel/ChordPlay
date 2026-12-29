@@ -14,6 +14,7 @@ package com.music.bitchord.data.settings
 import com.music.bitchord.data.settings.CanvasProvider
 import com.music.bitchord.data.settings.CoverAnimationMode
 import com.music.bitchord.data.settings.MiniPlayerTimelineStyle
+import com.music.bitchord.data.settings.OneUiProgressVariant
 import com.music.bitchord.data.settings.PlayerWaveStyle
 import com.music.bitchord.data.settings.ProgressBarStyle
 import com.music.bitchord.data.settings.TrackAudioWaveform
@@ -918,6 +919,9 @@ object AppSettings {
     val squiggleSpeed = MutableStateFlow(1.0f)
     val silkStrandsStrokeWidthDp = MutableStateFlow(DEFAULT_WAVE_STROKE_WIDTH_DP)
     val neonWaveStrokeWidthDp = MutableStateFlow(DEFAULT_WAVE_STROKE_WIDTH_DP)
+    val oneUiWaveHeight = MutableStateFlow(1.0f)
+    val oneUiWaveSpeed = MutableStateFlow(1.0f)
+    val oneUiProgressVariant = MutableStateFlow(OneUiProgressVariant.ONE_UI)
     val playerElasticConfig = MutableStateFlow(PlayerElasticConfig())
     val activeTrackWaveform = MutableStateFlow<TrackAudioWaveform?>(null)
     val liveAudioLevel = MutableStateFlow(0f)
@@ -1659,6 +1663,9 @@ object AppSettings {
         squiggleSpeed.value = prefs.getFloat(KEY_SQUIGGLE_SPEED, 1.0f).coerceIn(0.0f, 2.2f)
         silkStrandsStrokeWidthDp.value = clampWaveStrokeWidthDp(prefs.getFloat(KEY_SILK_STRANDS_STROKE_WIDTH_DP, DEFAULT_WAVE_STROKE_WIDTH_DP))
         neonWaveStrokeWidthDp.value = clampWaveStrokeWidthDp(prefs.getFloat(KEY_NEON_WAVE_STROKE_WIDTH_DP, DEFAULT_WAVE_STROKE_WIDTH_DP))
+        oneUiWaveHeight.value = clampOneUiWaveHeight(prefs.getFloat(KEY_ONE_UI_WAVE_HEIGHT, 1.0f))
+        oneUiWaveSpeed.value = clampOneUiWaveSpeed(prefs.getFloat(KEY_ONE_UI_WAVE_SPEED, 1.0f))
+        oneUiProgressVariant.value = OneUiProgressVariant.fromStorage(prefs.getString(KEY_ONE_UI_PROGRESS_VARIANT, null))
         playerElasticConfig.value = PlayerElasticConfig(
             enabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_ENABLED, true),
             podcastEnabled = prefs.getBoolean(KEY_PLAYER_ELASTIC_PODCAST_ENABLED, true),
@@ -3448,6 +3455,34 @@ object AppSettings {
         prefs.edit().putFloat(KEY_NEON_WAVE_STROKE_WIDTH_DP, clamped).apply()
     }
 
+    const val MIN_ONE_UI_WAVE_HEIGHT = 0.4f
+    const val MAX_ONE_UI_WAVE_HEIGHT = 1.6f
+    const val MIN_ONE_UI_WAVE_SPEED = 0.3f
+    const val MAX_ONE_UI_WAVE_SPEED = 2.2f
+
+    fun clampOneUiWaveHeight(value: Float): Float =
+        value.coerceIn(MIN_ONE_UI_WAVE_HEIGHT, MAX_ONE_UI_WAVE_HEIGHT)
+
+    fun clampOneUiWaveSpeed(value: Float): Float =
+        value.coerceIn(MIN_ONE_UI_WAVE_SPEED, MAX_ONE_UI_WAVE_SPEED)
+
+    fun setOneUiWaveHeight(value: Float) {
+        val clamped = clampOneUiWaveHeight(value)
+        oneUiWaveHeight.value = clamped
+        prefs.edit().putFloat(KEY_ONE_UI_WAVE_HEIGHT, clamped).apply()
+    }
+
+    fun setOneUiWaveSpeed(value: Float) {
+        val clamped = clampOneUiWaveSpeed(value)
+        oneUiWaveSpeed.value = clamped
+        prefs.edit().putFloat(KEY_ONE_UI_WAVE_SPEED, clamped).apply()
+    }
+
+    fun setOneUiProgressVariant(value: OneUiProgressVariant) {
+        oneUiProgressVariant.value = value
+        prefs.edit().putString(KEY_ONE_UI_PROGRESS_VARIANT, value.storageKey).apply()
+    }
+
     fun setPlayerElasticConfig(value: PlayerElasticConfig) {
         playerElasticConfig.value = value
         prefs.edit()
@@ -4910,6 +4945,9 @@ object AppSettings {
     private const val KEY_SQUIGGLE_SPEED = "squiggle_speed"
     private const val KEY_SILK_STRANDS_STROKE_WIDTH_DP = "silk_strands_stroke_width_dp"
     private const val KEY_NEON_WAVE_STROKE_WIDTH_DP = "neon_wave_stroke_width_dp"
+    private const val KEY_ONE_UI_WAVE_HEIGHT = "one_ui_wave_height"
+    private const val KEY_ONE_UI_WAVE_SPEED = "one_ui_wave_speed"
+    private const val KEY_ONE_UI_PROGRESS_VARIANT = "one_ui_progress_variant"
     private const val KEY_PLAYER_ELASTIC_ENABLED = "player_elastic_enabled"
     private const val KEY_PLAYER_ELASTIC_PODCAST_ENABLED = "player_elastic_podcast_enabled"
     private const val KEY_PLAYER_ELASTIC_PLAY_PILL = "player_elastic_play_pill"

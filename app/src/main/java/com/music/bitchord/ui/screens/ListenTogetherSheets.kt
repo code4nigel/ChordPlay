@@ -61,6 +61,8 @@ import com.music.bitchord.data.listentogether.PartyPreview
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.PillTextField
 import com.music.bitchord.ui.components.QrCode
+import com.music.bitchord.ui.components.LocalPageBackgroundBackdrop
+import com.music.bitchord.ui.components.lightweightLiquidGlass
 import com.music.bitchord.ui.components.liquidGlass
 
 /**
@@ -238,13 +240,24 @@ internal fun PartyLanding(
     onJoin: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val pageBackdrop = LocalPageBackgroundBackdrop.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = GROUP_INSET, vertical = 8.dp)
-            .liquidGlass(
-                shape = PARTY_HERO_CARD_SHAPE,
-                castsShadow = false,
+            .then(
+                if (pageBackdrop != null) {
+                    Modifier.liquidGlass(
+                        shape = PARTY_HERO_CARD_SHAPE,
+                        backdrop = pageBackdrop,
+                        castsShadow = false,
+                    )
+                } else {
+                    Modifier.lightweightLiquidGlass(
+                        shape = PARTY_HERO_CARD_SHAPE,
+                        fallbackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                },
             )
             .padding(horizontal = 22.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
