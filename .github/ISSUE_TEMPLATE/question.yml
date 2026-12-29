@@ -1,0 +1,21 @@
+name: Question
+description: Ask a question or get help using ChordPlay
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What would you like help with?
+      placeholder: Ask your question here...
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Extra context
+      description: Optional details such as ChordPlay version, Android version, device, or setup.
+    validations:
+      required: false

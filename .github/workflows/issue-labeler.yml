@@ -1,0 +1,119 @@
+name: Auto-label issues
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apply keyword labels to unlabeled issues
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            if (!issue) {
+              core.info('No issue payload found.');
+              return;
+            }
+
+            if ((issue.labels || []).length > 0) {
+              core.info(`Issue #${issue.number} already has labels; skipping auto-labeling.`);
+              return;
+            }
+
+            const title = (issue.title || '').trim();
+            const body = (issue.body || '').trim();
+            const text = `${title}\n${body}`.toLowerCase();
+            const lowerTitle = title.toLowerCase();
+
+            const labels = new Set();
+            let hasPrimary = false;
+
+            // 1. Explicit bracket tags in the title (highest priority).
+            if (/\[\s*bug\s*\]/i.test(title)) {
+              labels.add('bug');
+              hasPrimary = true;
+            }
+            if (/\[\s*(feature(\s+request)?|enhancement|feat)\s*\]/i.test(title)) {
+              labels.add('enhancement');
+              hasPrimary = true;
+            }
+            if (/\[\s*question\s*\]/i.test(title)) {
+              labels.add('question');
+              hasPrimary = true;
+            }
+            if (/\[\s*(docs?|documentation)\s*\]/i.test(title)) {
+              labels.add('documentation');
+              hasPrimary = true;
+            }
+            if (/\[\s*(accessibility|a11y)\s*\]/i.test(title)) {
+              labels.add('accessibility');
+            }
+
+            // 2. Cross-cutting accessibility label (always additive).
+            if (/\b(accessibility|a11y|talkback|screen\s*reader|voiceover|high\s*contrast|font\s*scal(e|ing)|color\s*blind)\b/i.test(text)) {
+              labels.add('accessibility');
+            }
+
+            // 3. Keyword rules (only when no primary label was set by a bracket tag).
+            if (!hasPrimary) {
+              const patterns = {
+                documentation: /\b(documentation|readme|typo|changelog|wiki)\b/i,
+                bug: /\b(bug|crash(es|ed|ing)?|freeze(s|d|ing)?|froze|stuck|error|exception|fail(s|ed|ing|ure)?|broken|not\s+working|doesn'?t\s+work|won'?t\s+(open|play|load|start|work)|missing|disappear(s|ed|ing)?|glitch(es|y)?|lag(s|gy|ging)?|stutter(s|ing)?|pause(s|d)?|stop(s|ped)?\s+playing|blank\s+screen|black\s+screen|where\s+is\s+my)\b/i,
+                enhancement: /\b(feature(\s+request)?|enhancement|suggest(ion)?|improve(ment)?|better\b|add\s+|support\s+for|please\s+add|can\s+you\s+add|could\s+you\s+add|would\s+be\s+(nice|great|cool)|watch\s+app|wear\s*os|widget|resiz(e|ing)|option\s+to|ability\s+to|request\s+for)\b/i,
+                questionText: /\b(how\s+to|how\s+do\s+i|help\s+me|question|wondering)\b/i,
+                questionTitle: /^(how|what|why|where|when|can\s+i|is\s+there|does\s+it)\b/i,
+              };
+
+              const docTitle = patterns.documentation.test(lowerTitle);
+              const bugTitle = patterns.bug.test(lowerTitle);
+              const enhTitle = patterns.enhancement.test(lowerTitle);
+              const qTitle = patterns.questionTitle.test(lowerTitle) || /\?\s*$/.test(lowerTitle);
+
+              const docBody = patterns.documentation.test(text);
+              const bugBody = patterns.bug.test(text);
+              const enhBody = patterns.enhancement.test(text);
+              const qBody = patterns.questionText.test(text);
+
+              // Score with title matches weighted higher than body matches.
+              // Give bug a slight edge on strong failure terms ("crash", "error", "not working", etc.).
+              const scores = {
+                bug: (bugTitle ? 3 : 0) + (bugBody ? 1 : 0),
+                enhancement: (enhTitle ? 3 : 0) + (enhBody ? 1 : 0),
+                documentation: (docTitle ? 3 : 0) + (docBody ? 1 : 0),
+                question: (qTitle ? 2 : 0) + (qBody ? 1 : 0),
+              };
+
+              const order = ['bug', 'enhancement', 'documentation', 'question'];
+              let bestLabel = null;
+              let bestScore = 0;
+              for (const candidate of order) {
+                if (scores[candidate] > bestScore) {
+                  bestScore = scores[candidate];
+                  bestLabel = candidate;
+                }
+              }
+
+              if (bestLabel) {
+                labels.add(bestLabel);
+              }
+            }
+
+            const result = Array.from(labels);
+            if (result.length === 0) {
+              core.info(`No matching keyword rules for issue #${issue.number}: "${title}"`);
+              return;
+            }
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: result,
+            });
+            core.info(`Applied labels [${result.join(', ')}] to issue #${issue.number}.`);

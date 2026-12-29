@@ -1,0 +1,30 @@
+name: Feature Request
+description: Suggest a new feature, UI improvement, or enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Feature description
+      description: Describe the feature or improvement you'd like to see in ChordPlay.
+      placeholder: Describe your idea...
+    validations:
+      required: true
+
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case / problem it solves
+      description: Why would this be helpful?
+      placeholder: This would help when...
+    validations:
+      required: false
+
+  - type: textarea
+    id: references
+    attributes:
+      label: Mockups or references
+      description: Optional screenshots, links, or examples from other apps.
+    validations:
+      required: false
