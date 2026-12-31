@@ -665,7 +665,7 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.lockScreenSeekbarStyle.value == com.music.bitchord.data.settings.ProgressBarStyle.AUDIO_GRAPH
 
     private fun publishAudiblePcmLevel(samples: FloatArray, frameCount: Int, channelCount: Int) {
-        if (!isAudioGraphEnabled()) return
+        if (!isAudioGraphEnabled() || AppSettings.liveAudioLevel.subscriptionCount.value <= 0) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastLiveLevelAtMs < 36L) return
         lastLiveLevelAtMs = now
@@ -917,6 +917,7 @@ class PlaybackService : MediaLibraryService() {
     private var serviceLyrics: List<LyricLine>? = null
     private var lastPublishedSubtitle: String? = null
     private var lyricsTickerJob: Job? = null
+    private val playbackActive = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /**
      * Everything the service books against the player it is currently on.
@@ -933,6 +934,8 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            playbackActive.value = isPlaying
+            sponsorBlockSkipper?.onPlaybackStateChanged()
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
@@ -1035,6 +1038,7 @@ class PlaybackService : MediaLibraryService() {
             // already sends a listener's play to the receiver. The phone goes
             // quiet again and the receiver is asked instead.
             if (playWhenReady) player?.let(castPlayback::onLocalStartedPlaying)
+            sponsorBlockSkipper?.onPlaybackStateChanged()
             publishWidgetState(playing = playWhenReady)
             // The only place the *reason* can be read. A party has to tell a
             // pause the listener asked for from one another app imposed, and
@@ -1061,9 +1065,17 @@ class PlaybackService : MediaLibraryService() {
                 AndroidCoverPlayback.seekWithinEntry(oldPosition.mediaItem, newPosition.mediaItem)
                 pendingRecovery?.cancel()
                 automixStudio?.cancelPreview()
-                if (exoPlayer.isPlaying) pushDiscordPresence(exoPlayer)
-                updateLyricSubtitle()
+                if (exoPlayer.isPlaying) {
+                    pushDiscordPresence(exoPlayer)
+                    restartLyricsTicker()
+                } else {
+                    updateLyricSubtitle()
+                }
             }
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+            if (player?.isPlaying == true) restartLyricsTicker()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -1484,9 +1496,12 @@ class PlaybackService : MediaLibraryService() {
         }
         directWindowJob?.cancel()
         directWindowJob = scope.launch {
-            while (true) {
-                delay(1_000L)
-                driveDirectWindow()
+            playbackActive.collectLatest { playing ->
+                if (!playing) return@collectLatest
+                while (isActive) {
+                    delay(1_000L)
+                    driveDirectWindow()
+                }
             }
         }
 
@@ -2773,6 +2788,7 @@ class PlaybackService : MediaLibraryService() {
 
         player = incoming
         spare = outgoing
+        playbackActive.value = incoming.isPlaying
 
         val heldFilter = activeFilter
         activeFilter = spareFilter
@@ -3336,6 +3352,7 @@ class PlaybackService : MediaLibraryService() {
         // first callback reads already describes the new arrangement.
         player = incoming
         spare = outgoing
+        playbackActive.value = incoming.isPlaying
         val heldFilter = activeFilter
         activeFilter = spareFilter
         spareFilter = heldFilter
@@ -6538,69 +6555,72 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun reportProgress() {
         scope.launch {
-            while (isActive) {
-                // Re-read every tick rather than captured once: the session
-                // moves between two players, and a sampler pinned to the one
-                // that happened to be first would go on reporting a player that
-                // has been silent since the last crossfade.
-                val player = this@PlaybackService.player
-                if (player != null && player.isPlaying) {
-                    lastPositionSeconds = player.currentPosition / 1000
-                    val activeSong = player.currentMediaItem?.toSong()
-                    val isSpoken = activeSong?.isSpokenWord == true ||
-                        com.music.bitchord.data.podcasts.KnownEpisodes.contains(activeSong?.videoId)
-                    if (!isSpoken) {
-                        player.currentMediaItem?.mediaId?.let {
-                            PlaybackTracker.onProgress(it, lastPositionSeconds)
-                        }
-                    }
-                    activeSong?.let { song ->
-                        when {
-                            song.isAudiobook -> {
-                                com.music.bitchord.data.audiobooks.AudiobookProgress.record(
-                                    this@PlaybackService,
-                                    song.videoId,
-                                    player.currentPosition,
-                                )
-                            }
-                            song.isEpisode || com.music.bitchord.data.podcasts.KnownEpisodes.contains(song.videoId) -> {
-                                com.music.bitchord.data.podcasts.EpisodeProgress.know(listOf(song.videoId))
-                                com.music.bitchord.data.podcasts.EpisodeProgress.onSample(
-                                    song.videoId,
-                                    player.currentPosition,
-                                    player.duration,
-                                )
-                            }
-                            !song.isLive && !StreamResolver.isKnownLive(song.videoId) -> {
-                                ListeningRecorder.onSample(song, player.duration)
+            playbackActive.collectLatest { playing ->
+                if (!playing) return@collectLatest
+                while (isActive) {
+                    // Re-read every tick rather than captured once: the session
+                    // moves between two players, and a sampler pinned to the one
+                    // that happened to be first would go on reporting a player that
+                    // has been silent since the last crossfade.
+                    val player = this@PlaybackService.player
+                    if (player != null && player.isPlaying) {
+                        lastPositionSeconds = player.currentPosition / 1000
+                        val activeSong = player.currentMediaItem?.toSong()
+                        val isSpoken = activeSong?.isSpokenWord == true ||
+                            com.music.bitchord.data.podcasts.KnownEpisodes.contains(activeSong?.videoId)
+                        if (!isSpoken) {
+                            player.currentMediaItem?.mediaId?.let {
+                                PlaybackTracker.onProgress(it, lastPositionSeconds)
                             }
                         }
+                        activeSong?.let { song ->
+                            when {
+                                song.isAudiobook -> {
+                                    com.music.bitchord.data.audiobooks.AudiobookProgress.record(
+                                        this@PlaybackService,
+                                        song.videoId,
+                                        player.currentPosition,
+                                    )
+                                }
+                                song.isEpisode || com.music.bitchord.data.podcasts.KnownEpisodes.contains(song.videoId) -> {
+                                    com.music.bitchord.data.podcasts.EpisodeProgress.know(listOf(song.videoId))
+                                    com.music.bitchord.data.podcasts.EpisodeProgress.onSample(
+                                        song.videoId,
+                                        player.currentPosition,
+                                        player.duration,
+                                    )
+                                }
+                                !song.isLive && !StreamResolver.isKnownLive(song.videoId) -> {
+                                    ListeningRecorder.onSample(song, player.duration)
+                                }
+                            }
+                        }
+                        // Only two primitive preference values. Queue JSON is
+                        // written from onTimelineChanged, never from this loop.
+                        savePlaybackState(player)
+                        // The renderer can settle on its format a moment after the
+                        // track change, which no callback of ours follows up on.
+                        publishNerdStats()
+                        // The backstop for the second look. The callbacks that
+                        // start it fire at moments a track may not be resolved
+                        // yet — the resolve happens on the loader thread when the
+                        // source is opened, which for a track skipped to directly
+                        // is after its own transition has been and gone. Cheap to
+                        // repeat: it returns immediately unless the track is
+                        // pending and nothing is already looking.
+                        lookForBetterCopy(player)
+                        val curItem = player.currentMediaItem
+                        val curId = curItem?.mediaId
+                        val curWave = AppSettings.activeTrackWaveform.value
+                        if (curId != null &&
+                            isAudioGraphEnabled() &&
+                            (curWave == null || curWave.trackId != curId || curWave.measuredFraction < 0.96f)
+                        ) {
+                            trackWaveformExtractor.request(curId, curItem.localConfiguration?.uri, player.duration)
+                        }
                     }
-                    // Only two primitive preference values. Queue JSON is
-                    // written from onTimelineChanged, never from this loop.
-                    savePlaybackState(player)
-                    // The renderer can settle on its format a moment after the
-                    // track change, which no callback of ours follows up on.
-                    publishNerdStats()
-                    // The backstop for the second look. The callbacks that
-                    // start it fire at moments a track may not be resolved
-                    // yet — the resolve happens on the loader thread when the
-                    // source is opened, which for a track skipped to directly
-                    // is after its own transition has been and gone. Cheap to
-                    // repeat: it returns immediately unless the track is
-                    // pending and nothing is already looking.
-                    lookForBetterCopy(player)
-                    val curItem = player.currentMediaItem
-                    val curId = curItem?.mediaId
-                    val curWave = AppSettings.activeTrackWaveform.value
-                    if (curId != null &&
-                        isAudioGraphEnabled() &&
-                        (curWave == null || curWave.trackId != curId || curWave.measuredFraction < 0.96f)
-                    ) {
-                        trackWaveformExtractor.request(curId, curItem.localConfiguration?.uri, player.duration)
-                    }
+                    delay(PROGRESS_SAMPLE_MS)
                 }
-                delay(PROGRESS_SAMPLE_MS)
             }
         }
     }
@@ -6831,7 +6851,8 @@ class PlaybackService : MediaLibraryService() {
                 onAudibleBlock = ::publishAudiblePcmLevel,
                 needAudibleBlock = {
                     isAudioGraphEnabled() &&
-                        !AppSettings.disableInfiniteLoops.value
+                        !AppSettings.disableInfiniteLoops.value &&
+                        AppSettings.liveAudioLevel.subscriptionCount.value > 0
                 },
             )
         }
@@ -8047,18 +8068,27 @@ class PlaybackService : MediaLibraryService() {
             withContext(Dispatchers.Main) {
                 serviceLyrics = lines
                 if (player?.isPlaying == true) {
+                    restartLyricsTicker()
+                } else {
                     updateLyricSubtitle()
                 }
             }
         }
     }
 
+    private fun restartLyricsTicker() {
+        lyricsTickerJob?.cancel()
+        lyricsTickerJob = null
+        startLyricsTicker()
+    }
+
     private fun startLyricsTicker() {
         if (lyricsTickerJob?.isActive == true) return
         lyricsTickerJob = scope.launch(Dispatchers.Main) {
             while (isActive) {
-                updateLyricSubtitle()
-                delay(500L)
+                val nextDelayMs = updateLyricSubtitle()
+                if (nextDelayMs == null || player?.isPlaying != true) break
+                delay(nextDelayMs)
             }
         }
     }
@@ -8069,22 +8099,17 @@ class PlaybackService : MediaLibraryService() {
         updateLyricSubtitle()
     }
 
-    private fun updateLyricSubtitle() {
-        val exoPlayer = player ?: return
-        val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
-        val lines = serviceLyrics
-        val pos = exoPlayer.currentPosition
-        val subtitleText = if (lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
-            val idx = lines.indexOfLast { it.timeMs <= pos }
-            val currentLine = lines.getOrNull(idx)
-            if (currentLine != null && !currentLine.isGap && currentLine.text.isNotBlank()) {
-                "♪ ${currentLine.text}"
-            } else {
-                currentSong.artist
-            }
-        } else {
-            currentSong.artist
-        }
+    private fun updateLyricSubtitle(): Long? {
+        val exoPlayer = player ?: return null
+        val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return null
+        val schedule = computeLyricSubtitleSchedule(
+            lines = serviceLyrics,
+            positionMs = exoPlayer.currentPosition,
+            playbackSpeed = exoPlayer.playbackParameters.speed,
+            defaultArtist = currentSong.artist,
+            syncedLyricsEnabled = AppSettings.syncedLyrics.value,
+        )
+        val subtitleText = schedule.subtitle
 
         if (subtitleText != lastPublishedSubtitle) {
             lastPublishedSubtitle = subtitleText
@@ -8102,6 +8127,7 @@ class PlaybackService : MediaLibraryService() {
                 .setSubtitle(subtitleText)
                 .build()
         }
+        return schedule.nextDelayMs
     }
 
     /**

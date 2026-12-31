@@ -303,6 +303,7 @@ enum class AppIconVariant(
     val subtitle: String,
     val aliasName: String,
     val isEnaSecret: Boolean = false,
+    val isNewYearExclusive: Boolean = false,
 ) {
     DEFAULT("Classic Glass", "Default Signature", "com.music.bitchord.MainActivityDefault"),
     LIQUID_METAL("Liquid Metal", "Brushed Chrome & Ripples", "com.music.bitchord.MainActivityLiquidMetal"),
@@ -319,6 +320,10 @@ enum class AppIconVariant(
     ROSE_MARIGOLD("Marigold Rose", "Sunburst Canary Gold", "com.music.bitchord.MainActivityRoseMarigold", isEnaSecret = true),
     ROSE_CORAL("Coral Rose", "Warm Salmon-Pink Velvet", "com.music.bitchord.MainActivityRoseCoral", isEnaSecret = true),
     ROSE_BLUSH("Blush Rose", "Pastel Sakura & Rose Rim", "com.music.bitchord.MainActivityRoseBlush", isEnaSecret = true),
+    NEW_YEAR_MIRRORBALL("Mirrorball Glint", "New Year's Edition", "com.music.bitchord.MainActivityNewYearMirrorball", isNewYearExclusive = true),
+    NEW_YEAR_CHAMPAGNE("Midnight Champagne", "New Year's Edition", "com.music.bitchord.MainActivityNewYearChampagne", isNewYearExclusive = true),
+    NEW_YEAR_FIREWORKS("Crimson Fireworks", "New Year's Edition", "com.music.bitchord.MainActivityNewYearFireworks", isNewYearExclusive = true),
+    NEW_YEAR_AURORA("Iridescent Aurora", "New Year's Edition", "com.music.bitchord.MainActivityNewYearAurora", isNewYearExclusive = true),
     ;
 
     /** Drawable resource for rendering this icon in-app (top bars, launch animation, previews). */
@@ -338,6 +343,10 @@ enum class AppIconVariant(
         ROSE_MARIGOLD -> com.music.bitchord.R.drawable.ic_app_icon_preview_rose_marigold
         ROSE_CORAL -> com.music.bitchord.R.drawable.ic_app_icon_preview_rose_coral
         ROSE_BLUSH -> com.music.bitchord.R.drawable.ic_app_icon_preview_rose_blush
+        NEW_YEAR_MIRRORBALL -> com.music.bitchord.R.drawable.ic_app_icon_preview_new_year_mirrorball
+        NEW_YEAR_CHAMPAGNE -> com.music.bitchord.R.drawable.ic_app_icon_preview_new_year_champagne
+        NEW_YEAR_FIREWORKS -> com.music.bitchord.R.drawable.ic_app_icon_preview_new_year_fireworks
+        NEW_YEAR_AURORA -> com.music.bitchord.R.drawable.ic_app_icon_preview_new_year_aurora
     }
 }
 
@@ -681,6 +690,8 @@ object AppSettings {
     val seasonalThemeEnabled = MutableStateFlow(false)
     val appIcon = MutableStateFlow(AppIconVariant.DEFAULT)
     val enaIconsUnlocked = MutableStateFlow(false)
+    val newYearIconsUnlocked = MutableStateFlow(false)
+    val showNewYearBanner = MutableStateFlow(false)
     val appFontChoice = MutableStateFlow(AppFontChoice.APPLE_SF_PRO)
     val videoQuality = MutableStateFlow(VideoQuality.AUTO)
 
@@ -1875,18 +1886,28 @@ object AppSettings {
         detailSongSorts.value = readDetailSongSorts()
         amoledDarkMode.value = prefs.getBoolean("amoled_dark_mode", false)
         val today = java.time.LocalDate.now()
-        val seasonalEnabled = com.music.bitchord.ui.theme.SeasonalThemeState.isWinterSeason(
+        val activeSeason = com.music.bitchord.ui.theme.SeasonalThemeState.resolveForDate(
             month = today.monthValue,
             dayOfMonth = today.dayOfMonth,
         )
+        val seasonalEnabled = activeSeason != com.music.bitchord.ui.theme.SeasonalTheme.OFF
         seasonalThemeEnabled.value = seasonalEnabled
         prefs.edit().putBoolean("seasonal_theme_enabled", seasonalEnabled).apply()
-        com.music.bitchord.ui.theme.SeasonalThemeState.setEnabled(seasonalEnabled)
+        com.music.bitchord.ui.theme.SeasonalThemeState.setTheme(activeSeason)
         val savedIcon = prefs.getString("app_icon_variant", null)
             ?.let { saved -> AppIconVariant.entries.firstOrNull { it.name == saved } }
-        val resolvedIcon = savedIcon ?: if (seasonalEnabled) AppIconVariant.WINTER else AppIconVariant.DEFAULT
+        val resolvedIcon = savedIcon
+            ?: if (activeSeason == com.music.bitchord.ui.theme.SeasonalTheme.WINTER) {
+                AppIconVariant.WINTER
+            } else {
+                AppIconVariant.DEFAULT
+            }
         appIcon.value = resolvedIcon
         enaIconsUnlocked.value = prefs.getBoolean("ena_icons_unlocked", false) || resolvedIcon.isEnaSecret
+        val isNewYearActive = activeSeason == com.music.bitchord.ui.theme.SeasonalTheme.NEW_YEAR
+        newYearIconsUnlocked.value = isNewYearActive || resolvedIcon.isNewYearExclusive
+        showNewYearBanner.value = isNewYearActive &&
+            prefs.getInt(KEY_NEW_YEAR_BANNER_HANDLED_YEAR, 0) != today.year
         if (::appContext.isInitialized) {
             com.music.bitchord.ui.theme.SeasonalIconManager.applyVariant(appContext, resolvedIcon)
         }
@@ -2669,6 +2690,19 @@ object AppSettings {
     fun setEnaIconsUnlocked(unlocked: Boolean) {
         enaIconsUnlocked.value = unlocked
         prefs.edit().putBoolean("ena_icons_unlocked", unlocked).apply()
+    }
+
+    fun acceptNewYearBanner() {
+        val year = java.time.LocalDate.now().year
+        prefs.edit().putInt(KEY_NEW_YEAR_BANNER_HANDLED_YEAR, year).apply()
+        showNewYearBanner.value = false
+        setAppIcon(AppIconVariant.NEW_YEAR_MIRRORBALL)
+    }
+
+    fun dismissNewYearBanner() {
+        val year = java.time.LocalDate.now().year
+        prefs.edit().putInt(KEY_NEW_YEAR_BANNER_HANDLED_YEAR, year).apply()
+        showNewYearBanner.value = false
     }
 
     fun setAppFontChoice(choice: AppFontChoice) {
@@ -4817,6 +4851,7 @@ object AppSettings {
     private const val KEY_CUSTOM_DOWNLOAD_LOCATION_URI = "custom_download_location_uri"
     private const val KEY_DOWNLOAD_LYRICS_OFFLINE = "download_lyrics_offline"
     private const val KEY_NEVER_ASK_DOWNLOAD_LYRICS_OFFLINE = "never_ask_download_lyrics_offline"
+    private const val KEY_NEW_YEAR_BANNER_HANDLED_YEAR = "new_year_banner_handled_year"
     private const val DEFAULT_QUICK_PICKS_SHELF_TITLE = "Quick picks"
     private const val KEY_LOSSLESS = "lossless_audio"
     private const val KEY_CROSSFADE = "crossfade_seconds"

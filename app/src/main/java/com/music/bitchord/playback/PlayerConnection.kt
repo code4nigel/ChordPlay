@@ -407,30 +407,59 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     // Nothing is lost by stopping: `sync` above runs on the controller's own
     // events, and the first thing that happens on the way back is a fresh read.
     val foreground = rememberIsForeground()
-    LaunchedEffect(controller, state.isPlaying, state.isLive, foreground) {
-        if (controller == null || !foreground || (!state.isPlaying && !state.isLive)) return@LaunchedEffect
-        val interval = if (state.isPlaying) 500L else 1_000L
-        while (true) {
-            position.report(controller.currentPosition.coerceAtLeast(0L))
-            val snap = readLiveSnapshot(controller, state.song)
-            if (snap.durationMs != state.durationMs ||
-                snap.isLive != state.isLive ||
-                snap.isSeekable != state.isSeekable ||
-                snap.liveOffsetMs != state.liveOffsetMs ||
-                snap.isAtLiveEdge != state.isAtLiveEdge
-            ) {
-                state = state.copy(
-                    durationMs = snap.durationMs,
-                    isLive = snap.isLive,
-                    isSeekable = snap.isSeekable,
-                    liveOffsetMs = snap.liveOffsetMs,
-                    isAtLiveEdge = snap.isAtLiveEdge,
-                )
+    PollLiveControllerPosition(
+        controller = controller,
+        foreground = foreground,
+        isPlaying = { state.isPlaying },
+        isLive = { state.isLive },
+        song = { state.song },
+        position = position,
+        currentState = { state },
+        onStateUpdate = { state = it },
+    )
+    return state
+}
+
+@Composable
+private fun PollLiveControllerPosition(
+    controller: MediaController?,
+    foreground: Boolean,
+    isPlaying: () -> Boolean,
+    isLive: () -> Boolean,
+    song: () -> Song?,
+    position: PlaybackPosition,
+    currentState: () -> PlayerState,
+    onStateUpdate: (PlayerState) -> Unit,
+) {
+    LaunchedEffect(controller, foreground) {
+        if (controller == null || !foreground) return@LaunchedEffect
+        snapshotFlow { isPlaying() to isLive() }.collectLatest { (playing, live) ->
+            if (!playing && !live) return@collectLatest
+            val interval = if (playing) 500L else 1_000L
+            while (true) {
+                position.report(controller.currentPosition.coerceAtLeast(0L))
+                val snap = readLiveSnapshot(controller, song())
+                val cur = currentState()
+                if (snap.durationMs != cur.durationMs ||
+                    snap.isLive != cur.isLive ||
+                    snap.isSeekable != cur.isSeekable ||
+                    snap.liveOffsetMs != cur.liveOffsetMs ||
+                    snap.isAtLiveEdge != cur.isAtLiveEdge
+                ) {
+                    onStateUpdate(
+                        cur.copy(
+                            durationMs = snap.durationMs,
+                            isLive = snap.isLive,
+                            isSeekable = snap.isSeekable,
+                            liveOffsetMs = snap.liveOffsetMs,
+                            isAtLiveEdge = snap.isAtLiveEdge,
+                        ),
+                    )
+                }
+                delay(interval)
             }
-            delay(interval)
         }
     }
-    return state
 }
 
 internal const val MIN_DVR_SEEKABLE_MS = 60_000L
@@ -656,32 +685,16 @@ fun rememberPlayerReads(controller: MediaController?): PlayerReads {
     }
 
     val foreground = rememberIsForeground()
-    LaunchedEffect(controller, foreground) {
-        if (controller == null || !foreground) return@LaunchedEffect
-        snapshotFlow { state.isPlaying to state.isLive }.collectLatest { (playing, live) ->
-            if (!playing && !live) return@collectLatest
-            val interval = if (playing) 500L else 1_000L
-            while (true) {
-                position.report(controller.currentPosition.coerceAtLeast(0L))
-                val snap = readLiveSnapshot(controller, state.song)
-                if (snap.durationMs != state.durationMs ||
-                    snap.isLive != state.isLive ||
-                    snap.isSeekable != state.isSeekable ||
-                    snap.liveOffsetMs != state.liveOffsetMs ||
-                    snap.isAtLiveEdge != state.isAtLiveEdge
-                ) {
-                    state = state.copy(
-                        durationMs = snap.durationMs,
-                        isLive = snap.isLive,
-                        isSeekable = snap.isSeekable,
-                        liveOffsetMs = snap.liveOffsetMs,
-                        isAtLiveEdge = snap.isAtLiveEdge,
-                    )
-                }
-                delay(interval)
-            }
-        }
-    }
+    PollLiveControllerPosition(
+        controller = controller,
+        foreground = foreground,
+        isPlaying = { state.isPlaying },
+        isLive = { state.isLive },
+        song = { state.song },
+        position = position,
+        currentState = { state },
+        onStateUpdate = { state = it },
+    )
     return reads
 }
 

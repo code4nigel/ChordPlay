@@ -49,53 +49,21 @@ fun AnimatedDiya(
     val disableInfiniteLoops by AppUi.host.disableInfiniteLoops.collectAsStateWithLifecycle()
     val animate = isLit && !reduceAnimation && !disableInfiniteLoops
 
-    val flameScaleY: Float
-    val flameSwayDeg: Float
-    val flameGlowAlpha: Float
-    if (animate) {
-        val infiniteTransition = rememberInfiniteTransition(label = "DiyaFlameTransition")
-
-        // Flame height breathing
-        flameScaleY = infiniteTransition.animateFloat(
-            initialValue = 0.90f,
-            targetValue = 1.15f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "FlameScaleY",
-        ).value
-
-        // Subtle horizontal flame sway
-        flameSwayDeg = infiniteTransition.animateFloat(
-            initialValue = -3.5f,
-            targetValue = 3.5f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 850, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "FlameSwayDeg",
-        ).value
-
-        // Flame core radiance pulse
-        flameGlowAlpha = infiniteTransition.animateFloat(
-            initialValue = 0.65f,
-            targetValue = 0.95f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "FlameGlowAlpha",
-        ).value
-    } else {
-        flameScaleY = 1.0f
-        flameSwayDeg = 0f
-        flameGlowAlpha = 0.80f
-    }
+    val phaseState = rememberAmbientPhase(
+        active = animate,
+        speedRadPerSec = (2.0 * kotlin.math.PI).toFloat(),
+        periodRad = (2.0 * kotlin.math.PI * 100.0).toFloat(),
+        respectPageActive = true,
+        overrideReduceAnimation = reduceAnimation,
+    )
 
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
+        val t = phaseState.value
+        val flameScaleY = if (animate) 1.025f + 0.125f * kotlin.math.sin(t / 1.3f) else 1.0f
+        val flameSwayDeg = if (animate) 3.5f * kotlin.math.sin(t / 1.7f) else 0f
+        val flameGlowAlpha = if (animate) 0.80f + 0.15f * kotlin.math.sin(t) else 0.80f
 
         // 1. Ambient Golden Halo / Radial Glow
         if (isLit) {

@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import com.music.bitchord.ui.components.rememberAmbientPhase
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -381,20 +382,13 @@ private fun SyncedLyricsPreviewLines(
     }
 
     val instrumentalLabel = stringResource(Res.string.instrumental)
-    val introPulse = if (!reduceAnimation && isPlaying) {
-        val infinite = rememberInfiniteTransition(label = "miniIntroPulse")
-        infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1500, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "miniIntroPhase",
-        )
-    } else {
-        null
-    }
+    val introPulse = rememberAmbientPhase(
+        active = !reduceAnimation && isPlaying,
+        speedRadPerSec = 1f / 1.5f,
+        periodRad = 1f,
+        respectPageActive = false,
+        overrideReduceAnimation = reduceAnimation,
+    )
 
     Box(
         modifier = modifier
@@ -504,7 +498,7 @@ private fun SyncedLyricsPreviewLines(
                                         val now = clock.longValue
                                         val span = (entry.untilMs - entry.fromMs).coerceAtLeast(1L)
                                         val through = ((now - entry.fromMs).toFloat() / span).coerceIn(0f, 1f)
-                                        val pulsePhase = introPulse?.value
+                                        val pulsePhase = if (!reduceAnimation && isPlaying) introPulse.value else null
                                         val radius = MINI_GAP_DOT_SIZE.toPx() / 2f
                                         val stride = (MINI_GAP_DOT_SIZE + MINI_GAP_DOT_GAP).toPx()
                                         repeat(MINI_GAP_DOTS) { dot ->

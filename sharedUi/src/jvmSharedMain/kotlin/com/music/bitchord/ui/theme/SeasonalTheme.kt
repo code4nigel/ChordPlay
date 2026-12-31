@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class SeasonalTheme {
     OFF,
     WINTER,
+    NEW_YEAR,
 }
 
 /**
@@ -38,6 +39,23 @@ object SeasonalThemeState {
      */
     fun isWinterSeason(month: Int, dayOfMonth: Int): Boolean =
         month == 12 && dayOfMonth in 10..25
+
+    /**
+     * New Year celebration theme is automatically active from
+     * January 1 through January 3 (inclusive) each year.
+     */
+    fun isNewYearSeason(month: Int, dayOfMonth: Int): Boolean =
+        month == 1 && dayOfMonth in 1..3
+
+    fun resolveForDate(month: Int, dayOfMonth: Int): SeasonalTheme = when {
+        isNewYearSeason(month, dayOfMonth) -> SeasonalTheme.NEW_YEAR
+        isWinterSeason(month, dayOfMonth) -> SeasonalTheme.WINTER
+        else -> SeasonalTheme.OFF
+    }
+
+    fun setTheme(theme: SeasonalTheme) {
+        _current.value = theme
+    }
 
     fun setEnabled(enabled: Boolean) {
         _current.value = if (enabled) SeasonalTheme.WINTER else SeasonalTheme.OFF

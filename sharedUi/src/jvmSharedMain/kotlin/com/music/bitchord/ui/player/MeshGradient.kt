@@ -120,22 +120,24 @@ fun MeshGradientBackground(
     }
     val baseColor by animateColorAsState(tuned.first().dimmed(), colorSpec, label = "meshBase")
 
-    // Read in the draw lambda, not here: an Animatable read during draw
+    val isForeground = com.music.bitchord.ui.rememberIsForeground()
+    val isPageActive = com.music.bitchord.ui.components.LocalPageActive.current
+    val idleFrameMs by PlayerPlatform.host.settings.idleAnimationFrameMs.collectAsStateWithLifecycle()
+
+    // Read in the draw lambda, not here: an Animatable/State read during draw
     // invalidates only the drawing, leaving composition out of the loop.
     val phase = remember { Animatable(0f) }
-    LaunchedEffect(trackKey, reduceAnimation, disableInfiniteLoops, continuous, animated) {
+    val continuousPhaseState = com.music.bitchord.ui.components.rememberAmbientPhase(
+        active = continuous && animated && !reduceAnimation && !disableInfiniteLoops,
+        speedRadPerSec = (2.0 * PI / ((driftMillis * 4).coerceAtLeast(1) / 1000.0)).toFloat(),
+        respectPageActive = true,
+        overrideReduceAnimation = reduceAnimation,
+    )
+    LaunchedEffect(trackKey, reduceAnimation, disableInfiniteLoops, continuous, animated, isForeground, isPageActive, idleFrameMs) {
         when {
             !animated || reduceAnimation || (continuous && disableInfiniteLoops) -> phase.snapTo(0f)
-            // A full turn at a time, restarted rather than looped with an
-            // infinite spec: the blobs' speeds are irrational multiples of each
-            // other, so the pattern never repeats, and a linear phase keeps the
-            // orbit even instead of easing to a halt each lap.
-            continuous -> while (isActive) {
-                phase.animateTo(
-                    targetValue = phase.value + (2 * PI).toFloat(),
-                    animationSpec = tween(driftMillis * 4, easing = LinearEasing),
-                )
-            }
+            continuous -> Unit // driven by continuousPhaseState (foreground/page/tier gated)
+            !isForeground || !isPageActive -> Unit
             else -> phase.animateTo(
                 targetValue = phase.value + DRIFT_RADIANS,
                 animationSpec = tween(driftMillis, easing = FastOutSlowInEasing),
@@ -175,7 +177,7 @@ fun MeshGradientBackground(
             Offset(0.25f, 0.75f),
         )
         val speeds = listOf(1f, -0.7f, 0.85f, -1.15f)
-        val drift = phase.value
+        val drift = if (continuous) continuousPhaseState.value else phase.value
 
         animatedColors.forEachIndexed { index, color ->
             val anchor = anchors[index]

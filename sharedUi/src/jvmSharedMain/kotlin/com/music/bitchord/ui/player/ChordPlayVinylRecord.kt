@@ -61,10 +61,11 @@ fun ChordPlayVinylRecord(
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val isForeground = com.music.bitchord.ui.rememberIsForeground()
     val currentRotation = remember { Animatable(0f) }
 
-    LaunchedEffect(isPlaying, reduceAnimation, disableInfiniteLoops) {
-        if (isPlaying && !reduceAnimation && !disableInfiniteLoops) {
+    LaunchedEffect(isPlaying, isForeground, reduceAnimation, disableInfiniteLoops) {
+        if (isPlaying && isForeground && !reduceAnimation && !disableInfiniteLoops) {
             while (isActive) {
                 currentRotation.animateTo(
                     targetValue = currentRotation.value + 360f,

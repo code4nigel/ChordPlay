@@ -805,21 +805,13 @@ private fun ProgressBarStyleGrid(
             ProgressBarStyle.ONE_UI to null,
         )
     }
-    val phase = if (!reduceAnimation) {
-        val transition = rememberInfiniteTransition(label = "progressStylePreview")
-        val animPhase by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2.0 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2400, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "progressStylePhase",
-        )
-        animPhase
-    } else {
-        0f
-    }
+    var animatingStyle by remember { mutableStateOf<ProgressBarStyle?>(null) }
+    val activePhaseState = com.music.bitchord.ui.components.rememberAmbientPhase(
+        active = animatingStyle != null && !reduceAnimation,
+        speedRadPerSec = (2.0 * PI / 2.4).toFloat(),
+        respectPageActive = false,
+        overrideReduceAnimation = reduceAnimation,
+    )
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -833,7 +825,11 @@ private fun ProgressBarStyleGrid(
                     style = left,
                     selected = selectedStyle == left,
                     isDark = isDark,
-                    phase = phase,
+                    phaseProvider = if (animatingStyle == left && !reduceAnimation) {
+                        { activePhaseState.value }
+                    } else {
+                        { 0f }
+                    },
                     reduceAnimation = reduceAnimation,
                     squiggleFrequency = squiggleFrequency,
                     squiggleAmplitude = squiggleAmplitude,
@@ -844,7 +840,10 @@ private fun ProgressBarStyleGrid(
                     oneUiWaveHeight = oneUiWaveHeight,
                     oneUiWaveSpeed = oneUiWaveSpeed,
                     oneUiProgressVariant = oneUiProgressVariant,
-                    onClick = { onSelect(left) },
+                    onClick = {
+                        onSelect(left)
+                        animatingStyle = if (animatingStyle == left) null else left
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 if (right != null) {
@@ -852,7 +851,11 @@ private fun ProgressBarStyleGrid(
                         style = right,
                         selected = selectedStyle == right,
                         isDark = isDark,
-                        phase = phase,
+                        phaseProvider = if (animatingStyle == right && !reduceAnimation) {
+                            { activePhaseState.value }
+                        } else {
+                            { 0f }
+                        },
                         reduceAnimation = reduceAnimation,
                         squiggleFrequency = squiggleFrequency,
                         squiggleAmplitude = squiggleAmplitude,
@@ -863,7 +866,10 @@ private fun ProgressBarStyleGrid(
                         oneUiWaveHeight = oneUiWaveHeight,
                         oneUiWaveSpeed = oneUiWaveSpeed,
                         oneUiProgressVariant = oneUiProgressVariant,
-                        onClick = { onSelect(right) },
+                        onClick = {
+                            onSelect(right)
+                            animatingStyle = if (animatingStyle == right) null else right
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 } else {
@@ -874,12 +880,19 @@ private fun ProgressBarStyleGrid(
     }
 }
 
+private class ProgressPreviewScratch {
+    val p1 = Path()
+    val p2 = Path()
+    val p3 = Path()
+    val p4 = Path()
+}
+
 @Composable
 private fun ProgressBarStyleCard(
     style: ProgressBarStyle,
     selected: Boolean,
     isDark: Boolean,
-    phase: Float,
+    phaseProvider: () -> Float,
     reduceAnimation: Boolean,
     squiggleFrequency: Float,
     squiggleAmplitude: Float,
@@ -925,6 +938,7 @@ private fun ProgressBarStyleCard(
                     .weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
+                val scratch = remember { ProgressPreviewScratch() }
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -932,7 +946,7 @@ private fun ProgressBarStyleCard(
                 ) {
                     drawProgressStylePreview(
                         style = style,
-                        phase = phase,
+                        phase = phaseProvider(),
                         isDark = isDark,
                         accent = accentColor,
                         reduceAnimation = reduceAnimation,
@@ -945,6 +959,7 @@ private fun ProgressBarStyleCard(
                         oneUiWaveHeight = oneUiWaveHeight,
                         oneUiWaveSpeed = oneUiWaveSpeed,
                         oneUiProgressVariant = oneUiProgressVariant,
+                        scratch = scratch,
                     )
                 }
             }
@@ -977,6 +992,7 @@ private fun DrawScope.drawProgressStylePreview(
     oneUiWaveHeight: Float = 1.0f,
     oneUiWaveSpeed: Float = 1.0f,
     oneUiProgressVariant: OneUiProgressVariant = OneUiProgressVariant.ONE_UI,
+    scratch: ProgressPreviewScratch = ProgressPreviewScratch(),
 ) {
     val w = size.width
     val h = size.height
@@ -1005,9 +1021,9 @@ private fun DrawScope.drawProgressStylePreview(
                 return ((0.14f + p1 + p2 + p3 + p4 + detail) * (0.35f + 0.65f * taper) + breath).coerceIn(0.06f, 1.0f)
             }
 
-            val upperPath = Path()
-            val upperFillPath = Path()
-            val lowerPath = Path()
+            val upperPath = scratch.p1.apply { reset() }
+            val upperFillPath = scratch.p2.apply { reset() }
+            val lowerPath = scratch.p3.apply { reset() }
             upperFillPath.moveTo(0f, midWaveY)
             for (i in 0..steps) {
                 val t = i.toFloat() / steps
@@ -1130,10 +1146,10 @@ private fun DrawScope.drawProgressStylePreview(
                 return ((0.16f + p1 + p2 + p3 + p4) * (0.40f + 0.60f * taper)).coerceIn(0.06f, 1.0f)
             }
 
-            val upperPath = Path()
-            val upperFillPath = Path()
-            val veilPath = Path()
-            val lowerPath = Path()
+            val upperPath = scratch.p1.apply { reset() }
+            val upperFillPath = scratch.p2.apply { reset() }
+            val veilPath = scratch.p3.apply { reset() }
+            val lowerPath = scratch.p4.apply { reset() }
             upperFillPath.moveTo(0f, midWaveY)
             for (i in 0..steps) {
                 val u = i.toFloat() / steps
@@ -1304,7 +1320,7 @@ private fun DrawScope.drawProgressStylePreview(
                 strokeWidth = 2.8.dp.toPx(),
                 cap = StrokeCap.Round,
             )
-            val path = Path()
+            val path = scratch.p1.apply { reset() }
             val steps = 42
             val amp = 4.2.dp.toPx()
             for (i in 0..steps) {
@@ -1344,7 +1360,7 @@ private fun DrawScope.drawProgressStylePreview(
 
         ProgressBarStyle.SILK_STRANDS -> {
             val split = splitBase
-            val unplayedPath = Path()
+            val unplayedPath = scratch.p1.apply { reset() }
             val unplayedSteps = 26
             for (i in 0..unplayedSteps) {
                 val t = i.toFloat() / unplayedSteps
@@ -1370,7 +1386,7 @@ private fun DrawScope.drawProgressStylePreview(
                 AppSettings.MAX_WAVE_STROKE_WIDTH_DP,
             )
             silkColors.forEachIndexed { layerIndex, layerColor ->
-                val layerPath = Path()
+                val layerPath = scratch.p2.apply { reset() }
                 val layerPhase = phase + layerIndex * 0.95f
                 val amp = (4.8f - layerIndex * 0.7f).dp.toPx()
                 for (i in 0..steps) {
@@ -1507,7 +1523,7 @@ private fun DrawScope.drawProgressStylePreview(
                     cap = StrokeCap.Round,
                 )
             }
-            val path = Path()
+            val path = scratch.p1.apply { reset() }
             val steps = 72
             val amp = (3.6f * squiggleAmplitude.coerceIn(AppSettings.MIN_SQUIGGLE_AMPLITUDE, AppSettings.MAX_SQUIGGLE_AMPLITUDE)).dp.toPx()
             val span = (split - dotRadius * 0.9f).coerceAtLeast(1f)
@@ -1597,7 +1613,7 @@ private fun DrawScope.drawProgressStylePreview(
             val steps = 36
             clipRect(left = pad, top = 0f, right = split, bottom = trackY + trackH * 0.5f) {
                 for (layer in 0..2) {
-                    val path = Path()
+                    val path = scratch.p1.apply { reset() }
                     path.moveTo(pad, baseY)
                     for (i in 0..steps) {
                         val u = i.toFloat() / steps

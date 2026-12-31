@@ -46,9 +46,17 @@ class SponsorBlockSkipper(
         scope.launch {
             while (isActive) {
                 val rest = runCatching { tick() }.getOrDefault(TICK_MS)
-                if (rest <= TICK_MS) delay(TICK_MS) else withTimeoutOrNull(rest) { wake.receive() }
+                when {
+                    rest == Long.MAX_VALUE -> wake.receive()
+                    rest <= TICK_MS -> delay(TICK_MS)
+                    else -> withTimeoutOrNull(rest) { wake.receive() }
+                }
             }
         }
+    }
+
+    fun onPlaybackStateChanged() {
+        wake.trySend(Unit)
     }
 
     fun onTransition(item: MediaItem?) {
@@ -83,13 +91,13 @@ class SponsorBlockSkipper(
     }
 
     private fun tick(): Long {
-        if (!AppSettings.sponsorBlockEnabled.value) return OFF_REST_MS
-        if (ListenTogether.state.value.controlsLocked) return OFF_REST_MS
-        val p = player() ?: return PAUSED_REST_MS
-        if (!p.playWhenReady) return PAUSED_REST_MS
-        val item = p.currentMediaItem ?: return PAUSED_REST_MS
+        if (!AppSettings.sponsorBlockEnabled.value) return Long.MAX_VALUE
+        if (ListenTogether.state.value.controlsLocked) return Long.MAX_VALUE
+        val p = player() ?: return Long.MAX_VALUE
+        if (!p.playWhenReady) return Long.MAX_VALUE
+        val item = p.currentMediaItem ?: return Long.MAX_VALUE
         val id = item.mediaId
-        if (!eligible(item)) return OFF_REST_MS
+        if (!eligible(item)) return Long.MAX_VALUE
 
         val activeCategories = AppSettings.sponsorBlockCategories.value
         if (playKey != id || planCategories != activeCategories) {

@@ -209,16 +209,24 @@ private fun MiniPlayerPreview(
     reducedMotion: Boolean,
 ) {
     var presetIndex by remember { mutableIntStateOf(0) }
-    var isPlaying by remember { mutableStateOf(true) }
+    var isPlaying by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0.42f) }
     var isScrubbing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isPlaying, isScrubbing, reducedMotion) {
-        if (!isPlaying || isScrubbing || reducedMotion) return@LaunchedEffect
+    val isForeground = com.music.bitchord.ui.rememberIsForeground()
+    val disableInfiniteLoops by AppSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val idleFrameMs by AppSettings.idleAnimationFrameMs.collectAsStateWithLifecycle()
+    LaunchedEffect(isPlaying, isScrubbing, isForeground, reducedMotion, disableInfiniteLoops, idleFrameMs) {
+        if (!isPlaying || isScrubbing || !isForeground || reducedMotion || disableInfiniteLoops || idleFrameMs == Long.MAX_VALUE) {
+            return@LaunchedEffect
+        }
         var lastMs = withFrameMillis { it }
         while (true) {
+            if (idleFrameMs > 0L) {
+                kotlinx.coroutines.delay(idleFrameMs)
+            }
             val now = withFrameMillis { it }
-            val dt = ((now - lastMs) / 1000f).coerceIn(0f, 0.05f)
+            val dt = ((now - lastMs) / 1000f).coerceIn(0f, 0.08f)
             lastMs = now
             var next = progress + dt * 0.055f
             if (next >= 1f) next = 0.04f

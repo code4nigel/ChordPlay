@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.MixBlend
 import com.music.bitchord.data.settings.OneUiProgressVariant
 import com.music.bitchord.data.settings.ProgressBarStyle
+import com.music.bitchord.ui.components.rememberAmbientPhase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -109,6 +110,7 @@ fun ThinSlider(
     idleHeight: Dp = 7.dp,
     activeHeight: Dp = 12.dp,
     active: Boolean = false,
+    isPlaying: Boolean = true,
     activeColor: Color = Color.White.copy(alpha = 0.92f),
     inactiveColor: Color = Color.White.copy(alpha = 0.26f),
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
@@ -169,21 +171,12 @@ fun ThinSlider(
         ) &&
         !reduceAnimation &&
         !disableInfiniteLoops
-    val squigglePhase = if (animateWave) {
-        val transition = rememberInfiniteTransition(label = "thinSquiggle")
-        val animPhase by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2.0 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2800, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "thinSquigglePhase",
-        )
-        animPhase
-    } else {
-        0f
-    }
+    val squigglePhaseState = rememberAmbientPhase(
+        active = animateWave && isPlaying,
+        speedRadPerSec = (2.0 * PI / 2.8).toFloat(),
+        respectPageActive = false,
+        overrideReduceAnimation = reduceAnimation,
+    )
     val sheenVisible = shownLoading || (mixing && mixPulse?.active != true)
     val fillFactor by animateFloatAsState(
         targetValue = if (sheenVisible) 0f else 1f,
@@ -379,7 +372,7 @@ fun ThinSlider(
                         val steps = (barWidth / 3f).toInt().coerceIn(16, 120)
                         val wavelength = 108.dp.toPx()
                         val freq = (2f * PI.toFloat()) / wavelength
-                        val basePhase = if (animateWave) squigglePhase * 1.25f else 0f
+                        val basePhase = if (animateWave) squigglePhaseState.value * 1.25f else 0f
                         val strandPhaseOffsets = floatArrayOf(0f, 0.95f, 1.90f)
                         val layerAlphas = floatArrayOf(alpha * 0.38f, alpha * 0.65f, alpha * 0.96f)
                         val layerAmps = floatArrayOf(size.height * 0.50f, size.height * 0.40f, size.height * 0.32f)
@@ -452,7 +445,7 @@ fun ThinSlider(
                             0.06f
                         }
                         val phaseOffset = if (isSquiggle && animateWave) {
-                            squigglePhase * squiggleSpeed * 2.2f
+                            squigglePhaseState.value * squiggleSpeed * 2.2f
                         } else {
                             0f
                         }
@@ -502,7 +495,7 @@ fun ThinSlider(
                         val thumbX = barWidth.coerceIn(0f, size.width)
                         val activeLen = thumbX
                         val wavePhase = if (animateWave) {
-                            squigglePhase * oneUiWaveSpeed.coerceIn(0.3f, 2.2f) * 1.8f
+                            squigglePhaseState.value * oneUiWaveSpeed.coerceIn(0.3f, 2.2f) * 1.8f
                         } else {
                             0f
                         }

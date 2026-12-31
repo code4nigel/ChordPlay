@@ -33,6 +33,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -94,10 +97,16 @@ internal class AutomixStudioSession(
     init {
         AndroidAutomixStudio.session = this
         scope.launch {
-            while (isActive) {
-                refresh()
-                delay(250)
-            }
+            AndroidAutomixStudio.state.subscriptionCount
+                .map { it > 0 }
+                .distinctUntilChanged()
+                .collectLatest { observed ->
+                    if (!observed) return@collectLatest
+                    while (isActive) {
+                        refresh()
+                        delay(250)
+                    }
+                }
         }
     }
 

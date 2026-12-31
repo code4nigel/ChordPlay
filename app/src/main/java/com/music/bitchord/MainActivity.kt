@@ -461,7 +461,9 @@ import com.music.bitchord.data.settings.SongSwipeAction
 import com.music.bitchord.ui.components.HomeBrandLockupConfig
 import com.music.bitchord.ui.components.LibrarySourceLockupConfig
 import com.music.bitchord.ui.components.LibrarySourceSwitcher
+import com.music.bitchord.ui.components.NewYearBanner
 import com.music.bitchord.ui.components.WinterSnowOverlay
+import com.music.bitchord.ui.components.topBarHeight
 import com.music.bitchord.ui.player.rememberArtworkColors
 import com.music.bitchord.ui.replay.ReplayScreen
 import com.music.bitchord.ui.replay.cards
@@ -6696,6 +6698,25 @@ private fun BitChordApp(
                     !showNowPlaying && !showReplay && replayStory == null
                 ) {
                     WinterSnowOverlay(modifier = Modifier.fillMaxSize())
+                }
+
+                val showNewYearBanner by AppSettings.showNewYearBanner.collectAsStateWithLifecycle()
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showNewYearBanner && !showNowPlaying && !showReplay && replayStory == null,
+                    enter = slideInVertically(initialOffsetY = { -it / 2 }) + fadeIn(),
+                    exit = slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(
+                            top = topBarHeight() + 8.dp,
+                            start = 16.dp,
+                            end = 16.dp,
+                        ),
+                ) {
+                    NewYearBanner(
+                        onAccept = { AppSettings.acceptNewYearBanner() },
+                        onDismiss = { AppSettings.dismissNewYearBanner() },
+                    )
                 }
             }
 

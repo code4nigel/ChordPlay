@@ -43,6 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import com.music.bitchord.ui.components.rememberAmbientPhase
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,40 +89,36 @@ fun LiveSoundwaveBars(
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
-    val heights = if (animated && !reduceAnimation && !disableInfiniteLoops) {
-        val transition = rememberInfiniteTransition(label = "soundwave")
-        val h1 by transition.animateFloat(
-            initialValue = 0.28f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(480, easing = LinearEasing), RepeatMode.Reverse),
-            label = "h1",
-        )
-        val h2 by transition.animateFloat(
-            initialValue = 0.85f,
-            targetValue = 0.22f,
-            animationSpec = infiniteRepeatable(tween(370, easing = LinearEasing), RepeatMode.Reverse),
-            label = "h2",
-        )
-        val h3 by transition.animateFloat(
-            initialValue = 0.42f,
-            targetValue = 0.95f,
-            animationSpec = infiniteRepeatable(tween(540, easing = LinearEasing), RepeatMode.Reverse),
-            label = "h3",
-        )
-        listOf(h1, h2, h3)
-    } else {
-        listOf(0.45f, 0.85f, 0.55f)
-    }
+    val animate = animated && !reduceAnimation && !disableInfiniteLoops
+    val phaseState = rememberAmbientPhase(
+        active = animate,
+        speedRadPerSec = 6.5f,
+        periodRad = (2.0 * PI * 100.0).toFloat(),
+        respectPageActive = false,
+        overrideReduceAnimation = reduceAnimation,
+    )
+    val baseFractions = remember { floatArrayOf(0.45f, 0.85f, 0.55f) }
+    val freqs = remember { floatArrayOf(1.0f, 1.3f, 0.88f) }
+    val offsets = remember { floatArrayOf(0.0f, 1.8f, 3.4f) }
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        heights.take(barCount).forEach { fraction ->
+        repeat(barCount.coerceAtMost(3)) { index ->
             Box(
                 Modifier
                     .width(2.5.dp)
-                    .height((9.dp * fraction).coerceAtLeast(2.5.dp))
+                    .height(9.dp)
+                    .graphicsLayer {
+                        val fraction = if (animate) {
+                            (0.26f + 0.72f * (0.5f + 0.5f * sin(phaseState.value * freqs[index] + offsets[index])))
+                        } else {
+                            baseFractions[index]
+                        }
+                        scaleY = fraction.coerceIn(0.28f, 1f)
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
                     .clip(CircleShape)
                     .background(color),
             )

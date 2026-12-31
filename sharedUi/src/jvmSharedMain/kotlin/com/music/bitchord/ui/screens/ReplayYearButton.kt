@@ -70,6 +70,9 @@ class ReplayYearBadge(
 @Composable
 fun ReplayYearButton(badge: ReplayYearBadge, height: Dp, modifier: Modifier = Modifier) {
     val reduceMotion by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val isForeground = com.music.bitchord.ui.rememberIsForeground()
+    val isPageActive = com.music.bitchord.ui.components.LocalPageActive.current
     val glyphs = remember(badge.year) { "REPLAY'" + (badge.year % 100).toString().padStart(2, '0') }
     val fill = pillColor(rememberArtworkColors(badge.artworkUrl).colors)
 
@@ -77,9 +80,9 @@ fun ReplayYearButton(badge: ReplayYearBadge, height: Dp, modifier: Modifier = Mo
     val rollOut = remember { Animatable(0f) }
     val inEnd = glyphs.length * GLYPH_STAGGER + GLYPH_MS + PLAY_MS
     val outEnd = glyphs.length * OUT_STAGGER + OUT_MS
-    LaunchedEffect(reduceMotion, glyphs) {
+    LaunchedEffect(reduceMotion, disableInfiniteLoops, isForeground, isPageActive, glyphs) {
         rollOut.snapTo(0f)
-        if (reduceMotion) {
+        if (reduceMotion || disableInfiniteLoops || !isForeground || !isPageActive) {
             rollIn.snapTo(inEnd)
             return@LaunchedEffect
         }

@@ -592,6 +592,52 @@ private fun HomeMorphingBrandLockup(
     val collapsedIconSize = 22.dp
     val iconScale = 1f + ((collapsedIconSize / expandedIconSize) - 1f) * eased
     val glowAlpha = 1f - eased * 0.78f
+    val isNewYearTheme = LocalSeasonalTheme.current == SeasonalTheme.NEW_YEAR && sourceSwitcher == null
+    var fireworkBurstNonce by remember { mutableIntStateOf(0) }
+    val newYearGlowAlphaFactor = if (isNewYearTheme && !reduceAnimation) {
+        val transition = rememberInfiniteTransition(label = "newYearHeaderGlow")
+        transition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 0.90f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "newYearGlowAlpha",
+        ).value
+    } else if (isNewYearTheme) {
+        0.70f
+    } else {
+        0f
+    }
+    val newYearGlowScale = if (isNewYearTheme && !reduceAnimation) {
+        val transition = rememberInfiniteTransition(label = "newYearHeaderGlowScale")
+        transition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.14f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "newYearGlowScale",
+        ).value
+    } else {
+        1f
+    }
+    val newYearSparkleProgress = if (isNewYearTheme && !reduceAnimation) {
+        val transition = rememberInfiniteTransition(label = "newYearSparkles")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "newYearSparkleProgress",
+        ).value
+    } else {
+        0f
+    }
     val primaryColor = MaterialTheme.colorScheme.primary
     val baseAllAccent = sourceSwitcher?.artworkAccentColor ?: config.primaryGlowColor ?: primaryColor
     val liftedAccent = remember(effectiveSelected, baseAllAccent, isLightSurface) {
@@ -794,13 +840,19 @@ private fun HomeMorphingBrandLockup(
                                     true
                                 }
                             }
-                    } else if (t <= 0.35f && config.isFestivalActive && config.onFestivalClick != null) {
+                    } else if (t <= 0.35f && (isNewYearTheme || (config.isFestivalActive && config.onFestivalClick != null))) {
                         Modifier
                             .clip(CircleShape)
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null,
-                                onClick = config.onFestivalClick,
+                                onClick = {
+                                    if (isNewYearTheme) {
+                                        haptics.play(Haptic.Tap)
+                                        fireworkBurstNonce += 1
+                                    }
+                                    config.onFestivalClick?.invoke()
+                                },
                             )
                     } else {
                         Modifier
@@ -808,6 +860,63 @@ private fun HomeMorphingBrandLockup(
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            if (isNewYearTheme && eased < 0.95f) {
+                val nyAlpha = (1f - eased).coerceIn(0f, 1f)
+                // Option B: Breathing warm gold / rose-gold glow behind icon
+                Canvas(
+                    modifier = Modifier
+                        .size(expandedIconSize + 24.dp)
+                        .graphicsLayer {
+                            scaleX = newYearGlowScale
+                            scaleY = newYearGlowScale
+                            alpha = nyAlpha * newYearGlowAlphaFactor
+                        },
+                ) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0f to Color(0xFFFBBF24).copy(alpha = 0.72f),
+                            0.55f to Color(0xFFF43F5E).copy(alpha = 0.30f),
+                            1f to Color.Transparent,
+                        ),
+                    )
+                }
+                // Option B: 4 tiny twinkling four-point star sparkles
+                if (!reduceAnimation) {
+                    Canvas(
+                        modifier = Modifier
+                            .size(expandedIconSize + 20.dp)
+                            .graphicsLayer { alpha = nyAlpha },
+                    ) {
+                        data class SparkleSpec(val x: Float, val y: Float, val dx: Float, val radius: Float, val phase: Float, val tint: Color)
+                        val specs = listOf(
+                            SparkleSpec(0.88f, 0.24f, 0.06f, 5.2.dp.toPx(), 0.0f, Color(0xFFFDE68A)),
+                            SparkleSpec(0.10f, 0.36f, -0.05f, 4.4.dp.toPx(), 0.28f, Color(0xFFFEF9C3)),
+                            SparkleSpec(0.82f, 0.78f, 0.04f, 3.8.dp.toPx(), 0.56f, Color(0xFFFECDD3)),
+                            SparkleSpec(0.24f, 0.18f, -0.03f, 3.4.dp.toPx(), 0.80f, Color(0xFFFFFFFF)),
+                        )
+                        for (spec in specs) {
+                            val p = (newYearSparkleProgress + spec.phase) % 1f
+                            val sparkleAlpha = sin(p * PI.toFloat()).coerceIn(0f, 1f)
+                            val cx = size.width * (spec.x + spec.dx * p)
+                            val cy = size.height * (spec.y - 0.16f * p)
+                            val r = spec.radius * (0.45f + 0.65f * sparkleAlpha)
+                            val inner = r * 0.26f
+                            val path = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(cx, cy - r)
+                                lineTo(cx + inner, cy - inner)
+                                lineTo(cx + r, cy)
+                                lineTo(cx + inner, cy + inner)
+                                lineTo(cx, cy + r)
+                                lineTo(cx - inner, cy + inner)
+                                lineTo(cx - r, cy)
+                                lineTo(cx - inner, cy - inner)
+                                close()
+                            }
+                            drawPath(path, color = spec.tint.copy(alpha = sparkleAlpha * 0.95f))
+                        }
+                    }
+                }
+            }
             if (sourceSwitcher != null) {
                 AnimatedContent(
                     targetState = effectiveSelected,
@@ -921,11 +1030,24 @@ private fun HomeMorphingBrandLockup(
                                     true
                                 }
                             }
+                    } else if (isNewYearTheme && t <= 0.35f) {
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = {
+                                    haptics.play(Haptic.Tap)
+                                    fireworkBurstNonce += 1
+                                    config.onFestivalClick?.invoke()
+                                },
+                            )
                     } else {
                         Modifier
                     },
                 ),
         ) {
+            val useNewYearGoldText = isNewYearTheme && pillAlpha < 0.5f
             Text(
                 text = config.title,
                 style = MaterialTheme.typography.headlineSmall.copy(
@@ -933,8 +1055,15 @@ private fun HomeMorphingBrandLockup(
                     lineHeight = 30.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.6).sp,
+                    brush = if (useNewYearGoldText) {
+                        Brush.verticalGradient(
+                            colors = listOf(titleColor, Color(0xFFFDE68A)),
+                        )
+                    } else {
+                        null
+                    },
                 ),
-                color = titleColor,
+                color = if (useNewYearGoldText) Color.Unspecified else titleColor,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -963,6 +1092,17 @@ private fun HomeMorphingBrandLockup(
             ) {
                 AnimatedDiya(size = 22.dp)
             }
+        }
+
+        // Option D: Tap-to-celebrate mini firework burst overlay
+        if (isNewYearTheme && fireworkBurstNonce > 0 && !reduceAnimation) {
+            NewYearFireworkBurstOverlay(
+                burstNonce = fireworkBurstNonce,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = (-18).dp, y = (-12).dp)
+                    .size(width = 180.dp, height = 110.dp),
+            )
         }
 
         if (t > 0.35f) {
@@ -1559,3 +1699,59 @@ private val PUCK_OVERSHOOT = 20.dp
  * glyph does, and at 24 it sat heavier in the bar than the wordmark opposite it.
  */
 private val AVATAR_SIZE = 28.dp
+
+/**
+ * Option D: Lightweight radial mini firework burst triggered when tapping
+ * the ChordPlay Home lockup while New Year mode is active (Jan 1 – Jan 3).
+ */
+@Composable
+private fun NewYearFireworkBurstOverlay(
+    burstNonce: Int,
+    modifier: Modifier = Modifier,
+) {
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(burstNonce) {
+        if (burstNonce > 0) {
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 750, easing = LinearEasing),
+            )
+        }
+    }
+    val p = progress.value
+    if (p >= 1f) return
+
+    val particles = remember(burstNonce) {
+        val colors = listOf(
+            Color(0xFFFDE68A),
+            Color(0xFFFBBF24),
+            Color(0xFFF472B6),
+            Color(0xFFFFFFFF),
+            Color(0xFFFB7185),
+        )
+        List(22) { idx ->
+            val angle = (2.0 * PI * idx / 22.0) + ((idx % 3) - 1) * 0.14
+            val speed = 0.58f + ((idx * 37) % 10) * 0.045f
+            Triple(angle, speed, colors[idx % colors.size])
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        val origin = Offset(size.width * 0.30f, size.height * 0.45f)
+        val maxRadius = size.height * 0.85f
+        val alpha = (1f - p).coerceIn(0f, 1f)
+        val gravity = p * p * size.height * 0.24f
+        for ((angle, speed, color) in particles) {
+            val dist = p * maxRadius * speed
+            val cx = origin.x + (kotlin.math.cos(angle) * dist).toFloat()
+            val cy = origin.y + (kotlin.math.sin(angle) * dist).toFloat() + gravity
+            val radius = (2.8f - p * 1.4f).dp.toPx().coerceAtLeast(1f)
+            drawCircle(
+                color = color.copy(alpha = alpha),
+                radius = radius,
+                center = Offset(cx, cy),
+            )
+        }
+    }
+}

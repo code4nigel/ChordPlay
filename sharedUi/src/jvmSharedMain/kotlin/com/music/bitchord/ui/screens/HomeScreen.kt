@@ -81,6 +81,11 @@ import com.music.bitchord.ui.components.YourSpacePinBadge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -1231,6 +1236,15 @@ internal data class WeightedGreeting(
     val weight: Int,
 )
 
+internal val NEW_YEAR_GREETINGS = listOf(
+    "Another year, Another Chapter, But with you everything is better.",
+    "365 new days, Countless new soundtracks and memories await.",
+    "The next chapter of the year sounds like yours",
+    "The story continues",
+    "To the songs that become memory",
+    "A little music for everything life has in store for you up next",
+)
+
 internal fun weightedGreetings(userName: String? = null): List<WeightedGreeting> {
     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
     val timeGreeting = when (hour) {
@@ -1254,13 +1268,23 @@ internal fun weightedGreetings(userName: String? = null): List<WeightedGreeting>
 
 /**
  * Weighted musical greeting favouring ChordPlay's signature lines ("Music sounds better with you."
- * and "Happy listening.") while mixing in time-aware phrases.
+ * and "Happy listening.") while mixing in time-aware phrases. When [isNewYearTheme] is true
+ * (Jan 1 – Jan 3), rotates exclusively through [NEW_YEAR_GREETINGS].
  */
 internal fun getMusicalGreeting(
     userName: String? = null,
     excluding: String? = null,
+    isNewYearTheme: Boolean = false,
     rollProvider: (Int) -> Int = { bound -> kotlin.random.Random.nextInt(bound) },
 ): String {
+    if (isNewYearTheme) {
+        val candidates = if (excluding != null) {
+            NEW_YEAR_GREETINGS.filterNot { it == excluding }.ifEmpty { NEW_YEAR_GREETINGS }
+        } else {
+            NEW_YEAR_GREETINGS
+        }
+        return candidates[rollProvider(candidates.size).coerceIn(0, candidates.lastIndex)]
+    }
     val candidates = weightedGreetings(userName).let { all ->
         if (excluding != null) all.filterNot { it.text == excluding }.ifEmpty { all } else all
     }
@@ -1282,6 +1306,7 @@ private fun HomeTopAmbientAura(
     modifier: Modifier = Modifier,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isNewYearTheme = LocalSeasonalTheme.current == SeasonalTheme.NEW_YEAR
     val primary = MaterialTheme.colorScheme.primary
     val secondary = paletteColors.getOrNull(1) ?: MaterialTheme.colorScheme.tertiary
     val heroTint = paletteColors.firstOrNull() ?: primary
@@ -1289,6 +1314,21 @@ private fun HomeTopAmbientAura(
 
     val scrollAttenuation = (1f - collapseProgress * 0.42f).coerceIn(0.45f, 1f)
     val baseAlpha = (if (isDark) 0.34f else 0.16f) * scrollAttenuation
+
+    val bokehPhase = if (isNewYearTheme) {
+        val transition = rememberInfiniteTransition(label = "newYearBokeh")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (kotlin.math.PI * 2.0).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "newYearBokehPhase",
+        ).value
+    } else {
+        0f
+    }
 
     Canvas(
         modifier = modifier.height(topInset + 250.dp),
@@ -1319,6 +1359,36 @@ private fun HomeTopAmbientAura(
             center = rightSweep,
         )
 
+        // Option E: Warm New Year top-edge bokeh orbs
+        if (isNewYearTheme) {
+            val orbSpecs = listOf(
+                Triple(Offset(0.14f, 0.16f), 0.18f, Color(0xFFFBBF24)),
+                Triple(Offset(0.40f, 0.24f), 0.12f, Color(0xFFF472B6)),
+                Triple(Offset(0.64f, 0.14f), 0.15f, Color(0xFFFDE047)),
+                Triple(Offset(0.26f, 0.34f), 0.08f, Color(0xFFFFFFFF)),
+            )
+            orbSpecs.forEachIndexed { idx, (relPos, relRadius, orbColor) ->
+                val phase = bokehPhase + idx * 1.55f
+                val driftX = kotlin.math.sin(phase) * size.width * 0.025f
+                val driftY = kotlin.math.cos(phase * 0.85f) * size.height * 0.03f
+                val center = Offset(size.width * relPos.x + driftX, size.height * relPos.y + driftY)
+                val pulse = 0.70f + 0.30f * kotlin.math.sin(phase * 1.3f)
+                val alpha = (if (isDark) 0.26f else 0.14f) * scrollAttenuation * pulse
+                val radius = size.width * relRadius * (0.92f + 0.12f * pulse)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0f to orbColor.copy(alpha = alpha),
+                        0.5f to orbColor.copy(alpha = alpha * 0.35f),
+                        1f to Color.Transparent,
+                        center = center,
+                        radius = radius,
+                    ),
+                    radius = radius,
+                    center = center,
+                )
+            }
+        }
+
         // Ensure complete seamless fade to transparent before Your Space
         val bg = Color.Transparent
         drawRect(
@@ -1346,15 +1416,20 @@ private fun ChordPlayHomeHeader(
     val cleanUserName = remember(userName) {
         userName?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() }
     }
-    var currentGreeting by remember(cleanUserName) {
-        mutableStateOf(getMusicalGreeting(cleanUserName))
+    val isNewYearTheme = LocalSeasonalTheme.current == SeasonalTheme.NEW_YEAR
+    var currentGreeting by remember(cleanUserName, isNewYearTheme) {
+        mutableStateOf(getMusicalGreeting(cleanUserName, isNewYearTheme = isNewYearTheme))
     }
 
     // Rotate calmly every 2-3 minutes so the greeting refreshes naturally
-    LaunchedEffect(cleanUserName) {
+    LaunchedEffect(cleanUserName, isNewYearTheme) {
         while (true) {
             delay(kotlin.random.Random.nextLong(120_000L, 180_001L))
-            currentGreeting = getMusicalGreeting(cleanUserName, excluding = currentGreeting)
+            currentGreeting = getMusicalGreeting(
+                userName = cleanUserName,
+                excluding = currentGreeting,
+                isNewYearTheme = isNewYearTheme,
+            )
         }
     }
 
@@ -1440,7 +1515,11 @@ private fun ChordPlayHomeHeader(
                     indication = null,
                     enabled = greetingAlpha > 0.25f,
                 ) {
-                    currentGreeting = getMusicalGreeting(cleanUserName, excluding = currentGreeting)
+                    currentGreeting = getMusicalGreeting(
+                        userName = cleanUserName,
+                        excluding = currentGreeting,
+                        isNewYearTheme = isNewYearTheme,
+                    )
                 },
         ) {
             AnimatedContent(

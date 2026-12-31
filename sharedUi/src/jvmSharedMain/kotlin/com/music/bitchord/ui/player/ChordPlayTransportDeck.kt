@@ -183,6 +183,7 @@ private fun rememberAuroraScrubberClock(
     reduceAnimation: Boolean,
     idleFrameMs: Long = 0L,
 ): AuroraScrubberClockState {
+    val isForeground = rememberIsForeground()
     val state = remember {
         AuroraScrubberClockState(
             initialSettle = if (isPlaying || isDragging) 1f else 0f,
@@ -190,8 +191,8 @@ private fun rememberAuroraScrubberClock(
         )
     }
 
-    LaunchedEffect(enabled, isPlaying, isDragging, reduceAnimation, idleFrameMs) {
-        if (!enabled) return@LaunchedEffect
+    LaunchedEffect(enabled, isPlaying, isDragging, isForeground, reduceAnimation, idleFrameMs) {
+        if (!enabled || !isForeground) return@LaunchedEffect
         if (reduceAnimation) {
             state.settleMix = if (isPlaying || isDragging) 1f else 0f
             state.scrubMix = if (isDragging) 1f else 0f
@@ -334,12 +335,7 @@ fun SynesthesiaWaveformScrubber(
     val liveTrackWaveform by PlayerSettings.activeTrackWaveform.collectAsStateWithLifecycle()
     val activeAudioWave = audioWaveformOverride
         ?: liveTrackWaveform?.takeIf { it.trackId == trackKey }
-    val livePcmLevel by PlayerSettings.liveAudioLevel.collectAsStateWithLifecycle()
-    val effectiveLiveLevel = if (isPlaying && !stopInfinite) {
-        (liveAudioLevelOverride ?: livePcmLevel).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val livePcmLevelState = PlayerSettings.liveAudioLevel.collectAsStateWithLifecycle()
 
     // Lifted Artwork Light-Color Palette (readable across both dark and bright covers)
     val accents = rememberLiftedArtworkAccents(palette)
@@ -361,38 +357,19 @@ fun SynesthesiaWaveformScrubber(
         label = "LiveWaveAmp",
     )
 
-    val isForeground = rememberIsForeground()
-    val livePhase = if (!liveWaveMotion && effectiveStyle == PlayerWaveStyle.OG_WAVE && isPlaying && isForeground && !stopInfinite) {
-        val infinite = rememberInfiniteTransition(label = "WaveBreath")
-        val wavePhase by infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "WavePhase",
-        )
-        wavePhase
-    } else {
-        0f
-    }
+    val livePhaseState = com.music.bitchord.ui.components.rememberAmbientPhase(
+        active = !liveWaveMotion && effectiveStyle == PlayerWaveStyle.OG_WAVE && isPlaying && !stopInfinite,
+        speedRadPerSec = (2.0 * PI / 4.2).toFloat(),
+        respectPageActive = false,
+        overrideReduceAnimation = stopInfinite,
+    )
 
-    var liveWavePhase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(liveWaveMotion, isPlaying, stopInfinite, idleFrameMs) {
-        if (!liveWaveMotion || !isPlaying || stopInfinite) return@LaunchedEffect
-        var lastNanos = withFrameNanos { it }
-        val omega = (2.0 * PI / 2.6).toFloat()
-        while (true) {
-            if (idleFrameMs > 0L) {
-                delay(idleFrameMs)
-            }
-            val now = withFrameNanos { it }
-            val dtSec = ((now - lastNanos).coerceIn(0L, 100_000_000L)) / 1_000_000_000f
-            lastNanos = now
-            liveWavePhase = (liveWavePhase + omega * dtSec) % (2f * PI).toFloat()
-        }
-    }
+    val liveWavePhaseState = com.music.bitchord.ui.components.rememberAmbientPhase(
+        active = liveWaveMotion && isPlaying && !stopInfinite,
+        speedRadPerSec = (2.0 * PI / 2.6).toFloat(),
+        respectPageActive = false,
+        overrideReduceAnimation = stopInfinite,
+    )
 
     val isStaticSquiggle = useCustomProgressBar &&
         activeProgressBarStyle == ProgressBarStyle.SQUIGGLE &&
@@ -575,8 +552,8 @@ fun SynesthesiaWaveformScrubber(
                         dragScale = dragScale,
                         liveWaveMotion = liveWaveMotion,
                         liveMotionAmp = liveMotionAmp,
-                        liveWavePhase = liveWavePhase,
-                        livePhase = livePhase,
+                        liveWavePhase = liveWavePhaseState.value,
+                        livePhase = livePhaseState.value,
                         songWave = songWave,
                         accentColor = accentColor,
                         secondaryAccent = secondaryAccent,
@@ -611,7 +588,11 @@ fun SynesthesiaWaveformScrubber(
                             dragScale = dragScale,
                             displayBars = displayBars,
                             readyMix = morph,
-                            liveAudioLevel = effectiveLiveLevel,
+                            liveAudioLevel = if (isPlaying && !stopInfinite) {
+                                (liveAudioLevelOverride ?: livePcmLevelState.value).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            },
                             clock = auroraClock,
                             accents = accents,
                         )

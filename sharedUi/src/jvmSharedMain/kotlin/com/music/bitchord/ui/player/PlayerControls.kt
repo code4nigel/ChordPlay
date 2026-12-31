@@ -234,6 +234,7 @@ internal fun PlayerScrubber(
     transitionWindow: ClosedFloatingPointRange<Float>?,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
+    isPlaying: Boolean = true,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val shown = shown()
@@ -269,6 +270,7 @@ internal fun PlayerScrubber(
             mixing = mixing,
             mixPulse = mixPulse,
             transitionWindow = transitionWindow,
+            isPlaying = isPlaying,
         )
         Box(
             modifier = Modifier
@@ -2423,6 +2425,7 @@ private fun ShimmerText(
         fontSize = (MaterialTheme.typography.labelMedium.fontSize.value + 1).sp,
     ),
     baseAlpha: Float = 0.55f,
+    isPlaying: Boolean = true,
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
@@ -2438,15 +2441,12 @@ private fun ShimmerText(
         )
         return
     }
-    val transition = rememberInfiniteTransition(label = "lossless-shimmer")
-    val progress = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "lossless-shimmer-progress",
+    val progress = com.music.bitchord.ui.components.rememberAmbientPhase(
+        active = isPlaying,
+        speedRadPerSec = 1f / 3f,
+        periodRad = 1f,
+        respectPageActive = false,
+        overrideReduceAnimation = reduceAnimation,
     )
     // The glyphs are laid out and drawn once, in plain white, and the moving
     // band is painted over them in the draw phase with SrcIn — which keeps the

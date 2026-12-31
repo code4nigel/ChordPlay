@@ -1178,7 +1178,9 @@ private fun PaletteCarousel(
             ),
         )
     }
-    val dynamicRotation = if (!reduceAnimation) {
+    val disableInfiniteLoops by AppSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    val isForeground = com.music.bitchord.ui.rememberIsForeground()
+    val dynamicRotation = if (!reduceAnimation && !disableInfiniteLoops && isForeground && selectedPalette == ChordPlayPalette.DYNAMIC_ARTWORK) {
         val transition = rememberInfiniteTransition(label = "dynamicArtworkGradient")
         transition.animateFloat(
             initialValue = 0f,

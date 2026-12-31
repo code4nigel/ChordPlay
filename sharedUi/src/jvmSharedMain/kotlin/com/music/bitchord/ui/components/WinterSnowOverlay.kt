@@ -82,23 +82,19 @@ fun WinterSnowOverlay(
         }
     }
 
-    var elapsedSeconds by remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(animate) {
-        if (!animate) return@LaunchedEffect
-        var startMs = -1L
-        while (true) {
-            withFrameMillis { frameMs ->
-                if (startMs < 0L) startMs = frameMs
-                elapsedSeconds = (frameMs - startMs) / 1000f
-            }
-        }
-    }
+    val elapsedSecondsState = rememberAmbientPhase(
+        active = animate,
+        speedRadPerSec = 1f,
+        periodRad = 10_000f,
+        respectPageActive = true,
+        overrideReduceAnimation = reduceAnimation,
+    )
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
+        val elapsedSeconds = elapsedSecondsState.value
 
         for (flake in flakes) {
             val yFrac = if (animate) {

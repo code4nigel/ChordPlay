@@ -120,6 +120,7 @@ fun SupportSection(
     var showCommunityDialog by remember { mutableStateOf(false) }
     val appIcon by AppSettings.appIcon.collectAsStateWithLifecycle()
     val enaIconsUnlocked by AppSettings.enaIconsUnlocked.collectAsStateWithLifecycle()
+    val newYearIconsUnlocked by AppSettings.newYearIconsUnlocked.collectAsStateWithLifecycle()
     var legendTapCount by remember { mutableStateOf(0) }
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val disableInfiniteLoops by AppSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
@@ -190,6 +191,7 @@ fun SupportSection(
             "app icon", "icon", "launcher", "classic glass", "liquid metal", "doomsday",
             "vinyl", "gold", "verdant", "leaf", "green", "thunder", "yellow", "anime",
             "neon", "wave", "midnight", "oled", "custom icon",
+            "new year", "mirrorball", "champagne", "fireworks", "aurora",
         )
 
         val showHeroCard = searchQuery.isBlank() || showDevProfile || showReddit || showGithub
@@ -250,6 +252,7 @@ fun SupportSection(
                 AppIconPickerCard(
                     selectedIcon = appIcon,
                     enaIconsUnlocked = enaIconsUnlocked,
+                    newYearIconsUnlocked = newYearIconsUnlocked,
                     onSelectIcon = { variant ->
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         AppSettings.setAppIcon(variant)
@@ -591,7 +594,9 @@ private fun DeveloperAvatarWithFloatingNotes(
     val note3Progress: Float
     val note4Progress: Float
 
-    if (!reducedMotion) {
+    val isForeground = com.music.bitchord.ui.rememberIsForeground()
+    val disableInfiniteLoops by AppSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
+    if (!reducedMotion && !disableInfiniteLoops && isForeground) {
         val infiniteTransition = rememberInfiniteTransition(label = "DevAvatarAnimation")
         bobbingY = infiniteTransition.animateFloat(
             initialValue = -3.5f,
@@ -781,6 +786,10 @@ private fun AppIconVariant.previewRes(): Int = when (this) {
     AppIconVariant.ROSE_MARIGOLD -> R.drawable.ic_app_icon_preview_rose_marigold
     AppIconVariant.ROSE_CORAL -> R.drawable.ic_app_icon_preview_rose_coral
     AppIconVariant.ROSE_BLUSH -> R.drawable.ic_app_icon_preview_rose_blush
+    AppIconVariant.NEW_YEAR_MIRRORBALL -> R.drawable.ic_app_icon_preview_new_year_mirrorball
+    AppIconVariant.NEW_YEAR_CHAMPAGNE -> R.drawable.ic_app_icon_preview_new_year_champagne
+    AppIconVariant.NEW_YEAR_FIREWORKS -> R.drawable.ic_app_icon_preview_new_year_fireworks
+    AppIconVariant.NEW_YEAR_AURORA -> R.drawable.ic_app_icon_preview_new_year_aurora
 }
 
 /**
@@ -792,6 +801,7 @@ private fun AppIconVariant.previewRes(): Int = when (this) {
 private fun AppIconPickerCard(
     selectedIcon: AppIconVariant,
     enaIconsUnlocked: Boolean,
+    newYearIconsUnlocked: Boolean,
     onSelectIcon: (AppIconVariant) -> Unit,
 ) {
     val pickerIcons = remember {
@@ -804,6 +814,14 @@ private fun AppIconPickerCard(
             AppIconVariant.THUNDER_GOLD,
             AppIconVariant.NEON_WAVE,
             AppIconVariant.MIDNIGHT_OLED,
+        )
+    }
+    val newYearIcons = remember {
+        listOf(
+            AppIconVariant.NEW_YEAR_MIRRORBALL,
+            AppIconVariant.NEW_YEAR_CHAMPAGNE,
+            AppIconVariant.NEW_YEAR_FIREWORKS,
+            AppIconVariant.NEW_YEAR_AURORA,
         )
     }
     val enaIcons = remember {
@@ -881,6 +899,50 @@ private fun AppIconPickerCard(
                 selectedIcon = selectedIcon,
                 onSelectIcon = onSelectIcon,
             )
+
+            AnimatedVisibility(
+                visible = newYearIconsUnlocked,
+                enter = fadeIn() + expandVertically(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessLow,
+                    ),
+                ),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .height(0.75.dp)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "New Year's Collection",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Limited Edition • Jan 1 – Jan 3",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    AppIconRow(
+                        icons = newYearIcons,
+                        selectedIcon = selectedIcon,
+                        onSelectIcon = onSelectIcon,
+                    )
+                }
+            }
 
             AnimatedVisibility(
                 visible = enaIconsUnlocked,

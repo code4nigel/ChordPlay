@@ -39,6 +39,7 @@ import com.music.bitchord.playback.smart.echoTailSeconds
 import com.music.bitchord.playback.smart.planTransition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -723,6 +724,7 @@ class CrossfadeController(
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
+            wakeTicker()
             // The listener moving the playhead is something no half-finished
             // crossfade should survive. Nothing this class does registers here
             // any more: the handoff is a role swap, not a seek.
@@ -732,6 +734,7 @@ class CrossfadeController(
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (lastHeldSessionPlayer === listeningTo) lastHeldSessionPlayer = null
             failedPairKey = null
+            wakeTicker()
             when (reason) {
                 // Something replaced the queue out from under the fade — a new
                 // album, a new search result — so the tail still playing is a
@@ -745,6 +748,7 @@ class CrossfadeController(
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            wakeTicker()
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && failedPairKey != null) {
                 val session = listeningTo
                 val currentPair = session?.let(::activePairKey)
@@ -753,6 +757,10 @@ class CrossfadeController(
                     failedPairKey = null
                 }
             }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            wakeTicker()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -767,6 +775,7 @@ class CrossfadeController(
         // transition that never started; either way the hold must not leave
         // the listener paused at the end of a song.
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            wakeTicker()
             val session = listeningTo ?: return
             if (playWhenReady || reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                 if (lastHeldSessionPlayer === session) lastHeldSessionPlayer = null
@@ -817,12 +826,22 @@ class CrossfadeController(
         listeningTo = target
     }
 
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    fun wakeTicker() {
+        wake.trySend(Unit)
+    }
+
     fun start() {
         listenTo(active())
         tickerJob?.cancel()
         tickerJob = scope.launch {
             while (isActive) {
                 tick()
+                if (phase == Phase.IDLE && !active().playWhenReady) {
+                    wake.receive()
+                    continue
+                }
                 delay(
                     when (phase) {
                         Phase.IDLE -> IDLE_STEP_MS

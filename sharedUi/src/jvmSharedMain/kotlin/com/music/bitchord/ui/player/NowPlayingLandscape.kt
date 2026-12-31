@@ -279,6 +279,7 @@ internal fun LandscapeAndVideoNowPlaying(
                                 transitionWindow = null,
                                 onScrub = onScrub,
                                 onScrubFinished = onScrubFinished,
+                                isPlaying = isPlaying,
                             )
                         }
                     },
@@ -645,6 +646,7 @@ internal fun LandscapeAndVideoNowPlaying(
                                         ?.let { it.start..it.end },
                                     onScrub = onScrub,
                                     onScrubFinished = onScrubFinished,
+                                    isPlaying = isPlaying,
                                 ) {
                                     PlaybackQualityLabel(
                                         song = song,

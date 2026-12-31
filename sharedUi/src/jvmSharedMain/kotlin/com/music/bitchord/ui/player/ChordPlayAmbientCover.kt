@@ -54,68 +54,42 @@ fun ChordPlayAmbientAura(
     modifier: Modifier = Modifier,
     reduceAnimation: Boolean = false,
 ) {
-    val isForeground = rememberIsForeground()
-    val disableInfiniteLoops by PlayerSettings.disableInfiniteLoops.collectAsStateWithLifecycle()
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     if (reduceDynamicBlur) return
-    val targetScale: Float
-    val targetAlpha: Float
-    if (isPlaying && isForeground && !reduceAnimation && !disableInfiniteLoops) {
-        val infiniteTransition = rememberInfiniteTransition(label = "ChordPlayAuraPulse")
-
-        // Breathing pulse scale: 1.05f to 1.12f when playing
-        val pulseScale by infiniteTransition.animateFloat(
-            initialValue = 1.05f,
-            targetValue = 1.12f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "AuraScalePulse",
-        )
-
-        // Breathing pulse opacity: 0.45f to 0.78f when playing
-        val pulseAlpha by infiniteTransition.animateFloat(
-            initialValue = 0.45f,
-            targetValue = 0.78f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "AuraAlphaPulse",
-        )
-        targetScale = pulseScale
-        targetAlpha = pulseAlpha
-    } else {
-        targetScale = 1.01f
-        targetAlpha = 0.22f
-    }
-
-    val animatedScale by animateFloatAsState(
-        targetValue = targetScale,
-        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-        label = "AuraScale",
+    val phaseState = com.music.bitchord.ui.components.rememberAmbientPhase(
+        active = isPlaying && !reduceAnimation,
+        speedRadPerSec = (2.0 * PI / 5.6).toFloat(),
+        respectPageActive = false,
+        overrideReduceAnimation = reduceAnimation,
     )
-    val animatedAlpha by animateFloatAsState(
-        targetValue = targetAlpha,
+    val activeMix by animateFloatAsState(
+        targetValue = if (isPlaying && !reduceAnimation) 1f else 0f,
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-        label = "AuraAlpha",
+        label = "AuraActiveMix",
     )
 
+    // Scale and alpha breathe in graphicsLayer on the outer Box while the blur
+    // stays attached to the static inner image so HWUI doesn't re-blur every frame.
     Box(
         modifier = modifier
             .graphicsLayer {
-                scaleX = animatedScale
-                scaleY = animatedScale
-                alpha = animatedAlpha
-            }
-            .blur(38.dp, BlurredEdgeTreatment.Unbounded),
+                val breath = 0.5f - 0.5f * cos(phaseState.value)
+                val pulseScale = 1.05f + 0.07f * breath
+                val pulseAlpha = 0.45f + 0.33f * breath
+                val mix = activeMix
+                val s = 1.01f + (pulseScale - 1.01f) * mix
+                scaleX = s
+                scaleY = s
+                alpha = 0.22f + (pulseAlpha - 0.22f) * mix
+            },
     ) {
         AsyncImage(
             model = model,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(38.dp, BlurredEdgeTreatment.Unbounded),
         )
     }
 }
@@ -147,21 +121,12 @@ fun SynesthesiaNocturneOverlay(
         label = "synC2",
     )
 
-    val isForeground = rememberIsForeground()
-    val phase = if (isPlaying && isForeground && !reduceAnimation) {
-        val infinite = rememberInfiniteTransition(label = "SynesthesiaRibbons")
-        infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 9000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "RibbonPhase",
-        ).value
-    } else {
-        0f
-    }
+    val phaseState = com.music.bitchord.ui.components.rememberAmbientPhase(
+        active = isPlaying && !reduceAnimation,
+        speedRadPerSec = (2.0 * PI / 9.0).toFloat(),
+        respectPageActive = false,
+        overrideReduceAnimation = reduceAnimation,
+    )
     val activeAlpha by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0.55f,
         animationSpec = tween(700),
@@ -171,6 +136,7 @@ fun SynesthesiaNocturneOverlay(
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
+        val phase = phaseState.value
 
         // 1. Soft atmospheric vignette so flipped blurred artwork shines through
         drawRect(
