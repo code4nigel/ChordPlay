@@ -10,6 +10,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/code4nigel/ChordPlay?style=flat-square&label=Release&color=7C4DFF)](https://github.com/code4nigel/ChordPlay/releases)
+[![Downloads](https://img.shields.io/github/downloads/code4nigel/ChordPlay/total?style=flat-square&label=Downloads&color=6E56CF)](https://github.com/code4nigel/ChordPlay/releases)
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84.svg?style=flat-square)](https://github.com/code4nigel/ChordPlay/releases)
 [![Kotlin Multiplatform](https://img.shields.io/badge/Architecture-Kotlin%20Compose-7F52FF.svg?style=flat-square)](https://kotlinlang.org/)
 [![Reddit](https://img.shields.io/badge/Reddit-r%2FChordPlay-FF4500?style=flat-square&logo=reddit&logoColor=white)](https://www.reddit.com/r/ChordPlay/)
